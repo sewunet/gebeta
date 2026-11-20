@@ -703,6 +703,21 @@ against the same span of FY 2018 (8 Jul – 9 Dec 2025).
 - **Effort: M.** Accounting must ask Buying through a new capability (Accounting must not depend on Buying),
   with a fallback when Buying is not installed.
 
+> **Built (step 68), API only so far.** `GET /api/accounting/invoices/{id}/match` checks a purchase invoice that
+> names an order: goods are billed up to what the goods received note shows (all invoices of the order together,
+> debit notes deducted), services up to what was ordered, no rate above the order's, the order's own supplier, the
+> order submitted. Buying provides the order through `IPurchaseOrderLookup` (Accounting falls back to "not
+> checked" without Buying; without Stock, goods are checked against the order). Submitting with differences is
+> refused unless the user holds `accounting.invoices.accept-differences` **and** submits with
+> `?acceptMatchDifferences=true`. The invoice then records who accepted the differences and when, which is what an
+> auditor of an Ethiopian public enterprise asks for. (The seeded Accountant role holds the permission through
+> `accounting.*`, so for accountants this is a deliberate confirmation, not a block.) The purchase order shows
+> `BilledBeyondReceived`.
+>
+> **Not built yet:** the web screens (a match section and a "Submit, accepting the differences" button on the
+> invoice page, and the exception on the order page); lines without an item (freight, charges) are not matched; no
+> tolerance on rates or quantities.
+
 ### 11. Budget vs actual report (M, value 4)
 
 - **Feature:** enter or paste an annual budget per account and cost centre, split by month, and show a report

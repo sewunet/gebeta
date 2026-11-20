@@ -267,6 +267,15 @@ namespace Gebeta.Accounting.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("kind");
 
+                    b.Property<DateTimeOffset?>("MatchAcceptedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("match_accepted_at");
+
+                    b.Property<string>("MatchAcceptedBy")
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("match_accepted_by");
+
                     b.Property<DateTimeOffset?>("ModifiedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("modified_at");

@@ -128,6 +128,8 @@ public interface IPurchaseOrderRepository
     Task<IReadOnlyList<PurchaseOrder>> ListAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
     void Add(PurchaseOrder order);
 
+    Task<PurchaseOrder?> FindByNumberAsync(Guid companyId, string number, CancellationToken cancellationToken);
+
     /// <summary>What submitted orders (closed ones too, cancelled ones not) have called off, per item, for each agreement.</summary>
     Task<IReadOnlyDictionary<Guid, IReadOnlyList<PurchaseOrder>>> CalledOffAsync(IReadOnlyCollection<Guid> agreementIds, CancellationToken cancellationToken);
 }

@@ -6,6 +6,7 @@ using Gebeta.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Gebeta.Accounting.Infrastructure.Persistence;
 
@@ -257,6 +258,7 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Gebeta.Acc
         builder.Property(i => i.ReturnAgainstNumber).HasMaxLength(60);
         builder.Property(i => i.WithholdingReceiptNumber).HasMaxLength(60);
         builder.Property(i => i.OrderReference).HasMaxLength(60);
+        builder.Property(i => i.MatchAcceptedBy).HasMaxLength(140);
         builder.HasIndex(i => new { i.CompanyId, i.OrderReference }).HasFilter("order_reference IS NOT NULL");
         builder.Property(i => i.WithholdingBase).HasPrecision(21, 2);
         builder.Property(i => i.WithholdingRatePercent).HasPrecision(5, 2);
@@ -343,6 +345,16 @@ internal sealed class InvoiceRepository(AccountingDbContext db) : Gebeta.Account
     public async Task<IReadOnlyList<Gebeta.Accounting.Domain.Invoicing.Invoice>> ForPartyAsync(Guid companyId, Guid partyId, DateOnly to, CancellationToken cancellationToken) =>
         await db.Set<Gebeta.Accounting.Domain.Invoicing.Invoice>().AsNoTracking()
             .Where(i => i.CompanyId == companyId && i.PartyId == partyId && i.PostingDate <= to).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyDictionary<Guid, decimal>> BilledAgainstOrderAsync(Guid companyId, string orderNumber, Guid? exceptId, CancellationToken cancellationToken)
+    {
+        var invoices = await db.Set<Gebeta.Accounting.Domain.Invoicing.Invoice>().AsNoTracking()
+            .Where(i => i.CompanyId == companyId && i.Kind == Gebeta.Accounting.Domain.Invoicing.InvoiceKind.Purchase && i.DocStatus == DocStatus.Submitted
+                && i.OrderReference == orderNumber && i.Id != exceptId)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return invoices.SelectMany(i => i.Lines.Where(l => l.ItemId is not null).Select(l => (Item: l.ItemId!.Value, Qty: i.IsReturn ? -l.Quantity : l.Quantity)))
+            .GroupBy(x => x.Item).ToDictionary(g => g.Key, g => g.Sum(x => x.Qty));
+    }
 
     public async Task<string?> SameSupplierInvoiceAsync(Guid companyId, Guid supplierId, string supplierInvoiceNumber, Guid? exceptId, bool submittedOnly,
         CancellationToken cancellationToken)
@@ -549,4 +561,22 @@ internal sealed class RecurringDocumentRepository(AccountingDbContext db) : Gebe
     public void Add(Gebeta.Accounting.Domain.Recurring.RecurringDocument document) => db.Set<Gebeta.Accounting.Domain.Recurring.RecurringDocument>().Add(document);
 
     public void Remove(Gebeta.Accounting.Domain.Recurring.RecurringDocument document) => db.Set<Gebeta.Accounting.Domain.Recurring.RecurringDocument>().Remove(document);
+}
+
+/// <summary>Orders from Buying for the three-way match, through its capability (or nothing without Buying).</summary>
+internal sealed class PurchaseOrdersFromBuying([FromKeyedServices(AccountingModule.Id)] Gebeta.Buying.Contracts.IPurchaseOrderLookup lookup) : IPurchaseOrders
+{
+    public bool Available => lookup is not NoPurchaseOrders;
+
+    public async Task<OrderForMatch?> FindAsync(Guid companyId, string orderNumber, CancellationToken cancellationToken) =>
+        await lookup.FindAsync(companyId, orderNumber, cancellationToken).ConfigureAwait(false) is { } o
+            ? new OrderForMatch(o.Number, o.SupplierId, o.SupplierName, o.Status, o.ReceiptsTracked, o.Lines.Select(l => (l.ItemId, l.ItemCode, l.Qty, l.Rate, l.ReceivedQty)).ToList())
+            : null;
+}
+
+/// <summary>Without Buying: no orders, so purchase invoices are not matched.</summary>
+internal sealed class NoPurchaseOrders : Gebeta.Buying.Contracts.IPurchaseOrderLookup
+{
+    public Task<Gebeta.Buying.Contracts.PurchaseOrderMatch?> FindAsync(Guid companyId, string orderNumber, CancellationToken cancellationToken) =>
+        Task.FromResult<Gebeta.Buying.Contracts.PurchaseOrderMatch?>(null);
 }

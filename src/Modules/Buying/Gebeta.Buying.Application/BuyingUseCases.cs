@@ -13,6 +13,9 @@ public interface IBuyingNumbers : IDocumentNumbers;
 /// <summary>Fulfilment of purchase orders from the modules that hold it (Stock: received; Accounting: billed), or nothing when they are not installed.</summary>
 public interface IOrderFulfilment
 {
+    /// <summary>False without Stock: nothing is ever received, so billing cannot be compared with receipts.</summary>
+    bool ReceiptsTracked { get; }
+
     Task<IReadOnlyDictionary<string, IReadOnlyList<OrderedItemQty>>> ReceivedAsync(Guid companyId, IReadOnlyCollection<string> orders, CancellationToken cancellationToken);
     Task<IReadOnlyDictionary<string, IReadOnlyList<OrderedItemQty>>> BilledAsync(Guid companyId, IReadOnlyCollection<string> orders, CancellationToken cancellationToken);
 }
@@ -252,6 +255,16 @@ public sealed class PurchaseOrderHandler(
 
         var agreementNumbers = (await agreements.GetManyAsync(list.Where(o => o.AgreementId is not null).Select(o => o.AgreementId!.Value).Distinct().ToList(), cancellationToken)
             .ConfigureAwait(false)).ToDictionary(a => a.Id, a => a.Name);
+        // Goods billed beyond what was received (three-way match): shown on the order as an exception. Services are never received, so only goods count.
+        var goods = new HashSet<Guid>();
+        if (fulfilment.ReceiptsTracked)
+        {
+            foreach (var company in live.Select(o => o.CompanyId).Distinct())
+            {
+                goods.UnionWith((await items.ListAsync(company, cancellationToken).ConfigureAwait(false)).Where(i => i.IsStockItem).Select(i => i.Id));
+            }
+        }
+
         static Dictionary<Guid, decimal> Sum(IReadOnlyList<OrderedItemQty>? q) =>
             (q ?? []).GroupBy(x => x.ItemId).ToDictionary(g => g.Key, g => g.Sum(x => x.Qty));
         return list.Select(o =>
@@ -261,7 +274,8 @@ public sealed class PurchaseOrderHandler(
             return new PurchaseOrderDto(o.Id, o.Name, o.CompanyId, o.SupplierId, o.SupplierName, o.PostingDate, o.RequiredBy, o.DocStatus.ToString(), o.StateFor(r, b).ToString(),
                 o.Lines.Select(l => new PurchaseOrderLineDto(l.ItemId, l.ItemCode, l.ItemName, l.Uom, l.Qty, l.Rate, l.Amount, l.WarehouseId,
                     r.GetValueOrDefault(l.ItemId), b.GetValueOrDefault(l.ItemId))).ToList(),
-                o.NetTotal, o.PercentOf(r), o.PercentOf(b), o.Remark, o.AgreementId, o.AgreementId is { } a ? agreementNumbers.GetValueOrDefault(a) : null);
+                o.NetTotal, o.PercentOf(r), o.PercentOf(b), o.Remark, o.AgreementId, o.AgreementId is { } a ? agreementNumbers.GetValueOrDefault(a) : null,
+                o.Lines.Any(l => goods.Contains(l.ItemId) && b.GetValueOrDefault(l.ItemId) > r.GetValueOrDefault(l.ItemId)));
         }).ToList();
     }
 }

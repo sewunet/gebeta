@@ -109,6 +109,25 @@ public sealed class Invoice : DocumentBase
         SupplierInvoiceNumber = string.IsNullOrWhiteSpace(number) ? null : number.Trim();
     }
 
+    /// <summary>
+    /// Who submitted this purchase invoice although it bills more than was received or ordered, or above the order rate, and when: the record an auditor
+    /// asks for.
+    /// </summary>
+    public string? MatchAcceptedBy { get; private set; }
+
+    public DateTimeOffset? MatchAcceptedAt { get; private set; }
+
+    public void AcceptMatchDifferences(string? user, DateTimeOffset at)
+    {
+        if (DocStatus != DocStatus.Draft || Kind != InvoiceKind.Purchase)
+        {
+            throw new DomainException("accounting.match_accept", "Differences with the order are accepted only when a purchase invoice is submitted.");
+        }
+
+        MatchAcceptedBy = string.IsNullOrWhiteSpace(user) ? "unknown" : user;
+        MatchAcceptedAt = at;
+    }
+
     public DateOnly DueDate { get; private set; }
     public IReadOnlyList<InvoiceLine> Lines => _lines;
     public decimal NetTotal { get; private set; }
@@ -510,6 +529,9 @@ public interface IInvoiceRepository
     /// supplier that carries the same supplier invoice number, ignoring case; null when there is none.
     /// </summary>
     Task<string?> SameSupplierInvoiceAsync(Guid companyId, Guid supplierId, string supplierInvoiceNumber, Guid? exceptId, bool submittedOnly, CancellationToken cancellationToken);
+
+    /// <summary>What submitted purchase invoices of an order billed per item (debit notes negative), leaving out <paramref name="exceptId"/>.</summary>
+    Task<IReadOnlyDictionary<Guid, decimal>> BilledAgainstOrderAsync(Guid companyId, string orderNumber, Guid? exceptId, CancellationToken cancellationToken);
 
     void Add(Invoice invoice);
     void Add(Payment payment);

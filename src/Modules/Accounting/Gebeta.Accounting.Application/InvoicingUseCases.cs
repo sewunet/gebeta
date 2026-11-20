@@ -1,3 +1,4 @@
+using System.Globalization;
 using Gebeta.Accounting.Contracts;
 using Gebeta.Accounting.Domain.Invoicing;
 using Gebeta.Accounting.Domain.Ledger;
@@ -29,7 +30,8 @@ public sealed record InvoiceLineInput(string Description, decimal Quantity, deci
 public sealed record CreateInvoiceCommand(InvoiceKind Kind, Guid CompanyId, Guid PartyId, DateOnly PostingDate, DateOnly? DueDate,
     IReadOnlyList<InvoiceLineInput> Lines, string? SupplierInvoiceNumber, bool CustomerWithholds = false, string? OrderReference = null) : ICommand<InvoiceDto>;
 
-public sealed record SubmitInvoiceCommand(Guid InvoiceId) : ICommand<InvoiceDto>;
+/// <param name="AcceptMatchDifferences">A purchase invoice that differs from its order and the goods received is submitted only with this, by someone allowed.</param>
+public sealed record SubmitInvoiceCommand(Guid InvoiceId, bool AcceptMatchDifferences = false) : ICommand<InvoiceDto>;
 
 public sealed record CancelInvoiceCommand(Guid InvoiceId) : ICommand<InvoiceDto>;
 
@@ -76,6 +78,7 @@ public sealed class InvoicingHandler(
     IItemDirectory items,
     ICompanyDirectory companies,
     ICustomerCredit credit,
+    InvoiceMatcher matcher,
     ICompanyAccess access,
     ICurrentUser currentUser,
     IAccountingNumbers numbers,
@@ -193,6 +196,21 @@ public sealed class InvoicingHandler(
                 .ConfigureAwait(false) is { IsFailure: true } over)
         {
             return over.Error!;
+        }
+
+        if (invoice is { Kind: InvoiceKind.Purchase, IsReturn: false, IsOpening: false, OrderReference: not null, DocStatus: DocStatus.Draft })
+        {
+            var match = await matcher.MatchAsync(invoice, cancellationToken).ConfigureAwait(false);
+            if (match.Result == InvoiceMatcher.Differences)
+            {
+                if (!command.AcceptMatchDifferences || !match.CanAccept)
+                {
+                    return Error.Validation($"{invoice.Name} differs from order {invoice.OrderReference}: {string.Join("; ", match.Problems)}. "
+                        + (match.CanAccept ? "Submit it accepting the differences, or correct it." : "Correct it, or ask someone allowed to accept the differences."));
+                }
+
+                invoice.AcceptMatchDifferences(currentUser.Username, clock.GetUtcNow());
+            }
         }
 
         if (invoice is { Kind: InvoiceKind.Purchase, IsReturn: false, SupplierInvoiceNumber: { } supplierNumber, DocStatus: DocStatus.Draft }
@@ -625,5 +643,101 @@ public sealed class InvoicingHandler(
             .Select(g => Row(g.Key, g.First().Invoice.PartyName, g.First().Invoice.PartyTin, g))
             .OrderByDescending(r => r.Total).ToList();
         return new AgeingReportDto(query.Kind.ToString(), query.AsOf, rows, Row(Guid.Empty, "Total", null, open));
+    }
+}
+
+/// <summary>An order as the three-way match needs it (from Buying, through a capability), and whether Buying is there to ask at all.</summary>
+public interface IPurchaseOrders
+{
+    bool Available { get; }
+
+    Task<OrderForMatch?> FindAsync(Guid companyId, string orderNumber, CancellationToken cancellationToken);
+}
+
+/// <param name="Status">Draft, Submitted or Cancelled.</param>
+public sealed record OrderForMatch(string Number, Guid SupplierId, string SupplierName, string Status, bool ReceiptsTracked,
+    IReadOnlyList<(Guid ItemId, string ItemCode, decimal Qty, decimal Rate, decimal ReceivedQty)> Lines);
+
+public sealed record GetInvoiceMatchQuery(Guid InvoiceId) : IQuery<InvoiceMatchDto>;
+
+/// <summary>
+/// The three-way match of a purchase invoice that names a purchase order (docs/requirements/competitive-features.md #10): goods billed up to what was
+/// received, services up to what was ordered, never above the order rate, from the order's own supplier.
+/// </summary>
+public sealed class InvoiceMatcher(IInvoiceRepository invoices, IPurchaseOrders orders, IItemDirectory items, ICompanyAccess access, IPermissionChecker permissions)
+    : IQueryHandler<GetInvoiceMatchQuery, InvoiceMatchDto>
+{
+    public const string NoOrder = "NoOrder";
+    public const string NotChecked = "NotChecked";
+    public const string Matched = "Matched";
+    public const string Differences = "Differences";
+
+    public async Task<Result<InvoiceMatchDto>> Handle(GetInvoiceMatchQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var invoice = await invoices.GetAsync(query.InvoiceId, cancellationToken).ConfigureAwait(false);
+        return invoice is null || !await access.CanAccessAsync(invoice.CompanyId, cancellationToken).ConfigureAwait(false)
+            ? Error.NotFound("Invoice", query.InvoiceId)
+            : await MatchAsync(invoice, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<InvoiceMatchDto> MatchAsync(Invoice invoice, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(invoice);
+        var canAccept = await permissions.HasPermissionAsync(InvoicingPermissions.AcceptMatchDifferences, cancellationToken).ConfigureAwait(false);
+        InvoiceMatchDto Result(string result, IReadOnlyList<string> problems, IReadOnlyList<InvoiceMatchLineDto> lines) =>
+            new(invoice.Id, invoice.OrderReference, result, problems, lines, canAccept, invoice.MatchAcceptedBy, invoice.MatchAcceptedAt);
+        if (invoice.Kind != InvoiceKind.Purchase || invoice.IsReturn || invoice.OrderReference is null)
+        {
+            return Result(NoOrder, [], []);
+        }
+
+        if (!orders.Available)
+        {
+            return Result(NotChecked, [], []);
+        }
+
+        var order = await orders.FindAsync(invoice.CompanyId, invoice.OrderReference, cancellationToken).ConfigureAwait(false);
+        if (order is null)
+        {
+            return Result(Differences, [$"order {invoice.OrderReference} was not found"], []);
+        }
+
+        var problems = new List<string>();
+        if (order.Status != "Submitted")
+        {
+            problems.Add($"order {order.Number} is {order.Status.ToLowerInvariant()}, not submitted");
+        }
+
+        if (order.SupplierId != invoice.PartyId)
+        {
+            problems.Add($"the order is from {order.SupplierName}, not {invoice.PartyName}");
+        }
+
+        var stock = (await items.ListAsync(invoice.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(i => i.Id, i => i.IsStockItem);
+        var billedBefore = await invoices.BilledAgainstOrderAsync(invoice.CompanyId, order.Number, invoice.Id, cancellationToken).ConfigureAwait(false);
+        var results = ThreeWayMatch.Check(
+            order.Lines.Select(l => new MatchOrderLine(l.ItemId, l.ItemCode, l.Qty, l.Rate, l.ReceivedQty, stock.GetValueOrDefault(l.ItemId, true))).ToList(),
+            billedBefore,
+            invoice.Lines.Where(l => l.ItemId is not null).Select(l => (l.ItemId!.Value, l.ItemCode, l.Quantity, l.Rate)),
+            order.ReceiptsTracked);
+        foreach (var r in results)
+        {
+            foreach (var issue in r.Issues)
+            {
+                problems.Add(issue switch
+                {
+                    MatchIssue.NotOnOrder => $"{r.ItemCode} is not on the order",
+                    MatchIssue.MoreThanReceived => string.Create(CultureInfo.InvariantCulture,
+                        $"{r.ItemCode}: billed {r.BilledBefore + r.InvoiceQty:0.###} in all, but {r.ReceivedQty:0.###} received"),
+                    MatchIssue.MoreThanOrdered => string.Create(CultureInfo.InvariantCulture, $"{r.ItemCode}: billed {r.BilledBefore + r.InvoiceQty:0.###} in all, but {r.OrderedQty:0.###} ordered"),
+                    _ => string.Create(CultureInfo.InvariantCulture, $"{r.ItemCode}: rate {r.InvoiceRate:N2} above the order's {r.OrderRate:N2}"),
+                });
+            }
+        }
+
+        return Result(problems.Count == 0 ? Matched : Differences, problems,
+            results.Select(r => new InvoiceMatchLineDto(r.ItemId, r.ItemCode, r.OrderedQty, r.OrderRate, r.ReceivedQty, r.BilledBefore, r.InvoiceQty, r.InvoiceRate,
+                r.AgainstReceipts, r.Limit, r.Issues.Select(i => i.ToString()).ToList())).ToList());
     }
 }

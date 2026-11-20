@@ -46,7 +46,8 @@ public sealed class BuyingModule : IErpModule
         services.AddOutboxDispatcher<BuyingDbContext>(Id, BuyingDbContext.SchemaName);
         context.Capabilities
             .UseWithFallback<IPurchaseReceiptLookup, NoReceipts>()
-            .UseWithFallback<IPurchaseBillingLookup, NoBilling>();
+            .UseWithFallback<IPurchaseBillingLookup, NoBilling>()
+            .Provide<IPurchaseOrderLookup, Persistence.PurchaseOrderLookup>();
         services.AddScoped<IOrderFulfilment, OrderFulfilment>();
 
         services.AddScoped<PurchaseOrderHandler>();

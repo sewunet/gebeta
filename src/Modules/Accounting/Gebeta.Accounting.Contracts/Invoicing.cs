@@ -6,7 +6,21 @@ public static class InvoicingPermissions
     public const string InvoicesCreate = "accounting.invoices.create";
     public const string InvoicesSubmit = "accounting.invoices.submit";
     public const string PaymentsCreate = "accounting.payments.create";
+
+    /// <summary>Submit a purchase invoice that bills more than was received or ordered, or above the order rate, accepting the differences (recorded on it).</summary>
+    public const string AcceptMatchDifferences = "accounting.invoices.accept-differences";
 }
+
+/// <param name="Issues">NotOnOrder, MoreThanReceived, MoreThanOrdered, RateAboveOrder.</param>
+/// <param name="AgainstReceipts">Goods with receipts tracked: limited to what was received; otherwise to what was ordered.</param>
+public sealed record InvoiceMatchLineDto(Guid ItemId, string ItemCode, decimal OrderedQty, decimal OrderRate, decimal ReceivedQty, decimal BilledBefore, decimal InvoiceQty,
+    decimal InvoiceRate, bool AgainstReceipts, decimal Limit, IReadOnlyList<string> Issues);
+
+/// <summary>A purchase invoice checked against its order and the goods received (three-way match).</summary>
+/// <param name="Result">NoOrder (the invoice names none), NotChecked (Buying is not installed), Matched or Differences.</param>
+/// <param name="Problems">Plain-language differences, the order's own first (not found, not submitted, another supplier), then per item.</param>
+public sealed record InvoiceMatchDto(Guid InvoiceId, string? OrderNumber, string Result, IReadOnlyList<string> Problems, IReadOnlyList<InvoiceMatchLineDto> Lines,
+    bool CanAccept, string? AcceptedBy, DateTimeOffset? AcceptedAt);
 
 public sealed record InvoiceLineDto(string Description, decimal Quantity, decimal Rate, decimal Amount, string AccountCode, bool IsService, bool VatApplicable,
     Guid? ItemId = null, string? ItemCode = null);

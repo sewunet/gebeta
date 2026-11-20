@@ -19,7 +19,7 @@ public sealed record PurchaseOrderLineDto(Guid ItemId, string ItemCode, string I
 /// <param name="State">Draft, ToReceiveAndBill, ToReceive, ToBill, Completed, Closed or Cancelled.</param>
 public sealed record PurchaseOrderDto(Guid Id, string? Number, Guid CompanyId, Guid SupplierId, string SupplierName, DateOnly OrderDate, DateOnly RequiredBy, string Status,
     string State, IReadOnlyList<PurchaseOrderLineDto> Lines, decimal NetTotal, decimal PercentReceived, decimal PercentBilled, string? Remark,
-    Guid? AgreementId = null, string? AgreementNumber = null);
+    Guid? AgreementId = null, string? AgreementNumber = null, bool BilledBeyondReceived = false);
 
 public sealed record AgreementLineDto(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Rate, decimal? PlannedQty, decimal CalledQty, decimal CalledAmount,
     decimal? RemainingQty);
@@ -53,4 +53,21 @@ public interface IPurchaseReceiptLookup
 public interface IPurchaseBillingLookup
 {
     Task<IReadOnlyDictionary<string, IReadOnlyList<OrderedItemQty>>> BilledAsync(Guid companyId, IReadOnlyCollection<string> orderNumbers, CancellationToken cancellationToken);
+}
+
+/// <summary>A line of a purchase order with what has been received against it.</summary>
+public sealed record PurchaseOrderMatchLine(Guid ItemId, string ItemCode, decimal Qty, decimal Rate, decimal ReceivedQty);
+
+/// <param name="Status">Draft, Submitted or Cancelled.</param>
+/// <param name="ReceiptsTracked">False when Stock is not installed, so nothing can have been received: the invoice is then checked against the order only.</param>
+public sealed record PurchaseOrderMatch(Guid OrderId, string Number, Guid SupplierId, string SupplierName, string Status, bool IsClosed, bool ReceiptsTracked,
+    IReadOnlyList<PurchaseOrderMatchLine> Lines);
+
+/// <summary>
+/// A purchase order by its number, with what was received, for the check of a supplier invoice against the order and the goods received (three-way
+/// match, docs/requirements/competitive-features.md #10). Provided by Buying; without Buying no order is known.
+/// </summary>
+public interface IPurchaseOrderLookup
+{
+    Task<PurchaseOrderMatch?> FindAsync(Guid companyId, string orderNumber, CancellationToken cancellationToken);
 }

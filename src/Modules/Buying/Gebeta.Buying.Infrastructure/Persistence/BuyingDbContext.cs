@@ -105,6 +105,9 @@ internal sealed class PurchaseOrderRepository(BuyingDbContext db) : IPurchaseOrd
 
     public void Add(PurchaseOrder order) => db.PurchaseOrders.Add(order);
 
+    public Task<PurchaseOrder?> FindByNumberAsync(Guid companyId, string number, CancellationToken cancellationToken) =>
+        db.PurchaseOrders.AsNoTracking().FirstOrDefaultAsync(o => o.CompanyId == companyId && o.Name == number, cancellationToken);
+
     public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<PurchaseOrder>>> CalledOffAsync(IReadOnlyCollection<Guid> agreementIds, CancellationToken cancellationToken)
     {
         if (agreementIds.Count == 0)
@@ -125,6 +128,8 @@ internal sealed class OrderFulfilment(
     [FromKeyedServices(BuyingModule.Id)] IPurchaseReceiptLookup receipts,
     [FromKeyedServices(BuyingModule.Id)] IPurchaseBillingLookup billing) : IOrderFulfilment
 {
+    public bool ReceiptsTracked => receipts is not NoReceipts;
+
     public Task<IReadOnlyDictionary<string, IReadOnlyList<OrderedItemQty>>> ReceivedAsync(Guid companyId, IReadOnlyCollection<string> orders, CancellationToken cancellationToken) =>
         receipts.ReceivedAsync(companyId, orders, cancellationToken);
 
@@ -160,5 +165,24 @@ internal sealed class BuyingDbContextDesignTimeFactory : IDesignTimeDbContextFac
         var options = new DbContextOptionsBuilder<BuyingDbContext>();
         BuyingDbContext.Configure(options, "Host=localhost;Port=5434;Database=gebeta;Username=gebeta");
         return new BuyingDbContext(options.Options);
+    }
+}
+
+/// <summary>An order and what Stock received against it, for Accounting's check of supplier invoices (three-way match).</summary>
+internal sealed class PurchaseOrderLookup(IPurchaseOrderRepository orders, IOrderFulfilment fulfilment,
+    [FromKeyedServices(BuyingModule.Id)] IPurchaseReceiptLookup receipts) : IPurchaseOrderLookup
+{
+    public async Task<PurchaseOrderMatch?> FindAsync(Guid companyId, string orderNumber, CancellationToken cancellationToken)
+    {
+        var order = await orders.FindByNumberAsync(companyId, orderNumber.Trim(), cancellationToken).ConfigureAwait(false);
+        if (order is null)
+        {
+            return null;
+        }
+
+        var received = (await fulfilment.ReceivedAsync(companyId, [order.Name!], cancellationToken).ConfigureAwait(false)).GetValueOrDefault(order.Name!) ?? [];
+        var byItem = received.GroupBy(q => q.ItemId).ToDictionary(g => g.Key, g => g.Sum(q => q.Qty));
+        return new PurchaseOrderMatch(order.Id, order.Name!, order.SupplierId, order.SupplierName, order.DocStatus.ToString(), order.IsClosed, receipts is not NoReceipts,
+            order.Lines.Select(l => new PurchaseOrderMatchLine(l.ItemId, l.ItemCode, l.Qty, l.Rate, byItem.GetValueOrDefault(l.ItemId))).ToList());
     }
 }

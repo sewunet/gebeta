@@ -96,9 +96,12 @@ public static class AccountingEndpoints
                 return result.IsSuccess ? Results.Created($"/api/accounting/invoices/{result.Value.Id}", result.Value) : result.ToHttp();
             })
             .WithName("CreateInvoice").RequirePermission(InvoicingPermissions.InvoicesCreate);
-        acc.MapPost("/invoices/{id:guid}/submit", async (Guid id, ICommandHandler<SubmitInvoiceCommand, InvoiceDto> h, CancellationToken ct) =>
-                (await h.Handle(new SubmitInvoiceCommand(id), ct).ConfigureAwait(false)).ToHttp())
+        acc.MapPost("/invoices/{id:guid}/submit", async (Guid id, bool? acceptMatchDifferences, ICommandHandler<SubmitInvoiceCommand, InvoiceDto> h, CancellationToken ct) =>
+                (await h.Handle(new SubmitInvoiceCommand(id, acceptMatchDifferences == true), ct).ConfigureAwait(false)).ToHttp())
             .WithName("SubmitInvoice").RequirePermission(InvoicingPermissions.InvoicesSubmit);
+        acc.MapGet("/invoices/{id:guid}/match", async (Guid id, IQueryHandler<GetInvoiceMatchQuery, InvoiceMatchDto> h, CancellationToken ct) =>
+                (await h.Handle(new GetInvoiceMatchQuery(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("GetInvoiceMatch").RequirePermission(InvoicingPermissions.InvoicesRead);
         acc.MapPut("/invoices/{id:guid}/supplier-invoice-number", async (Guid id, SupplierInvoiceNumberBody body, ICommandHandler<SetSupplierInvoiceNumberCommand, InvoiceDto> h,
                 CancellationToken ct) =>
                 (await h.Handle(new SetSupplierInvoiceNumberCommand(id, body.SupplierInvoiceNumber), ct).ConfigureAwait(false)).ToHttp())

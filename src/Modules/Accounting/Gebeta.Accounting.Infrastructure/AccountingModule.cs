@@ -51,7 +51,11 @@ public sealed class AccountingModule : IErpModule
         services.AddScoped<ICustomerExposureSource, Persistence.UnpaidInvoicesExposure>(); // unpaid sales invoices count against the credit limit
         context.Capabilities.Provide<Gebeta.Buying.Contracts.IPurchaseBillingLookup, AccountingPurchaseBilling>()
             .Provide<Gebeta.Selling.Contracts.ISalesBillingLookup, AccountingSalesBilling>()
-            .Provide<Gebeta.Selling.Contracts.ISalesVatRate, AccountingSalesVatRate>();
+            .Provide<Gebeta.Selling.Contracts.ISalesVatRate, AccountingSalesVatRate>()
+            .UseWithFallback<Gebeta.Buying.Contracts.IPurchaseOrderLookup, NoPurchaseOrders>();
+        services.AddScoped<IPurchaseOrders, PurchaseOrdersFromBuying>();
+        services.AddScoped<InvoiceMatcher>();
+        services.AddScoped<IQueryHandler<GetInvoiceMatchQuery, InvoiceMatchDto>>(sp => sp.GetRequiredService<InvoiceMatcher>());
         var accountingOptions = new AccountingOptions();
         context.Configuration.GetSection(AccountingOptions.Section).Bind(accountingOptions);
         services.AddSingleton(accountingOptions);

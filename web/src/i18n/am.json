@@ -75,7 +75,8 @@
     "save": "አስቀምጥ",
     "cancel": "ተው",
     "noCompany": "መጀመሪያ ኩባንያ ይምረጡ።",
-    "error": "ስህተት ተፈጥሯል"
+    "error": "ስህተት ተፈጥሯል",
+    "close": "ዝጋ"
   },
   "calendar": {
     "Ethiopian": "ኢትዮጵያዊ",
@@ -526,7 +527,11 @@
     "accountSaved": "{{name}} ተጨምሯል።"
   },
   "shell": {
-    "menu": "ዝርዝር"
+    "menu": "ምናሌ",
+    "mainNav": "ዋና ማውጫ",
+    "collapse": "ምናሌውን አሳንስ",
+    "expand": "ምናሌውን አስፋ",
+    "skip": "ወደ ይዘቱ እለፍ"
   },
   "tiles": {
     "workOrders": "የምርት ትዕዛዞች፣ ዕቅድና ትክክለኛ",

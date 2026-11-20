@@ -75,7 +75,8 @@
     "save": "Save",
     "cancel": "Cancel",
     "noCompany": "Choose a company first.",
-    "error": "Something went wrong"
+    "error": "Something went wrong",
+    "close": "Close"
   },
   "calendar": {
     "Ethiopian": "Ethiopian",
@@ -526,7 +527,11 @@
     "accountSaved": "{{name}} added."
   },
   "shell": {
-    "menu": "Menu"
+    "menu": "Menu",
+    "mainNav": "Main navigation",
+    "collapse": "Collapse menu",
+    "expand": "Expand menu",
+    "skip": "Skip to content"
   },
   "tiles": {
     "workOrders": "Production orders, plan against actual",

@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../../app/context";
 import { api, post } from "../../../lib/api";
@@ -19,6 +19,13 @@ export function JournalCreate() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [lines, setLines] = useState<Line[]>([emptyLine(), emptyLine()]);
+  // Copying a manual journal (a monthly accrual or reclassification): same accounts, amounts, descriptions and cost centres, dated today.
+  const { copy } = useSearch({ from: "/accounting/journals/new" });
+  const source = useQuery({ queryKey: ["journal", copy], queryFn: () => api<JournalEntryDto>(`/api/accounting/journals/${copy}`), enabled: !!copy });
+  useEffect(() => {
+    if (source.data) setLines(source.data.lines.map((l) => ({ accountCode: l.accountCode, debit: l.debit ? String(l.debit) : "", credit: l.credit ? String(l.credit) : "",
+      description: l.description ?? "", costCenterId: l.costCenterId ?? "" })));
+  }, [source.data]);
   const centers = useCostCenters();
   // The column only shows once the company has more than its Main cost centre; a line without one is Main.
   const choosable = (centers.data ?? []).filter((c) => c.isActive && !c.isMain);
@@ -64,12 +71,13 @@ export function JournalCreate() {
         <button className="secondary" onClick={() => void navigate({ to: "/accounting/journals" })}>{t("common.cancel")}</button>
       </>}
     >
+      {source.data && <MessageStrip tone="information">{t("copy.from", { number: source.data.number ?? "" })}</MessageStrip>}
       <form id="journal-create" onSubmit={onSubmit}>
         <section className="object-section">
           <h2>{t("ui.general")}</h2>
           <div className="form-columns">
             <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><input type="date" name="postingDate" defaultValue={todayIso()} required /></label>
-            <label>{t("acc.remark")}<span className="required" aria-hidden>*</span><input name="remark" required /></label>
+            <label>{t("acc.remark")}<span className="required" aria-hidden>*</span><input name="remark" required key={source.data?.id ?? "new"} defaultValue={source.data?.remark ?? ""} /></label>
           </div>
         </section>
         <section className="object-section">

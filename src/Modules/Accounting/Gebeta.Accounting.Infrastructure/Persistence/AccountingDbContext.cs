@@ -344,6 +344,20 @@ internal sealed class InvoiceRepository(AccountingDbContext db) : Gebeta.Account
         await db.Set<Gebeta.Accounting.Domain.Invoicing.Invoice>().AsNoTracking()
             .Where(i => i.CompanyId == companyId && i.PartyId == partyId && i.PostingDate <= to).ToListAsync(cancellationToken).ConfigureAwait(false);
 
+    public async Task<string?> SameSupplierInvoiceAsync(Guid companyId, Guid supplierId, string supplierInvoiceNumber, Guid? exceptId, bool submittedOnly,
+        CancellationToken cancellationToken)
+    {
+        // One supplier's numbers are few enough to compare here, ignoring case and surrounding spaces.
+        var number = supplierInvoiceNumber.Trim();
+        var candidates = await db.Set<Gebeta.Accounting.Domain.Invoicing.Invoice>().AsNoTracking()
+            .Where(i => i.CompanyId == companyId && i.PartyId == supplierId && i.Kind == Gebeta.Accounting.Domain.Invoicing.InvoiceKind.Purchase && !i.IsReturn
+                && i.Id != exceptId && i.SupplierInvoiceNumber != null
+                && (submittedOnly ? i.DocStatus == DocStatus.Submitted : i.DocStatus != DocStatus.Cancelled))
+            .Select(i => new { i.Name, i.SupplierInvoiceNumber }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var found = candidates.FirstOrDefault(i => string.Equals(i.SupplierInvoiceNumber!.Trim(), number, StringComparison.OrdinalIgnoreCase));
+        return found is null ? null : found.Name ?? "a draft";
+    }
+
     public async Task<IReadOnlyList<Gebeta.Accounting.Domain.Invoicing.Payment>> PaymentsForPartyAsync(Guid companyId, Guid partyId, DateOnly to, CancellationToken cancellationToken) =>
         await db.Set<Gebeta.Accounting.Domain.Invoicing.Payment>().AsNoTracking()
             .Where(p => p.CompanyId == companyId && p.PartyId == partyId && p.PostingDate <= to).ToListAsync(cancellationToken).ConfigureAwait(false);

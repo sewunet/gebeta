@@ -486,6 +486,12 @@ public interface IInvoiceRepository
 
     /// <summary>Every payment to or from one party dated up to <paramref name="to"/>, any status.</summary>
     Task<IReadOnlyList<Payment>> PaymentsForPartyAsync(Guid companyId, Guid partyId, DateOnly to, CancellationToken cancellationToken);
+    /// <summary>
+    /// The number of another purchase invoice (not a debit note, not cancelled; only submitted ones when <paramref name="submittedOnly"/>) from this
+    /// supplier that carries the same supplier invoice number, ignoring case; null when there is none.
+    /// </summary>
+    Task<string?> SameSupplierInvoiceAsync(Guid companyId, Guid supplierId, string supplierInvoiceNumber, Guid? exceptId, bool submittedOnly, CancellationToken cancellationToken);
+
     void Add(Invoice invoice);
     void Add(Payment payment);
 }

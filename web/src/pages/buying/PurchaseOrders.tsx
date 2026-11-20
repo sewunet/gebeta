@@ -90,7 +90,9 @@ export function PurchaseOrderCreate() {
   const parties = useParties();
   const items = useItems();
   const warehouses = useWarehouses();
-  const { agreement: agreementId, reorder } = useSearch({ from: "/buying/orders/new" });
+  const { agreement: agreementId, reorder, copy } = useSearch({ from: "/buying/orders/new" });
+  // Copying an order: same supplier, items, quantities, rates and warehouses; dated today, and not as a call-off of the agreement the original drew on.
+  const source = usePurchaseOrder(copy);
   const agreement = useBlanketAgreement(agreementId);
   // From the reorder list: "itemId~qty~warehouseId" per line, comma separated; the buyer picks the supplier and enters the rates.
   const [lines, setLines] = useState<Line[]>(() => {
@@ -103,6 +105,9 @@ export function PurchaseOrderCreate() {
   useEffect(() => {
     if (agreement.data) setLines(agreement.data.lines.map((l) => ({ itemId: l.itemId, qty: "", rate: String(l.rate), warehouseId: "" })));
   }, [agreedId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (source.data) setLines(source.data.lines.map((l) => ({ itemId: l.itemId, qty: String(l.qty), rate: String(l.rate), warehouseId: l.warehouseId ?? "" })));
+  }, [source.data]);
   const create = useMutation({
     mutationFn: (body: object) => post<PurchaseOrderDto>("/api/buying/purchase-orders", body),
     onSuccess: (o) => { void queryClient.invalidateQueries({ queryKey: ["purchase-orders"] }); void navigate({ to: "/buying/orders/$id", params: { id: o.id } }); },
@@ -135,7 +140,7 @@ export function PurchaseOrderCreate() {
           <h2>{t("ui.general")}</h2>
           <div className="form-columns">
             <label>{t("inv.supplier")}<span className="required" aria-hidden>*</span>
-              <select name="supplierId" required defaultValue={agreement.data?.supplierId ?? ""} key={agreedId ?? "free"}>
+              <select name="supplierId" required defaultValue={agreement.data?.supplierId ?? source.data?.supplierId ?? ""} key={agreedId ?? source.data?.id ?? "free"}>
                 <option value="" disabled>—</option>
                 {parties.data?.filter((p) => p.type !== "Customer").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
@@ -147,6 +152,7 @@ export function PurchaseOrderCreate() {
         </section>
         <section className="object-section">
           <h2>{t("ui.lines")}</h2>
+          {source.data && !agreement.data && <MessageStrip tone="information">{t("copy.from", { number: source.data.number ?? "" })}</MessageStrip>}
           {reorder && !agreement.data && <MessageStrip tone="information">{t("stock.reorder.fromReorder")}</MessageStrip>}
           {agreement.data && <MessageStrip tone="information">{t("buy.agr.agreement")} {agreement.data.number}: {t("buy.agr.orderHint")}</MessageStrip>}
           <table className="table edit-table">
@@ -207,6 +213,7 @@ export function PurchaseOrderDetail() {
         { label: t("buy.requiredBy"), value: formatDate(o.requiredBy, me.calendar, am), tone: open && o.requiredBy < todayIso() && o.percentReceived < 100 ? "negative" : undefined },
       ]}
       actions={<>
+        {can(me, "buying.orders.create") && <Link to="/buying/orders/new" search={{ copy: o.id }} className="button secondary">{t("copy.action")}</Link>}
         {o.status === "Draft" && can(me, "buying.orders.submit") && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
         {open && o.percentReceived < 100 && has("stock") && can(me, "stock.entries.create") &&
           <button onClick={() => void navigate({ to: "/stock/entries/new", search: { purpose: "Receipt", po: o.id } })}>{t("buy.receive")}</button>}

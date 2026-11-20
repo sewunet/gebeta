@@ -80,6 +80,8 @@ export function InvoiceDetail() {
           { label: t("inv.dueDate"), value: date(inv.dueDate) },
         ]}
         actions={<>
+          {!inv.isReturn && !inv.isOpening && can(me, "accounting.invoices.create") &&
+            <Link to="/accounting/invoices/new" search={{ kind: inv.kind, copy: inv.id }} className="button secondary">{t("copy.action")}</Link>}
           {inv.status === "Draft" && can(me, "accounting.invoices.submit") && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
           {payable && can(me, "accounting.payments.create") && <button onClick={() => setDialog("pay")}>{t(sales ? "inv.receive" : "inv.pay")}</button>}
           {payable && !inv.isOpening && can(me, "accounting.invoices.create") && <button className="secondary" onClick={() => setDialog("return")}>{t(sales ? "inv.creditNote" : "inv.debitNote")}</button>}

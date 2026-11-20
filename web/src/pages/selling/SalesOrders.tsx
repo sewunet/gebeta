@@ -1,6 +1,6 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post } from "../../lib/api";
@@ -93,6 +93,14 @@ export function SalesOrderCreate() {
   const warehouses = useWarehouses();
   const [lines, setLines] = useState<Line[]>([{ itemId: "", qty: "", rate: "", warehouseId: "" }]);
   const [customerId, setCustomerId] = useState("");
+  // Copying an order: same customer, items, quantities, rates and warehouses; dated today.
+  const { copy } = useSearch({ from: "/selling/orders/new" });
+  const source = useSalesOrder(copy);
+  useEffect(() => {
+    if (!source.data) return;
+    setCustomerId(source.data.customerId);
+    setLines(source.data.lines.map((l) => ({ itemId: l.itemId, qty: String(l.qty), rate: String(l.rate), warehouseId: l.warehouseId ?? "" })));
+  }, [source.data]);
   const create = useMutation({
     mutationFn: (body: object) => post<SalesOrderDto>("/api/selling/sales-orders", body),
     onSuccess: (o) => { void queryClient.invalidateQueries({ queryKey: ["sales-orders"] }); void navigate({ to: "/selling/orders/$id", params: { id: o.id } }); },
@@ -120,6 +128,7 @@ export function SalesOrderCreate() {
         <button className="secondary" onClick={() => void navigate({ to: "/selling/orders" })}>{t("common.cancel")}</button>
       </>}
     >
+      {source.data && <MessageStrip tone="information">{t("copy.from", { number: source.data.number ?? "" })}</MessageStrip>}
       <form id="po-create" onSubmit={onSubmit}>
         <section className="object-section">
           <h2>{t("ui.general")}</h2>
@@ -196,6 +205,7 @@ export function SalesOrderDetail() {
         { label: t("sell.deliveryDate"), value: formatDate(o.deliveryDate, me.calendar, am), tone: open && o.deliveryDate < todayIso() && o.percentDelivered < 100 ? "negative" : undefined },
       ]}
       actions={<>
+        {can(me, "selling.orders.create") && <Link to="/selling/orders/new" search={{ copy: o.id }} className="button secondary">{t("copy.action")}</Link>}
         {o.status === "Draft" && can(me, "selling.orders.submit") && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
         {open && o.percentDelivered < 100 && has("stock") && can(me, "stock.entries.create") &&
           <button onClick={() => void navigate({ to: "/stock/entries/new", search: { purpose: "Issue", so: o.id } })}>{t("sell.deliver")}</button>}

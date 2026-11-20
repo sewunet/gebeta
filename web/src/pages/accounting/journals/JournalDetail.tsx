@@ -48,6 +48,8 @@ export function JournalDetail() {
       ]}
       actions={<>
         <Link to="/accounting/journals/$id/voucher" params={{ id: j.id }} className="button secondary">{t("voucher.print")}</Link>
+        {j.source === "Manual" && can(me, "accounting.journals.create") &&
+          <Link to="/accounting/journals/new" search={{ copy: j.id }} className="button secondary">{t("copy.action")}</Link>}
         {j.status === "Draft" && can(me, "accounting.journals.submit") && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
         {j.status === "Submitted" && CANCELLABLE.includes(j.source) && can(me, "accounting.journals.cancel") &&
           <button className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}

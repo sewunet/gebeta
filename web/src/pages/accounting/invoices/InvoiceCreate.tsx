@@ -18,7 +18,10 @@ export function InvoiceCreate() {
   const { t } = useTranslation();
   const { company } = useSession();
   const navigate = useNavigate();
-  const { kind, po, so } = useSearch({ from: "/accounting/invoices/new" });
+  const { kind, po, so, copy } = useSearch({ from: "/accounting/invoices/new" });
+  // Copying: same party and lines, dated today. Not copied: the supplier's invoice number (each tax invoice is recorded once), the order it billed,
+  // the due date and the withholding receipt; VAT and withholding are worked out again on save from the party as it is now.
+  const source = useQuery({ queryKey: ["invoice", copy], queryFn: () => api<InvoiceDto>(`/api/accounting/invoices/${copy}`), enabled: !!copy });
   const order = usePurchaseOrder(po);
   const salesOrder = useSalesOrder(so);
   const [partyId, setPartyId] = useState("");
@@ -44,6 +47,12 @@ export function InvoiceCreate() {
       itemId: l.itemId, description: l.itemName, quantity: String(l.qty - l.billedQty), rate: String(l.rate), accountCode: "4100", isService: false, vatApplicable: true,
     })));
   }, [salesOrder.data]);
+  useEffect(() => {
+    if (!source.data) return;
+    setPartyId(source.data.partyId);
+    setLines(source.data.lines.map((l) => ({ itemId: l.itemId ?? "", description: l.description, quantity: String(l.quantity), rate: String(l.rate),
+      accountCode: l.accountCode, isService: l.isService, vatApplicable: l.vatApplicable })));
+  }, [source.data]);
   const refresh = useInvoiceRefresh();
   const accounts = useQuery({
     queryKey: ["accounts", company?.id],
@@ -89,6 +98,7 @@ export function InvoiceCreate() {
       </>}
     >
       {order.data && <MessageStrip tone="information">{t("buy.billingAgainst", { number: order.data.number, supplier: order.data.supplierName })}</MessageStrip>}
+      {source.data && <MessageStrip tone="information">{t("copy.from", { number: source.data.number })}{!sales && <> {t("copy.supplierNumber")}</>}</MessageStrip>}
       {salesOrder.data && <MessageStrip tone="information">{t("sell.invoicingAgainst", { number: salesOrder.data.number, customer: salesOrder.data.customerName })}</MessageStrip>}
       <form id="invoice-create" onSubmit={onSubmit}>
         <section className="object-section">
@@ -103,7 +113,7 @@ export function InvoiceCreate() {
             <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><input type="date" name="postingDate" defaultValue={todayIso()} required /></label>
             <label>{t("inv.dueDate")}<input type="date" name="dueDate" /></label>
             {sales
-              ? <label className="check"><input type="checkbox" name="customerWithholds" /> {t("inv.customerWithholds")}</label>
+              ? <label className="check"><input type="checkbox" name="customerWithholds" key={source.data?.id ?? "new"} defaultChecked={(source.data?.withholdingAmount ?? 0) > 0} /> {t("inv.customerWithholds")}</label>
               : <label>{t("inv.supplierInvoiceNumber")}<input name="supplierInvoiceNumber" /></label>}
           </div>
         </section>

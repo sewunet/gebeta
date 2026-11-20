@@ -1023,6 +1023,11 @@
     "pension": "Pension number",
     "mainDefault": "Main (default)"
   },
+  "copy": {
+    "action": "Copy",
+    "from": "Copied from {{number}}: check the date, quantities and rates before saving.",
+    "supplierNumber": "Enter the supplier's invoice number from the new tax invoice; each one is recorded only once, so its VAT is claimed once."
+  },
   "credit": {
     "limit": "Credit limit",
     "noLimit": "No limit",

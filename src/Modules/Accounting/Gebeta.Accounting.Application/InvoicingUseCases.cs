@@ -97,6 +97,13 @@ public sealed class InvoicingHandler(
 {
     public const string WithholdingReceiptType = "Withholding Receipt";
 
+    /// <summary>
+    /// One supplier's tax invoice is recorded once: entering it twice would claim its input VAT twice in the VAT declaration to the Ministry of Revenue
+    /// (and pay it twice).
+    /// </summary>
+    private static Error SupplierInvoiceTaken(string number, string supplier, string existing) =>
+        Error.Validation($"{supplier}'s invoice {number} is already recorded as {existing}; a supplier's tax invoice can be recorded only once (its input VAT is claimed once).");
+
     public async Task<Result<InvoiceDto>> Handle(CreateInvoiceCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -122,6 +129,12 @@ public sealed class InvoicingHandler(
         if (bad is not null)
         {
             return Error.Validation($"Account {bad.AccountCode} is not a postable account of this company.");
+        }
+
+        if (command.Kind == InvoiceKind.Purchase && !string.IsNullOrWhiteSpace(command.SupplierInvoiceNumber)
+            && await invoices.SameSupplierInvoiceAsync(command.CompanyId, party.Id, command.SupplierInvoiceNumber, null, false, cancellationToken).ConfigureAwait(false) is { } taken)
+        {
+            return SupplierInvoiceTaken(command.SupplierInvoiceNumber.Trim(), party.Name, taken);
         }
 
         var itemCodes = new Dictionary<Guid, string>();
@@ -176,6 +189,12 @@ public sealed class InvoicingHandler(
                 .ConfigureAwait(false) is { IsFailure: true } over)
         {
             return over.Error!;
+        }
+
+        if (invoice is { Kind: InvoiceKind.Purchase, IsReturn: false, SupplierInvoiceNumber: { } supplierNumber, DocStatus: DocStatus.Draft }
+            && await invoices.SameSupplierInvoiceAsync(invoice.CompanyId, invoice.PartyId, supplierNumber, invoice.Id, true, cancellationToken).ConfigureAwait(false) is { } used)
+        {
+            return SupplierInvoiceTaken(supplierNumber, invoice.PartyName, used);
         }
 
         try

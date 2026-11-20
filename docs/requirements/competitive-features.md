@@ -610,6 +610,27 @@ against the same span of FY 2018 (8 Jul – 9 Dec 2025).
   sales invoice*).
 - **Effort: S.** It is front-end prefill plus a "copied from" reference.
 
+> **Built (step 66).** **Copy** on a sales or purchase invoice, a sales or purchase order and a manual journal
+> opens the create page (`?copy=<id>`) with the same party, lines, accounts, rates, warehouses and cost centres,
+> dated today, with a note "Copied from …" to check the date, quantities and rates. Credit and debit notes, opening
+> invoices and journals made by other documents (invoices, payroll, cash) cannot be copied.
+>
+> Made for Ethiopian invoices:
+> - **Not copied:** the supplier's invoice number, the order the original billed, the due date (30 days again) and
+>   the withholding receipt. VAT and withholding are worked out again on save from the party as it is now (a
+>   supplier who has since registered for VAT gets VAT; the TIN printed is the current one). "Customer withholds"
+>   is ticked when the original had withholding.
+> - **A supplier's tax invoice is recorded once:** the server now refuses a purchase invoice whose supplier invoice
+>   number (ignoring case and spaces) is already on another draft or submitted invoice of the same supplier, and
+>   checks again on submit; a cancelled one frees the number. Recording it twice would claim its input VAT twice in
+>   the VAT declaration to the Ministry of Revenue, and pay it twice. Another supplier may use the same number.
+>
+> **Not built:** the "copied from" link is not stored on the new document (the change history shows who created
+> it); a copied purchase invoice keeps 2150 on stock lines, which only clears against goods received; copying many
+> documents at once (recurring documents are #9); making the supplier invoice number required on purchase
+> invoices with VAT (needed for the input VAT claim; **VERIFY** with the customer's accountant before enforcing).
+> English and Amharic texts; not opened in a browser by the author.
+
 ### 9. Recurring journals and invoices (M, value 4)
 
 - **Feature:** save a journal or invoice as a template with a frequency (monthly by Ethiopian or Gregorian

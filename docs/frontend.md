@@ -56,6 +56,9 @@
 > **Credit limits** (step 65): the limit and a Credit section on the customer page (edited only with
 > `core.parties.credit-control`); `CreditWarning` (`src/app/credit.tsx`) on new and draft sales orders and draft sales
 > invoices.
+>
+> **Copy** (step 66): `?copy=<id>` on the invoice, sales order, purchase order and journal create pages fills them
+> from the original (see docs/requirements/competitive-features.md #8 for what is left out).
 > Data hooks shared between screens (parties, items, warehouses, bank accounts, cashiers, orders) live in
 > `src/lib/queries.ts`; screens never import each other.
 

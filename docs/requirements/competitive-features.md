@@ -652,6 +652,42 @@ against the same span of FY 2018 (8 Jul – 9 Dec 2025).
 - **Effort: M.** It needs a new template table and a generator. Ethiopian month arithmetic already exists in
   `EthiopianDate`.
 
+> **Built (step 67).** `RecurringDocument` (`accounting.recurring_document`) and `/api/accounting/recurring`
+> (list with the dates due, get, create, update, pause, resume, delete, and `POST /generate {companyId, asOf,
+> templateIds}`), with the permissions `accounting.recurring.read` and `.manage`. Making the drafts also needs the
+> right to create journals or invoices. Web: **Repeat** on a manual journal or a sales or purchase invoice saves it
+> as a template with a schedule; Accounting, **Recurring documents** (`/accounting/recurring`) lists what is due
+> (ticked, made as drafts in one click) and every template; each template has a page to change its schedule,
+> pause, resume or delete it.
+>
+> Made for Ethiopian companies:
+> - **Ethiopian months by default:** day 1–30 of each month (every Ethiopian month has 30 days, so no month lacks
+>   the day). Pagume is never a month of its own, as in the fiscal periods: the entry after day 30 of Nehase is day
+>   30 of Meskerem. Quarterly and yearly schedules started on Hamle 1 follow the fiscal year (Hamle, Tikimt, Tir,
+>   Miyazia). Gregorian months are a choice; a day the month lacks (31, or 29–30 in February) becomes its last day.
+> - **The month in the text:** `{month}` in a description or remark becomes the period ("Office rent Hidar 2019",
+>   or "November 2026" for a Gregorian schedule), so a landlord's or customer's invoice says which month it is for.
+>   Repeat adds it by default.
+> - **Taxes as on any invoice:** the drafts go through the ordinary invoice handler, so 15% VAT (when the seller is
+>   VAT-registered) and withholding (3% on goods above 10,000 birr and services above 3,000, e.g. rent) are worked
+>   out on each one from the party as it is then.
+> - **The supplier's invoice number comes later:** a recurring purchase invoice is made before the landlord's or
+>   supplier's tax invoice arrives, so a draft purchase invoice now takes its number
+>   (`PUT /invoices/{id}/supplier-invoice-number`, with the once-per-supplier check of step 66).
+> - **Alert:** the condition `accounting.recurring-due` reminds the rule's people of each template and date due,
+>   up to 30 days ahead (the threshold), once per month, and clears when the draft is made.
+>
+> Differences and limits:
+> - **Drafts, never posted:** each draft is checked and submitted by hand. A month missed is made too (up to 12 at
+>   a time), oldest first; a template that fails (a closed period, an account made a group) stops at that date and
+>   says why, and the others go on.
+> - **Lines are not edited on the template:** to change the amount or accounts, correct a document and Repeat it
+>   (then delete the old template); the schedule, name, remark and days to pay can be changed.
+> - **Not built:** a template link on the documents made (the list shows the last number); depreciation (waits for
+>   Assets); recurring sales orders; a reminder by email or SMS; changing the rate on a set date (rent increases
+>   written into a lease).
+>   English and Amharic texts; not opened in a browser by the author.
+
 ### 10. Purchase invoice check against order and goods received: three-way match (M, value 4)
 
 - **Feature:** when a purchase invoice names a purchase order, warn when the billed quantity is more than

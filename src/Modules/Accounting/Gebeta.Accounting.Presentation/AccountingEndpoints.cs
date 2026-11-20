@@ -10,10 +10,43 @@ namespace Gebeta.Accounting.Presentation;
 
 public static class AccountingEndpoints
 {
+    private static void MapRecurring(IEndpointRouteBuilder endpoints)
+    {
+        var rec = endpoints.MapGroup("/api/accounting/recurring").WithTags("Accounting: Recurring journals and invoices");
+        rec.MapGet("/", async (Guid companyId, DateOnly? asOf, IQueryHandler<ListRecurringQuery, IReadOnlyList<RecurringDocumentDto>> h, CancellationToken ct) =>
+                (await h.Handle(new ListRecurringQuery(companyId, asOf), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListRecurring").RequirePermission(RecurringPermissions.Read);
+        rec.MapGet("/{id:guid}", async (Guid id, DateOnly? asOf, IQueryHandler<GetRecurringQuery, RecurringDocumentDto> h, CancellationToken ct) =>
+                (await h.Handle(new GetRecurringQuery(id, asOf), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("GetRecurring").RequirePermission(RecurringPermissions.Read);
+        rec.MapPost("/", async (CreateRecurringBody body, ICommandHandler<CreateRecurringCommand, RecurringDocumentDto> h, CancellationToken ct) =>
+            {
+                var result = await h.Handle(new CreateRecurringCommand(body.CompanyId, body.Kind, body.ToInput()), ct).ConfigureAwait(false);
+                return result.IsSuccess ? Results.Created($"/api/accounting/recurring/{result.Value.Id}", result.Value) : result.ToHttp();
+            })
+            .WithName("CreateRecurring").RequirePermission(RecurringPermissions.Manage);
+        rec.MapPut("/{id:guid}", async (Guid id, CreateRecurringBody body, ICommandHandler<UpdateRecurringCommand, RecurringDocumentDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateRecurringCommand(id, body.ToInput()), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateRecurring").RequirePermission(RecurringPermissions.Manage);
+        rec.MapPost("/{id:guid}/pause", async (Guid id, ICommandHandler<SetRecurringActiveCommand, RecurringDocumentDto> h, CancellationToken ct) =>
+                (await h.Handle(new SetRecurringActiveCommand(id, false), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("PauseRecurring").RequirePermission(RecurringPermissions.Manage);
+        rec.MapPost("/{id:guid}/resume", async (Guid id, ICommandHandler<SetRecurringActiveCommand, RecurringDocumentDto> h, CancellationToken ct) =>
+                (await h.Handle(new SetRecurringActiveCommand(id, true), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ResumeRecurring").RequirePermission(RecurringPermissions.Manage);
+        rec.MapDelete("/{id:guid}", async (Guid id, ICommandHandler<DeleteRecurringCommand, RecurringDocumentDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteRecurringCommand(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("DeleteRecurring").RequirePermission(RecurringPermissions.Manage);
+        rec.MapPost("/generate", async (GenerateRecurringCommand command, ICommandHandler<GenerateRecurringCommand, RecurringRunDto> h, CancellationToken ct) =>
+                (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
+            .WithName("GenerateRecurring").RequirePermission(RecurringPermissions.Manage);
+    }
+
     public static void Map(IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         var acc = endpoints.MapGroup("/api/accounting").WithTags("Accounting");
+        MapRecurring(endpoints);
 
         acc.MapGet("/accounts", async (Guid companyId, IQueryHandler<ListAccountsQuery, IReadOnlyList<AccountDto>> h, CancellationToken ct) =>
                 (await h.Handle(new ListAccountsQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
@@ -66,6 +99,10 @@ public static class AccountingEndpoints
         acc.MapPost("/invoices/{id:guid}/submit", async (Guid id, ICommandHandler<SubmitInvoiceCommand, InvoiceDto> h, CancellationToken ct) =>
                 (await h.Handle(new SubmitInvoiceCommand(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("SubmitInvoice").RequirePermission(InvoicingPermissions.InvoicesSubmit);
+        acc.MapPut("/invoices/{id:guid}/supplier-invoice-number", async (Guid id, SupplierInvoiceNumberBody body, ICommandHandler<SetSupplierInvoiceNumberCommand, InvoiceDto> h,
+                CancellationToken ct) =>
+                (await h.Handle(new SetSupplierInvoiceNumberCommand(id, body.SupplierInvoiceNumber), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("SetSupplierInvoiceNumber").RequirePermission(InvoicingPermissions.InvoicesCreate);
         acc.MapPost("/invoices/{id:guid}/cancel", async (Guid id, ICommandHandler<CancelInvoiceCommand, InvoiceDto> h, CancellationToken ct) =>
                 (await h.Handle(new CancelInvoiceCommand(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("CancelInvoice").RequirePermission(InvoicingPermissions.InvoicesSubmit);
@@ -227,3 +264,14 @@ public sealed record StatementBody(IReadOnlyList<StatementLineInput> Lines);
 public sealed record MatchBody(Guid StatementLineId, IReadOnlyList<Guid> GlEntryIds);
 
 public sealed record PostLineBody(string? AccountCode, string? Remark);
+
+public sealed record SupplierInvoiceNumberBody(string? SupplierInvoiceNumber);
+
+/// <summary>A recurring template as sent by the web app (the kind is ignored on update: it cannot change).</summary>
+public sealed record CreateRecurringBody(Guid CompanyId, Gebeta.Accounting.Domain.Recurring.RecurringKind Kind, string Name,
+    Gebeta.Accounting.Domain.Recurring.RecurrenceCalendar Calendar, Gebeta.Accounting.Domain.Recurring.RecurrenceFrequency Frequency, int DayOfMonth, DateOnly StartDate,
+    DateOnly? EndDate, Guid? PartyId, bool CustomerWithholds, int DueDays, string? Remark, IReadOnlyList<RecurringJournalLineDto>? JournalLines,
+    IReadOnlyList<RecurringInvoiceLineDto>? InvoiceLines)
+{
+    public RecurringInput ToInput() => new(Name, Calendar, Frequency, DayOfMonth, StartDate, EndDate, PartyId, CustomerWithholds, DueDays, Remark, JournalLines, InvoiceLines);
+}

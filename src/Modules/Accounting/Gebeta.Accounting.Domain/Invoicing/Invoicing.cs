@@ -90,6 +90,25 @@ public sealed class Invoice : DocumentBase
         OrderReference = string.IsNullOrWhiteSpace(orderReference) ? null : orderReference.Trim();
     }
 
+    /// <summary>
+    /// The number on the supplier's tax invoice, entered on a draft once the paper invoice arrives (a recurring rent or service invoice is made before
+    /// the landlord's or supplier's invoice is in hand).
+    /// </summary>
+    public void SetSupplierInvoiceNumber(string? number)
+    {
+        if (DocStatus != DocStatus.Draft || Kind != InvoiceKind.Purchase || IsReturn)
+        {
+            throw new DomainException("accounting.supplier_invoice_number", "The supplier's invoice number can only be changed on a draft purchase invoice.");
+        }
+
+        if (number is { Length: > 60 })
+        {
+            throw new DomainException("accounting.supplier_invoice_number", "The supplier's invoice number takes at most 60 characters.");
+        }
+
+        SupplierInvoiceNumber = string.IsNullOrWhiteSpace(number) ? null : number.Trim();
+    }
+
     public DateOnly DueDate { get; private set; }
     public IReadOnlyList<InvoiceLine> Lines => _lines;
     public decimal NetTotal { get; private set; }

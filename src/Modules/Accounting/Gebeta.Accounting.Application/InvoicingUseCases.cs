@@ -33,6 +33,9 @@ public sealed record SubmitInvoiceCommand(Guid InvoiceId) : ICommand<InvoiceDto>
 
 public sealed record CancelInvoiceCommand(Guid InvoiceId) : ICommand<InvoiceDto>;
 
+/// <summary>Enters (or corrects) the supplier's tax invoice number on a draft purchase invoice.</summary>
+public sealed record SetSupplierInvoiceNumberCommand(Guid InvoiceId, string? SupplierInvoiceNumber) : ICommand<InvoiceDto>;
+
 public sealed record GetInvoiceQuery(Guid InvoiceId) : IQuery<InvoiceDto>;
 
 public sealed record ListInvoicesQuery(Guid CompanyId, InvoiceKind? Kind, DateOnly From, DateOnly To) : IQuery<IReadOnlyList<InvoiceDto>>;
@@ -82,6 +85,7 @@ public sealed class InvoicingHandler(
     : ICommandHandler<CreateInvoiceCommand, InvoiceDto>,
       ICommandHandler<SubmitInvoiceCommand, InvoiceDto>,
       ICommandHandler<CancelInvoiceCommand, InvoiceDto>,
+      ICommandHandler<SetSupplierInvoiceNumberCommand, InvoiceDto>,
       IQueryHandler<GetInvoiceQuery, InvoiceDto>,
       IQueryHandler<ListInvoicesQuery, IReadOnlyList<InvoiceDto>>,
       ICommandHandler<CreatePaymentCommand, PaymentDto>,
@@ -230,6 +234,37 @@ public sealed class InvoicingHandler(
             return Error.Validation(ex.Message);
         }
 
+        return ToDto(invoice);
+    }
+
+    public async Task<Result<InvoiceDto>> Handle(SetSupplierInvoiceNumberCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var invoice = await AccessibleAsync(command.InvoiceId, cancellationToken).ConfigureAwait(false);
+        if (invoice is null)
+        {
+            return Error.NotFound("Invoice", command.InvoiceId);
+        }
+
+        if (!string.IsNullOrWhiteSpace(command.SupplierInvoiceNumber)
+            && await invoices.SameSupplierInvoiceAsync(invoice.CompanyId, invoice.PartyId, command.SupplierInvoiceNumber, invoice.Id, false, cancellationToken)
+                .ConfigureAwait(false) is { } taken)
+        {
+            return SupplierInvoiceTaken(command.SupplierInvoiceNumber.Trim(), invoice.PartyName, taken);
+        }
+
+        try
+        {
+            invoice.SetSupplierInvoiceNumber(command.SupplierInvoiceNumber);
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        invoice.ModifiedAt = clock.GetUtcNow();
+        invoice.ModifiedBy = currentUser.Username;
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return ToDto(invoice);
     }
 

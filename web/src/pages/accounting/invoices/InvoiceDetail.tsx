@@ -3,10 +3,11 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../../app/context";
-import { api, post } from "../../../lib/api";
+import { api, post, put } from "../../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../../lib/ethiopian";
 import { can, type InvoiceDto, type PaymentDto } from "../../../lib/types";
 import { CreditWarning } from "../../../app/credit";
+import { RepeatDialog } from "../../../app/recurring";
 import { Dialog, Fields, MessageStrip, ObjectPage, ObjectStatus } from "../../../ui/fiori";
 import { paymentState, useInvoiceRefresh } from "./shared";
 import { useBankAccounts } from "../../../lib/queries";
@@ -20,7 +21,7 @@ export function InvoiceDetail() {
   const { me } = useSession();
   const navigate = useNavigate();
   const { id } = useParams({ from: "/accounting/invoices/$id" });
-  const [dialog, setDialog] = useState<"pay" | "return" | null>(null);
+  const [dialog, setDialog] = useState<"pay" | "return" | "repeat" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const refresh = useInvoiceRefresh();
   const bankAccounts = useBankAccounts();
@@ -36,6 +37,9 @@ export function InvoiceDetail() {
     onSuccess: (p) => done(t("inv.paymentSaved", { number: p.number, amount: formatMoney(p.amount) })) });
   const cancelPayment = useMutation({ mutationFn: (paymentId: string) => post<PaymentDto>(`/api/accounting/payments/${paymentId}/cancel`),
     onSuccess: (p) => done(t("inv.paymentCancelled", { number: p.number })) });
+  // A draft purchase invoice (made from a recurring template, or before the paper invoice arrived) takes the supplier's invoice number here.
+  const supplierNumber = useMutation({ mutationFn: (number: string) => put<InvoiceDto>(`/api/accounting/invoices/${id}/supplier-invoice-number`, { supplierInvoiceNumber: number || null }),
+    onSuccess: () => done(t("ui.saved")) });
   const makeReturn = useMutation({ mutationFn: (body: object) => post<InvoiceDto>(`/api/accounting/invoices/${id}/return`, body),
     onSuccess: (note) => { refresh(); void navigate({ to: "/accounting/invoices/$id", params: { id: note.id } }); setDialog(null); } });
 
@@ -82,6 +86,8 @@ export function InvoiceDetail() {
         actions={<>
           {!inv.isReturn && !inv.isOpening && can(me, "accounting.invoices.create") &&
             <Link to="/accounting/invoices/new" search={{ kind: inv.kind, copy: inv.id }} className="button secondary">{t("copy.action")}</Link>}
+          {!inv.isReturn && !inv.isOpening && can(me, "accounting.recurring.manage") &&
+            <button className="secondary" onClick={() => setDialog("repeat")}>{t("recurring.repeat")}</button>}
           {inv.status === "Draft" && can(me, "accounting.invoices.submit") && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
           {payable && can(me, "accounting.payments.create") && <button onClick={() => setDialog("pay")}>{t(sales ? "inv.receive" : "inv.pay")}</button>}
           {payable && !inv.isOpening && can(me, "accounting.invoices.create") && <button className="secondary" onClick={() => setDialog("return")}>{t(sales ? "inv.creditNote" : "inv.debitNote")}</button>}
@@ -93,6 +99,13 @@ export function InvoiceDetail() {
           {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
           {error && <MessageStrip tone="negative">{error.message}</MessageStrip>}
           {inv.status === "Draft" && <MessageStrip tone="critical">{t("inv.draftHint")}</MessageStrip>}
+          {inv.status === "Draft" && !sales && !inv.isReturn && can(me, "accounting.invoices.create") && (
+            <form className="inline-form" onSubmit={(e) => { e.preventDefault(); supplierNumber.mutate(String(new FormData(e.currentTarget).get("number") ?? "").trim()); }}>
+              <label>{t("inv.supplierInvoiceNumber")} <input name="number" defaultValue={inv.supplierInvoiceNumber ?? ""} key={inv.supplierInvoiceNumber ?? ""} maxLength={60} /></label>
+              <button type="submit" className="secondary" disabled={supplierNumber.isPending}>{t("common.save")}</button>
+              {supplierNumber.isError && <span className="error">{supplierNumber.error.message}</span>}
+            </form>
+          )}
           {inv.status === "Draft" && inv.kind === "Sales" && !inv.isReturn && !inv.isOpening &&
             <CreditWarning customerId={inv.partyId} amount={inv.payableAmount} againstOrder={inv.orderReference} />}
         </>}
@@ -155,6 +168,10 @@ export function InvoiceDetail() {
       ]}
       />
 
+      <RepeatDialog open={dialog === "repeat"} onClose={() => setDialog(null)} kind={sales ? "SalesInvoice" : "PurchaseInvoice"} partyId={inv.partyId}
+        customerWithholds={sales && inv.withholdingAmount > 0} name={`${inv.partyName}: ${inv.lines[0]?.description ?? ""}`.slice(0, 140)}
+        invoiceLines={inv.lines.map((l) => ({ description: l.description, quantity: l.quantity, rate: l.rate, accountCode: l.accountCode, isService: l.isService,
+          vatApplicable: l.vatApplicable, itemId: l.itemId ?? null }))} />
       <Dialog open={dialog === "pay"} title={t(sales ? "inv.receive" : "inv.pay")} onClose={() => setDialog(null)}
         footer={<><button type="submit" form="pay-one" disabled={pay.isPending}>{t("common.save")}</button><button className="secondary" onClick={() => setDialog(null)}>{t("common.cancel")}</button></>}>
         <form id="pay-one" onSubmit={onPay} className="dialog-form">

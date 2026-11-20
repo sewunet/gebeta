@@ -59,6 +59,10 @@
 >
 > **Copy** (step 66): `?copy=<id>` on the invoice, sales order, purchase order and journal create pages fills them
 > from the original (see docs/requirements/competitive-features.md #8 for what is left out).
+>
+> **Recurring documents** (step 67): `/accounting/recurring` (due now, make drafts; all templates) and
+> `/accounting/recurring/$id`; **Repeat** on journals and invoices (`src/app/recurring.tsx`); the supplier's invoice
+> number on a draft purchase invoice.
 > Data hooks shared between screens (parties, items, warehouses, bank accounts, cashiers, orders) live in
 > `src/lib/queries.ts`; screens never import each other.
 

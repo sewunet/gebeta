@@ -511,3 +511,42 @@ internal sealed class AccountingSalesVatRate(Gebeta.Application.ICompanyDirector
     public async Task<decimal> VatPercentAsync(Guid companyId, CancellationToken cancellationToken) =>
         await companies.GetAsync(companyId, cancellationToken).ConfigureAwait(false) is { IsVatRegistered: true } ? options.VatRatePercent : 0m;
 }
+
+internal sealed class RecurringDocumentConfiguration : IEntityTypeConfiguration<Gebeta.Accounting.Domain.Recurring.RecurringDocument>
+{
+    public void Configure(EntityTypeBuilder<Gebeta.Accounting.Domain.Recurring.RecurringDocument> builder)
+    {
+        builder.ToTable("recurring_document");
+        builder.HasKey(t => t.Id);
+        builder.Property(t => t.Id).ValueGeneratedNever();
+        builder.HasIndex(t => new { t.CompanyId, t.NextDate });
+        builder.Property(t => t.Name).HasMaxLength(140).IsRequired();
+        builder.Property(t => t.Kind).HasConversion<string>().HasMaxLength(20);
+        builder.Property(t => t.Calendar).HasConversion<string>().HasMaxLength(20);
+        builder.Property(t => t.Frequency).HasConversion<string>().HasMaxLength(20);
+        builder.Property(t => t.PartyName).HasMaxLength(140);
+        builder.Property(t => t.Remark).HasMaxLength(500);
+        builder.Property(t => t.LastNumber).HasMaxLength(60);
+        builder.Property<List<Gebeta.Accounting.Domain.Recurring.RecurringJournalLine>>("_journalLines").HasColumnName("journal_lines").IsJsonList();
+        builder.Property<List<Gebeta.Accounting.Domain.Recurring.RecurringInvoiceLine>>("_invoiceLines").HasColumnName("invoice_lines").IsJsonList();
+        builder.Ignore(t => t.JournalLines);
+        builder.Ignore(t => t.InvoiceLines);
+        builder.Ignore(t => t.IsInvoice);
+        builder.Property(t => t.CreatedBy).HasMaxLength(140);
+        builder.Property(t => t.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(t => t.DomainEvents);
+    }
+}
+
+internal sealed class RecurringDocumentRepository(AccountingDbContext db) : Gebeta.Accounting.Domain.Recurring.IRecurringDocumentRepository
+{
+    public Task<Gebeta.Accounting.Domain.Recurring.RecurringDocument?> GetAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Set<Gebeta.Accounting.Domain.Recurring.RecurringDocument>().FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<Gebeta.Accounting.Domain.Recurring.RecurringDocument>> ListAsync(Guid companyId, CancellationToken cancellationToken) =>
+        await db.Set<Gebeta.Accounting.Domain.Recurring.RecurringDocument>().Where(t => t.CompanyId == companyId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public void Add(Gebeta.Accounting.Domain.Recurring.RecurringDocument document) => db.Set<Gebeta.Accounting.Domain.Recurring.RecurringDocument>().Add(document);
+
+    public void Remove(Gebeta.Accounting.Domain.Recurring.RecurringDocument document) => db.Set<Gebeta.Accounting.Domain.Recurring.RecurringDocument>().Remove(document);
+}

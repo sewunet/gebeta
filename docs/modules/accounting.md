@@ -23,6 +23,10 @@
 > A supplier's invoice number is recorded once per supplier (step 66): a second draft or submitted purchase invoice
 > with the same number is refused, so its input VAT is not claimed twice.
 >
+> **Recurring journals and invoices** (step 67): templates repeated monthly, quarterly, half-yearly or yearly by
+> Ethiopian (default) or Gregorian month, made as drafts from a due list. Details and limits:
+> docs/requirements/competitive-features.md #9.
+>
 > **Corrections and cut-over** (step 21): `POST /invoices/{id}/return` makes a credit note (`CN-`, sales) or debit
 > note (`DN-`, purchases) for some or all of a submitted invoice's lines: VAT as on the original, withholding at
 > the same rate when the original had any (no threshold), journal with sides swapped, and it reduces what is

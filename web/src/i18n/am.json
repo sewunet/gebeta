@@ -4,6 +4,7 @@
     "by": "በዓባይ ሲስተምስ"
   },
   "nav": {
+    "recurring": "ተደጋጋሚ ሰነዶች",
     "dashboard": "ዋና ገጽ",
     "core": "መሠረታዊ",
     "companies": "ኩባንያዎች",
@@ -520,6 +521,7 @@
     "menu": "ዝርዝር"
   },
   "tiles": {
+    "recurring": "ኪራይ፣ የተጠራቀሙ ወጪዎችና ሌሎች ወርሃዊ ምዝገባዎች",
     "companies": "ድርጅቶችና ቅንብሮች",
     "employees": "የሠራተኞች መዝገብ",
     "invoices": "ሽያጭና ግዢ",
@@ -1022,6 +1024,41 @@
     "missing": "የለም",
     "pension": "የጡረታ ቁጥር",
     "mainDefault": "ዋና (ነባሪ)"
+  },
+  "recurring": {
+    "all": "ሁሉም ተደጋጋሚ ሰነዶች",
+    "none": "እስካሁን የሚደጋገም የለም። ጆርናል ወይም ደረሰኝ ከፍተው «ድገም»ን ይምረጡ።",
+    "repeat": "ድገም",
+    "addMonth": "በእያንዳንዱ መግለጫ ላይ ወሩን ጨምር (ለምሳሌ «የቢሮ ኪራይ ኅዳር 2019»)",
+    "monthHint": "በመግለጫ ወይም በማስታወሻ ውስጥ ያለ {month} ወደ ወሩ ይቀየራል፤ ለምሳሌ ኅዳር 2019። የኢትዮጵያ ወር ሁልጊዜ 30 ቀን ነው፤ ጳጉሜ ለብቻው ወር አይሆንም።",
+    "frequencyLabel": "ይደገማል",
+    "calendarLabel": "ወራት በ",
+    "day": "የወሩ ቀን",
+    "start": "ይጀምራል",
+    "end": "ያበቃል",
+    "dueDays": "የክፍያ ቀናት",
+    "frequency": { "Monthly": "በየወሩ", "Quarterly": "በየሩብ ዓመቱ", "HalfYearly": "በየስድስት ወሩ", "Yearly": "በየዓመቱ" },
+    "calendar": { "Ethiopian": "የኢትዮጵያ ቀን አቆጣጠር", "Gregorian": "የግሪጎሪያን ቀን አቆጣጠር" },
+    "kind": { "Journal": "ጆርናል", "SalesInvoice": "የሽያጭ ደረሰኝ", "PurchaseInvoice": "የግዢ ደረሰኝ" },
+    "schedule": "{{frequency}}፣ ቀን {{day}} ({{calendar}})",
+    "scheduleLabel": "መርሐ ግብር",
+    "dueBy": "እስከ",
+    "dueNow": "አሁን የደረሱ",
+    "dates": "ቀናት",
+    "makeDrafts": "ረቂቆችን አዘጋጅ",
+    "draftHint": "እንደ ረቂቅ ይዘጋጃሉ፤ እያንዳንዱን አረጋግጠው ያስገቡ። ያመለጠ ወርም ይዘጋጃል።",
+    "made_one": "{{count}} ረቂቅ ተዘጋጅቷል፦",
+    "made_other": "{{count}} ረቂቆች ተዘጋጅተዋል፦",
+    "next": "ቀጣይ",
+    "last": "መጨረሻ የተዘጋጀ",
+    "active": "ንቁ",
+    "paused": "ቆሟል",
+    "ended": "አብቅቷል",
+    "pause": "አቁም",
+    "resume": "ቀጥል",
+    "delete": "ሰርዝ",
+    "deleteHint": "አብነቱ ይሰረዛል፤ የተዘጋጁ ሰነዶች እንዳሉ ይቆያሉ።",
+    "dueHere": "የደረሰ፦ {{dates}}። ረቂቆቹን ከተደጋጋሚ ሰነዶች ዝርዝር ያዘጋጁ።"
   },
   "copy": {
     "action": "ቅዳ",

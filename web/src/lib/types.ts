@@ -108,6 +108,20 @@ export type TrialBalanceDto = {
 };
 
 export type PartyDto = { id: string; companyId: string; name: string; type: "Customer" | "Supplier" | "Both"; tin?: string; vatRegistrationNumber?: string; phone?: string; creditLimit?: number | null };
+export type RecurringJournalLineDto = { accountCode: string; debit: number; credit: number; description?: string | null; costCenterId?: string | null };
+export type RecurringInvoiceLineDto = { description: string; quantity: number; rate: number; accountCode: string; isService: boolean; vatApplicable: boolean; itemId?: string | null };
+/** A recurring journal or invoice (GET /api/accounting/recurring). */
+export type RecurringDocumentDto = {
+  id: string; companyId: string; name: string; kind: "Journal" | "SalesInvoice" | "PurchaseInvoice"; calendar: "Ethiopian" | "Gregorian";
+  frequency: "Monthly" | "Quarterly" | "HalfYearly" | "Yearly"; dayOfMonth: number; startDate: string; endDate?: string | null; nextDate?: string | null; isActive: boolean;
+  partyId?: string | null; partyName?: string | null; customerWithholds: boolean; dueDays: number; remark?: string | null;
+  journalLines: RecurringJournalLineDto[]; invoiceLines: RecurringInvoiceLineDto[]; amount: number; lastDate?: string | null; lastNumber?: string | null;
+  generatedCount: number; dueDates: string[];
+};
+export type RecurringRunDto = {
+  asOf: string; created: { templateId: string; name: string; date: string; kind: string; documentId: string; number?: string }[];
+  failed: { templateId: string; name: string; date: string; message: string }[];
+};
 export type CreditExposureDto = { source: string; label: string; amount: number; byDocument: Record<string, number> };
 /** A customer's credit position with one more document (GET /api/core/parties/{id}/credit). */
 export type CreditCheckDto = {

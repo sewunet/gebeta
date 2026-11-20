@@ -4,6 +4,7 @@
     "by": "by Abay Systems"
   },
   "nav": {
+    "recurring": "Recurring documents",
     "dashboard": "Dashboard",
     "core": "Core",
     "companies": "Companies",
@@ -520,6 +521,7 @@
     "menu": "Menu"
   },
   "tiles": {
+    "recurring": "Rent, accruals and other monthly entries",
     "companies": "Companies and settings",
     "employees": "Employee records",
     "invoices": "Sales and purchases",
@@ -1022,6 +1024,41 @@
     "missing": "missing",
     "pension": "Pension number",
     "mainDefault": "Main (default)"
+  },
+  "recurring": {
+    "all": "All recurring documents",
+    "none": "Nothing recurs yet. Open a journal or an invoice and choose Repeat.",
+    "repeat": "Repeat",
+    "addMonth": "Add the month to each description (e.g. \"Office rent Hidar 2019\")",
+    "monthHint": "{month} in a description or remark becomes the period, e.g. Hidar 2019. An Ethiopian month always has 30 days; Pagume is never a month of its own.",
+    "frequencyLabel": "Repeats",
+    "calendarLabel": "Months by",
+    "day": "Day of the month",
+    "start": "Starts",
+    "end": "Ends",
+    "dueDays": "Days to pay",
+    "frequency": { "Monthly": "Monthly", "Quarterly": "Every quarter", "HalfYearly": "Every six months", "Yearly": "Every year" },
+    "calendar": { "Ethiopian": "Ethiopian calendar", "Gregorian": "Gregorian calendar" },
+    "kind": { "Journal": "Journal", "SalesInvoice": "Sales invoice", "PurchaseInvoice": "Purchase invoice" },
+    "schedule": "{{frequency}}, day {{day}} ({{calendar}})",
+    "scheduleLabel": "Schedule",
+    "dueBy": "Due by",
+    "dueNow": "Due now",
+    "dates": "Dates",
+    "makeDrafts": "Make drafts",
+    "draftHint": "They are made as drafts: check and submit each one. A month missed is made too.",
+    "made_one": "{{count}} draft made:",
+    "made_other": "{{count}} drafts made:",
+    "next": "Next",
+    "last": "Last made",
+    "active": "Active",
+    "paused": "Paused",
+    "ended": "Ended",
+    "pause": "Pause",
+    "resume": "Resume",
+    "delete": "Delete",
+    "deleteHint": "The template is deleted; documents already made stay as they are.",
+    "dueHere": "Due: {{dates}}. Make the drafts from the Recurring documents list."
   },
   "copy": {
     "action": "Copy",

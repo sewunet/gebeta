@@ -10,6 +10,7 @@ import { can, type JournalEntryDto } from "../../../lib/types";
 import { Fields, MessageStrip, ObjectPage, ObjectStatus, statusTone } from "../../../ui/fiori";
 import { historySection } from "../../../app/history";
 import { attachmentsSection } from "../../../app/attachments";
+import { RepeatDialog } from "../../../app/recurring";
 import { relatedSection } from "../../../app/related";
 
 const CANCELLABLE = ["Manual", "Opening", "YearEnd", "Bank"];
@@ -21,6 +22,7 @@ export function JournalDetail() {
   const queryClient = useQueryClient();
   const { id } = useParams({ from: "/accounting/journals/$id" });
   const [notice, setNotice] = useState<string | null>(null);
+  const [repeating, setRepeating] = useState(false);
   const journal = useQuery({ queryKey: ["journals", "one", id], queryFn: () => api<JournalEntryDto>(`/api/accounting/journals/${id}`) });
   const act = useMutation({
     mutationFn: (action: "submit" | "cancel") => post<JournalEntryDto>(`/api/accounting/journals/${id}/${action}`),
@@ -35,6 +37,9 @@ export function JournalDetail() {
   const am = i18n.language === "am";
 
   return (
+    <>
+    <RepeatDialog open={repeating} onClose={() => setRepeating(false)} kind="Journal" name={j.remark.slice(0, 140)} remark={j.remark}
+      journalLines={j.lines.map((l) => ({ accountCode: l.accountCode, debit: l.debit, credit: l.credit, description: l.description ?? null, costCenterId: l.costCenterId ?? null }))} />
     <ObjectPage
       breadcrumb={<Link to="/accounting/journals">{t("nav.journals")}</Link>}
       title={j.number ?? t("status.Draft")}
@@ -50,6 +55,8 @@ export function JournalDetail() {
         <Link to="/accounting/journals/$id/voucher" params={{ id: j.id }} className="button secondary">{t("voucher.print")}</Link>
         {j.source === "Manual" && can(me, "accounting.journals.create") &&
           <Link to="/accounting/journals/new" search={{ copy: j.id }} className="button secondary">{t("copy.action")}</Link>}
+        {j.source === "Manual" && can(me, "accounting.recurring.manage") &&
+          <button className="secondary" onClick={() => setRepeating(true)}>{t("recurring.repeat")}</button>}
         {j.status === "Draft" && can(me, "accounting.journals.submit") && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
         {j.status === "Submitted" && CANCELLABLE.includes(j.source) && can(me, "accounting.journals.cancel") &&
           <button className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
@@ -83,5 +90,6 @@ export function JournalDetail() {
         ...historySection(t, me, id, "JournalEntry")
       ]}
     />
+    </>
   );
 }

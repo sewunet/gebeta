@@ -40,6 +40,7 @@ public sealed class AccountingModule : IErpModule
         services.AddScoped<IRelatedDocuments, Persistence.AccountingRelatedDocuments>(); // links in /api/documents/{id}/related
         services.AddScoped<IAlertCondition, Persistence.OverdueSalesInvoicesCondition>(); // saved conditions for alert rules
         services.AddScoped<IAlertCondition, Persistence.OverduePurchaseInvoicesCondition>();
+        services.AddScoped<IAlertCondition, Persistence.RecurringDueCondition>();
         services.AddScoped<IAccountingUnitOfWork>(sp => sp.GetRequiredService<AccountingDbContext>());
         services.AddScoped<IAccountingNumbers, AccountingNumbers>();
         services.AddScoped<IAccountRepository, AccountRepository>();
@@ -56,6 +57,15 @@ public sealed class AccountingModule : IErpModule
         services.AddSingleton(accountingOptions);
         services.AddScoped<Gebeta.Accounting.Domain.Invoicing.IInvoiceRepository, InvoiceRepository>();
         services.AddScoped<InvoicingHandler>();
+        services.AddScoped<Gebeta.Accounting.Domain.Recurring.IRecurringDocumentRepository, RecurringDocumentRepository>();
+        services.AddScoped<RecurringHandler>();
+        services.AddScoped<ICommandHandler<CreateRecurringCommand, RecurringDocumentDto>>(sp => sp.GetRequiredService<RecurringHandler>());
+        services.AddScoped<ICommandHandler<UpdateRecurringCommand, RecurringDocumentDto>>(sp => sp.GetRequiredService<RecurringHandler>());
+        services.AddScoped<ICommandHandler<SetRecurringActiveCommand, RecurringDocumentDto>>(sp => sp.GetRequiredService<RecurringHandler>());
+        services.AddScoped<ICommandHandler<DeleteRecurringCommand, RecurringDocumentDto>>(sp => sp.GetRequiredService<RecurringHandler>());
+        services.AddScoped<IQueryHandler<ListRecurringQuery, IReadOnlyList<RecurringDocumentDto>>>(sp => sp.GetRequiredService<RecurringHandler>());
+        services.AddScoped<IQueryHandler<GetRecurringQuery, RecurringDocumentDto>>(sp => sp.GetRequiredService<RecurringHandler>());
+        services.AddScoped<ICommandHandler<GenerateRecurringCommand, RecurringRunDto>>(sp => sp.GetRequiredService<RecurringHandler>());
         services.AddScoped<IPeriodClosingRepository, PeriodClosingRepository>();
         services.AddScoped<PeriodsAndReportsHandler>();
         services.AddScoped<OpeningAndYearEndHandler>();
@@ -82,6 +92,7 @@ public sealed class AccountingModule : IErpModule
         services.AddScoped<IQueryHandler<BalanceSheetQuery, BalanceSheetDto>>(sp => sp.GetRequiredService<PeriodsAndReportsHandler>());
         services.AddScoped<IQueryHandler<GeneralLedgerQuery, GeneralLedgerDto>>(sp => sp.GetRequiredService<PeriodsAndReportsHandler>());
         services.AddScoped<ICommandHandler<CreateInvoiceCommand, InvoiceDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
+        services.AddScoped<ICommandHandler<SetSupplierInvoiceNumberCommand, InvoiceDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
         services.AddScoped<ICommandHandler<SubmitInvoiceCommand, InvoiceDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
         services.AddScoped<ICommandHandler<CancelInvoiceCommand, InvoiceDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
         services.AddScoped<IQueryHandler<GetInvoiceQuery, InvoiceDto>>(sp => sp.GetRequiredService<InvoicingHandler>());

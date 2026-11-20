@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
-import { api, post } from "../../lib/api";
+import { api, post, put } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useItems, useWarehouses } from "../../lib/queries";
 import { can, type EmployeeDto, type MaintenanceDepartmentDto, type MaintenanceRequestDto, type WorkstationDto } from "../../lib/types";
@@ -117,7 +117,7 @@ export function MaintenanceList() {
       </Dialog>
 
       <Dialog open={dialog === "departments"} title={t("mr.departments")} onClose={() => setDialog(null)}>
-        <ul className="plain-list">{departments.data?.map((d) => <li key={d.id}><span className="mono">{d.code}</span> · {d.name}{!d.isActive && <span className="muted"> ({t("mfg.inactive")})</span>}</li>)}</ul>
+        <ul className="plain-list">{departments.data?.map((d) => <DepartmentRow key={d.id} department={d} />)}</ul>
         <form className="inline-form" onSubmit={(e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
@@ -251,3 +251,39 @@ export function MaintenanceDetail() {
   );
 }
 
+
+/** A department in the list: renamed, or made inactive (it then no longer appears on new requests). */
+function DepartmentRow({ department: d }: { department: MaintenanceDepartmentDto }) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const save = useMutation({
+    mutationFn: (body: object) => put<MaintenanceDepartmentDto>(`/api/manufacturing/maintenance-departments/${d.id}`, body),
+    onSuccess: () => { setEditing(false); void queryClient.invalidateQueries({ queryKey: ["maintenance-departments"] }); },
+  });
+  if (!editing) {
+    return (
+      <li className="row-between">
+        <span><span className="mono">{d.code}</span> · {d.name}{!d.isActive && <span className="muted"> ({t("mfg.inactive")})</span>}</span>
+        <button type="button" className="secondary" onClick={() => setEditing(true)}>{t("ui.edit")}</button>
+      </li>
+    );
+  }
+
+  return (
+    <li>
+      <form className="inline-form" onSubmit={(e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        save.mutate({ code: f.get("code"), name: f.get("name"), isActive: f.get("isActive") === "on" });
+      }}>
+        <input name="code" required maxLength={20} defaultValue={d.code} aria-label={t("acc.code")} />
+        <input name="name" required maxLength={140} defaultValue={d.name} aria-label={t("fields.name")} />
+        <label className="check"><input type="checkbox" name="isActive" defaultChecked={d.isActive} /> {t("recurring.active")}</label>
+        <button type="submit" disabled={save.isPending}>{t("common.save")}</button>
+        <button type="button" className="secondary" onClick={() => setEditing(false)}>{t("common.cancel")}</button>
+      </form>
+      {save.isError && <MessageStrip tone="negative">{save.error.message}</MessageStrip>}
+    </li>
+  );
+}

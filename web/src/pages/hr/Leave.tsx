@@ -7,6 +7,7 @@ import { formatDate, toEthiopian, todayIso } from "../../lib/ethiopian";
 import { formData, useEmployees } from "../../lib/hooks";
 import { can, type LeaveApplicationDto, type LeaveBalanceDto } from "../../lib/types";
 import { currentMonth, monthRange } from "../payroll/month";
+import { LeaveRulesButton } from "./LeaveRules";
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus, statusTone } from "../../ui/fiori";
 
 const TYPES = ["Annual", "Sick", "Maternity", "Paternity", "Marriage", "Bereavement", "Unpaid"];
@@ -108,6 +109,7 @@ export function Leave() {
         )}
       </>}
       toolbar={<>
+        <LeaveRulesButton />
         {can(me, "hr.leave.allocate") && <button className="secondary" onClick={() => setDialog("allocate")}>{t("leave.allocate")}</button>}
         {can(me, "hr.leave.apply") && <button onClick={() => setDialog("apply")}>{t("leave.apply")}</button>}
       </>}

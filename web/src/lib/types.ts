@@ -160,6 +160,21 @@ export type MaintenanceRequestDto = {
   parts: { itemId: string; itemCode: string; itemName: string; uom: string; qty: number; value: number; stockEntryNumber?: string | null; stockEntryId?: string | null }[];
   labourHours: number; partsValue: number; stockTracked: boolean;
 };
+export type BackPaymentMonthDto = {
+  periodStart: string; periodEnd: string; ethiopianMonth: string; source: string; taxTable: string; oldGross: number; newGross: number; oldTax: number; newTax: number;
+  grossArrears: number; additionalTax: number; otherDeductionsArrears: number; employerContributionsArrears: number; netArrears: number;
+};
+export type SalaryBackPaymentDto = {
+  id: string; number?: string; companyId: string; employeeId: string; employeeNumber: string; employeeName: string; newBase: number; effectiveFrom: string; effectiveTo: string;
+  payrollDate: string; reason: string; reference?: string; status: string; months: BackPaymentMonthDto[]; totalGrossArrears: number; totalAdditionalTax: number;
+  totalOtherDeductions: number; totalEmployerContributions: number; netArrears: number;
+  entries: { name: string; abbreviation: string; type: string; amount: number; salarySlipId?: string | null }[];
+};
+export type TaxTableDto = { code: string; name: string; validFrom: string; validTo?: string | null; legalSource: string; slabs: { over: number; upTo?: number | null; ratePercent: number; deduction: number }[] };
+export type NamingSeriesDto = { id: string; companyId: string; documentType: string; pattern: string; example: string };
+export type HolidayDto = { date: string; ethiopianDate: string; name: string; amharicName?: string | null; kind: string; companyId?: string | null };
+export type CashSettingsDto = { companyId: string; enableAutoRequest: boolean; minimumBalance: number; targetBalance: number; defaultCashAccountCode: string; defaultSourceAccountCode: string };
+export type LeaveRuleDto = { type: string; isPaid: boolean; counting: string; maximumDays?: number | null; usesBalance: boolean; legalBasis: string };
 export type BudgetPeriodDto = { index: number; label: string; from: string; to: string };
 export type BudgetLineDto = { accountCode: string; accountName: string; rootType: string; costCenterId?: string | null; costCenterCode?: string | null; months: number[]; annual: number };
 export type BudgetDto = {

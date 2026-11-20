@@ -79,6 +79,13 @@
 > Step 73: `/manufacturing/maintenance` (open requests, most urgent first, or all in a period; Raise a request;
 > Departments) and `/manufacturing/maintenance/$id` (log hours, use spare parts, complete with the time the machine ran
 > again).
+>
+> **Every API has a screen** (after step 73): Payroll, Back payments (`/payroll/back-payments`: list, new, page with
+> the arrears month by month, each month's tax by its own table; submit, cancel) and Income tax tables
+> (`/payroll/tax-tables`); Settings, Naming series (`/settings/naming-series`) and Public holidays
+> (`/settings/holidays`, by Ethiopian year; add an announced or company holiday); Leave rules from the leave page;
+> Cash settings from the cashiers page (new `GET /api/cash/companies/{id}/settings`); maintenance departments edited in
+> place.
 > Data hooks shared between screens (parties, items, warehouses, bank accounts, cashiers, orders) live in
 > `src/lib/queries.ts`; screens never import each other.
 

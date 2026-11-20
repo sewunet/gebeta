@@ -344,3 +344,4 @@ tr.suggested td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 .table-scroll { overflow-x: auto; }
 .warning-row td { background: color-mix(in srgb, var(--danger) 8%, transparent); }
 .form-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; margin: 16px 0; }
+.row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; }

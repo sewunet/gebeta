@@ -62,7 +62,11 @@
     "agreements": "Framework agreements",
     "alerts": "Alerts",
     "stockReorder": "Below reorder level",
-    "maintenance": "Maintenance"
+    "maintenance": "Maintenance",
+    "backPayments": "Back payments",
+    "taxTables": "Income tax tables",
+    "namingSeries": "Naming series",
+    "holidays": "Public holidays"
   },
   "common": {
     "company": "Company",
@@ -585,7 +589,11 @@
     "agreements": "Agreed prices and quantities with suppliers",
     "alerts": "Overdue invoices, loans ending, contracts expiring",
     "stockReorder": "What to buy again",
-    "maintenance": "Breakdowns and servicing: technicians, spare parts, downtime"
+    "maintenance": "Breakdowns and servicing: technicians, spare parts, downtime",
+    "backPayments": "Raises paid in arrears, taxed month by month",
+    "taxTables": "Employment income tax slabs by date",
+    "namingSeries": "How each kind of document is numbered",
+    "holidays": "Ethiopian public holidays and company days off"
   },
   "ui": {
     "search": "Search",
@@ -1450,5 +1458,100 @@
     "partsValue": "Spare parts",
     "requestedBy": "Raised by",
     "stockEntry": "Stock entry"
+  },
+  "bp": {
+    "none": "No back payments yet.",
+    "new": "New back payment",
+    "period": "Arrears for",
+    "paidWith": "Paid with",
+    "gross": "Gross arrears",
+    "tax": "Additional tax",
+    "net": "Net arrears",
+    "otherDeductions": "Other deductions",
+    "employerContributions": "Employer contributions",
+    "newSalary": "The new salary",
+    "from": "from",
+    "newSalaryHint": "The salary assignment that holds the raise; add it on the employee's salary first.",
+    "effectiveFrom": "Raise applies from",
+    "effectiveTo": "Arrears up to",
+    "payrollDate": "Paid with the slip of",
+    "reason": "Reason",
+    "reasonHint": "e.g. Grade revision approved by the board",
+    "reference": "Reference",
+    "referenceHint": "e.g. the board decision or letter number",
+    "cancelHint": "The arrears are taken off the slip they were paid with.",
+    "draftHint": "A draft: submit it to pay the arrears with the slip of {{date}}.",
+    "months": "Month by month",
+    "month": "Month",
+    "taxTable": "Tax table",
+    "oldGross": "Old gross",
+    "newGross": "New gross",
+    "oldTax": "Old tax",
+    "newTax": "New tax",
+    "entries": "On the payslip",
+    "onSlip": "Slip",
+    "newBase": "New base salary"
+  },
+  "tax": {
+    "hint": "Tax for a month is worked out as income × rate − deduction for its slab. Back pay uses the table of the month the pay belongs to.",
+    "current": "In force",
+    "valid": "From {{from}} to {{to}}",
+    "now": "now",
+    "over": "Over (birr)",
+    "upTo": "Up to (birr)",
+    "rate": "Rate",
+    "deduction": "Deduction (birr)",
+    "formula": "Tax = monthly taxable income × rate − deduction."
+  },
+  "naming": {
+    "hint": "A pattern per kind of document, e.g. SINV-.FY.-.#####: .FY. is the Ethiopian fiscal year, .#####. the running number (as many digits as #). A document type without a pattern here uses Gebeta's default.",
+    "documentType": "Document type",
+    "pattern": "Pattern",
+    "example": "Next number looks like",
+    "none": "No patterns set: every document uses Gebeta's default numbering.",
+    "new": "New pattern",
+    "tokens": ".FY. fiscal year (Ethiopian) · .EYYYY. / .EMM. Ethiopian year and month · .YYYY. / .YY. / .MM. / .DD. Gregorian date · .ABBR. company abbreviation · .#####. running number"
+  },
+  "holidays": {
+    "year": "Ethiopian year {{year}}",
+    "ethiopianYear": "Ethiopian year",
+    "hint": "Fixed holidays (Enkutatash, Meskel, Genna, Timket, Adwa, Labour Day, Patriots' Victory, Ginbot 20) and Siklet and Fasika come from the calendar; Eid al-Fitr, Eid al-Adha and Mawlid are added each year when announced.",
+    "ethiopian": "Ethiopian date",
+    "none": "No holidays for this year.",
+    "add": "Add a holiday",
+    "nameHint": "e.g. Eid al-Fitr",
+    "amharicName": "Name in Amharic",
+    "scope": "For",
+    "national": "Everyone (a public holiday)",
+    "companyOnly": "Only {{company}}",
+    "kind": {
+      "Fixed": "Fixed",
+      "Movable": "Orthodox Easter",
+      "Announced": "Announced",
+      "Company": "Company"
+    }
+  },
+  "leaveRules": {
+    "button": "Leave rules",
+    "title": "Leave rules (Labour Proclamation 1156/2019)",
+    "paid": "Paid",
+    "counting": "Days counted",
+    "maximum": "Up to (days)",
+    "basis": "Legal basis",
+    "fromBalance": "from the annual balance",
+    "countingKind": {
+      "WorkingDays": "Working days",
+      "CalendarDays": "Calendar days"
+    }
+  },
+  "cashSettings": {
+    "button": "Settings",
+    "title": "Cash settings",
+    "autoRequest": "Request petty cash by itself when a cashier falls below the minimum",
+    "minimum": "Minimum balance (birr)",
+    "target": "Top up to (birr)",
+    "cashAccount": "Default cash account",
+    "sourceAccount": "Default account petty cash is funded from",
+    "hint": "A request made by itself still has to be approved."
   }
 }

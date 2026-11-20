@@ -256,6 +256,62 @@ namespace Gebeta.Stock.Infrastructure.Persistence.Migrations
                     b.ToTable("landed_cost", "stock");
                 });
 
+            modelBuilder.Entity("Gebeta.Stock.Domain.Ledger.ReorderLevel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<decimal>("Level")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("level");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("modified_by");
+
+                    b.Property<decimal>("ReorderQty")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("reorder_qty");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("warehouse_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reorder_level");
+
+                    b.HasIndex("CompanyId", "ItemId", "WarehouseId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_reorder_level_company_id_item_id_warehouse_id");
+
+                    b.ToTable("reorder_level", "stock");
+                });
+
             modelBuilder.Entity("Gebeta.Stock.Domain.Ledger.StockEntry", b =>
                 {
                     b.Property<Guid>("Id")

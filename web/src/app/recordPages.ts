@@ -13,6 +13,7 @@ export const RECORD_PAGE: Record<string, string> = {
   BlanketAgreement: "/buying/agreements/$id",
   SalesOrder: "/selling/orders/$id",
   StockEntry: "/stock/entries/$id",
+  Item: "/items/$id",
 };
 
 /** The path of a record's page, or null when this kind has none. */

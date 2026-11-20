@@ -11,7 +11,8 @@ const salesOrderNew = createRoute({ getParentRoute: () => root, path: "/selling/
 const salesOrder = createRoute({ getParentRoute: () => root, path: "/selling/orders/$id", component: lazyRouteComponent(() => import("../pages/selling/SalesOrders"), "SalesOrderDetail") });
 const purchaseOrders = createRoute({ getParentRoute: () => root, path: "/buying/orders", component: lazyRouteComponent(() => import("../pages/buying/PurchaseOrders"), "PurchaseOrders") });
 const purchaseOrderNew = createRoute({ getParentRoute: () => root, path: "/buying/orders/new", component: lazyRouteComponent(() => import("../pages/buying/PurchaseOrders"), "PurchaseOrderCreate"),
-  validateSearch: (s: Record<string, unknown>): { agreement?: string } => ({ agreement: typeof s.agreement === "string" ? s.agreement : undefined }) });
+  validateSearch: (s: Record<string, unknown>): { agreement?: string; reorder?: string } =>
+    ({ agreement: typeof s.agreement === "string" ? s.agreement : undefined, reorder: typeof s.reorder === "string" ? s.reorder : undefined }) });
 const purchaseOrder = createRoute({ getParentRoute: () => root, path: "/buying/orders/$id", component: lazyRouteComponent(() => import("../pages/buying/PurchaseOrders"), "PurchaseOrderDetail") });
 const agreements = createRoute({ getParentRoute: () => root, path: "/buying/agreements", component: lazyRouteComponent(() => import("../pages/buying/Agreements"), "Agreements") });
 const agreementNew = createRoute({ getParentRoute: () => root, path: "/buying/agreements/new", component: lazyRouteComponent(() => import("../pages/buying/Agreements"), "AgreementCreate") });
@@ -24,6 +25,7 @@ const stockEntryNew = createRoute({ getParentRoute: () => root, path: "/stock/en
   validateSearch: validatePurpose });
 const stockEntry = createRoute({ getParentRoute: () => root, path: "/stock/entries/$id", component: lazyRouteComponent(() => import("../pages/stock/StockEntries"), "StockEntryDetail") });
 const stockBalance = createRoute({ getParentRoute: () => root, path: "/stock/balance", component: lazyRouteComponent(() => import("../pages/stock/StockReports"), "StockBalance") });
+const stockReorder = createRoute({ getParentRoute: () => root, path: "/stock/reorder", component: lazyRouteComponent(() => import("../pages/stock/StockReports"), "StockReorder") });
 const stockLedger = createRoute({ getParentRoute: () => root, path: "/stock/ledger", component: lazyRouteComponent(() => import("../pages/stock/StockReports"), "StockLedger"),
   validateSearch: validateItem });
 
@@ -81,7 +83,7 @@ const banking = createRoute({ getParentRoute: () => root, path: "/accounting/ban
 const ageing = createRoute({ getParentRoute: () => root, path: "/accounting/ageing", component: lazyRouteComponent(() => import("../pages/accounting/Ageing"), "Ageing") });
 
 export const router = createRouter({
-  routeTree: root.addChildren([inbox, salesOrders, salesOrderNew, salesOrder, purchaseOrders, purchaseOrderNew, purchaseOrder, agreements, agreementNew, agreement, items, item, warehouses, stockEntries, stockEntryNew, stockEntry, stockBalance, stockLedger, dashboard, companies, companyPage, costCenters, alerts, employees, employeePage, myPayslips, myPayslip, myLeave, users, userPage, roles, rolePage, slips, slip, run, structures, structureNew, structure, additionalSalaries, additionalSalaryNew, additionalSalary, loans, loanNew, loan, calculator, leave, attendance, cashiers, cashier, pettyCash, accounts, journals, journalNew, journal, journalVoucher, paymentVoucher, cashVoucher, trialBalance, parties, party, partyStatement, invoices, invoiceNew, invoice, taxReports, periods, financial, ageing, receipt, banking]),
+  routeTree: root.addChildren([inbox, salesOrders, salesOrderNew, salesOrder, purchaseOrders, purchaseOrderNew, purchaseOrder, agreements, agreementNew, agreement, items, item, warehouses, stockEntries, stockEntryNew, stockEntry, stockBalance, stockLedger, stockReorder, dashboard, companies, companyPage, costCenters, alerts, employees, employeePage, myPayslips, myPayslip, myLeave, users, userPage, roles, rolePage, slips, slip, run, structures, structureNew, structure, additionalSalaries, additionalSalaryNew, additionalSalary, loans, loanNew, loan, calculator, leave, attendance, cashiers, cashier, pettyCash, accounts, journals, journalNew, journal, journalVoucher, paymentVoucher, cashVoucher, trialBalance, parties, party, partyStatement, invoices, invoiceNew, invoice, taxReports, periods, financial, ageing, receipt, banking]),
 });
 
 declare module "@tanstack/react-router" {

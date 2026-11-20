@@ -90,9 +90,14 @@ export function PurchaseOrderCreate() {
   const parties = useParties();
   const items = useItems();
   const warehouses = useWarehouses();
-  const { agreement: agreementId } = useSearch({ from: "/buying/orders/new" });
+  const { agreement: agreementId, reorder } = useSearch({ from: "/buying/orders/new" });
   const agreement = useBlanketAgreement(agreementId);
-  const [lines, setLines] = useState<Line[]>([{ itemId: "", qty: "", rate: "", warehouseId: "" }]);
+  // From the reorder list: "itemId~qty~warehouseId" per line, comma separated; the buyer picks the supplier and enters the rates.
+  const [lines, setLines] = useState<Line[]>(() => {
+    const fromReorder = (reorder ?? "").split(",").map((p) => p.split("~")).filter((p) => p.length === 3 && p[0] && Number(p[1]) > 0)
+      .map(([itemId, qty, warehouseId]): Line => ({ itemId: itemId!, qty: qty!, rate: "", warehouseId: warehouseId ?? "" }));
+    return fromReorder.length ? fromReorder : [{ itemId: "", qty: "", rate: "", warehouseId: "" }];
+  });
   // Calling off an agreement: its items come with their agreed rates; the buyer enters the quantities.
   const agreedId = agreement.data?.id;
   useEffect(() => {
@@ -142,6 +147,7 @@ export function PurchaseOrderCreate() {
         </section>
         <section className="object-section">
           <h2>{t("ui.lines")}</h2>
+          {reorder && !agreement.data && <MessageStrip tone="information">{t("stock.reorder.fromReorder")}</MessageStrip>}
           {agreement.data && <MessageStrip tone="information">{t("buy.agr.agreement")} {agreement.data.number}: {t("buy.agr.orderHint")}</MessageStrip>}
           <table className="table edit-table">
             <thead><tr><th>{t("nav.items")}</th><th className="num">{t("stock.qty")}</th><th className="num">{t("inv.rate")}</th><th>{t("stock.to")}</th><th className="num">{t("cash.amount")}</th><th /></tr></thead>

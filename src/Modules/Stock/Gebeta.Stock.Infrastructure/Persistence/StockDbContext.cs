@@ -21,6 +21,7 @@ public sealed class StockDbContext(DbContextOptions<StockDbContext> options, Tim
     public DbSet<StockEntry> Entries => Set<StockEntry>();
     public DbSet<StockLedgerEntry> Ledger => Set<StockLedgerEntry>();
     public DbSet<LandedCost> LandedCosts => Set<LandedCost>();
+    public DbSet<ReorderLevel> ReorderLevels => Set<ReorderLevel>();
 
     // New ledger rows in the order the domain added them; numbered in that order on save (see AssignSequence).
     private readonly List<StockLedgerEntry> _newLedgerRows = [];
@@ -86,6 +87,22 @@ internal sealed class StockItemSettingConfiguration : IEntityTypeConfiguration<S
         builder.Property(s => s.CreatedBy).HasMaxLength(140);
         builder.Property(s => s.ModifiedBy).HasMaxLength(140);
         builder.Ignore(s => s.DomainEvents);
+    }
+}
+
+internal sealed class ReorderLevelConfiguration : IEntityTypeConfiguration<ReorderLevel>
+{
+    public void Configure(EntityTypeBuilder<ReorderLevel> builder)
+    {
+        builder.ToTable("reorder_level");
+        builder.HasKey(l => l.Id);
+        builder.Property(l => l.Id).ValueGeneratedNever();
+        builder.HasIndex(l => new { l.CompanyId, l.ItemId, l.WarehouseId }).IsUnique();
+        builder.Property(l => l.Level).HasPrecision(18, 3);
+        builder.Property(l => l.ReorderQty).HasPrecision(18, 3);
+        builder.Property(l => l.CreatedBy).HasMaxLength(140);
+        builder.Property(l => l.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(l => l.DomainEvents);
     }
 }
 
@@ -256,6 +273,13 @@ internal sealed class StockRepository(StockDbContext db) : IStockRepository
         db.LandedCosts.AnyAsync(c => c.ReceiptId == receiptId && c.DocStatus == Gebeta.SharedKernel.DocStatus.Submitted, cancellationToken);
 
     public void Add(LandedCost landedCost) => db.LandedCosts.Add(landedCost);
+
+    public async Task<IReadOnlyList<ReorderLevel>> ReorderLevelsAsync(Guid companyId, Guid? itemId, CancellationToken cancellationToken) =>
+        await db.ReorderLevels.Where(l => l.CompanyId == companyId && (itemId == null || l.ItemId == itemId)).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public void Add(ReorderLevel level) => db.ReorderLevels.Add(level);
+
+    public void Remove(ReorderLevel level) => db.ReorderLevels.Remove(level);
 }
 
 /// <summary>Goods received against purchase orders: submitted stock receipts whose reference is the order number (for Buying).</summary>

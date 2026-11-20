@@ -38,6 +38,10 @@
 > (the forwarder's invoice clears it). A receipt with live landed costs cannot be cancelled. Details and limits:
 > docs/requirements/sap-features.md ("Landed costs").
 >
+> **Reorder levels** (step 64): a level and reorder quantity per item and warehouse (`stock.reorder_level`), the
+> report `/api/stock/reports/reorder` of what is at or below them, a purchase order prefilled from that list, and the
+> alert condition `stock.below-reorder-level`. Details and limits: docs/requirements/competitive-features.md #6.
+>
 > Not yet: batches and serial numbers, units of measure conversions, automatic matching of invoices to goods received.
 
 ## Scope

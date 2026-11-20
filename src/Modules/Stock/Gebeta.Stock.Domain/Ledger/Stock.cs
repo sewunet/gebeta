@@ -508,4 +508,10 @@ public interface IStockRepository
     Task<bool> HasLiveLandedCostAsync(Guid receiptId, CancellationToken cancellationToken);
 
     void Add(LandedCost landedCost);
+
+    /// <summary>The company's reorder levels, tracked; of one item when <paramref name="itemId"/> is given.</summary>
+    Task<IReadOnlyList<ReorderLevel>> ReorderLevelsAsync(Guid companyId, Guid? itemId, CancellationToken cancellationToken);
+
+    void Add(ReorderLevel level);
+    void Remove(ReorderLevel level);
 }

@@ -6,9 +6,9 @@ import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { formatMoney, todayIso } from "../../lib/ethiopian";
 import { formData } from "../../lib/hooks";
-import { can, type ItemDto, type ItemStockSettingDto, type StockBalanceDto } from "../../lib/types";
+import { can, type ItemDto, type ItemStockSettingDto, type ReorderLevelDto, type StockBalanceDto } from "../../lib/types";
 import { Dialog, EditFooter, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus } from "../../ui/fiori";
-import { useItems } from "../../lib/queries";
+import { useItems, useWarehouses } from "../../lib/queries";
 import { historySection } from "../../app/history";
 import { attachmentsSection } from "../../app/attachments";
 
@@ -187,11 +187,75 @@ export function ItemDetail() {
                 <tfoot><tr><td>{t("common.total")}</td><td className="num">{qty}</td><td /><td className="num">{formatMoney(value)}</td></tr></tfoot>
               </table>
             ) : <div className="empty">{t("stock.noStock")}</div>}
+            {can(me, "stock.warehouses.read") && <ReorderLevels itemId={id} uom={i.uom} />}
           </>
         ) },
         ...attachmentsSection(t, me, id),
         ...historySection(t, me, id, "Item")
       ]}
     />
+  );
+}
+
+type LevelRow = { warehouseId: string; level: string; reorderQty: string };
+
+/** An item's reorder levels, one per warehouse; edited as a whole and saved at once. */
+function ReorderLevels({ itemId, uom }: { itemId: string; uom: string }) {
+  const { t } = useTranslation();
+  const { me } = useSession();
+  const queryClient = useQueryClient();
+  const warehouses = useWarehouses();
+  const [draft, setDraft] = useState<LevelRow[] | null>(null);
+  const levels = useQuery({ queryKey: ["reorder-levels", itemId], queryFn: () => api<ReorderLevelDto[]>(`/api/stock/items/${itemId}/reorder-levels`) });
+  const save = useMutation({
+    mutationFn: (rows: LevelRow[]) => put<ReorderLevelDto[]>(`/api/stock/items/${itemId}/reorder-levels`,
+      { levels: rows.filter((r) => r.warehouseId).map((r) => ({ warehouseId: r.warehouseId, level: Number(r.level || 0), reorderQty: Number(r.reorderQty || 0) })) }),
+    onSuccess: (l) => { queryClient.setQueryData(["reorder-levels", itemId], l); void queryClient.invalidateQueries({ queryKey: ["stock-reorder"] }); setDraft(null); },
+  });
+  const manage = can(me, "stock.warehouses.manage");
+  const edit = () => setDraft((levels.data ?? []).map((l) => ({ warehouseId: l.warehouseId, level: String(l.level), reorderQty: String(l.reorderQty) })));
+  const setRow = (i: number, patch: Partial<LevelRow>) => setDraft((d) => d!.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const onSave = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); save.mutate(draft!); };
+
+  return (
+    <div>
+      <div className="table-toolbar">
+        <h2>{t("stock.reorder.levels")}</h2>
+        {manage && !draft && <button className="secondary" onClick={edit} disabled={levels.isPending}>{t("ui.edit")}</button>}
+      </div>
+      <p className="muted small">{t("stock.reorder.levelsHint")}</p>
+      {draft ? (
+        <form onSubmit={onSave}>
+          <table className="table">
+            <thead><tr><th>{t("nav.warehouses")}</th><th className="num">{t("stock.reorder.level")} ({uom})</th><th className="num">{t("stock.reorder.qty")} ({uom})</th><th /></tr></thead>
+            <tbody>{draft.map((r, i) => (
+              <tr key={i}>
+                <td><select value={r.warehouseId} required onChange={(e) => setRow(i, { warehouseId: e.target.value })} aria-label={t("nav.warehouses")}>
+                  <option value="" disabled>—</option>
+                  {warehouses.data?.map((w) => <option key={w.id} value={w.id} disabled={draft.some((o, j) => j !== i && o.warehouseId === w.id)}>{w.code} · {w.name}</option>)}
+                </select></td>
+                <td className="num"><input type="number" min="0" step="0.001" required value={r.level} onChange={(e) => setRow(i, { level: e.target.value })} aria-label={t("stock.reorder.level")} /></td>
+                <td className="num"><input type="number" min="0.001" step="0.001" required value={r.reorderQty} onChange={(e) => setRow(i, { reorderQty: e.target.value })} aria-label={t("stock.reorder.qty")} /></td>
+                <td><button type="button" className="secondary" onClick={() => setDraft((d) => d!.filter((_, j) => j !== i))} aria-label={t("ui.remove")}>×</button></td>
+              </tr>
+            ))}</tbody>
+          </table>
+          <div className="actions">
+            <button type="button" className="secondary" onClick={() => setDraft((d) => [...d!, { warehouseId: "", level: "", reorderQty: "" }])}
+              disabled={draft.length >= (warehouses.data?.length ?? 0)}>{t("stock.reorder.add")}</button>
+            <button type="submit" disabled={save.isPending}>{t("common.save")}</button>
+            <button type="button" className="secondary" onClick={() => { save.reset(); setDraft(null); }}>{t("common.cancel")}</button>
+          </div>
+          {save.isError && <MessageStrip tone="negative">{save.error.message}</MessageStrip>}
+        </form>
+      ) : levels.data?.length ? (
+        <table className="table">
+          <thead><tr><th>{t("nav.warehouses")}</th><th className="num">{t("stock.reorder.level")}</th><th className="num">{t("stock.reorder.qty")}</th></tr></thead>
+          <tbody>{levels.data.map((l) => (
+            <tr key={l.warehouseId}><td className="mono">{l.warehouse}</td><td className="num">{l.level} {uom}</td><td className="num">{l.reorderQty} {uom}</td></tr>
+          ))}</tbody>
+        </table>
+      ) : <div className="empty">{levels.isPending ? t("common.loading") : t("stock.reorder.none")}</div>}
+    </div>
   );
 }

@@ -53,7 +53,8 @@
     "settings": "Settings",
     "costCenters": "Cost centres",
     "agreements": "Framework agreements",
-    "alerts": "Alerts"
+    "alerts": "Alerts",
+    "stockReorder": "Below reorder level"
   },
   "common": {
     "company": "Company",
@@ -561,7 +562,8 @@
     "loans": "Advances, Idir, court orders",
     "costCenters": "Estate, factory, head office",
     "agreements": "Agreed prices and quantities with suppliers",
-    "alerts": "Overdue invoices, loans ending, contracts expiring"
+    "alerts": "Overdue invoices, loans ending, contracts expiring",
+    "stockReorder": "What to buy again"
   },
   "ui": {
     "search": "Search",
@@ -678,7 +680,21 @@
     "countedQty": "Counted qty",
     "countRate": "Rate",
     "currentRate": "current",
-    "countHint": "Enter what is really there. The difference from the books is booked against the counter account (default 5100 Stock Adjustment); leave the rate empty to keep the current rate. For opening stock at cut-over, give the rate and use the equity account your opening balances used."
+    "countHint": "Enter what is really there. The difference from the books is booked against the counter account (default 5100 Stock Adjustment); leave the rate empty to keep the current rate. For opening stock at cut-over, give the rate and use the equity account your opening balances used.",
+    "reorder": {
+      "levels": "Reorder levels",
+      "levelsHint": "When the stock in a warehouse is at or below its level, the item shows under Below reorder level (and in alerts set up on it). Leave a warehouse out to have no level there.",
+      "level": "Reorder level",
+      "qty": "Order qty",
+      "shortfall": "Short",
+      "suggested": "Suggested",
+      "add": "Add warehouse",
+      "none": "No reorder levels.",
+      "empty": "Nothing is at or below its reorder level.",
+      "createOrder": "Create purchase order",
+      "selected": "{{count}} selected",
+      "fromReorder": "Filled from the reorder list: choose the supplier and enter the rates."
+    }
   },
   "buy": {
     "searchHint": "Number, supplier or item",

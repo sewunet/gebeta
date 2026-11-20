@@ -49,6 +49,9 @@
 >
 > **Sales orders** (step 33): the same pattern; Deliver goods and Create sales invoice open the stock issue and the
 > sales invoice pre-filled from the order (`?so=<id>`).
+>
+> **Reorder** (step 64): reorder levels on the item page and Stock, Reorder (`/stock/reorder`); ticked rows open a
+> new purchase order pre-filled with them (`?reorder=itemId~qty~warehouseId,...`).
 > Data hooks shared between screens (parties, items, warehouses, bank accounts, cashiers, orders) live in
 > `src/lib/queries.ts`; screens never import each other.
 

@@ -35,6 +35,15 @@ public sealed record StockLedgerDto(Guid ItemId, string ItemCode, string ItemNam
 
 public sealed record ItemStockSettingDto(Guid ItemId, string Method, bool HasMovements);
 
+/// <summary>An item's reorder level in one warehouse: order about <c>ReorderQty</c> once the stock there is at or below <c>Level</c>.</summary>
+public sealed record ReorderLevelDto(Guid WarehouseId, string Warehouse, decimal Level, decimal ReorderQty);
+
+/// <summary>An item and warehouse at or below its reorder level. <c>SuggestedQty</c> is the reorder quantity, or the shortfall below the level if that is more.</summary>
+public sealed record ReorderRow(Guid ItemId, string ItemCode, string ItemName, string Uom, Guid WarehouseId, string Warehouse, decimal OnHand, decimal Level,
+    decimal ReorderQty, decimal Shortfall, decimal SuggestedQty);
+
+public sealed record ReorderReportDto(Guid CompanyId, DateOnly AsOf, IReadOnlyList<ReorderRow> Rows);
+
 /// <summary>One line of the value journal Stock asks Accounting to post.</summary>
 public sealed record StockJournalLine(string AccountCode, decimal Debit, decimal Credit);
 

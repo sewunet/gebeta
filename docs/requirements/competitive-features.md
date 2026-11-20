@@ -527,6 +527,24 @@ against the same span of FY 2018 (8 Jul – 9 Dec 2025).
 - **Effort: S.** It is two fields on Stock's item settings, one report and one prefill. Automatic material
   requests wait for Material Requests (Phase 5).
 
+> **Built (step 64).** `GET/PUT /api/stock/items/{id}/reorder-levels` (one level and reorder quantity per
+> warehouse; the PUT replaces the whole set, an empty list removes them) and
+> `GET /api/stock/reports/reorder?companyId&asOf&warehouseId`: active stock items whose quantity in a warehouse is
+> at or below the level, with the shortfall and a suggested quantity (the reorder quantity, or the shortfall if that
+> is more). Web: a Reorder levels section on the item page (edit needs `stock.warehouses.manage`) and Stock,
+> Reorder (`/stock/reorder`), where ticked rows open a new purchase order with the items, suggested quantities and
+> warehouses filled in; the buyer picks the supplier and the rates.
+>
+> Differences from this note:
+> - **A separate table, not item settings:** `stock.reorder_level` (company, item, warehouse unique), because a
+>   level belongs to a warehouse and item settings are per item.
+> - **Also an alert:** the saved condition `stock.below-reorder-level` (docs/requirements/sap-features.md, "Alerts")
+>   tells the rule's people once per item and warehouse; again only after stock has risen above the level and fallen
+>   back. The report and the alert share one query so they always agree.
+> - **Not built:** quantities on open purchase orders are not subtracted (Odoo's "forecast"), so an item already
+>   ordered still shows until it is received; automatic material requests; a lead time or a maximum level.
+>   English and Amharic texts; not opened in a browser by the author.
+
 ### 7. Customer credit limit warning (S, value 3)
 
 - **Feature:** a credit limit on the customer. On a sales order or sales invoice, show a warning when

@@ -431,8 +431,10 @@ vouchers (#2, built) can list their attachments.
   > - **Web:** Settings, Alerts (`/alerts`): list with last run and counts, add, edit, switch on/off, run now, delete.
   >   English and Amharic texts; not opened in a browser by the author.
   >
-  > **Not built:** *stock below reorder level* (Stock keeps no reorder level yet; add the field, then one condition);
-  > a contract expiring beyond framework agreements (employment, lease); delivery by email or SMS; per-person
+  > - **Stock below reorder level** (step 64): `stock.below-reorder-level`, one item per item and warehouse at or
+  >   below the reorder level set on the item (docs/requirements/competitive-features.md #6).
+  >
+  > **Not built:** a contract expiring beyond framework agreements (employment, lease); delivery by email or SMS; per-person
   > preferences; per-company run hour; messages in the reader's language (conditions write English, and a summary
   > names at most 5 items); the same item cannot be re-announced after N days while still matching (no reminders);
   > a history of runs; a unit test of the scheduler loop itself (the run is tested through the same runner).

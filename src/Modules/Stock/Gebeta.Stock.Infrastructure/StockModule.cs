@@ -35,6 +35,7 @@ public sealed class StockModule : IErpModule
         services.AddScoped<IChangeHistory, Gebeta.Persistence.ModuleChangeHistory<StockDbContext>>(); // this module's records in /api/history
         services.AddScoped<IRecordPermissions, Persistence.StockRecordPermissions>(); // which permission guards a record, for its attachments
         services.AddScoped<IRelatedDocuments, Persistence.StockRelatedDocuments>(); // links in /api/documents/{id}/related
+        services.AddScoped<IAlertCondition, Persistence.BelowReorderLevelCondition>(); // saved conditions for alert rules
         services.AddScoped<IStockUnitOfWork>(sp => sp.GetRequiredService<StockDbContext>());
         services.AddScoped<IStockNumbers, StockNumbers>();
         services.AddScoped<IStockRepository, StockRepository>();
@@ -50,6 +51,10 @@ public sealed class StockModule : IErpModule
         services.AddScoped<ICommandHandler<CancelLandedCostCommand, LandedCostDto>>(sp => sp.GetRequiredService<LandedCostHandler>());
         services.AddScoped<IQueryHandler<GetLandedCostQuery, LandedCostDto>>(sp => sp.GetRequiredService<LandedCostHandler>());
         services.AddScoped<IQueryHandler<ListLandedCostsQuery, IReadOnlyList<LandedCostDto>>>(sp => sp.GetRequiredService<LandedCostHandler>());
+        services.AddScoped<ReorderHandler>();
+        services.AddScoped<IQueryHandler<GetReorderLevelsQuery, IReadOnlyList<ReorderLevelDto>>>(sp => sp.GetRequiredService<ReorderHandler>());
+        services.AddScoped<ICommandHandler<SetReorderLevelsCommand, IReadOnlyList<ReorderLevelDto>>>(sp => sp.GetRequiredService<ReorderHandler>());
+        services.AddScoped<IQueryHandler<ReorderReportQuery, ReorderReportDto>>(sp => sp.GetRequiredService<ReorderHandler>());
         services.AddScoped<StockHandler>();
         services.AddScoped<IQueryHandler<ListWarehousesQuery, IReadOnlyList<WarehouseDto>>>(sp => sp.GetRequiredService<StockHandler>());
         services.AddScoped<ICommandHandler<CreateWarehouseCommand, WarehouseDto>>(sp => sp.GetRequiredService<StockHandler>());

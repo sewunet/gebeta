@@ -171,6 +171,12 @@ export type PayrollProfileDto = { employeeId: string; paymentMethod: "BankTransf
 export type ItemDto = { id: string; companyId: string; code: string; name: string; uom: string; group?: string; isStockItem: boolean; isActive: boolean };
 export type WarehouseDto = { id: string; companyId: string; code: string; name: string; stockAccountCode: string };
 export type ItemStockSettingDto = { itemId: string; method: "MovingAverage" | "Fifo"; hasMovements: boolean };
+/** An item's reorder level in one warehouse: order about reorderQty once the stock there is at or below level. */
+export type ReorderLevelDto = { warehouseId: string; warehouse: string; level: number; reorderQty: number };
+export type ReorderRow = {
+  itemId: string; itemCode: string; itemName: string; uom: string; warehouseId: string; warehouse: string; onHand: number; level: number; reorderQty: number; shortfall: number; suggestedQty: number;
+};
+export type ReorderReportDto = { companyId: string; asOf: string; rows: ReorderRow[] };
 export type StockEntryLineDto = {
   itemId: string; itemCode: string; itemName: string; uom: string; qty: number; rate?: number; sourceWarehouseId?: string; sourceWarehouse?: string;
   targetWarehouseId?: string; targetWarehouse?: string; value: number;

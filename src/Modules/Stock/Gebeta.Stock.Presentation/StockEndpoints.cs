@@ -30,6 +30,14 @@ public static class StockEndpoints
                 (await h.Handle(new SetItemValuationCommand(itemId, body.Method), ct).ConfigureAwait(false)).ToHttp())
             .WithName("SetItemValuation").RequirePermission(StockPermissions.WarehousesManage);
 
+        st.MapGet("/items/{itemId:guid}/reorder-levels", async (Guid itemId, IQueryHandler<GetReorderLevelsQuery, IReadOnlyList<ReorderLevelDto>> h, CancellationToken ct) =>
+                (await h.Handle(new GetReorderLevelsQuery(itemId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("GetReorderLevels").RequirePermission(StockPermissions.WarehousesRead);
+        st.MapPut("/items/{itemId:guid}/reorder-levels", async (Guid itemId, ReorderLevelsBody body, ICommandHandler<SetReorderLevelsCommand, IReadOnlyList<ReorderLevelDto>> h,
+                CancellationToken ct) =>
+                (await h.Handle(new SetReorderLevelsCommand(itemId, body.Levels ?? []), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("SetReorderLevels").RequirePermission(StockPermissions.WarehousesManage);
+
         st.MapGet("/entries", async (Guid companyId, DateOnly from, DateOnly to, IQueryHandler<ListStockEntriesQuery, IReadOnlyList<StockEntryDto>> h, CancellationToken ct) =>
                 (await h.Handle(new ListStockEntriesQuery(companyId, from, to), ct).ConfigureAwait(false)).ToHttp())
             .WithName("ListStockEntries").RequirePermission(StockPermissions.EntriesRead);
@@ -69,7 +77,12 @@ public static class StockEndpoints
                 CancellationToken ct) =>
                 (await h.Handle(new StockLedgerQuery(companyId, itemId, warehouseId, from, to), ct).ConfigureAwait(false)).ToHttp())
             .WithName("StockLedger").RequirePermission(StockPermissions.ReportsRead);
+        st.MapGet("/reports/reorder", async (Guid companyId, DateOnly? asOf, Guid? warehouseId, IQueryHandler<ReorderReportQuery, ReorderReportDto> h, CancellationToken ct) =>
+                (await h.Handle(new ReorderReportQuery(companyId, asOf, warehouseId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ReorderReport").RequirePermission(StockPermissions.ReportsRead);
     }
 }
 
 public sealed record ValuationBody(ValuationMethod Method);
+
+public sealed record ReorderLevelsBody(IReadOnlyList<ReorderLevelInput>? Levels);

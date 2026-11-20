@@ -22,7 +22,7 @@
 | PDF | QuestPDF | Payslips, invoices, print formats |
 | Excel | ClosedXML | Import and export |
 | Logging / tracing | Serilog, OpenTelemetry | |
-| Tests | xUnit, FluentAssertions, **Testcontainers** (real PostgreSQL), NetArchTest | |
+| Tests | xUnit, FluentAssertions, **Testcontainers** (real PostgreSQL), NetArchTest | Without Docker, the API tests run on any empty PostgreSQL database named by `GEBETA_TEST_DB` (a connection string; recreate it before each run) |
 
 ## Frontend
 

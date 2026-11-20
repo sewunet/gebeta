@@ -7,6 +7,7 @@ export const RECORD_PAGE: Record<string, string> = {
   Payment: "/accounting/payments/$id/voucher",
   JournalEntry: "/accounting/journals/$id",
   RecurringDocument: "/accounting/recurring/$id",
+  Budget: "/accounting/budgets/$id",
   SalarySlip: "/payroll/slips/$id",
   EmployeeLoan: "/payroll/loans/$id",
   AdditionalSalary: "/payroll/additional-salary/$id",

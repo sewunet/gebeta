@@ -742,6 +742,34 @@ against the same span of FY 2018 (8 Jul – 9 Dec 2025).
 - **Effort: M.** It needs a new budget table, paste import (as additional salary does), and one report.
   Checks on purchase orders are a later L item.
 
+> **Built (step 69).** `Budget` (`accounting.budget`) and `/api/accounting/budgets` (list, get, create for the
+> fiscal year containing a date, `PUT /{id}/lines`, approve, reopen, delete a draft, and
+> `GET /{id}/report?period&costCenterId`), with `accounting.budgets.read`, `.manage` and `.approve`. Web: Reports,
+> **Budgets** (`/accounting/budgets`): create, paste lines from Excel, approve or reopen, and the report by month
+> with a cost centre filter.
+>
+> Made for Ethiopian companies, public enterprises first:
+> - **The Ethiopian fiscal year:** a budget is for "FY 2019 E.C." (Hamle 1, 2018 – Sene 30, 2019) in its 12 periods,
+>   Nehase taking the Pagume days, exactly as the books close. A company on the Gregorian year gets January to
+>   December.
+> - **Approved and revised budgets:** a year may have several budgets by name (the board-approved one, a revised
+>   or supplementary one), each reported on its own. Approval records who and when; an approved budget is locked
+>   until reopened, and the change history keeps the earlier approval.
+> - **Recurrent and capital:** the report groups lines into income, recurrent expenses and capital (asset
+>   accounts), as a public enterprise reports budget use to its owner.
+> - **Paste from Excel:** account code, optional cost centre code, then the annual amount (split into 12 equal
+>   months to the santim, what rounding leaves in Sene) or 12 monthly amounts from Hamle.
+> - **The report:** for the month asked for and the year to date: budget, actual (posted, year-end closing left
+>   out; debits for expenses and assets, credits for income), variance, the whole year's budget, what remains and
+>   the percent used. Rows over budget to date (income: behind) are marked. **Spending without a budget** is listed:
+>   expense accounts posted with no line, and, for an account budgeted only for some cost centres, what the others
+>   spent.
+>
+> **Not built:** stopping or warning on purchase orders and journals over budget (the later L item); a budget
+> column in the profit and loss (#3); quarterly budgets; CSV or print of the report; budgets in Amharic account
+> names (the chart's names are shown as kept).
+> English and Amharic texts; not opened in a browser by the author.
+
 ### 12. Suggested supplier payments by due date (M, value 3)
 
 - **Feature:** a "due by <date>" list of open purchase invoices grouped by supplier, with tick boxes. **Pay

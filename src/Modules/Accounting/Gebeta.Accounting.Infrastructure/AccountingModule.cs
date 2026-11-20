@@ -61,6 +61,16 @@ public sealed class AccountingModule : IErpModule
         services.AddSingleton(accountingOptions);
         services.AddScoped<Gebeta.Accounting.Domain.Invoicing.IInvoiceRepository, InvoiceRepository>();
         services.AddScoped<InvoicingHandler>();
+        services.AddScoped<Gebeta.Accounting.Domain.Budgets.IBudgetRepository, BudgetRepository>();
+        services.AddScoped<BudgetHandler>();
+        services.AddScoped<ICommandHandler<CreateBudgetCommand, BudgetDto>>(sp => sp.GetRequiredService<BudgetHandler>());
+        services.AddScoped<ICommandHandler<SetBudgetLinesCommand, BudgetDto>>(sp => sp.GetRequiredService<BudgetHandler>());
+        services.AddScoped<ICommandHandler<ApproveBudgetCommand, BudgetDto>>(sp => sp.GetRequiredService<BudgetHandler>());
+        services.AddScoped<ICommandHandler<ReopenBudgetCommand, BudgetDto>>(sp => sp.GetRequiredService<BudgetHandler>());
+        services.AddScoped<ICommandHandler<DeleteBudgetCommand, BudgetDto>>(sp => sp.GetRequiredService<BudgetHandler>());
+        services.AddScoped<IQueryHandler<GetBudgetQuery, BudgetDto>>(sp => sp.GetRequiredService<BudgetHandler>());
+        services.AddScoped<IQueryHandler<ListBudgetsQuery, IReadOnlyList<BudgetDto>>>(sp => sp.GetRequiredService<BudgetHandler>());
+        services.AddScoped<IQueryHandler<BudgetReportQuery, BudgetReportDto>>(sp => sp.GetRequiredService<BudgetHandler>());
         services.AddScoped<Gebeta.Accounting.Domain.Recurring.IRecurringDocumentRepository, RecurringDocumentRepository>();
         services.AddScoped<RecurringHandler>();
         services.AddScoped<ICommandHandler<CreateRecurringCommand, RecurringDocumentDto>>(sp => sp.GetRequiredService<RecurringHandler>());

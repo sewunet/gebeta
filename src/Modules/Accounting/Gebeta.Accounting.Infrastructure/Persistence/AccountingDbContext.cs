@@ -580,3 +580,39 @@ internal sealed class NoPurchaseOrders : Gebeta.Buying.Contracts.IPurchaseOrderL
     public Task<Gebeta.Buying.Contracts.PurchaseOrderMatch?> FindAsync(Guid companyId, string orderNumber, CancellationToken cancellationToken) =>
         Task.FromResult<Gebeta.Buying.Contracts.PurchaseOrderMatch?>(null);
 }
+
+internal sealed class BudgetConfiguration : IEntityTypeConfiguration<Gebeta.Accounting.Domain.Budgets.Budget>
+{
+    public void Configure(EntityTypeBuilder<Gebeta.Accounting.Domain.Budgets.Budget> builder)
+    {
+        builder.ToTable("budget");
+        builder.HasKey(b => b.Id);
+        builder.Property(b => b.Id).ValueGeneratedNever();
+        builder.HasIndex(b => new { b.CompanyId, b.YearStart, b.Name }).IsUnique();
+        builder.Property(b => b.Name).HasMaxLength(140).IsRequired();
+        builder.Property(b => b.FiscalYear).HasMaxLength(20).IsRequired();
+        builder.Property(b => b.Status).HasConversion<string>().HasMaxLength(20);
+        builder.Property(b => b.ApprovedBy).HasMaxLength(140);
+        builder.Property<List<Gebeta.Accounting.Domain.Budgets.BudgetLine>>("_lines").HasColumnName("lines").IsJsonList();
+        builder.Ignore(b => b.Lines);
+        builder.Property(b => b.CreatedBy).HasMaxLength(140);
+        builder.Property(b => b.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(b => b.DomainEvents);
+    }
+}
+
+internal sealed class BudgetRepository(AccountingDbContext db) : Gebeta.Accounting.Domain.Budgets.IBudgetRepository
+{
+    public Task<Gebeta.Accounting.Domain.Budgets.Budget?> GetAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Set<Gebeta.Accounting.Domain.Budgets.Budget>().FirstOrDefaultAsync(b => b.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<Gebeta.Accounting.Domain.Budgets.Budget>> ListAsync(Guid companyId, CancellationToken cancellationToken) =>
+        await db.Set<Gebeta.Accounting.Domain.Budgets.Budget>().AsNoTracking().Where(b => b.CompanyId == companyId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public Task<bool> NameTakenAsync(Guid companyId, DateOnly yearStart, string name, CancellationToken cancellationToken) =>
+        db.Set<Gebeta.Accounting.Domain.Budgets.Budget>().AnyAsync(b => b.CompanyId == companyId && b.YearStart == yearStart && b.Name == name, cancellationToken);
+
+    public void Add(Gebeta.Accounting.Domain.Budgets.Budget budget) => db.Set<Gebeta.Accounting.Domain.Budgets.Budget>().Add(budget);
+
+    public void Remove(Gebeta.Accounting.Domain.Budgets.Budget budget) => db.Set<Gebeta.Accounting.Domain.Budgets.Budget>().Remove(budget);
+}

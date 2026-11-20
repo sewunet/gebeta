@@ -10,6 +10,38 @@ namespace Gebeta.Accounting.Presentation;
 
 public static class AccountingEndpoints
 {
+    private static void MapBudgets(IEndpointRouteBuilder endpoints)
+    {
+        var b = endpoints.MapGroup("/api/accounting/budgets").WithTags("Accounting: Budgets");
+        b.MapGet("/", async (Guid companyId, IQueryHandler<ListBudgetsQuery, IReadOnlyList<BudgetDto>> h, CancellationToken ct) =>
+                (await h.Handle(new ListBudgetsQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListBudgets").RequirePermission(BudgetPermissions.Read);
+        b.MapGet("/{id:guid}", async (Guid id, IQueryHandler<GetBudgetQuery, BudgetDto> h, CancellationToken ct) =>
+                (await h.Handle(new GetBudgetQuery(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("GetBudget").RequirePermission(BudgetPermissions.Read);
+        b.MapPost("/", async (CreateBudgetCommand command, ICommandHandler<CreateBudgetCommand, BudgetDto> h, CancellationToken ct) =>
+            {
+                var result = await h.Handle(command, ct).ConfigureAwait(false);
+                return result.IsSuccess ? Results.Created($"/api/accounting/budgets/{result.Value.Id}", result.Value) : result.ToHttp();
+            })
+            .WithName("CreateBudget").RequirePermission(BudgetPermissions.Manage);
+        b.MapPut("/{id:guid}/lines", async (Guid id, BudgetLinesBody body, ICommandHandler<SetBudgetLinesCommand, BudgetDto> h, CancellationToken ct) =>
+                (await h.Handle(new SetBudgetLinesCommand(id, body.Lines ?? []), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("SetBudgetLines").RequirePermission(BudgetPermissions.Manage);
+        b.MapPost("/{id:guid}/approve", async (Guid id, ICommandHandler<ApproveBudgetCommand, BudgetDto> h, CancellationToken ct) =>
+                (await h.Handle(new ApproveBudgetCommand(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ApproveBudget").RequirePermission(BudgetPermissions.Approve);
+        b.MapPost("/{id:guid}/reopen", async (Guid id, ICommandHandler<ReopenBudgetCommand, BudgetDto> h, CancellationToken ct) =>
+                (await h.Handle(new ReopenBudgetCommand(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ReopenBudget").RequirePermission(BudgetPermissions.Approve);
+        b.MapDelete("/{id:guid}", async (Guid id, ICommandHandler<DeleteBudgetCommand, BudgetDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteBudgetCommand(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("DeleteBudget").RequirePermission(BudgetPermissions.Manage);
+        b.MapGet("/{id:guid}/report", async (Guid id, int? period, Guid? costCenterId, IQueryHandler<BudgetReportQuery, BudgetReportDto> h, CancellationToken ct) =>
+                (await h.Handle(new BudgetReportQuery(id, period, costCenterId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("BudgetReport").RequirePermission(BudgetPermissions.Read);
+    }
+
     private static void MapRecurring(IEndpointRouteBuilder endpoints)
     {
         var rec = endpoints.MapGroup("/api/accounting/recurring").WithTags("Accounting: Recurring journals and invoices");
@@ -47,6 +79,7 @@ public static class AccountingEndpoints
         ArgumentNullException.ThrowIfNull(endpoints);
         var acc = endpoints.MapGroup("/api/accounting").WithTags("Accounting");
         MapRecurring(endpoints);
+        MapBudgets(endpoints);
 
         acc.MapGet("/accounts", async (Guid companyId, IQueryHandler<ListAccountsQuery, IReadOnlyList<AccountDto>> h, CancellationToken ct) =>
                 (await h.Handle(new ListAccountsQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
@@ -278,3 +311,5 @@ public sealed record CreateRecurringBody(Guid CompanyId, Gebeta.Accounting.Domai
 {
     public RecurringInput ToInput() => new(Name, Calendar, Frequency, DayOfMonth, StartDate, EndDate, PartyId, CustomerWithholds, DueDays, Remark, JournalLines, InvoiceLines);
 }
+
+public sealed record BudgetLinesBody(IReadOnlyList<BudgetLineInput>? Lines);

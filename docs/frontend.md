@@ -66,6 +66,9 @@
 >
 > **Three-way match** (step 68): the Order and goods received section and "Submit, accepting the differences" on
 > purchase invoices that name an order; the billed-beyond-received warning on purchase orders.
+>
+> **Budgets** (step 69): `/accounting/budgets` and `/accounting/budgets/$id` (paste lines, approve, the budget
+> against actual report by month and cost centre); the paste parser is `pages/accounting/budgetPaste.ts`.
 > Data hooks shared between screens (parties, items, warehouses, bank accounts, cashiers, orders) live in
 > `src/lib/queries.ts`; screens never import each other.
 

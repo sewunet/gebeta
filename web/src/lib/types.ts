@@ -122,6 +122,21 @@ export type RecurringRunDto = {
   asOf: string; created: { templateId: string; name: string; date: string; kind: string; documentId: string; number?: string }[];
   failed: { templateId: string; name: string; date: string; message: string }[];
 };
+export type BudgetPeriodDto = { index: number; label: string; from: string; to: string };
+export type BudgetLineDto = { accountCode: string; accountName: string; rootType: string; costCenterId?: string | null; costCenterCode?: string | null; months: number[]; annual: number };
+export type BudgetDto = {
+  id: string; companyId: string; name: string; fiscalYear: string; yearStart: string; yearEnd: string; status: "Draft" | "Approved"; approvedBy?: string; approvedAt?: string;
+  lines: BudgetLineDto[]; total: number; periods: BudgetPeriodDto[];
+};
+export type BudgetReportRowDto = {
+  accountCode: string; accountName: string; costCenterCode?: string | null; budgetMonth: number; actualMonth: number; budgetToDate: number; actualToDate: number;
+  variance: number; annual: number; remaining: number; percentUsed?: number | null; over: boolean; unbudgeted: boolean;
+};
+export type BudgetReportSectionDto = {
+  name: "Income" | "Expenses" | "Capital" | "Other"; rows: BudgetReportRowDto[]; budgetMonth: number; actualMonth: number; budgetToDate: number; actualToDate: number;
+  annual: number; percentUsed?: number | null;
+};
+export type BudgetReportDto = { budgetId: string; name: string; fiscalYear: string; period: BudgetPeriodDto; costCenterId?: string | null; sections: BudgetReportSectionDto[] };
 export type InvoiceMatchLineDto = {
   itemId: string; itemCode: string; orderedQty: number; orderRate: number; receivedQty: number; billedBefore: number; invoiceQty: number; invoiceRate: number;
   againstReceipts: boolean; limit: number; issues: ("NotOnOrder" | "MoreThanReceived" | "MoreThanOrdered" | "RateAboveOrder")[];

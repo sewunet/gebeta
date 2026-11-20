@@ -4,6 +4,7 @@
     "by": "by Abay Systems"
   },
   "nav": {
+    "budgets": "Budgets",
     "recurring": "Recurring documents",
     "dashboard": "Dashboard",
     "core": "Core",
@@ -521,6 +522,7 @@
     "menu": "Menu"
   },
   "tiles": {
+    "budgets": "Budget against actual, by month and year to date",
     "recurring": "Rent, accruals and other monthly entries",
     "companies": "Companies and settings",
     "employees": "Employee records",
@@ -1024,6 +1026,40 @@
     "missing": "missing",
     "pension": "Pension number",
     "mainDefault": "Main (default)"
+  },
+  "budget": {
+    "none": "No budgets yet. Create one for the fiscal year and paste its lines from a spreadsheet.",
+    "new": "New budget",
+    "namePlaceholder": "e.g. Approved budget",
+    "inYear": "A date in the fiscal year",
+    "yearHint": "The budget is for the whole fiscal year that contains this date (Hamle to Sene for an Ethiopian year). A revised budget gets its own name.",
+    "year": "Fiscal year",
+    "lines": "Lines",
+    "noLines": "No lines yet: use Paste lines.",
+    "total": "Total budget",
+    "status": { "Draft": "Draft", "Approved": "Approved" },
+    "approvedBy": "Approved by",
+    "approve": "Approve",
+    "reopen": "Reopen",
+    "lockedHint": "Approved: the lines are locked. Reopen the budget to change them (the change history keeps the approval).",
+    "paste": "Paste lines",
+    "pasteHint": "Copy from Excel, one line per account: the account code, a cost centre code if any, then the annual amount (split evenly into 12 months, the rounding in Sene) or 12 monthly amounts from Hamle to Sene.",
+    "addOrReplace_one": "Add or replace {{count}} line",
+    "addOrReplace_other": "Add or replace {{count}} lines",
+    "replaceAll": "Replace all lines",
+    "unread": "Not read: {{lines}}",
+    "report": "Budget against actual",
+    "month": "Month",
+    "wholeCompany": "Whole company",
+    "section": { "Income": "Income", "Expenses": "Recurrent expenses", "Capital": "Capital (assets)", "Other": "Other" },
+    "budgetMonth": "Budget (month)",
+    "actualMonth": "Actual (month)",
+    "budgetToDate": "Budget to date",
+    "actualToDate": "Actual to date",
+    "variance": "Variance",
+    "annual": "Annual budget",
+    "used": "Used",
+    "unbudgeted": "No budget"
   },
   "match": {
     "title": "Order and goods received",

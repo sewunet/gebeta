@@ -36,3 +36,13 @@ public interface ISalesBillingLookup
 {
     Task<IReadOnlyDictionary<string, IReadOnlyList<OrderedItemQty>>> BilledAsync(Guid companyId, IReadOnlyCollection<string> orderNumbers, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// The VAT a company charges on its sales, in percent: Accounting's configured rate (15% in Ethiopia) when the company is VAT-registered, otherwise 0
+/// (a turnover-tax company). Orders carry net prices; the customer pays them with VAT, so the credit limit counts them that way. Provided by Accounting;
+/// without it, 0 (the net amount).
+/// </summary>
+public interface ISalesVatRate
+{
+    Task<decimal> VatPercentAsync(Guid companyId, CancellationToken cancellationToken);
+}

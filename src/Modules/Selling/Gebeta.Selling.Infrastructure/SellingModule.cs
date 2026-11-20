@@ -43,14 +43,17 @@ public sealed class SellingModule : IErpModule
         services.AddOutboxDispatcher<SellingDbContext>(Id, SellingDbContext.SchemaName);
         context.Capabilities
             .UseWithFallback<ISalesDeliveryLookup, NoDeliveries>()
-            .UseWithFallback<ISalesBillingLookup, NoBilling>();
+            .UseWithFallback<ISalesBillingLookup, NoBilling>()
+            .UseWithFallback<ISalesVatRate, NoVat>();
         services.AddScoped<IOrderFulfilment, OrderFulfilment>();
+        services.AddScoped<IOrderVat, OrderVatRate>();
 
         services.AddScoped<SalesOrderHandler>();
         services.AddScoped<ICommandHandler<CreateSalesOrderCommand, SalesOrderDto>>(sp => sp.GetRequiredService<SalesOrderHandler>());
         services.AddScoped<ICommandHandler<SalesOrderActionCommand, SalesOrderDto>>(sp => sp.GetRequiredService<SalesOrderHandler>());
         services.AddScoped<IQueryHandler<GetSalesOrderQuery, SalesOrderDto>>(sp => sp.GetRequiredService<SalesOrderHandler>());
         services.AddScoped<IQueryHandler<ListSalesOrdersQuery, IReadOnlyList<SalesOrderDto>>>(sp => sp.GetRequiredService<SalesOrderHandler>());
+        services.AddScoped<IQueryHandler<SalesOrderCreditQuery, CreditCheck>>(sp => sp.GetRequiredService<SalesOrderHandler>());
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) => SellingEndpoints.Map(endpoints);

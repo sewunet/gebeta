@@ -575,16 +575,24 @@ against the same span of FY 2018 (8 Jul – 9 Dec 2025).
 > Differences from this note:
 > - **What counts:** unpaid sales invoices (Accounting: outstanding on submitted invoices, opening ones included,
 >   credit notes already deducted) plus sales orders not yet billed (Selling: open submitted orders, the unbilled
->   quantity of each line at its rate). Each module adds its part through `ICustomerExposureSource`
+>   quantity of each line at its rate, **with VAT** when the company is VAT-registered: 15% by Accounting's
+>   configured rate, so 90,000 net counts as 103,500, what the customer will actually pay). A turnover-tax company
+>   (not VAT-registered) counts orders net. Selling's `/api/selling/sales-orders/credit-check?companyId&customerId&netAmount`
+>   does the same for the order screens. Each module adds its part through `ICustomerExposureSource`
 >   (`Gebeta.Application`), so either works without the other. An invoice for an order adds only what goes beyond
 >   the order's unbilled amount, so billing an approved order is never stopped.
 > - **Refused, not only warned:** for whoever is not a credit controller. The same permission is needed to set or
 >   change a limit, since the Sales Officer role may edit customers. A new system role **Credit Controller** holds
 >   it.
-> - **Not built:** orders count without VAT (Selling does not compute it) while invoices count what the customer
->   pays; reopening a closed order is not checked; overrides are not recorded beyond the change history; unapplied
->   advance payments do not reduce the amount owed; no limit per customer group or overdue-days rule (ERPNext's
->   "bypass credit limit check at sales order" and payment-terms checks).
+> - **Withholding is not deducted** from orders: a customer who is a withholding agent pays 3% less in cash (goods
+>   above 10,000 birr, services above 3,000) but hands over a withholding receipt for it, so the full amount is
+>   counted. Orders cannot mark VAT-exempt goods, so every line counts with VAT.
+> - **Not built (Ethiopian practice):** credit secured by a **bank guarantee** or **CPO** (common for distributors
+>   of sugar, cement and other allocated goods: the limit should follow the guarantee amount and expire with it); a
+>   rule on invoices overdue by more than N days (e.g. stop credit after 30 days unpaid); post-dated cheques
+>   received but not yet cleared; unapplied advance payments do not reduce the amount owed; reopening a closed
+>   order is not checked; overrides are not recorded beyond the change history; two submits at the same moment can
+>   both pass. **VERIFY with the customer** how credit sales are secured today.
 >   English and Amharic texts; not opened in a browser by the author.
 
 ### 8. Copy document (S, value 3)

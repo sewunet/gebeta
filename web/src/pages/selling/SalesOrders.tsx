@@ -134,7 +134,7 @@ export function SalesOrderCreate() {
             <label>{t("sell.deliveryDate")}<input type="date" name="deliveryDate" /></label>
             <label>{t("acc.remark")}<input name="remark" /></label>
           </div>
-          <CreditWarning customerId={customerId} amount={Math.round(total * 100) / 100} />
+          <CreditWarning customerId={customerId} orderNet={Math.round(total * 100) / 100} />
         </section>
         <section className="object-section">
           <h2>{t("ui.lines")}</h2>
@@ -210,7 +210,7 @@ export function SalesOrderDetail() {
         {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
         {act.isError && <MessageStrip tone="negative">{act.error.message}</MessageStrip>}
         {o.status === "Draft" && <MessageStrip tone="critical">{t("sell.draftHint")}</MessageStrip>}
-        {o.status === "Draft" && <CreditWarning customerId={o.customerId} amount={o.netTotal} />}
+        {o.status === "Draft" && <CreditWarning customerId={o.customerId} orderNet={o.netTotal} />}
       </>}
       sections={[
         { id: "lines", title: t("ui.lines"), content: (

@@ -16,6 +16,21 @@ public interface IOrderFulfilment
     Task<IReadOnlyDictionary<string, IReadOnlyList<OrderedItemQty>>> BilledAsync(Guid companyId, IReadOnlyCollection<string> orders, CancellationToken cancellationToken);
 }
 
+/// <summary>What the customer pays for a net amount: VAT added at the company's rate (see <see cref="ISalesVatRate"/>).</summary>
+public interface IOrderVat
+{
+    Task<decimal> VatPercentAsync(Guid companyId, CancellationToken cancellationToken);
+}
+
+public static class OrderVat
+{
+    /// <summary>The net amount with VAT at <paramref name="vatPercent"/>, to the santim.</summary>
+    public static decimal Gross(decimal net, decimal vatPercent) => Rounding.ToCurrency(net * (1m + vatPercent / 100m));
+}
+
+/// <summary>Whether a sales order fits the customer's credit limit, with VAT added as the customer will pay it.</summary>
+public sealed record SalesOrderCreditQuery(Guid CompanyId, Guid CustomerId, decimal NetAmount) : IQuery<CreditCheck>;
+
 public sealed record SalesOrderLineInput(Guid ItemId, decimal Qty, decimal Rate, Guid? WarehouseId);
 
 public sealed record CreateSalesOrderCommand(Guid CompanyId, Guid CustomerId, DateOnly OrderDate, DateOnly? DeliveryDate, IReadOnlyList<SalesOrderLineInput> Lines, string? Remark)
@@ -41,6 +56,7 @@ public sealed class SalesOrderHandler(
     IPartyDirectory parties,
     IOrderFulfilment fulfilment,
     ICustomerCredit credit,
+    IOrderVat vat,
     ICompanyAccess access,
     ICurrentUser currentUser,
     ISellingNumbers numbers,
@@ -49,7 +65,8 @@ public sealed class SalesOrderHandler(
     : ICommandHandler<CreateSalesOrderCommand, SalesOrderDto>,
       ICommandHandler<SalesOrderActionCommand, SalesOrderDto>,
       IQueryHandler<GetSalesOrderQuery, SalesOrderDto>,
-      IQueryHandler<ListSalesOrdersQuery, IReadOnlyList<SalesOrderDto>>
+      IQueryHandler<ListSalesOrdersQuery, IReadOnlyList<SalesOrderDto>>,
+      IQueryHandler<SalesOrderCreditQuery, CreditCheck>
 {
     public const string DefaultPattern = "SO-.FY.-.#####";
 
@@ -114,7 +131,9 @@ public sealed class SalesOrderHandler(
             {
                 case SalesOrderAction.Submit:
                     if (order.DocStatus == DocStatus.Draft
-                        && await credit.EnsureWithinLimitAsync(order.CompanyId, order.CustomerId, order.NetTotal, null, cancellationToken).ConfigureAwait(false) is { IsFailure: true } over)
+                        && await credit.EnsureWithinLimitAsync(order.CompanyId, order.CustomerId,
+                            OrderVat.Gross(order.NetTotal, await vat.VatPercentAsync(order.CompanyId, cancellationToken).ConfigureAwait(false)), null, cancellationToken)
+                            .ConfigureAwait(false) is { IsFailure: true } over)
                     {
                         return over.Error!;
                     }
@@ -163,6 +182,19 @@ public sealed class SalesOrderHandler(
 
         var list = await orders.ListAsync(query.CompanyId, query.From, query.To, cancellationToken).ConfigureAwait(false);
         return Result.Success<IReadOnlyList<SalesOrderDto>>(await ToDtosAsync(list, cancellationToken).ConfigureAwait(false));
+    }
+
+    public async Task<Result<CreditCheck>> Handle(SalesOrderCreditQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (!await access.CanAccessAsync(query.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Company", query.CompanyId);
+        }
+
+        var gross = OrderVat.Gross(Math.Max(0m, query.NetAmount), await vat.VatPercentAsync(query.CompanyId, cancellationToken).ConfigureAwait(false));
+        var check = await credit.CheckAsync(query.CompanyId, query.CustomerId, gross, null, cancellationToken).ConfigureAwait(false);
+        return check is null ? Error.NotFound("Customer", query.CustomerId) : check;
     }
 
     private async Task<SalesOrder?> AccessibleAsync(Guid id, CancellationToken cancellationToken)

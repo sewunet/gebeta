@@ -490,3 +490,10 @@ internal sealed class UnpaidInvoicesExposure(AccountingDbContext db) : Gebeta.Ap
         return new Gebeta.Application.CreditExposure(AccountingModule.Id, "Unpaid sales invoices", owed, new Dictionary<string, decimal>());
     }
 }
+
+/// <summary>The VAT this company charges on sales, for Selling's credit check: the configured rate when the company is VAT-registered, else 0.</summary>
+internal sealed class AccountingSalesVatRate(Gebeta.Application.ICompanyDirectory companies, AccountingOptions options) : Gebeta.Selling.Contracts.ISalesVatRate
+{
+    public async Task<decimal> VatPercentAsync(Guid companyId, CancellationToken cancellationToken) =>
+        await companies.GetAsync(companyId, cancellationToken).ConfigureAwait(false) is { IsVatRegistered: true } ? options.VatRatePercent : 0m;
+}

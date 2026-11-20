@@ -67,10 +67,10 @@ internal sealed class SalesOrderRepository(SellingDbContext db) : ISalesOrderRep
 }
 
 /// <summary>
-/// The customer's sales orders not yet billed, for the credit limit (docs/requirements/competitive-features.md #7). Billing comes from Accounting;
-/// without it, nothing counts as billed, so the whole of every open order counts.
+/// The customer's sales orders not yet billed, for the credit limit (docs/requirements/competitive-features.md #7), with VAT as the customer will pay
+/// it. Billing and the VAT rate come from Accounting; without it, nothing counts as billed and orders count at their net amount.
 /// </summary>
-internal sealed class UnbilledOrdersExposure(ISalesOrderRepository orders, IOrderFulfilment fulfilment) : ICustomerExposureSource
+internal sealed class UnbilledOrdersExposure(ISalesOrderRepository orders, IOrderFulfilment fulfilment, IOrderVat vat) : ICustomerExposureSource
 {
     public async Task<CreditExposure> ExposureAsync(Guid companyId, Guid customerId, CancellationToken cancellationToken)
     {
@@ -78,8 +78,9 @@ internal sealed class UnbilledOrdersExposure(ISalesOrderRepository orders, IOrde
         var billed = open.Count == 0
             ? new Dictionary<string, IReadOnlyList<OrderedItemQty>>()
             : await fulfilment.BilledAsync(companyId, open.Select(o => o.Name!).ToList(), cancellationToken).ConfigureAwait(false);
-        var byOrder = open.ToDictionary(o => o.Name!, o => o.UnbilledAmount(
-                (billed.GetValueOrDefault(o.Name!) ?? []).GroupBy(q => q.ItemId).ToDictionary(g => g.Key, g => g.Sum(q => q.Qty))))
+        var vatPercent = open.Count == 0 ? 0m : await vat.VatPercentAsync(companyId, cancellationToken).ConfigureAwait(false);
+        var byOrder = open.ToDictionary(o => o.Name!, o => OrderVat.Gross(o.UnbilledAmount(
+                (billed.GetValueOrDefault(o.Name!) ?? []).GroupBy(q => q.ItemId).ToDictionary(g => g.Key, g => g.Sum(q => q.Qty))), vatPercent))
             .Where(kv => kv.Value > 0m).ToDictionary(kv => kv.Key, kv => kv.Value);
         return new CreditExposure(SellingModule.Id, "Sales orders not yet billed", byOrder.Values.Sum(), byOrder);
     }
@@ -97,6 +98,18 @@ internal sealed class OrderFulfilment(
 
     public Task<IReadOnlyDictionary<string, IReadOnlyList<OrderedItemQty>>> BilledAsync(Guid companyId, IReadOnlyCollection<string> orders, CancellationToken cancellationToken) =>
         billing.BilledAsync(companyId, orders, cancellationToken);
+}
+
+/// <summary>The VAT rate through the capability Accounting provides (or the fallback below).</summary>
+internal sealed class OrderVatRate([FromKeyedServices(SellingModule.Id)] ISalesVatRate rate) : IOrderVat
+{
+    public Task<decimal> VatPercentAsync(Guid companyId, CancellationToken cancellationToken) => rate.VatPercentAsync(companyId, cancellationToken);
+}
+
+/// <summary>Without Accounting: no VAT is known, so orders count at their net amount.</summary>
+internal sealed class NoVat : ISalesVatRate
+{
+    public Task<decimal> VatPercentAsync(Guid companyId, CancellationToken cancellationToken) => Task.FromResult(0m);
 }
 
 /// <summary>Without Stock: no deliveries are known.</summary>

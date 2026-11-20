@@ -117,4 +117,39 @@ public class CreditLimitApiTests(GebetaApiFactory factory)
         Assert.Equal(((decimal?)null, false, 5_000_000m), (check.Limit, check.OverLimit, check.Exposure));
         Assert.Equal(HttpStatusCode.NotFound, (await clerkClient.GetAsync(U($"/api/core/parties/{customer.Id}/credit?companyId={outsider.Id}"), Ct)).StatusCode);
     }
+
+    [Fact]
+    public async Task A_vat_registered_seller_counts_orders_with_vat_as_the_customer_will_pay_them()
+    {
+        using var admin = factory.ClientFor(GebetaApiFactory.AdminUser);
+        var created = await admin.PostAsJsonAsync(U("/api/core/companies"), new
+        {
+            name = $"Credit VAT PLC {TestData.Abbreviation()}", abbreviation = TestData.Abbreviation(), legalForm = "PrivateLimitedCompany", tin = TestData.Tin(),
+            vatRegistrationNumber = "VAT-CR-1",
+        }, Ct);
+        var company = await OkAsync<CompanyDto>(created);
+        var sugar = await OkAsync<ItemDto>(await admin.PostAsJsonAsync(U("/api/core/items"), new { companyId = company.Id, code = "SUG", name = "Sugar", uom = "qt", isStockItem = false }, Ct));
+        var customer = await OkAsync<PartyDto>(await admin.PostAsJsonAsync(U("/api/core/parties"),
+            new { companyId = company.Id, name = "Piassa Wholesale", type = "Customer", tin = TestData.Tin(), creditLimit = 100_000m }, Ct));
+        var (clerk, _, _) = await factory.UserWithAsync(admin, "credit.vat", company.Id, SellingPermissions.OrdersRead, SellingPermissions.OrdersCreate, SellingPermissions.OrdersSubmit,
+            CorePermissions.PartiesRead);
+        using var clerkClient = clerk;
+
+        // 90,000 net is 103,500 with 15% VAT: over 100,000, though the net amount is not.
+        var check = (await clerkClient.GetFromJsonAsync<CreditCheck>(U($"/api/selling/sales-orders/credit-check?companyId={company.Id}&customerId={customer.Id}&netAmount=90000"), Ct))!;
+        Assert.Equal((103_500m, true), (check.After, check.OverLimit));
+        var order = await OkAsync<SalesOrderDto>(await clerkClient.PostAsJsonAsync(U("/api/selling/sales-orders"), new
+        {
+            companyId = company.Id, customerId = customer.Id, orderDate = "2026-11-10", lines = new[] { new { itemId = sugar.Id, qty = 30m, rate = 3_000m } },
+        }, Ct));
+        Assert.Equal(HttpStatusCode.BadRequest, (await clerkClient.PostAsync(U($"/api/selling/sales-orders/{order.Id}/submit"), null, Ct)).StatusCode);
+
+        // 80,000 net (92,000 with VAT) fits; once submitted it counts as 92,000.
+        var smaller = await OkAsync<SalesOrderDto>(await clerkClient.PostAsJsonAsync(U("/api/selling/sales-orders"), new
+        {
+            companyId = company.Id, customerId = customer.Id, orderDate = "2026-11-10", lines = new[] { new { itemId = sugar.Id, qty = 20m, rate = 4_000m } },
+        }, Ct));
+        await OkAsync<SalesOrderDto>(await clerkClient.PostAsync(U($"/api/selling/sales-orders/{smaller.Id}/submit"), null, Ct));
+        Assert.Equal(92_000m, (await clerkClient.GetFromJsonAsync<CreditCheck>(U($"/api/core/parties/{customer.Id}/credit?companyId={company.Id}"), Ct))!.Exposure);
+    }
 }

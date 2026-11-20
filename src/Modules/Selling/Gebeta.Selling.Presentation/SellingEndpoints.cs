@@ -18,6 +18,9 @@ public static class SellingEndpoints
         po.MapGet("/", async (Guid companyId, DateOnly from, DateOnly to, IQueryHandler<ListSalesOrdersQuery, IReadOnlyList<SalesOrderDto>> h, CancellationToken ct) =>
                 (await h.Handle(new ListSalesOrdersQuery(companyId, from, to), ct).ConfigureAwait(false)).ToHttp())
             .WithName("ListSalesOrders").RequirePermission(SellingPermissions.OrdersRead);
+        po.MapGet("/credit-check", async (Guid companyId, Guid customerId, decimal netAmount, IQueryHandler<SalesOrderCreditQuery, CreditCheck> h, CancellationToken ct) =>
+                (await h.Handle(new SalesOrderCreditQuery(companyId, customerId, netAmount), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("SalesOrderCreditCheck").RequirePermission(SellingPermissions.OrdersRead);
         po.MapGet("/{id:guid}", async (Guid id, IQueryHandler<GetSalesOrderQuery, SalesOrderDto> h, CancellationToken ct) =>
                 (await h.Handle(new GetSalesOrderQuery(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("GetSalesOrder").RequirePermission(SellingPermissions.OrdersRead);

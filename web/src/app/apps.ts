@@ -2,7 +2,7 @@
  * The menu and home page groups, in the order work flows: your own records, selling, buying and stock, the books (entries, cash, then
  * reports), people and payroll, and the settings an administrator uses.
  */
-export const GROUPS = ["me", "selling", "buying", "stock", "accounting", "cash", "reports", "hr", "payroll", "settings"] as const;
+export const GROUPS = ["me", "selling", "buying", "stock", "manufacturing", "accounting", "cash", "reports", "hr", "payroll", "settings"] as const;
 export type Group = (typeof GROUPS)[number];
 
 /** Every screen as an "app": the navigation menu and the home page tiles are both built from this list, in this order within a group. */
@@ -45,6 +45,8 @@ export const APPS: AppEntry[] = [
 
   { id: "reports", group: "reports", path: "/accounting/reports", title: "nav.financialReports", subtitle: "tiles.reports", permission: "accounting.reports.read", module: "accounting" },
   { id: "budgets", group: "reports", path: "/accounting/budgets", title: "nav.budgets", subtitle: "tiles.budgets", permission: "accounting.budgets.read", module: "accounting" },
+  { id: "boms", group: "manufacturing", path: "/manufacturing/boms", title: "nav.boms", subtitle: "tiles.boms", permission: "manufacturing.boms.read", module: "manufacturing" },
+  { id: "workstations", group: "manufacturing", path: "/manufacturing/workstations", title: "nav.workstations", subtitle: "tiles.workstations", permission: "manufacturing.workstations.read", module: "manufacturing" },
   { id: "trial-balance", group: "reports", path: "/accounting/trial-balance", title: "nav.trialBalance", subtitle: "tiles.trialBalance", permission: "accounting.reports.read", module: "accounting" },
   { id: "ageing", group: "reports", path: "/accounting/ageing", title: "nav.ageing", subtitle: "tiles.ageing", permission: "accounting.reports.read", module: "accounting" },
   { id: "tax", group: "reports", path: "/accounting/tax", title: "nav.taxReports", subtitle: "tiles.tax", permission: "accounting.reports.read", module: "accounting" },

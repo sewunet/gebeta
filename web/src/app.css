@@ -294,3 +294,4 @@ tr.suggested td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 /* Budget against actual: wide month tables scroll inside their card; a row over budget is tinted. */
 .table-scroll { overflow-x: auto; }
 .warning-row td { background: color-mix(in srgb, var(--danger) 8%, transparent); }
+.form-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; margin: 16px 0; }

@@ -28,6 +28,13 @@
     <Project Path="src/Modules/Buying/Gebeta.Buying.Infrastructure/Gebeta.Buying.Infrastructure.csproj" />
     <Project Path="src/Modules/Buying/Gebeta.Buying.Presentation/Gebeta.Buying.Presentation.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Manufacturing/">
+    <Project Path="src/Modules/Manufacturing/Gebeta.Manufacturing.Application/Gebeta.Manufacturing.Application.csproj" />
+    <Project Path="src/Modules/Manufacturing/Gebeta.Manufacturing.Contracts/Gebeta.Manufacturing.Contracts.csproj" />
+    <Project Path="src/Modules/Manufacturing/Gebeta.Manufacturing.Domain/Gebeta.Manufacturing.Domain.csproj" />
+    <Project Path="src/Modules/Manufacturing/Gebeta.Manufacturing.Infrastructure/Gebeta.Manufacturing.Infrastructure.csproj" />
+    <Project Path="src/Modules/Manufacturing/Gebeta.Manufacturing.Presentation/Gebeta.Manufacturing.Presentation.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Selling/">
     <Project Path="src/Modules/Selling/Gebeta.Selling.Application/Gebeta.Selling.Application.csproj" />
     <Project Path="src/Modules/Selling/Gebeta.Selling.Contracts/Gebeta.Selling.Contracts.csproj" />
@@ -77,6 +84,7 @@
     <Project Path="tests/Gebeta.Cash.Tests/Gebeta.Cash.Tests.csproj" />
     <Project Path="tests/Gebeta.Stock.Tests/Gebeta.Stock.Tests.csproj" />
     <Project Path="tests/Gebeta.Buying.Tests/Gebeta.Buying.Tests.csproj" />
+    <Project Path="tests/Gebeta.Manufacturing.Tests/Gebeta.Manufacturing.Tests.csproj" />
     <Project Path="tests/Gebeta.Selling.Tests/Gebeta.Selling.Tests.csproj" />
     <Project Path="tests/Gebeta.Core.Tests/Gebeta.Core.Tests.csproj" />
     <Project Path="tests/Gebeta.Hr.Tests/Gebeta.Hr.Tests.csproj" />

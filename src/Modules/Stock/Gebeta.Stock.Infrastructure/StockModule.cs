@@ -22,7 +22,7 @@ public sealed class StockModule : IErpModule
 
     public ModuleInfo Info { get; } = new(Id, "Stock", new Version(0, 1, 0));
     public IReadOnlyList<string> Requires { get; } = [ModuleLoader.CoreModuleId];
-    public IReadOnlyList<string> Enhances { get; } = ["accounting", "buying", "selling"];
+    public IReadOnlyList<string> Enhances { get; } = ["manufacturing", "accounting", "buying", "selling"];
 
     public void Register(ModuleRegistrationContext context)
     {
@@ -42,7 +42,8 @@ public sealed class StockModule : IErpModule
         services.AddScoped<IModuleMigrator, StockMigrator>();
         services.AddOutboxDispatcher<StockDbContext>(Id, StockDbContext.SchemaName);
         context.Capabilities.Provide<Gebeta.Buying.Contracts.IPurchaseReceiptLookup, StockPurchaseReceipts>()
-            .Provide<Gebeta.Selling.Contracts.ISalesDeliveryLookup, StockSalesDeliveries>();
+            .Provide<Gebeta.Selling.Contracts.ISalesDeliveryLookup, StockSalesDeliveries>()
+            .Provide<Gebeta.Manufacturing.Contracts.IItemCostLookup, Persistence.StockItemCosts>();
 
         services.AddScoped<StockReposter>();
         services.AddScoped<LandedCostHandler>();

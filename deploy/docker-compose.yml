@@ -31,6 +31,7 @@ x-server-env: &server-env
   Modules__Enabled__5: stock
   Modules__Enabled__6: buying
   Modules__Enabled__7: selling
+  Modules__Enabled__8: manufacturing
 
 services:
   postgres:

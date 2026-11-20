@@ -122,6 +122,20 @@ export type RecurringRunDto = {
   asOf: string; created: { templateId: string; name: string; date: string; kind: string; documentId: string; number?: string }[];
   failed: { templateId: string; name: string; date: string; message: string }[];
 };
+export type WorkstationCostComponentDto = { name: string; kind: string; quantityPerHour: number; rate: number; unit?: string | null; costPerHour: number };
+export type WorkstationDto = { id: string; companyId: string; code: string; name: string; machines: number; isActive: boolean; components: WorkstationCostComponentDto[]; hourRate: number };
+export type BomMaterialDto = {
+  itemId: string; itemCode: string; itemName: string; uom: string; qty: number; estimateRate?: number | null; rate: number; amount: number;
+  source: "SubAssembly" | "Valuation" | "Estimate" | "None"; subBomId?: string | null;
+};
+export type BomOperationDto = { sequence: number; name: string; workstationId: string; workstationCode: string; minutes: number; hourRate: number; amount: number };
+export type BomOutputDto = { itemId: string; itemCode: string; itemName: string; uom: string; qty: number; kind: "ByProduct" | "Scrap"; rate: number; amount: number };
+/** A bill of materials with its cost (GET /api/manufacturing/boms). */
+export type BomDto = {
+  id: string; companyId: string; name: string; itemId: string; itemCode: string; itemName: string; uom: string; version: number; quantity: number;
+  status: "Draft" | "Submitted" | "Inactive"; isDefault: boolean; remark?: string | null; materials: BomMaterialDto[]; operations: BomOperationDto[]; outputs: BomOutputDto[];
+  materialCost: number; operatingCost: number; outputCredit: number; totalCost: number; unitCost: number; costProblem?: string | null;
+};
 export type BudgetPeriodDto = { index: number; label: string; from: string; to: string };
 export type BudgetLineDto = { accountCode: string; accountName: string; rootType: string; costCenterId?: string | null; costCenterCode?: string | null; months: number[]; annual: number };
 export type BudgetDto = {

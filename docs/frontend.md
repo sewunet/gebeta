@@ -69,6 +69,9 @@
 >
 > **Budgets** (step 69): `/accounting/budgets` and `/accounting/budgets/$id` (paste lines, approve, the budget
 > against actual report by month and cost centre); the paste parser is `pages/accounting/budgetPaste.ts`.
+>
+> **Manufacturing** (step 70): a Manufacturing group: `/manufacturing/boms` (list, `new`, `$id` with the cost
+> breakdown and the editor for drafts) and `/manufacturing/workstations` (list and an editor with cost components).
 > Data hooks shared between screens (parties, items, warehouses, bank accounts, cashiers, orders) live in
 > `src/lib/queries.ts`; screens never import each other.
 

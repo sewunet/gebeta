@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Gebeta.Manufacturing.Infrastructure</RootNamespace>
+    <Description>Manufacturing persistence (EF Core, PostgreSQL schema "manufacturing") and the module composition root (ManufacturingModule).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="EFCore.NamingConventions" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\Gebeta.Messaging\Gebeta.Messaging.csproj" />
+    <ProjectReference Include="..\Gebeta.Manufacturing.Application\Gebeta.Manufacturing.Application.csproj" />
+    <ProjectReference Include="..\Gebeta.Manufacturing.Presentation\Gebeta.Manufacturing.Presentation.csproj" />
+  </ItemGroup>
+</Project>

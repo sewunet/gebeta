@@ -1,6 +1,29 @@
 # Manufacturing module
 
-Runs alone on Core; Stock and Accounting make it much richer (see below). Built last.
+Runs alone on Core; Stock and Accounting make it much richer (see below).
+
+> **Built so far** (step 70, `src/Modules/Manufacturing`, schema `manufacturing`):
+> - **Workstations** (`/api/manufacturing/workstations`): code, name, number of parallel machines, and an hourly
+>   rate per machine built from **cost components**, each a quantity per hour × a rate (electricity as kWh an hour
+>   at the EEU industrial tariff, operators × their hourly cost, depreciation, maintenance, fuel). This replaces the
+>   custom `workstation_detail` / `workstation_operating_component` / `cost_components`.
+> - **Bills of materials** (`/api/manufacturing/boms`): for a quantity of an item (e.g. 10 quintals of sugar):
+>   materials, operations (minutes on a workstation), and **by-products and scrap** (molasses, bagasse, filter cake)
+>   whose value is credited against the main product: the by-product method a sugar factory uses. Draft → submitted
+>   (locked) → inactive; a change is a **new version** (`BOM-<item>-<nnn>`), and the item's first submitted BOM is its
+>   default.
+> - **Cost roll-up**, multi-level: a material with a default BOM of its own is costed by it; otherwise by its current
+>   **valuation in stock** (Stock provides `IItemCostLookup`; without Stock none), and only then by the estimate on the
+>   line. Total = materials + operations − by-products and scrap; shown per unit. A BOM that, through its materials'
+>   BOMs, contains itself cannot be submitted.
+> - Permissions `manufacturing.workstations.read/manage`, `manufacturing.boms.read/manage/submit`; a **Production
+>   Officer** role. Web: a Manufacturing group with Bills of materials (list, create, page with the cost breakdown,
+>   edit drafts) and Workstations. English and Amharic texts; not opened in a browser by the author.
+>
+> **Next:** work orders and job cards (with the parallel-workstation time rule below), then Stock and Accounting
+> (material transfer to WIP, the manufacture entry, WIP and variance journals), then maintenance requests.
+> **VERIFY** with the factory: units (quintal, tonne), the by-products it values (molasses, bagasse used as fuel)
+> and at what rate, and its workstation list.
 
 ## Standalone and plugged in
 

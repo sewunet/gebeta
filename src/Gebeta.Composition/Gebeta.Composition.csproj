@@ -12,5 +12,6 @@
     <ProjectReference Include="..\Modules\Stock\Gebeta.Stock.Infrastructure\Gebeta.Stock.Infrastructure.csproj" />
     <ProjectReference Include="..\Modules\Buying\Gebeta.Buying.Infrastructure\Gebeta.Buying.Infrastructure.csproj" />
     <ProjectReference Include="..\Modules\Selling\Gebeta.Selling.Infrastructure\Gebeta.Selling.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Manufacturing\Gebeta.Manufacturing.Infrastructure\Gebeta.Manufacturing.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

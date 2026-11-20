@@ -1,0 +1,63 @@
+using Gebeta.Application;
+using Gebeta.Manufacturing.Application;
+using Gebeta.Manufacturing.Contracts;
+using Gebeta.Manufacturing.Domain.Boms;
+using Gebeta.Manufacturing.Domain.Workstations;
+using Gebeta.Manufacturing.Infrastructure.Persistence;
+using Gebeta.Manufacturing.Presentation;
+using Gebeta.Messaging;
+using Gebeta.Modularity;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Gebeta.Manufacturing.Infrastructure;
+
+/// <summary>
+/// Manufacturing: workstations and bills of materials (work orders and job cards follow). Runs on Core alone, costing BOMs from the estimates on their lines;
+/// with Stock installed, materials take their valuation rate from stock (a capability Stock provides, with an empty fallback).
+/// </summary>
+public sealed class ManufacturingModule : IErpModule
+{
+    public const string Id = "manufacturing";
+
+    public ModuleInfo Info { get; } = new(Id, "Manufacturing", new Version(0, 1, 0));
+    public IReadOnlyList<string> Requires { get; } = [ModuleLoader.CoreModuleId];
+    public IReadOnlyList<string> Enhances { get; } = ["stock", "accounting"];
+
+    public void Register(ModuleRegistrationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var services = context.Services;
+        var connectionString = context.Configuration.GetConnectionString("Main")
+            ?? throw new ModuleLoadException("Connection string 'Main' is missing.");
+
+        services.AddDbContext<ManufacturingDbContext>(options => ManufacturingDbContext.Configure(options, connectionString));
+        services.AddScoped<IChangeHistory, Gebeta.Persistence.ModuleChangeHistory<ManufacturingDbContext>>(); // this module's records in /api/history
+        services.AddScoped<IRecordPermissions, ManufacturingRecordPermissions>(); // which permission guards a record, for its attachments
+        services.AddScoped<IManufacturingUnitOfWork>(sp => sp.GetRequiredService<ManufacturingDbContext>());
+        services.AddScoped<IWorkstationRepository, WorkstationRepository>();
+        services.AddScoped<IBomRepository, BomRepository>();
+        services.AddScoped<IModuleMigrator, ManufacturingMigrator>();
+        services.AddOutboxDispatcher<ManufacturingDbContext>(Id, ManufacturingDbContext.SchemaName);
+        context.Capabilities.UseWithFallback<IItemCostLookup, NoItemCosts>();
+        services.AddScoped<IItemCosts, ItemCosts>();
+
+        services.AddScoped<WorkstationHandler>();
+        services.AddScoped<ICommandHandler<CreateWorkstationCommand, WorkstationDto>>(sp => sp.GetRequiredService<WorkstationHandler>());
+        services.AddScoped<ICommandHandler<UpdateWorkstationCommand, WorkstationDto>>(sp => sp.GetRequiredService<WorkstationHandler>());
+        services.AddScoped<IQueryHandler<ListWorkstationsQuery, IReadOnlyList<WorkstationDto>>>(sp => sp.GetRequiredService<WorkstationHandler>());
+        services.AddScoped<IQueryHandler<GetWorkstationQuery, WorkstationDto>>(sp => sp.GetRequiredService<WorkstationHandler>());
+
+        services.AddScoped<BomHandler>();
+        services.AddScoped<ICommandHandler<CreateBomCommand, BomDto>>(sp => sp.GetRequiredService<BomHandler>());
+        services.AddScoped<ICommandHandler<UpdateBomCommand, BomDto>>(sp => sp.GetRequiredService<BomHandler>());
+        services.AddScoped<ICommandHandler<BomActionCommand, BomDto>>(sp => sp.GetRequiredService<BomHandler>());
+        services.AddScoped<ICommandHandler<NewBomVersionCommand, BomDto>>(sp => sp.GetRequiredService<BomHandler>());
+        services.AddScoped<ICommandHandler<DeleteBomCommand, BomDto>>(sp => sp.GetRequiredService<BomHandler>());
+        services.AddScoped<IQueryHandler<GetBomQuery, BomDto>>(sp => sp.GetRequiredService<BomHandler>());
+        services.AddScoped<IQueryHandler<ListBomsQuery, IReadOnlyList<BomDto>>>(sp => sp.GetRequiredService<BomHandler>());
+    }
+
+    public void MapEndpoints(IEndpointRouteBuilder endpoints) => ManufacturingEndpoints.Map(endpoints);
+}

@@ -72,6 +72,8 @@
 >
 > **Manufacturing** (step 70): a Manufacturing group: `/manufacturing/boms` (list, `new`, `$id` with the cost
 > breakdown and the editor for drafts) and `/manufacturing/workstations` (list and an editor with cost components).
+> Step 71: `/manufacturing/work-orders` (list, `new`, `$id` with job cards, operations and materials, plan against
+> actual) and `/manufacturing/job-cards` (the shop floor; Log time takes an employee or a name, in Addis Ababa time).
 > Data hooks shared between screens (parties, items, warehouses, bank accounts, cashiers, orders) live in
 > `src/lib/queries.ts`; screens never import each other.
 

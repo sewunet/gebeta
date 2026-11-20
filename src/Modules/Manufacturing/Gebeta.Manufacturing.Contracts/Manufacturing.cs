@@ -10,7 +10,19 @@ public static class ManufacturingPermissions
     /// <summary>Submit a BOM (lock it for work orders), make it the item's default, or make it inactive.</summary>
     public const string BomsSubmit = "manufacturing.boms.submit";
 
-    public static IReadOnlyList<string> All { get; } = [WorkstationsRead, WorkstationsManage, BomsRead, BomsManage, BomsSubmit];
+    public const string WorkOrdersRead = "manufacturing.work-orders.read";
+    public const string WorkOrdersManage = "manufacturing.work-orders.manage";
+
+    /// <summary>Submit a work order (creating its job cards), stop, resume, close or cancel it.</summary>
+    public const string WorkOrdersSubmit = "manufacturing.work-orders.submit";
+
+    public const string JobCardsRead = "manufacturing.job-cards.read";
+
+    /// <summary>Log time on job cards and complete them (operators, shift supervisors).</summary>
+    public const string JobCardsLog = "manufacturing.job-cards.log";
+
+    public static IReadOnlyList<string> All { get; } =
+        [WorkstationsRead, WorkstationsManage, BomsRead, BomsManage, BomsSubmit, WorkOrdersRead, WorkOrdersManage, WorkOrdersSubmit, JobCardsRead, JobCardsLog];
 }
 
 /// <param name="Kind">Electricity, Labour, Depreciation, Maintenance, Fuel or Other.</param>
@@ -44,3 +56,26 @@ public interface IItemCostLookup
 {
     Task<IReadOnlyDictionary<Guid, decimal>> ValuationRatesAsync(Guid companyId, IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken);
 }
+
+public sealed record JobCardTimeLogDto(Guid? EmployeeId, string Operator, DateTimeOffset From, DateTimeOffset To, decimal Minutes, decimal CompletedQty);
+
+/// <param name="Machine">Which of the workstation's machines this card is for (1, 2, …).</param>
+/// <param name="Status">Open, InProgress, Completed or Cancelled.</param>
+public sealed record JobCardDto(Guid Id, string Name, Guid WorkOrderId, string WorkOrderName, int Sequence, string OperationName, Guid WorkstationId, string WorkstationCode,
+    int Machine, decimal ForQty, decimal PlannedMinutes, decimal ActualMinutes, decimal CompletedQty, string Status, IReadOnlyList<JobCardTimeLogDto> TimeLogs);
+
+/// <param name="Rate">The estimated rate when the order was made (from the BOM's costing).</param>
+public sealed record WorkOrderMaterialDto(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal RequiredQty, decimal UsedQty, decimal Rate, decimal PlannedAmount,
+    decimal UsedAmount);
+
+/// <param name="PlannedMinutes">Machine minutes for the whole order (all machines together).</param>
+public sealed record WorkOrderOperationDto(int Sequence, string Name, Guid WorkstationId, string WorkstationCode, int Machines, decimal PlannedMinutes, decimal ActualMinutes,
+    decimal HourRate, decimal PlannedCost, decimal ActualCost);
+
+/// <param name="Status">Draft, Submitted or Cancelled.</param>
+/// <param name="State">Draft, NotStarted, InProcess, Completed, Stopped or Cancelled.</param>
+/// <param name="PlannedCost">The BOM's unit cost when the order was made × the quantity.</param>
+public sealed record WorkOrderDto(Guid Id, string? Number, Guid CompanyId, Guid ItemId, string ItemCode, string ItemName, string Uom, Guid BomId, string BomName, decimal Quantity,
+    decimal ProducedQty, DateOnly PlannedStart, string Status, string State, string? Remark, IReadOnlyList<WorkOrderMaterialDto> Materials,
+    IReadOnlyList<WorkOrderOperationDto> Operations, IReadOnlyList<JobCardDto> JobCards, decimal PlannedCost, decimal PlannedMaterialCost, decimal UsedMaterialCost,
+    decimal PlannedOperatingCost, decimal ActualOperatingCost);

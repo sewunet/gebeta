@@ -136,6 +136,18 @@ export type BomDto = {
   status: "Draft" | "Submitted" | "Inactive"; isDefault: boolean; remark?: string | null; materials: BomMaterialDto[]; operations: BomOperationDto[]; outputs: BomOutputDto[];
   materialCost: number; operatingCost: number; outputCredit: number; totalCost: number; unitCost: number; costProblem?: string | null;
 };
+export type JobCardTimeLogDto = { employeeId?: string | null; operator: string; from: string; to: string; minutes: number; completedQty: number };
+export type JobCardDto = {
+  id: string; name: string; workOrderId: string; workOrderName: string; sequence: number; operationName: string; workstationId: string; workstationCode: string; machine: number;
+  forQty: number; plannedMinutes: number; actualMinutes: number; completedQty: number; status: "Open" | "InProgress" | "Completed" | "Cancelled"; timeLogs: JobCardTimeLogDto[];
+};
+export type WorkOrderDto = {
+  id: string; number?: string; companyId: string; itemId: string; itemCode: string; itemName: string; uom: string; bomId: string; bomName: string; quantity: number;
+  producedQty: number; plannedStart: string; status: string; state: "Draft" | "NotStarted" | "InProcess" | "Completed" | "Stopped" | "Cancelled"; remark?: string | null;
+  materials: { itemId: string; itemCode: string; itemName: string; uom: string; requiredQty: number; usedQty: number; rate: number; plannedAmount: number; usedAmount: number }[];
+  operations: { sequence: number; name: string; workstationId: string; workstationCode: string; machines: number; plannedMinutes: number; actualMinutes: number; hourRate: number; plannedCost: number; actualCost: number }[];
+  jobCards: JobCardDto[]; plannedCost: number; plannedMaterialCost: number; usedMaterialCost: number; plannedOperatingCost: number; actualOperatingCost: number;
+};
 export type BudgetPeriodDto = { index: number; label: string; from: string; to: string };
 export type BudgetLineDto = { accountCode: string; accountName: string; rootType: string; costCenterId?: string | null; costCenterCode?: string | null; months: number[]; annual: number };
 export type BudgetDto = {

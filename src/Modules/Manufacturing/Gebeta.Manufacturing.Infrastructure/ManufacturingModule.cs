@@ -3,6 +3,7 @@ using Gebeta.Manufacturing.Application;
 using Gebeta.Manufacturing.Contracts;
 using Gebeta.Manufacturing.Domain.Boms;
 using Gebeta.Manufacturing.Domain.Workstations;
+using Gebeta.Manufacturing.Domain.WorkOrders;
 using Gebeta.Manufacturing.Infrastructure.Persistence;
 using Gebeta.Manufacturing.Presentation;
 using Gebeta.Messaging;
@@ -38,6 +39,8 @@ public sealed class ManufacturingModule : IErpModule
         services.AddScoped<IManufacturingUnitOfWork>(sp => sp.GetRequiredService<ManufacturingDbContext>());
         services.AddScoped<IWorkstationRepository, WorkstationRepository>();
         services.AddScoped<IBomRepository, BomRepository>();
+        services.AddScoped<IWorkOrderRepository, WorkOrderRepository>();
+        services.AddScoped<IManufacturingNumbers, ManufacturingNumbers>();
         services.AddScoped<IModuleMigrator, ManufacturingMigrator>();
         services.AddOutboxDispatcher<ManufacturingDbContext>(Id, ManufacturingDbContext.SchemaName);
         context.Capabilities.UseWithFallback<IItemCostLookup, NoItemCosts>();
@@ -57,6 +60,19 @@ public sealed class ManufacturingModule : IErpModule
         services.AddScoped<ICommandHandler<DeleteBomCommand, BomDto>>(sp => sp.GetRequiredService<BomHandler>());
         services.AddScoped<IQueryHandler<GetBomQuery, BomDto>>(sp => sp.GetRequiredService<BomHandler>());
         services.AddScoped<IQueryHandler<ListBomsQuery, IReadOnlyList<BomDto>>>(sp => sp.GetRequiredService<BomHandler>());
+
+        services.AddScoped<WorkOrderHandler>();
+        services.AddScoped<ICommandHandler<CreateWorkOrderCommand, WorkOrderDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());
+        services.AddScoped<ICommandHandler<UpdateWorkOrderCommand, WorkOrderDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());
+        services.AddScoped<ICommandHandler<WorkOrderActionCommand, WorkOrderDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());
+        services.AddScoped<ICommandHandler<RecordProductionCommand, WorkOrderDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());
+        services.AddScoped<ICommandHandler<RecordMaterialsUsedCommand, WorkOrderDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());
+        services.AddScoped<IQueryHandler<GetWorkOrderQuery, WorkOrderDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());
+        services.AddScoped<IQueryHandler<ListWorkOrdersQuery, IReadOnlyList<WorkOrderDto>>>(sp => sp.GetRequiredService<WorkOrderHandler>());
+        services.AddScoped<ICommandHandler<LogTimeCommand, JobCardDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());
+        services.AddScoped<ICommandHandler<CompleteJobCardCommand, JobCardDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());
+        services.AddScoped<IQueryHandler<GetJobCardQuery, JobCardDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());
+        services.AddScoped<IQueryHandler<ListOpenJobCardsQuery, IReadOnlyList<JobCardDto>>>(sp => sp.GetRequiredService<WorkOrderHandler>());
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) => ManufacturingEndpoints.Map(endpoints);

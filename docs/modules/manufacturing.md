@@ -20,8 +20,22 @@ Runs alone on Core; Stock and Accounting make it much richer (see below).
 >   Officer** role. Web: a Manufacturing group with Bills of materials (list, create, page with the cost breakdown,
 >   edit drafts) and Workstations. English and Amharic texts; not opened in a browser by the author.
 >
-> **Next:** work orders and job cards (with the parallel-workstation time rule below), then Stock and Accounting
-> (material transfer to WIP, the manufacture entry, WIP and variance journals), then maintenance requests.
+> **Work orders and job cards** (step 71): a work order (`WO-<FY>-#####`, `/api/manufacturing/work-orders`) is made
+> from a submitted BOM (or the item's default) for a quantity and a planned start, and keeps that BOM version, its
+> materials scaled to the quantity with their estimated rates, and the plan cost. Submitting creates **job cards**
+> (`JC-<FY>-#####`, `/api/manufacturing/job-cards`): one per operation and **per machine** of its workstation, the
+> quantity shared among the machines and each card's time = time per unit × its own quantity (`JobCardPlan`; the
+> regression test for the old double division is `WorkOrderTests` and `WorkOrderApiTests`). Time is logged on a card
+> per shift (an employee from Core, or a name for a contractor; no overlaps for one operator; never more finished
+> than the card is for); the card completes when its quantity is done. Until Stock is connected, the order records
+> what was made (never beyond the order) and the materials used. Stop, resume, close (short) and cancel (only with
+> nothing recorded; the cards are cancelled too). The order shows plan against actual: materials used × rate, and
+> machine minutes × the workstation's hourly rate. Permissions `manufacturing.work-orders.read/manage/submit`,
+> `manufacturing.job-cards.read/log`; a **Machine Operator** role. Web: Work orders (list, new, page) and Job cards
+> (the shop floor, with Log time).
+>
+> **Next:** Stock and Accounting (material transfer to WIP, the manufacture entry, WIP and variance journals), then
+> maintenance requests; piece-rate and overtime from job-card time in Payroll (Labour Proclamation 1156/2019).
 > **VERIFY** with the factory: units (quintal, tonne), the by-products it values (molasses, bagasse used as fuel)
 > and at what rate, and its workstation list.
 

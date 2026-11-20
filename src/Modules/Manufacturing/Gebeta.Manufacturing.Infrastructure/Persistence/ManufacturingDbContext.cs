@@ -3,6 +3,7 @@ using Gebeta.Manufacturing.Application;
 using Gebeta.Manufacturing.Contracts;
 using Gebeta.Manufacturing.Domain.Boms;
 using Gebeta.Manufacturing.Domain.Workstations;
+using Gebeta.Manufacturing.Domain.WorkOrders;
 using Gebeta.Modularity;
 using Gebeta.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -23,6 +24,8 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
 
     public DbSet<Workstation> Workstations => Set<Workstation>();
     public DbSet<Bom> Boms => Set<Bom>();
+    public DbSet<WorkOrder> WorkOrders => Set<WorkOrder>();
+    public DbSet<JobCard> JobCards => Set<JobCard>();
 
     internal static void Configure(DbContextOptionsBuilder options, string connectionString) =>
         options.UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable(MigrationsHistoryTable, SchemaName))
@@ -75,6 +78,87 @@ internal sealed class BomConfiguration : IEntityTypeConfiguration<Bom>
     }
 }
 
+internal sealed class WorkOrderConfiguration : IEntityTypeConfiguration<WorkOrder>
+{
+    public void Configure(EntityTypeBuilder<WorkOrder> builder)
+    {
+        builder.ToTable("work_order");
+        builder.HasKey(o => o.Id);
+        builder.Property(o => o.Id).ValueGeneratedNever();
+        builder.Property(o => o.Name).HasMaxLength(60);
+        builder.HasIndex(o => new { o.CompanyId, o.Name }).IsUnique();
+        builder.HasIndex(o => new { o.CompanyId, o.PostingDate });
+        builder.Property(o => o.DocStatus).HasConversion<string>().HasMaxLength(20);
+        builder.Property(o => o.ItemCode).HasMaxLength(60).IsRequired();
+        builder.Property(o => o.ItemName).HasMaxLength(140).IsRequired();
+        builder.Property(o => o.Uom).HasMaxLength(20).IsRequired();
+        builder.Property(o => o.BomName).HasMaxLength(80).IsRequired();
+        builder.Property(o => o.Quantity).HasPrecision(18, 3);
+        builder.Property(o => o.ProducedQty).HasPrecision(18, 3);
+        builder.Property(o => o.PlannedUnitCost).HasPrecision(18, 4);
+        builder.Property(o => o.Remark).HasMaxLength(500);
+        builder.Property<List<WorkOrderMaterial>>("_materials").HasColumnName("materials").IsJsonList();
+        builder.Property<List<WorkOrderOperation>>("_operations").HasColumnName("operations").IsJsonList();
+        builder.Ignore(o => o.Materials);
+        builder.Ignore(o => o.Operations);
+        builder.Ignore(o => o.State);
+        builder.Ignore(o => o.DocumentType);
+        builder.Property(o => o.CreatedBy).HasMaxLength(140);
+        builder.Property(o => o.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(o => o.DomainEvents);
+    }
+}
+
+internal sealed class JobCardConfiguration : IEntityTypeConfiguration<JobCard>
+{
+    public void Configure(EntityTypeBuilder<JobCard> builder)
+    {
+        builder.ToTable("job_card");
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.Id).ValueGeneratedNever();
+        builder.Property(c => c.Name).HasMaxLength(60).IsRequired();
+        builder.HasIndex(c => new { c.CompanyId, c.Name }).IsUnique();
+        builder.HasIndex(c => c.WorkOrderId);
+        builder.HasIndex(c => new { c.CompanyId, c.Status });
+        builder.Property(c => c.WorkOrderName).HasMaxLength(60).IsRequired();
+        builder.Property(c => c.OperationName).HasMaxLength(140).IsRequired();
+        builder.Property(c => c.WorkstationCode).HasMaxLength(20).IsRequired();
+        builder.Property(c => c.ForQty).HasPrecision(18, 3);
+        builder.Property(c => c.PlannedMinutes).HasPrecision(18, 2);
+        builder.Property(c => c.Status).HasConversion<string>().HasMaxLength(20);
+        builder.Property<List<JobCardTimeLog>>("_timeLogs").HasColumnName("time_logs").IsJsonList();
+        builder.Ignore(c => c.TimeLogs);
+        builder.Ignore(c => c.ActualMinutes);
+        builder.Ignore(c => c.CompletedQty);
+        builder.Property(c => c.CreatedBy).HasMaxLength(140);
+        builder.Property(c => c.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(c => c.DomainEvents);
+    }
+}
+
+internal sealed class WorkOrderRepository(ManufacturingDbContext db) : IWorkOrderRepository
+{
+    public Task<WorkOrder?> GetAsync(Guid id, CancellationToken cancellationToken) => db.WorkOrders.FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<WorkOrder>> ListAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        await db.WorkOrders.AsNoTracking().Where(o => o.CompanyId == companyId && o.PostingDate >= from && o.PostingDate <= to).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<JobCard>> JobCardsAsync(Guid workOrderId, CancellationToken cancellationToken) =>
+        await db.JobCards.Where(c => c.WorkOrderId == workOrderId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public Task<JobCard?> GetJobCardAsync(Guid id, CancellationToken cancellationToken) => db.JobCards.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<JobCard>> OpenJobCardsAsync(Guid companyId, CancellationToken cancellationToken) =>
+        await db.JobCards.AsNoTracking().Where(c => c.CompanyId == companyId && (c.Status == JobCardStatus.Open || c.Status == JobCardStatus.InProgress))
+            .OrderBy(c => c.WorkOrderName).ThenBy(c => c.Sequence).ThenBy(c => c.Machine).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public void Add(WorkOrder order) => db.WorkOrders.Add(order);
+
+    public void Add(JobCard card) => db.JobCards.Add(card);
+}
+
+internal sealed class ManufacturingNumbers(ManufacturingDbContext db, DocumentNumbering numbering) : ModuleDocumentNumbers(db, numbering), IManufacturingNumbers;
+
 internal sealed class WorkstationRepository(ManufacturingDbContext db) : IWorkstationRepository
 {
     public Task<Workstation?> GetAsync(Guid id, CancellationToken cancellationToken) => db.Workstations.FirstOrDefaultAsync(w => w.Id == id, cancellationToken);
@@ -122,6 +206,11 @@ internal sealed class ManufacturingRecordPermissions(ManufacturingDbContext db) 
         if (await db.Boms.AsNoTracking().AnyAsync(b => b.Id == recordId && b.CompanyId == companyId, cancellationToken).ConfigureAwait(false))
         {
             return new RecordPermissions(ManufacturingPermissions.BomsRead, ManufacturingPermissions.BomsManage);
+        }
+
+        if (await db.WorkOrders.AsNoTracking().AnyAsync(o => o.Id == recordId && o.CompanyId == companyId, cancellationToken).ConfigureAwait(false))
+        {
+            return new RecordPermissions(ManufacturingPermissions.WorkOrdersRead, ManufacturingPermissions.WorkOrdersManage);
         }
 
         if (await db.Workstations.AsNoTracking().AnyAsync(w => w.Id == recordId && w.CompanyId == companyId, cancellationToken).ConfigureAwait(false))

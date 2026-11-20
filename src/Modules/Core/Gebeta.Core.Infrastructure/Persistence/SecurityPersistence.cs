@@ -151,6 +151,8 @@ internal static class CoreSeed
         ("Production Officer", "Keeps workstations and bills of materials, and plans production.",
             ["manufacturing.*", "stock.warehouses.read", "stock.reports.read", CorePermissions.CompaniesRead, CorePermissions.ItemsRead, CorePermissions.ItemsManage,
              CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
+        ("Machine Operator", "Logs time on job cards on the shop floor.",
+            ["manufacturing.job-cards.read", "manufacturing.job-cards.log", CorePermissions.CompaniesRead]),
         ("Employee", "Self-service: sees their own payslips and leave, and applies for leave for themselves.",
             ["payroll.self.read", "hr.self.read", "hr.self.apply"]),
         ("HR Officer", "Manages leave and attendance.",

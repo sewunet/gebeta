@@ -45,6 +45,8 @@ export const APPS: AppEntry[] = [
 
   { id: "reports", group: "reports", path: "/accounting/reports", title: "nav.financialReports", subtitle: "tiles.reports", permission: "accounting.reports.read", module: "accounting" },
   { id: "budgets", group: "reports", path: "/accounting/budgets", title: "nav.budgets", subtitle: "tiles.budgets", permission: "accounting.budgets.read", module: "accounting" },
+  { id: "work-orders", group: "manufacturing", path: "/manufacturing/work-orders", title: "nav.workOrders", subtitle: "tiles.workOrders", permission: "manufacturing.work-orders.read", module: "manufacturing" },
+  { id: "job-cards", group: "manufacturing", path: "/manufacturing/job-cards", title: "nav.jobCards", subtitle: "tiles.jobCards", permission: "manufacturing.job-cards.read", module: "manufacturing" },
   { id: "boms", group: "manufacturing", path: "/manufacturing/boms", title: "nav.boms", subtitle: "tiles.boms", permission: "manufacturing.boms.read", module: "manufacturing" },
   { id: "workstations", group: "manufacturing", path: "/manufacturing/workstations", title: "nav.workstations", subtitle: "tiles.workstations", permission: "manufacturing.workstations.read", module: "manufacturing" },
   { id: "trial-balance", group: "reports", path: "/accounting/trial-balance", title: "nav.trialBalance", subtitle: "tiles.trialBalance", permission: "accounting.reports.read", module: "accounting" },

@@ -8,6 +8,8 @@ namespace Gebeta.Manufacturing.Application;
 
 public interface IManufacturingUnitOfWork : IUnitOfWork;
 
+public interface IManufacturingNumbers : IDocumentNumbers;
+
 /// <summary>Valuation rates from Stock (through its capability), or none without Stock.</summary>
 public interface IItemCosts
 {

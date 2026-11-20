@@ -64,7 +64,7 @@ receipts, landed costs (built, step 59), framework agreements with suppliers (bu
 
 ## Phase 6: Manufacturing, Assets, Projects
 
-BOM and workstations with cost components (built, step 70), work orders, job cards, parallel workstations, maintenance;
+BOM and workstations with cost components (built, step 70), work orders and job cards with parallel workstations (built, step 71), maintenance;
 assets (borrowing, disposal, sub-assets); project advances and contracts; property sales
 agreements.
 

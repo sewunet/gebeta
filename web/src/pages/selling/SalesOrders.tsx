@@ -6,6 +6,7 @@ import { useSession } from "../../app/context";
 import { api, post } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { can, type SalesOrderDto } from "../../lib/types";
+import { CreditWarning } from "../../app/credit";
 import { DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, type Tone } from "../../ui/fiori";
 import { currentMonth, monthRange } from "../payroll/month";
 import { useItems, useParties, useSalesOrder, useWarehouses } from "../../lib/queries";
@@ -91,6 +92,7 @@ export function SalesOrderCreate() {
   const items = useItems();
   const warehouses = useWarehouses();
   const [lines, setLines] = useState<Line[]>([{ itemId: "", qty: "", rate: "", warehouseId: "" }]);
+  const [customerId, setCustomerId] = useState("");
   const create = useMutation({
     mutationFn: (body: object) => post<SalesOrderDto>("/api/selling/sales-orders", body),
     onSuccess: (o) => { void queryClient.invalidateQueries({ queryKey: ["sales-orders"] }); void navigate({ to: "/selling/orders/$id", params: { id: o.id } }); },
@@ -123,7 +125,7 @@ export function SalesOrderCreate() {
           <h2>{t("ui.general")}</h2>
           <div className="form-columns">
             <label>{t("inv.customer")}<span className="required" aria-hidden>*</span>
-              <select name="customerId" required defaultValue="">
+              <select name="customerId" required value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
                 <option value="" disabled>—</option>
                 {parties.data?.filter((p) => p.type !== "Supplier").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
@@ -132,6 +134,7 @@ export function SalesOrderCreate() {
             <label>{t("sell.deliveryDate")}<input type="date" name="deliveryDate" /></label>
             <label>{t("acc.remark")}<input name="remark" /></label>
           </div>
+          <CreditWarning customerId={customerId} amount={Math.round(total * 100) / 100} />
         </section>
         <section className="object-section">
           <h2>{t("ui.lines")}</h2>
@@ -207,6 +210,7 @@ export function SalesOrderDetail() {
         {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
         {act.isError && <MessageStrip tone="negative">{act.error.message}</MessageStrip>}
         {o.status === "Draft" && <MessageStrip tone="critical">{t("sell.draftHint")}</MessageStrip>}
+        {o.status === "Draft" && <CreditWarning customerId={o.customerId} amount={o.netTotal} />}
       </>}
       sections={[
         { id: "lines", title: t("ui.lines"), content: (

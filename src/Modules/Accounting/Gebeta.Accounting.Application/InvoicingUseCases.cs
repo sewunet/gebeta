@@ -72,6 +72,7 @@ public sealed class InvoicingHandler(
     IPartyDirectory parties,
     IItemDirectory items,
     ICompanyDirectory companies,
+    ICustomerCredit credit,
     ICompanyAccess access,
     ICurrentUser currentUser,
     IAccountingNumbers numbers,
@@ -168,6 +169,13 @@ public sealed class InvoicingHandler(
         if (invoice is null)
         {
             return Error.NotFound("Invoice", command.InvoiceId);
+        }
+
+        if (invoice is { Kind: InvoiceKind.Sales, IsReturn: false, IsOpening: false, DocStatus: DocStatus.Draft }
+            && await credit.EnsureWithinLimitAsync(invoice.CompanyId, invoice.PartyId, invoice.PayableAmount, invoice.OrderReference, cancellationToken)
+                .ConfigureAwait(false) is { IsFailure: true } over)
+        {
+            return over.Error!;
         }
 
         try

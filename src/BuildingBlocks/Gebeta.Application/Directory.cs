@@ -40,7 +40,8 @@ public interface IEmployeeList
 }
 
 /// <summary>A customer or supplier as other modules need it (provided by Core).</summary>
-public sealed record PartyInfo(Guid Id, Guid CompanyId, string Name, string Type, string? Tin, bool IsVatRegistered);
+/// <param name="CreditLimit">Customers: the most they may owe, in birr; null for no limit.</param>
+public sealed record PartyInfo(Guid Id, Guid CompanyId, string Name, string Type, string? Tin, bool IsVatRegistered, decimal? CreditLimit = null);
 
 public interface IPartyDirectory
 {

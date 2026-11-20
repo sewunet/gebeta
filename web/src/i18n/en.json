@@ -1023,6 +1023,18 @@
     "pension": "Pension number",
     "mainDefault": "Main (default)"
   },
+  "credit": {
+    "limit": "Credit limit",
+    "noLimit": "No limit",
+    "title": "Credit",
+    "used": "Credit used",
+    "total": "Owed or on order",
+    "available": "Still available",
+    "part": { "accounting": "Unpaid sales invoices", "selling": "Sales orders not yet billed" },
+    "over": "This takes {{name}} to {{after}}, over their credit limit of {{limit}} (owed or on order now: {{now}}).",
+    "mayOverride": "As a credit controller you may still submit it.",
+    "needsController": "Submitting will be refused; ask a credit controller."
+  },
   "history": {
     "title": "History",
     "none": "No changes recorded yet.",

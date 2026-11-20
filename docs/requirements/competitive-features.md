@@ -564,6 +564,29 @@ against the same span of FY 2018 (8 Jul – 9 Dec 2025).
 - **VERIFY with the customer** how much sugar is sold on credit. If sales are cash or prepaid through the
   Group, this drops down the list.
 
+> **Built (step 65).** A credit limit on the customer (`creditLimit` on `/api/core/parties`, birr, empty for no
+> limit) and `GET /api/core/parties/{id}/credit?companyId&amount&againstOrder`, which gives what the customer owes
+> or has on order, split by module, and the position with one more document. Submitting a sales order or a sales
+> invoice that takes the customer over the limit is refused, with the figures, unless the user holds
+> `core.parties.credit-control`. Web: the limit on the customer page with a Credit section (owed, on order,
+> still available) and a "Credit used" figure; a warning on the new sales order page and on draft sales orders and
+> draft sales invoices.
+>
+> Differences from this note:
+> - **What counts:** unpaid sales invoices (Accounting: outstanding on submitted invoices, opening ones included,
+>   credit notes already deducted) plus sales orders not yet billed (Selling: open submitted orders, the unbilled
+>   quantity of each line at its rate). Each module adds its part through `ICustomerExposureSource`
+>   (`Gebeta.Application`), so either works without the other. An invoice for an order adds only what goes beyond
+>   the order's unbilled amount, so billing an approved order is never stopped.
+> - **Refused, not only warned:** for whoever is not a credit controller. The same permission is needed to set or
+>   change a limit, since the Sales Officer role may edit customers. A new system role **Credit Controller** holds
+>   it.
+> - **Not built:** orders count without VAT (Selling does not compute it) while invoices count what the customer
+>   pays; reopening a closed order is not checked; overrides are not recorded beyond the change history; unapplied
+>   advance payments do not reduce the amount owed; no limit per customer group or overdue-days rule (ERPNext's
+>   "bypass credit limit check at sales order" and payment-terms checks).
+>   English and Amharic texts; not opened in a browser by the author.
+
 ### 8. Copy document (S, value 3)
 
 - **Feature:** **Copy** on an invoice, order or journal opens a new draft with the same party, lines and

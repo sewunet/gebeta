@@ -52,6 +52,10 @@
 >
 > **Reorder** (step 64): reorder levels on the item page and Stock, Reorder (`/stock/reorder`); ticked rows open a
 > new purchase order pre-filled with them (`?reorder=itemId~qty~warehouseId,...`).
+>
+> **Credit limits** (step 65): the limit and a Credit section on the customer page (edited only with
+> `core.parties.credit-control`); `CreditWarning` (`src/app/credit.tsx`) on new and draft sales orders and draft sales
+> invoices.
 > Data hooks shared between screens (parties, items, warehouses, bank accounts, cashiers, orders) live in
 > `src/lib/queries.ts`; screens never import each other.
 

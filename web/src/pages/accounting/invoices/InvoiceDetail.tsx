@@ -6,6 +6,7 @@ import { useSession } from "../../../app/context";
 import { api, post } from "../../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../../lib/ethiopian";
 import { can, type InvoiceDto, type PaymentDto } from "../../../lib/types";
+import { CreditWarning } from "../../../app/credit";
 import { Dialog, Fields, MessageStrip, ObjectPage, ObjectStatus } from "../../../ui/fiori";
 import { paymentState, useInvoiceRefresh } from "./shared";
 import { useBankAccounts } from "../../../lib/queries";
@@ -90,6 +91,8 @@ export function InvoiceDetail() {
           {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
           {error && <MessageStrip tone="negative">{error.message}</MessageStrip>}
           {inv.status === "Draft" && <MessageStrip tone="critical">{t("inv.draftHint")}</MessageStrip>}
+          {inv.status === "Draft" && inv.kind === "Sales" && !inv.isReturn && !inv.isOpening &&
+            <CreditWarning customerId={inv.partyId} amount={inv.payableAmount} againstOrder={inv.orderReference} />}
         </>}
         sections={[
           { id: "general", title: t("ui.general"), content: (

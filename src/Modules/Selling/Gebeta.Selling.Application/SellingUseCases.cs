@@ -40,6 +40,7 @@ public sealed class SalesOrderHandler(
     IItemDirectory items,
     IPartyDirectory parties,
     IOrderFulfilment fulfilment,
+    ICustomerCredit credit,
     ICompanyAccess access,
     ICurrentUser currentUser,
     ISellingNumbers numbers,
@@ -111,7 +112,15 @@ public sealed class SalesOrderHandler(
         {
             switch (command.Action)
             {
-                case SalesOrderAction.Submit: order.Submit(); break;
+                case SalesOrderAction.Submit:
+                    if (order.DocStatus == DocStatus.Draft
+                        && await credit.EnsureWithinLimitAsync(order.CompanyId, order.CustomerId, order.NetTotal, null, cancellationToken).ConfigureAwait(false) is { IsFailure: true } over)
+                    {
+                        return over.Error!;
+                    }
+
+                    order.Submit();
+                    break;
                 case SalesOrderAction.Close: order.Close(); break;
                 case SalesOrderAction.Reopen: order.Reopen(); break;
                 default:

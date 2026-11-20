@@ -35,6 +35,7 @@ public sealed class SellingModule : IErpModule
         services.AddScoped<IChangeHistory, Gebeta.Persistence.ModuleChangeHistory<SellingDbContext>>(); // this module's records in /api/history
         services.AddScoped<IRecordPermissions, Persistence.SellingRecordPermissions>(); // which permission guards a record, for its attachments
         services.AddScoped<IRelatedDocuments, Persistence.SellingRelatedDocuments>(); // links in /api/documents/{id}/related
+        services.AddScoped<ICustomerExposureSource, Persistence.UnbilledOrdersExposure>(); // orders not yet billed count against the credit limit
         services.AddScoped<ISellingUnitOfWork>(sp => sp.GetRequiredService<SellingDbContext>());
         services.AddScoped<ISellingNumbers, SellingNumbers>();
         services.AddScoped<ISalesOrderRepository, SalesOrderRepository>();

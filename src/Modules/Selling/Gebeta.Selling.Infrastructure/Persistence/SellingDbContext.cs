@@ -1,3 +1,4 @@
+using Gebeta.Application;
 using Gebeta.Selling.Application;
 using Gebeta.Selling.Contracts;
 using Gebeta.Selling.Domain.Orders;
@@ -57,7 +58,31 @@ internal sealed class SalesOrderRepository(SellingDbContext db) : ISalesOrderRep
         await db.SalesOrders.AsNoTracking().Where(o => o.CompanyId == companyId && o.PostingDate >= from && o.PostingDate <= to)
             .OrderByDescending(o => o.PostingDate).ThenByDescending(o => o.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
 
+    public async Task<IReadOnlyList<SalesOrder>> OpenForCustomerAsync(Guid companyId, Guid customerId, CancellationToken cancellationToken) =>
+        await db.SalesOrders.AsNoTracking()
+            .Where(o => o.CompanyId == companyId && o.CustomerId == customerId && o.DocStatus == Gebeta.SharedKernel.DocStatus.Submitted && !o.IsClosed)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
     public void Add(SalesOrder order) => db.SalesOrders.Add(order);
+}
+
+/// <summary>
+/// The customer's sales orders not yet billed, for the credit limit (docs/requirements/competitive-features.md #7). Billing comes from Accounting;
+/// without it, nothing counts as billed, so the whole of every open order counts.
+/// </summary>
+internal sealed class UnbilledOrdersExposure(ISalesOrderRepository orders, IOrderFulfilment fulfilment) : ICustomerExposureSource
+{
+    public async Task<CreditExposure> ExposureAsync(Guid companyId, Guid customerId, CancellationToken cancellationToken)
+    {
+        var open = await orders.OpenForCustomerAsync(companyId, customerId, cancellationToken).ConfigureAwait(false);
+        var billed = open.Count == 0
+            ? new Dictionary<string, IReadOnlyList<OrderedItemQty>>()
+            : await fulfilment.BilledAsync(companyId, open.Select(o => o.Name!).ToList(), cancellationToken).ConfigureAwait(false);
+        var byOrder = open.ToDictionary(o => o.Name!, o => o.UnbilledAmount(
+                (billed.GetValueOrDefault(o.Name!) ?? []).GroupBy(q => q.ItemId).ToDictionary(g => g.Key, g => g.Sum(q => q.Qty))))
+            .Where(kv => kv.Value > 0m).ToDictionary(kv => kv.Key, kv => kv.Value);
+        return new CreditExposure(SellingModule.Id, "Sales orders not yet billed", byOrder.Values.Sum(), byOrder);
+    }
 }
 
 internal sealed class SellingNumbers(SellingDbContext db, DocumentNumbering numbering) : ModuleDocumentNumbers(db, numbering), ISellingNumbers;

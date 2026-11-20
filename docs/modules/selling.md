@@ -18,7 +18,13 @@ The web app's **Deliver goods** opens a stock issue filled from the order (custo
 deliver, cost of sales as the counter account); **Create sales invoice** opens a sales invoice with what is not
 invoiced yet.
 
+## Credit limits
+
+Step 65: a customer's credit limit (kept on the Core party) is checked when a sales order is submitted. Selling
+adds the customer's open orders not yet billed to what Accounting says is unpaid; going over needs
+`core.parties.credit-control`. Details and limits: docs/requirements/competitive-features.md #7.
+
 ## Not yet
 
-Quotations, price lists and discounts, credit limits, reserving stock for an order, delivery returns against an order,
+Quotations, price lists and discounts, reserving stock for an order, delivery returns against an order,
 and point-of-sale.

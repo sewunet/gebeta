@@ -47,6 +47,7 @@ public sealed class AccountingModule : IErpModule
         services.AddScoped<IModuleMigrator, AccountingMigrator>();
         services.AddScoped<ChartSetup>();
         services.AddScoped<ModuleJournalPoster>();
+        services.AddScoped<ICustomerExposureSource, Persistence.UnpaidInvoicesExposure>(); // unpaid sales invoices count against the credit limit
         context.Capabilities.Provide<Gebeta.Buying.Contracts.IPurchaseBillingLookup, AccountingPurchaseBilling>()
             .Provide<Gebeta.Selling.Contracts.ISalesBillingLookup, AccountingSalesBilling>();
         var accountingOptions = new AccountingOptions();

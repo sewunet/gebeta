@@ -6,7 +6,7 @@ import { useSession } from "../../app/context";
 import { api, put } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { formData } from "../../lib/hooks";
-import { can, type InvoiceDto, type PartyDto } from "../../lib/types";
+import { can, type CreditCheckDto, type InvoiceDto, type PartyDto } from "../../lib/types";
 import { EditFooter, Fields, MessageStrip, ObjectPage, ObjectStatus } from "../../ui/fiori";
 import { paymentState } from "./invoices/shared";
 import { historySection } from "../../app/history";
@@ -33,11 +33,19 @@ export function PartyDetail() {
       return all.flat().filter((i) => i.partyId === id).sort((a, b) => b.postingDate.localeCompare(a.postingDate));
     },
   });
+  const credit = useQuery({
+    queryKey: ["credit", id, 0, ""],
+    enabled: !!company && party.data?.type !== "Supplier" && party.data?.creditLimit != null,
+    queryFn: () => api<CreditCheckDto>(`/api/core/parties/${id}/credit?companyId=${company!.id}`),
+  });
+  const creditControl = can(me, "core.parties.credit-control");
   const save = useMutation({
+    // The whole party is sent; without the credit-control permission the limit goes back as it was (the server refuses a change).
     mutationFn: (b: Record<string, string>) => put<PartyDto>(`/api/core/parties/${id}`, {
       name: b.name, type: b.type, tin: b.tin || null, vatRegistrationNumber: b.vatRegistrationNumber || null, phone: b.phone || null,
+      creditLimit: creditControl ? (b.creditLimit ? Number(b.creditLimit) : null) : (party.data?.creditLimit ?? null),
     }),
-    onSuccess: (p) => { queryClient.setQueryData(["party", id], p); void queryClient.invalidateQueries({ queryKey: ["parties"] }); setEditing(false); setNotice(t("ui.saved")); },
+    onSuccess: (p) => { void queryClient.invalidateQueries({ queryKey: ["credit", id] }); queryClient.setQueryData(["party", id], p); void queryClient.invalidateQueries({ queryKey: ["parties"] }); setEditing(false); setNotice(t("ui.saved")); },
   });
   if (party.isPending) return <p className="muted">{t("common.loading")}</p>;
   if (party.isError) return <MessageStrip tone="negative">{party.error.message}</MessageStrip>;
@@ -57,6 +65,8 @@ export function PartyDetail() {
       kpis={[
         ...(p.type !== "Supplier" ? [{ label: t("tiles.owedToUs"), value: formatMoney(open("Sales")) }] : []),
         ...(p.type !== "Customer" ? [{ label: t("tiles.weOwe"), value: formatMoney(open("Purchase")) }] : []),
+        ...(p.creditLimit != null && credit.data ? [{ label: t("credit.used"), value: `${formatMoney(credit.data.exposure)} / ${formatMoney(p.creditLimit)}`,
+          tone: credit.data.exposure > p.creditLimit ? "negative" as const : undefined }] : []),
         { label: t("inv.overdue"), value: formatMoney(overdue), tone: overdue > 0 ? "negative" : undefined },
         { label: t("nav.invoices"), value: String(list.length) },
       ]}
@@ -77,6 +87,9 @@ export function PartyDetail() {
             <label>{t("fields.tin")}<input name="tin" inputMode="numeric" pattern="\d{10}" title={t("inv.tinHint")} defaultValue={p.tin ?? ""} /></label>
             <label>{t("inv.vatNumber")}<input name="vatRegistrationNumber" defaultValue={p.vatRegistrationNumber ?? ""} /></label>
             <label>{t("inv.phone")}<input name="phone" type="tel" defaultValue={p.phone ?? ""} /></label>
+            {creditControl && (
+              <label>{t("credit.limit")}<input name="creditLimit" type="number" min="0" step="0.01" placeholder={t("credit.noLimit")} defaultValue={p.creditLimit ?? ""} /></label>
+            )}
             <p className="muted small" style={{ gridColumn: "1 / -1" }}>{t("inv.partyEditHint")}</p>
           </form>
         ) : (
@@ -86,6 +99,14 @@ export function PartyDetail() {
             { label: t("fields.tin"), value: p.tin && <span className="mono">{p.tin}</span> },
             { label: t("inv.vatNumber"), value: p.vatRegistrationNumber },
             { label: t("inv.phone"), value: p.phone },
+            ...(p.type !== "Supplier" ? [{ label: t("credit.limit"), value: p.creditLimit != null ? formatMoney(p.creditLimit) : t("credit.noLimit") }] : []),
+          ]} />
+        ) },
+        { id: "credit", title: t("credit.title"), hidden: p.creditLimit == null || !credit.data, content: credit.data && (
+          <Fields items={[
+            ...credit.data.parts.map((part) => ({ label: t(`credit.part.${part.source}`, { defaultValue: part.label }), value: formatMoney(part.amount) })),
+            { label: t("credit.total"), value: formatMoney(credit.data.exposure) },
+            { label: t("credit.available"), value: formatMoney(Math.max(0, p.creditLimit! - credit.data.exposure)) },
           ]} />
         ) },
         { id: "invoices", title: t("nav.invoices"), hidden: !can(me, "accounting.invoices.read"), content: list.length ? (

@@ -114,6 +114,9 @@ public sealed class CoreModule : IErpModule
         services.AddScoped<IQueryHandler<Gebeta.Core.Application.Parties.ListPartiesQuery, IReadOnlyList<PartyDto>>>(sp => sp.GetRequiredService<Gebeta.Core.Application.Parties.PartyHandler>());
         services.AddScoped<IQueryHandler<Gebeta.Core.Application.Parties.GetPartyQuery, PartyDto>>(sp => sp.GetRequiredService<Gebeta.Core.Application.Parties.PartyHandler>());
         services.AddScoped<ICommandHandler<Gebeta.Core.Application.Parties.UpdatePartyCommand, PartyDto>>(sp => sp.GetRequiredService<Gebeta.Core.Application.Parties.PartyHandler>());
+        services.AddScoped<Gebeta.Core.Application.Parties.CustomerCredit>();
+        services.AddScoped<ICustomerCredit>(sp => sp.GetRequiredService<Gebeta.Core.Application.Parties.CustomerCredit>());
+        services.AddScoped<IQueryHandler<Gebeta.Core.Application.Parties.GetCustomerCreditQuery, CreditCheck>>(sp => sp.GetRequiredService<Gebeta.Core.Application.Parties.CustomerCredit>());
         services.AddScoped<EmployeeDirectory>();
         services.AddScoped<IEmployeeDirectory>(sp => sp.GetRequiredService<EmployeeDirectory>());
         services.AddScoped<IEmployeeList>(sp => sp.GetRequiredService<EmployeeDirectory>());

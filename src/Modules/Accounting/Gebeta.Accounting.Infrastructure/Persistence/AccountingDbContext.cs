@@ -474,3 +474,19 @@ internal sealed class AccountingSalesBilling(AccountingDbContext db) : Gebeta.Se
                 .GroupBy(x => x.Item1).Select(x => new Gebeta.Selling.Contracts.OrderedItemQty(x.Key, x.Sum(q => q.Qty))).ToList());
     }
 }
+
+/// <summary>
+/// What a customer still owes on submitted sales invoices (opening invoices included; credit notes have already reduced the invoice they return), for the
+/// credit limit (docs/requirements/competitive-features.md #7).
+/// </summary>
+internal sealed class UnpaidInvoicesExposure(AccountingDbContext db) : Gebeta.Application.ICustomerExposureSource
+{
+    public async Task<Gebeta.Application.CreditExposure> ExposureAsync(Guid companyId, Guid customerId, CancellationToken cancellationToken)
+    {
+        var owed = await db.Set<Gebeta.Accounting.Domain.Invoicing.Invoice>().AsNoTracking()
+            .Where(i => i.CompanyId == companyId && i.PartyId == customerId && i.Kind == Gebeta.Accounting.Domain.Invoicing.InvoiceKind.Sales
+                && i.DocStatus == DocStatus.Submitted && !i.IsReturn)
+            .SumAsync(i => i.Outstanding, cancellationToken).ConfigureAwait(false);
+        return new Gebeta.Application.CreditExposure(AccountingModule.Id, "Unpaid sales invoices", owed, new Dictionary<string, decimal>());
+    }
+}

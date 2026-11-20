@@ -25,6 +25,7 @@ export function Parties() {
       post<PartyDto>("/api/core/parties", {
         companyId: company!.id, name: body.name, type: body.type,
         tin: body.tin || null, vatRegistrationNumber: body.vatRegistrationNumber || null, phone: body.phone || null,
+        creditLimit: body.creditLimit ? Number(body.creditLimit) : null,
       }),
     onSuccess: (p) => { setCreating(false); setNotice(t("inv.partySaved", { name: p.name })); void queryClient.invalidateQueries({ queryKey: ["parties"] }); },
   });
@@ -85,6 +86,9 @@ export function Parties() {
           <label>{t("fields.tin")}<input name="tin" inputMode="numeric" pattern="\d{10}" title={t("inv.tinHint")} /></label>
           <label>{t("inv.vatNumber")}<input name="vatRegistrationNumber" /></label>
           <label>{t("inv.phone")}<input name="phone" type="tel" /></label>
+          {can(me, "core.parties.credit-control") && (
+            <label>{t("credit.limit")}<input name="creditLimit" type="number" min="0" step="0.01" placeholder={t("credit.noLimit")} /></label>
+          )}
           {create.isError && <MessageStrip tone="negative">{create.error.message}</MessageStrip>}
         </form>
       </Dialog>

@@ -107,7 +107,12 @@ export type TrialBalanceDto = {
   rows: { code: string; name: string; rootType: string; debit: number; credit: number; balance: number }[];
 };
 
-export type PartyDto = { id: string; companyId: string; name: string; type: "Customer" | "Supplier" | "Both"; tin?: string; vatRegistrationNumber?: string; phone?: string };
+export type PartyDto = { id: string; companyId: string; name: string; type: "Customer" | "Supplier" | "Both"; tin?: string; vatRegistrationNumber?: string; phone?: string; creditLimit?: number | null };
+export type CreditExposureDto = { source: string; label: string; amount: number; byDocument: Record<string, number> };
+/** A customer's credit position with one more document (GET /api/core/parties/{id}/credit). */
+export type CreditCheckDto = {
+  customerId: string; customerName: string; limit?: number | null; parts: CreditExposureDto[]; exposure: number; thisDocument: number; after: number; overLimit: boolean; canOverride: boolean;
+};
 export type InvoiceLineDto = { description: string; quantity: number; rate: number; amount: number; accountCode: string; isService: boolean; vatApplicable: boolean; itemId?: string; itemCode?: string };
 export type InvoiceDto = {
   id: string; number?: string; kind: "Sales" | "Purchase"; companyId: string; partyId: string; partyName: string; partyTin?: string; supplierInvoiceNumber?: string;

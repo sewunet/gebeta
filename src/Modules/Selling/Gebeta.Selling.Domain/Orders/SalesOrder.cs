@@ -112,6 +112,18 @@ public sealed class SalesOrder : DocumentBase
     /// <summary>Share of the ordered quantity covered (each line counted up to its ordered quantity), as a percentage.</summary>
     public decimal PercentOf(IReadOnlyDictionary<Guid, decimal> done) => OrderProgress.PercentOf(Ordered, done);
 
+    /// <summary>
+    /// The value still to be billed, given the quantities billed per item, for the customer's credit limit: each line's unbilled quantity (never below
+    /// zero) at its rate (an item is on one line only). Zero unless the order is submitted and open (not closed or cancelled). Without VAT.
+    /// </summary>
+    public decimal UnbilledAmount(IReadOnlyDictionary<Guid, decimal> billed)
+    {
+        ArgumentNullException.ThrowIfNull(billed);
+        return DocStatus != DocStatus.Submitted || IsClosed
+            ? 0m
+            : _lines.Sum(l => Rounding.ToCurrency(Math.Max(0m, l.Qty - billed.GetValueOrDefault(l.ItemId)) * l.Rate));
+    }
+
     protected override void OnCancel()
     {
         IsClosed = false;
@@ -122,5 +134,9 @@ public interface ISalesOrderRepository
 {
     Task<SalesOrder?> GetAsync(Guid id, CancellationToken cancellationToken);
     Task<IReadOnlyList<SalesOrder>> ListAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
+
+    /// <summary>The customer's submitted orders that are not closed, any date.</summary>
+    Task<IReadOnlyList<SalesOrder>> OpenForCustomerAsync(Guid companyId, Guid customerId, CancellationToken cancellationToken);
+
     void Add(SalesOrder order);
 }

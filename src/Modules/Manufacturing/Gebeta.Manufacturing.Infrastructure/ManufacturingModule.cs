@@ -43,7 +43,9 @@ public sealed class ManufacturingModule : IErpModule
         services.AddScoped<IManufacturingNumbers, ManufacturingNumbers>();
         services.AddScoped<IModuleMigrator, ManufacturingMigrator>();
         services.AddOutboxDispatcher<ManufacturingDbContext>(Id, ManufacturingDbContext.SchemaName);
-        context.Capabilities.UseWithFallback<IItemCostLookup, NoItemCosts>();
+        context.Capabilities.UseWithFallback<IItemCostLookup, NoItemCosts>()
+            .UseWithFallback<IProductionStock, NoProductionStock>();
+        services.AddScoped<IProductionStockAccess, ProductionStockAccess>();
         services.AddScoped<IItemCosts, ItemCosts>();
 
         services.AddScoped<WorkstationHandler>();
@@ -71,6 +73,8 @@ public sealed class ManufacturingModule : IErpModule
         services.AddScoped<IQueryHandler<ListWorkOrdersQuery, IReadOnlyList<WorkOrderDto>>>(sp => sp.GetRequiredService<WorkOrderHandler>());
         services.AddScoped<ICommandHandler<LogTimeCommand, JobCardDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());
         services.AddScoped<ICommandHandler<CompleteJobCardCommand, JobCardDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());
+        services.AddScoped<ICommandHandler<IssueMaterialsCommand, WorkOrderDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());
+        services.AddScoped<ICommandHandler<ReceiveProductionCommand, WorkOrderDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());
         services.AddScoped<IQueryHandler<GetJobCardQuery, JobCardDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());
         services.AddScoped<IQueryHandler<ListOpenJobCardsQuery, IReadOnlyList<JobCardDto>>>(sp => sp.GetRequiredService<WorkOrderHandler>());
     }

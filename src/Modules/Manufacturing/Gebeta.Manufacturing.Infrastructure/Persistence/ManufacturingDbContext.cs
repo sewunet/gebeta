@@ -99,6 +99,15 @@ internal sealed class WorkOrderConfiguration : IEntityTypeConfiguration<WorkOrde
         builder.Property(o => o.Remark).HasMaxLength(500);
         builder.Property<List<WorkOrderMaterial>>("_materials").HasColumnName("materials").IsJsonList();
         builder.Property<List<WorkOrderOperation>>("_operations").HasColumnName("operations").IsJsonList();
+        builder.Property<List<WorkOrderOutput>>("_outputs").HasColumnName("outputs").IsJsonList();
+        builder.Property<List<WorkOrderMovement>>("_movements").HasColumnName("movements").IsJsonList();
+        builder.Ignore(o => o.Outputs);
+        builder.Ignore(o => o.Movements);
+        builder.Ignore(o => o.WipBalance);
+        builder.Property(o => o.IssuedValue).HasPrecision(18, 2);
+        builder.Property(o => o.AbsorbedOperatingCost).HasPrecision(18, 2);
+        builder.Property(o => o.ReceivedValue).HasPrecision(18, 2);
+        builder.Property(o => o.VarianceValue).HasPrecision(18, 2);
         builder.Ignore(o => o.Materials);
         builder.Ignore(o => o.Operations);
         builder.Ignore(o => o.State);
@@ -237,4 +246,32 @@ internal sealed class ManufacturingDbContextDesignTimeFactory : IDesignTimeDbCon
         ManufacturingDbContext.Configure(options, "Host=localhost;Port=5434;Database=gebeta;Username=gebeta");
         return new ManufacturingDbContext(options.Options);
     }
+}
+
+/// <summary>Stock movements for work orders through the capability Stock provides (or the fallback below).</summary>
+internal sealed class ProductionStockAccess([FromKeyedServices(ManufacturingModule.Id)] IProductionStock stock) : IProductionStockAccess
+{
+    public bool Available => stock is not NoProductionStock;
+
+    public Task<(ProductionStockMovement? Movement, string? Problem)> IssueAsync(Guid companyId, string workOrderNumber, DateOnly date, IReadOnlyList<ProductionStockLine> lines,
+        CancellationToken cancellationToken) => stock.IssueAsync(companyId, workOrderNumber, date, lines, cancellationToken);
+
+    public Task<(ProductionStockMovement? Movement, string? Problem)> ReceiveAsync(Guid companyId, string workOrderNumber, DateOnly date, IReadOnlyList<ProductionStockLine> lines,
+        CancellationToken cancellationToken) => stock.ReceiveAsync(companyId, workOrderNumber, date, lines, cancellationToken);
+
+    public Task<ProductionStockValues> ValuesAsync(Guid companyId, string workOrderNumber, CancellationToken cancellationToken) =>
+        stock.ValuesAsync(companyId, workOrderNumber, cancellationToken);
+}
+
+/// <summary>Without Stock: work orders record quantities on themselves.</summary>
+internal sealed class NoProductionStock : IProductionStock
+{
+    public Task<(ProductionStockMovement? Movement, string? Problem)> IssueAsync(Guid companyId, string workOrderNumber, DateOnly date, IReadOnlyList<ProductionStockLine> lines,
+        CancellationToken cancellationToken) => Task.FromResult<(ProductionStockMovement?, string?)>((null, "Stock is not installed."));
+
+    public Task<(ProductionStockMovement? Movement, string? Problem)> ReceiveAsync(Guid companyId, string workOrderNumber, DateOnly date, IReadOnlyList<ProductionStockLine> lines,
+        CancellationToken cancellationToken) => Task.FromResult<(ProductionStockMovement?, string?)>((null, "Stock is not installed."));
+
+    public Task<ProductionStockValues> ValuesAsync(Guid companyId, string workOrderNumber, CancellationToken cancellationToken) =>
+        Task.FromResult(new ProductionStockValues(0m, 0m));
 }

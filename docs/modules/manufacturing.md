@@ -34,8 +34,31 @@ Runs alone on Core; Stock and Accounting make it much richer (see below).
 > `manufacturing.job-cards.read/log`; a **Machine Operator** role. Web: Work orders (list, new, page) and Job cards
 > (the shop floor, with Log time).
 >
-> **Next:** Stock and Accounting (material transfer to WIP, the manufacture entry, WIP and variance journals), then
-> maintenance requests; piece-rate and overtime from job-card time in Payroll (Labour Proclamation 1156/2019).
+> **With Stock and Accounting** (step 72): work in progress is an account (1350), not a warehouse.
+> - **Issue materials** (`POST /work-orders/{id}/issue`): an ordinary stock **issue** naming the work order, valued by
+>   Stock (FIFO or moving average) with 1350 as its counter account: Dr 1350 / Cr 1300. Stock refusing (not enough in
+>   the warehouse) leaves no draft behind.
+> - **Operating cost**: before each receipt and on closing, the job cards' machine time × the workstations' hourly
+>   rates not yet absorbed is journalled by Manufacturing (`ManufacturingJournalRequested`, source *Manufacturing*):
+>   Dr 1350 / Cr 5200 Manufacturing Overhead Absorbed.
+> - **Receive production** (`POST /work-orders/{id}/receive`): an ordinary stock **receipt** with 1350 as counter. The
+>   quantity takes its share of the order's work in progress by quantity still to make (the last of the order takes
+>   all that is left); its by-products come out at their BOM rates (molasses), the main product takes the rest, so
+>   sugar = materials + operating cost − molasses.
+> - **Variance**: when the order completes or is closed short, its figures are brought to what Stock says its entries
+>   are worth now (an earlier movement may have repriced the materials) and what is left in 1350 for the order is
+>   journalled to 5300 Production Variance. Accounting adds 1350, 5200 and 5300 to the chart.
+> - With Stock installed, the order's own "record production" and "materials used" are refused; without Stock they
+>   remain, and no journals are made.
+> - `ProductionStockTests` follows sugar through the general ledger: 1350 back to zero, 5200 and 5300 as expected.
+>
+> **Not built:** a WIP warehouse (stock in process is not counted); reserving materials for an order; issuing with
+> batch or serial numbers; additional costs on the manufacture (freight into the factory); cancelling a receipt from
+> the order (cancel the stock entry in Stock, then the order no longer agrees). **VERIFY** with the factory's
+> accountant: accounts 1350/5200/5300, and valuing molasses at a fixed rate rather than by net realisable value.
+>
+> **Next:** maintenance requests; piece-rate and overtime from job-card time in Payroll (Labour Proclamation
+> 1156/2019).
 > **VERIFY** with the factory: units (quintal, tonne), the by-products it values (molasses, bagasse used as fuel)
 > and at what rate, and its workstation list.
 

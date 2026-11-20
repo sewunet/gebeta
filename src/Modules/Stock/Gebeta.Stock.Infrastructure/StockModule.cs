@@ -43,7 +43,8 @@ public sealed class StockModule : IErpModule
         services.AddOutboxDispatcher<StockDbContext>(Id, StockDbContext.SchemaName);
         context.Capabilities.Provide<Gebeta.Buying.Contracts.IPurchaseReceiptLookup, StockPurchaseReceipts>()
             .Provide<Gebeta.Selling.Contracts.ISalesDeliveryLookup, StockSalesDeliveries>()
-            .Provide<Gebeta.Manufacturing.Contracts.IItemCostLookup, Persistence.StockItemCosts>();
+            .Provide<Gebeta.Manufacturing.Contracts.IItemCostLookup, Persistence.StockItemCosts>()
+            .Provide<Gebeta.Manufacturing.Contracts.IProductionStock, Persistence.StockProductionMovements>();
 
         services.AddScoped<StockReposter>();
         services.AddScoped<LandedCostHandler>();

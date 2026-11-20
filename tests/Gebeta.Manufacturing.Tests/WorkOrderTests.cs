@@ -84,3 +84,49 @@ public class WorkOrderTests
         Assert.Throws<DomainException>(() => card.Log(new JobCardTimeLog(null, "Almaz", shift.AddHours(1), shift.AddHours(2), 0m)));
     }
 }
+
+public class WorkInProgressTests
+{
+    private static readonly Guid Cane = Guid.CreateVersion7();
+    private static readonly Guid Molasses = Guid.CreateVersion7();
+    private static readonly DateOnly Day = new(2026, 11, 20);
+
+    private static WorkOrder Submitted(decimal quantity)
+    {
+        var order = WorkOrder.Create(Guid.CreateVersion7(), Day, Guid.CreateVersion7(), "SUGAR", "White sugar", "qt", Guid.CreateVersion7(), "BOM-SUGAR-001", 10m, quantity,
+            0m, [(Cane, "CANE", "Cane", "t", 12m, 600m)], [], null, [(Molasses, "MOL", "Molasses", "qt", 3m, "ByProduct", 500m)]);
+        order.AssignName("WO-1");
+        order.Submit();
+        return order;
+    }
+
+    [Fact]
+    public void Each_receipt_takes_its_share_of_work_in_progress_and_the_by_products_come_out_at_their_rate()
+    {
+        var order = Submitted(100m);
+        order.RecordIssue(new Dictionary<Guid, decimal> { [Cane] = 120m }, new WorkOrderMovement("Issue", "STE-1", Day, 75_600m, null));
+        order.AbsorbOperatingCost(new WorkOrderMovement("Overhead", "WO-1-OH1", Day, 9_000m, null));
+        Assert.Equal(84_600m, order.WipBalance);
+
+        var (sugar, outputs) = order.ProductionValue(60m);
+        Assert.Equal((41_760m, 18m, 9_000m), (sugar, outputs.Single().Qty, outputs.Single().Value)); // 60% of 84,600 = 50,760, less 18 qt of molasses at 500
+        order.RecordReceipt(60m, new WorkOrderMovement("Receipt", "STE-2", Day, 50_760m, null));
+
+        var (rest, _) = order.ProductionValue(40m);
+        Assert.Equal(27_840m, rest); // the last takes all that is left: 33,840 less 6,000 of molasses
+        order.RecordReceipt(40m, new WorkOrderMovement("Receipt", "STE-3", Day, 33_840m, null));
+        Assert.Equal((WorkOrderState.Completed, 0m), (order.State, order.WipBalance));
+    }
+
+    [Fact]
+    public void Closing_writes_off_what_is_left_at_the_values_stock_gives_now()
+    {
+        var order = Submitted(10m);
+        order.RecordIssue(new Dictionary<Guid, decimal> { [Cane] = 12m }, new WorkOrderMovement("Issue", "STE-1", Day, 7_200m, null));
+        order.RecordReceipt(5m, new WorkOrderMovement("Receipt", "STE-2", Day, 3_600m, null));
+        order.Close();
+        // Meanwhile a backdated cane receipt repriced the issue to 7,500.
+        Assert.Equal(3_900m, order.SettleVariance(7_500m, 3_600m, "WO-1-VAR", Day));
+        Assert.Equal((0m, 3_900m, "Variance"), (order.WipBalance, order.VarianceValue, order.Movements[^1].Kind));
+    }
+}

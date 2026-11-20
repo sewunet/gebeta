@@ -78,4 +78,55 @@ public sealed record WorkOrderOperationDto(int Sequence, string Name, Guid Works
 public sealed record WorkOrderDto(Guid Id, string? Number, Guid CompanyId, Guid ItemId, string ItemCode, string ItemName, string Uom, Guid BomId, string BomName, decimal Quantity,
     decimal ProducedQty, DateOnly PlannedStart, string Status, string State, string? Remark, IReadOnlyList<WorkOrderMaterialDto> Materials,
     IReadOnlyList<WorkOrderOperationDto> Operations, IReadOnlyList<JobCardDto> JobCards, decimal PlannedCost, decimal PlannedMaterialCost, decimal UsedMaterialCost,
-    decimal PlannedOperatingCost, decimal ActualOperatingCost);
+    decimal PlannedOperatingCost, decimal ActualOperatingCost, bool StockTracked = false, decimal IssuedValue = 0m, decimal AbsorbedOperatingCost = 0m,
+    decimal ReceivedValue = 0m, decimal VarianceValue = 0m, decimal WipBalance = 0m, IReadOnlyList<WorkOrderOutputDto>? Outputs = null,
+    IReadOnlyList<WorkOrderMovementDto>? Movements = null);
+
+/// <param name="Kind">ByProduct or Scrap.</param>
+public sealed record WorkOrderOutputDto(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal ExpectedQty, string Kind, decimal Rate);
+
+/// <param name="Kind">Issue (materials into work in progress), Receipt (made, out of it), Overhead (operating cost absorbed) or Variance.</param>
+public sealed record WorkOrderMovementDto(string Kind, string Number, DateOnly Date, decimal Value, Guid? StockEntryId);
+
+/// <summary>
+/// The accounts production posts to (the Ethiopian chart Accounting sets up): materials issued and operating cost go into work in progress; what is made
+/// comes out of it; what is left when a work order closes is the variance.
+/// </summary>
+public static class ProductionAccounts
+{
+    public const string WorkInProgress = "1350";
+    public const string OverheadAbsorbed = "5200";
+    public const string Variance = "5300";
+}
+
+public sealed record ProductionStockLine(Guid ItemId, decimal Qty, decimal? Rate, Guid WarehouseId);
+
+/// <param name="Value">The stock value moved: what the materials cost (valued by Stock, FIFO or moving average), or what was received.</param>
+public sealed record ProductionStockMovement(Guid EntryId, string Number, decimal Value);
+
+/// <summary>What a work order's stock entries are worth now (Stock reprices them when an earlier movement changes): issued to it, and received from it.</summary>
+public sealed record ProductionStockValues(decimal Issued, decimal Received);
+
+/// <summary>
+/// Stock movements for a work order (docs/modules/manufacturing.md): materials issued into work in progress and what was made received out of it, as stock
+/// entries naming the work order, against account <see cref="ProductionAccounts.WorkInProgress"/>. Provided by Stock; without Stock a work order records
+/// quantities only.
+/// </summary>
+public interface IProductionStock
+{
+    /// <summary>Issues materials; null and a reason when Stock refuses (not enough in the warehouse).</summary>
+    Task<(ProductionStockMovement? Movement, string? Problem)> IssueAsync(Guid companyId, string workOrderNumber, DateOnly date, IReadOnlyList<ProductionStockLine> lines,
+        CancellationToken cancellationToken);
+
+    /// <summary>Receives what was made (each line with its rate).</summary>
+    Task<(ProductionStockMovement? Movement, string? Problem)> ReceiveAsync(Guid companyId, string workOrderNumber, DateOnly date, IReadOnlyList<ProductionStockLine> lines,
+        CancellationToken cancellationToken);
+
+    Task<ProductionStockValues> ValuesAsync(Guid companyId, string workOrderNumber, CancellationToken cancellationToken);
+}
+
+public sealed record ManufacturingJournalLine(string AccountCode, decimal Debit, decimal Credit);
+
+/// <summary>A production journal: operating cost absorbed into work in progress, or a closed work order's variance. Accounting posts it when installed.</summary>
+public sealed record ManufacturingJournalRequested(Guid SourceId, string SourceNumber, Guid CompanyId, DateOnly PostingDate, string Remark,
+    IReadOnlyList<ManufacturingJournalLine> Lines, DateTimeOffset OccurredAt);

@@ -93,6 +93,13 @@ public static class ManufacturingEndpoints
                 (await h.Handle(new RecordMaterialsUsedCommand(id, body.Lines ?? []), ct).ConfigureAwait(false)).ToHttp())
             .WithName("RecordMaterialsUsed").RequirePermission(ManufacturingPermissions.WorkOrdersManage);
 
+        wo.MapPost("/{id:guid}/issue", async (Guid id, IssueBody body, ICommandHandler<IssueMaterialsCommand, WorkOrderDto> h, CancellationToken ct) =>
+                (await h.Handle(new IssueMaterialsCommand(id, body.Date, body.Lines ?? []), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("IssueWorkOrderMaterials").RequirePermission(ManufacturingPermissions.WorkOrdersManage);
+        wo.MapPost("/{id:guid}/receive", async (Guid id, ReceiveBody body, ICommandHandler<ReceiveProductionCommand, WorkOrderDto> h, CancellationToken ct) =>
+                (await h.Handle(new ReceiveProductionCommand(id, body.Date, body.Qty, body.WarehouseId, body.OutputWarehouseId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ReceiveWorkOrderProduction").RequirePermission(ManufacturingPermissions.WorkOrdersManage);
+
         var jc = endpoints.MapGroup("/api/manufacturing/job-cards").WithTags("Manufacturing: Job cards");
         jc.MapGet("/", async (Guid companyId, IQueryHandler<ListOpenJobCardsQuery, IReadOnlyList<JobCardDto>> h, CancellationToken ct) =>
                 (await h.Handle(new ListOpenJobCardsQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
@@ -112,6 +119,10 @@ public static class ManufacturingEndpoints
 public sealed record WorkOrderBody(decimal Quantity, DateOnly PlannedStart, string? Remark);
 
 public sealed record ProductionBody(decimal Qty);
+
+public sealed record IssueBody(DateOnly Date, IReadOnlyList<IssueLineInput>? Lines);
+
+public sealed record ReceiveBody(DateOnly Date, decimal Qty, Guid WarehouseId, Guid? OutputWarehouseId);
 
 public sealed record MaterialsUsedBody(IReadOnlyList<MaterialUsedInput>? Lines);
 

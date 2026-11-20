@@ -74,6 +74,8 @@
 > breakdown and the editor for drafts) and `/manufacturing/workstations` (list and an editor with cost components).
 > Step 71: `/manufacturing/work-orders` (list, `new`, `$id` with job cards, operations and materials, plan against
 > actual) and `/manufacturing/job-cards` (the shop floor; Log time takes an employee or a name, in Addis Ababa time).
+> Step 72: with Stock, the work order page has Issue materials and Receive production (instead of recording them on the
+> order) and a Work in progress section with each movement, linked to its stock entry.
 > Data hooks shared between screens (parties, items, warehouses, bank accounts, cashiers, orders) live in
 > `src/lib/queries.ts`; screens never import each other.
 

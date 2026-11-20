@@ -29,6 +29,28 @@ public sealed record MaterialUsedInput(Guid ItemId, decimal UsedQty);
 
 public sealed record RecordMaterialsUsedCommand(Guid Id, IReadOnlyList<MaterialUsedInput> Lines) : ICommand<WorkOrderDto>;
 
+/// <summary>Stock movements for work orders (Stock's capability), or none without Stock.</summary>
+public interface IProductionStockAccess
+{
+    bool Available { get; }
+
+    Task<(ProductionStockMovement? Movement, string? Problem)> IssueAsync(Guid companyId, string workOrderNumber, DateOnly date, IReadOnlyList<ProductionStockLine> lines,
+        CancellationToken cancellationToken);
+
+    Task<(ProductionStockMovement? Movement, string? Problem)> ReceiveAsync(Guid companyId, string workOrderNumber, DateOnly date, IReadOnlyList<ProductionStockLine> lines,
+        CancellationToken cancellationToken);
+
+    Task<ProductionStockValues> ValuesAsync(Guid companyId, string workOrderNumber, CancellationToken cancellationToken);
+}
+
+public sealed record IssueLineInput(Guid ItemId, decimal Qty, Guid WarehouseId);
+
+/// <summary>With Stock: issues materials from warehouses into the order's work in progress.</summary>
+public sealed record IssueMaterialsCommand(Guid Id, DateOnly Date, IReadOnlyList<IssueLineInput> Lines) : ICommand<WorkOrderDto>;
+
+/// <summary>With Stock: receives <paramref name="Qty"/> made into <paramref name="WarehouseId"/>, with its by-products (into <paramref name="OutputWarehouseId"/>, or the same).</summary>
+public sealed record ReceiveProductionCommand(Guid Id, DateOnly Date, decimal Qty, Guid WarehouseId, Guid? OutputWarehouseId) : ICommand<WorkOrderDto>;
+
 public sealed record GetWorkOrderQuery(Guid Id) : IQuery<WorkOrderDto>;
 
 public sealed record ListWorkOrdersQuery(Guid CompanyId, DateOnly From, DateOnly To) : IQuery<IReadOnlyList<WorkOrderDto>>;
@@ -50,6 +72,7 @@ public sealed class WorkOrderHandler(
     IWorkstationRepository workstations,
     IQueryHandler<GetBomQuery, BomDto> bomCosts,
     IEmployeeDirectory employees,
+    IProductionStockAccess production,
     ICompanyAccess access,
     ICurrentUser currentUser,
     IManufacturingNumbers numbers,
@@ -58,8 +81,10 @@ public sealed class WorkOrderHandler(
     : ICommandHandler<CreateWorkOrderCommand, WorkOrderDto>, ICommandHandler<UpdateWorkOrderCommand, WorkOrderDto>, ICommandHandler<WorkOrderActionCommand, WorkOrderDto>,
       ICommandHandler<RecordProductionCommand, WorkOrderDto>, ICommandHandler<RecordMaterialsUsedCommand, WorkOrderDto>, IQueryHandler<GetWorkOrderQuery, WorkOrderDto>,
       IQueryHandler<ListWorkOrdersQuery, IReadOnlyList<WorkOrderDto>>, ICommandHandler<LogTimeCommand, JobCardDto>, ICommandHandler<CompleteJobCardCommand, JobCardDto>,
-      IQueryHandler<GetJobCardQuery, JobCardDto>, IQueryHandler<ListOpenJobCardsQuery, IReadOnlyList<JobCardDto>>
+      IQueryHandler<GetJobCardQuery, JobCardDto>, IQueryHandler<ListOpenJobCardsQuery, IReadOnlyList<JobCardDto>>,
+      ICommandHandler<IssueMaterialsCommand, WorkOrderDto>, ICommandHandler<ReceiveProductionCommand, WorkOrderDto>
 {
+    private const string StockInstead = "With Stock installed, issue materials and receive what was made instead; Stock values them.";
     public const string WorkOrderPattern = "WO-.FY.-.#####";
     public const string JobCardPattern = "JC-.FY.-.#####";
     private const string JobCardType = "Job Card";
@@ -99,7 +124,8 @@ public sealed class WorkOrderHandler(
                 cost.Value.Materials.Select(m => (m.ItemId, m.ItemCode, m.ItemName, m.Uom, m.Qty, m.Rate)).ToList(),
                 bom.Operations.Select(o => (o.Sequence, o.Name, o.WorkstationId, stations.GetValueOrDefault(o.WorkstationId)?.Code ?? "?",
                     stations.GetValueOrDefault(o.WorkstationId)?.Machines ?? 1, o.Minutes)).ToList(),
-                command.Remark);
+                command.Remark,
+                bom.Outputs.Select(o => (o.ItemId, o.ItemCode, o.ItemName, o.Uom, o.Qty, o.Kind.ToString(), o.Rate)).ToList());
         }
         catch (DomainException ex)
         {
@@ -161,7 +187,15 @@ public sealed class WorkOrderHandler(
                     return await ToDtoAsync(order, cancellationToken).ConfigureAwait(false);
                 case WorkOrderAction.Stop: order.Stop(); break;
                 case WorkOrderAction.Resume: order.Resume(); break;
-                case WorkOrderAction.Close: order.Close(); break;
+                case WorkOrderAction.Close:
+                    order.Close();
+                    if (production.Available)
+                    {
+                        await AbsorbOperatingCostAsync(order, DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(3)).DateTime), cancellationToken).ConfigureAwait(false);
+                        await SettleAsync(order, DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(3)).DateTime), cancellationToken).ConfigureAwait(false);
+                    }
+
+                    break;
                 default:
                     order.Cancel();
                     foreach (var card in await orders.JobCardsAsync(order.Id, cancellationToken).ConfigureAwait(false))
@@ -183,14 +217,139 @@ public sealed class WorkOrderHandler(
     public async Task<Result<WorkOrderDto>> Handle(RecordProductionCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        if (production.Available)
+        {
+            return Error.Validation(StockInstead);
+        }
+
         return await ChangeAsync(command.Id, o => o.RecordProduction(command.Qty), cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<WorkOrderDto>> Handle(RecordMaterialsUsedCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        if (production.Available)
+        {
+            return Error.Validation(StockInstead);
+        }
+
         return await ChangeAsync(command.Id, o => o.RecordMaterialsUsed((command.Lines ?? []).GroupBy(l => l.ItemId).ToDictionary(g => g.Key, g => g.Last().UsedQty)),
             cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<WorkOrderDto>> Handle(IssueMaterialsCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if (!production.Available)
+        {
+            return Error.Validation("Stock is not installed: record the materials used on the order.");
+        }
+
+        var order = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (order is null)
+        {
+            return Error.NotFound("Work order", command.Id);
+        }
+
+        var lines = (command.Lines ?? []).Where(l => l.Qty > 0m).ToList();
+        if (order.State is not (WorkOrderState.NotStarted or WorkOrderState.InProcess) || lines.Count == 0
+            || lines.Any(l => order.Materials.All(m => m.ItemId != l.ItemId)))
+        {
+            return Error.Validation("Issue the order's own materials, with quantities, while it is open.");
+        }
+
+        var (movement, problem) = await production.IssueAsync(order.CompanyId, order.Name!, command.Date,
+            lines.Select(l => new ProductionStockLine(l.ItemId, l.Qty, null, l.WarehouseId)).ToList(), cancellationToken).ConfigureAwait(false);
+        if (movement is null)
+        {
+            return Error.Validation(problem ?? "Stock refused the issue.");
+        }
+
+        order.RecordIssue(lines.GroupBy(l => l.ItemId).ToDictionary(g => g.Key, g => g.Sum(l => l.Qty)),
+            new WorkOrderMovement("Issue", movement.Number, command.Date, movement.Value, movement.EntryId));
+        return await SaveAsync(order, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<WorkOrderDto>> Handle(ReceiveProductionCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if (!production.Available)
+        {
+            return Error.Validation("Stock is not installed: record what was made on the order.");
+        }
+
+        var order = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (order is null)
+        {
+            return Error.NotFound("Work order", command.Id);
+        }
+
+        decimal mainValue;
+        IReadOnlyList<(WorkOrderOutput Output, decimal Qty, decimal Value)> outputs;
+        try
+        {
+            // Operating cost logged on the job cards so far goes into work in progress before what was made takes its share out.
+            await AbsorbOperatingCostAsync(order, command.Date, cancellationToken).ConfigureAwait(false);
+            (mainValue, outputs) = order.ProductionValue(command.Qty);
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        var lines = new List<ProductionStockLine> { new(order.ItemId, command.Qty, Math.Round(mainValue / command.Qty, 6), command.WarehouseId) };
+        lines.AddRange(outputs.Select(o => new ProductionStockLine(o.Output.ItemId, o.Qty, o.Output.Rate, command.OutputWarehouseId ?? command.WarehouseId)));
+        var (movement, problem) = await production.ReceiveAsync(order.CompanyId, order.Name!, command.Date, lines, cancellationToken).ConfigureAwait(false);
+        if (movement is null)
+        {
+            return Error.Validation(problem ?? "Stock refused the receipt.");
+        }
+
+        order.RecordReceipt(command.Qty, new WorkOrderMovement("Receipt", movement.Number, command.Date, movement.Value, movement.EntryId));
+        if (order.State == WorkOrderState.Completed)
+        {
+            await SettleAsync(order, command.Date, cancellationToken).ConfigureAwait(false); // the last of it: what rounding or repricing left goes to variance
+        }
+
+        return await SaveAsync(order, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Takes the job cards' operating cost not yet absorbed into work in progress: Dr 1350 / Cr 5200.</summary>
+    private async Task AbsorbOperatingCostAsync(WorkOrder order, DateOnly date, CancellationToken cancellationToken)
+    {
+        var stations = (await workstations.ListAsync(order.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(w => w.Id);
+        var actual = (await orders.JobCardsAsync(order.Id, cancellationToken).ConfigureAwait(false)).Where(c => c.Status != JobCardStatus.Cancelled)
+            .Sum(c => Rounding.ToCurrency(c.ActualMinutes / 60m * (stations.GetValueOrDefault(c.WorkstationId)?.HourRate ?? 0m)));
+        var amount = actual - order.AbsorbedOperatingCost;
+        if (amount == 0m)
+        {
+            return;
+        }
+
+        var number = $"{order.Name}-OH{order.Movements.Count(m => m.Kind == "Overhead") + 1}";
+        order.AbsorbOperatingCost(new WorkOrderMovement("Overhead", number, date, amount, null));
+        Journal(order, number, date, $"Operating cost of {order.Name} ({order.ItemCode})",
+            ProductionAccounts.WorkInProgress, ProductionAccounts.OverheadAbsorbed, amount);
+    }
+
+    /// <summary>Writes off what is left in work in progress for the order, at the values Stock gives its entries now: Dr 5300 / Cr 1350 (or the reverse).</summary>
+    private async Task SettleAsync(WorkOrder order, DateOnly date, CancellationToken cancellationToken)
+    {
+        var values = await production.ValuesAsync(order.CompanyId, order.Name!, cancellationToken).ConfigureAwait(false);
+        var number = $"{order.Name}-VAR";
+        var variance = order.SettleVariance(values.Issued, values.Received, number, date);
+        if (variance != 0m)
+        {
+            Journal(order, number, date, $"Production variance of {order.Name} ({order.ItemCode})", ProductionAccounts.Variance, ProductionAccounts.WorkInProgress, variance);
+        }
+    }
+
+    private void Journal(WorkOrder order, string number, DateOnly date, string remark, string debit, string credit, decimal amount)
+    {
+        var (dr, cr) = amount > 0m ? (debit, credit) : (credit, debit);
+        var value = Math.Abs(amount);
+        unitOfWork.Publish(new ManufacturingJournalRequested(Guid.CreateVersion7(), number, order.CompanyId, date, remark,
+            [new ManufacturingJournalLine(dr, value, 0m), new ManufacturingJournalLine(cr, 0m, value)], clock.GetUtcNow()));
     }
 
     public async Task<Result<WorkOrderDto>> Handle(GetWorkOrderQuery query, CancellationToken cancellationToken)
@@ -349,7 +508,7 @@ public sealed class WorkOrderHandler(
         ToDto(order, await orders.JobCardsAsync(order.Id, cancellationToken).ConfigureAwait(false),
             (await workstations.ListAsync(order.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(w => w.Id));
 
-    private static WorkOrderDto ToDto(WorkOrder o, IReadOnlyList<JobCard> cards, Dictionary<Guid, Workstation> stations)
+    private WorkOrderDto ToDto(WorkOrder o, IReadOnlyList<JobCard> cards, Dictionary<Guid, Workstation> stations)
     {
         var live = cards.Where(c => c.Status != JobCardStatus.Cancelled).ToList();
         var operations = o.Operations.Select(op =>
@@ -366,7 +525,10 @@ public sealed class WorkOrderHandler(
             o.DocStatus.ToString(), o.State.ToString(), o.Remark, materials, operations,
             cards.OrderBy(c => c.Sequence).ThenBy(c => c.Machine).Select(ToCardDto).ToList(),
             Rounding.ToCurrency(o.PlannedUnitCost * o.Quantity), materials.Sum(m => m.PlannedAmount), materials.Sum(m => m.UsedAmount),
-            operations.Sum(x => x.PlannedCost), operations.Sum(x => x.ActualCost));
+            operations.Sum(x => x.PlannedCost), operations.Sum(x => x.ActualCost), production.Available, o.IssuedValue, o.AbsorbedOperatingCost, o.ReceivedValue,
+            o.VarianceValue, o.WipBalance,
+            o.Outputs.Select(x => new WorkOrderOutputDto(x.ItemId, x.ItemCode, x.ItemName, x.Uom, Math.Round(x.QtyPerUnit * o.Quantity, 3), x.Kind, x.Rate)).ToList(),
+            o.Movements.Select(m => new WorkOrderMovementDto(m.Kind, m.Number, m.Date, m.Value, m.EntryId)).ToList());
     }
 
     private static JobCardDto ToCardDto(JobCard c) => new(c.Id, c.Name, c.WorkOrderId, c.WorkOrderName, c.Sequence, c.OperationName, c.WorkstationId, c.WorkstationCode,

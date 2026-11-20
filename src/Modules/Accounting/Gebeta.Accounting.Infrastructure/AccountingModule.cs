@@ -25,7 +25,7 @@ public sealed class AccountingModule : IErpModule
 
     public ModuleInfo Info { get; } = new(Id, "Accounting", new Version(0, 1, 0));
     public IReadOnlyList<string> Requires { get; } = [ModuleLoader.CoreModuleId];
-    public IReadOnlyList<string> Enhances { get; } = ["payroll", "hr", "cash", "stock", "buying", "selling"];
+    public IReadOnlyList<string> Enhances { get; } = ["payroll", "hr", "cash", "stock", "buying", "selling", "manufacturing"];
 
     public void Register(ModuleRegistrationContext context)
     {
@@ -131,6 +131,7 @@ public sealed class AccountingModule : IErpModule
         services.AddIntegrationEventConsumer<Gebeta.Stock.Contracts.StockJournalRequested, StockJournalRequestedConsumer, AccountingDbContext>(Id);
         services.AddIntegrationEventConsumer<Gebeta.Stock.Contracts.StockEntryCancelled, StockEntryCancelledConsumer, AccountingDbContext>(Id);
         services.AddIntegrationEventConsumer<Gebeta.Stock.Contracts.StockJournalAdjusted, StockJournalAdjustedConsumer, AccountingDbContext>(Id);
+        services.AddIntegrationEventConsumer<Gebeta.Manufacturing.Contracts.ManufacturingJournalRequested, ManufacturingJournalRequestedConsumer, AccountingDbContext>(Id);
 
         services.AddScoped<JournalHandler>();
         services.AddScoped<IQueryHandler<ListAccountsQuery, IReadOnlyList<AccountDto>>>(sp => sp.GetRequiredService<JournalHandler>());

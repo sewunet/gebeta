@@ -225,6 +225,17 @@ public sealed class StockJournalAdjustedConsumer(ModuleJournalPoster poster) : I
     }
 }
 
+/// <summary>A production journal from Manufacturing: operating cost into work in progress, or a closed work order's variance.</summary>
+public sealed class ManufacturingJournalRequestedConsumer(ModuleJournalPoster poster) : IIntegrationEventConsumer<Gebeta.Manufacturing.Contracts.ManufacturingJournalRequested>
+{
+    public Task HandleAsync(Gebeta.Manufacturing.Contracts.ManufacturingJournalRequested request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return poster.PostAsync(request.CompanyId, request.SourceId, request.SourceNumber, JournalSource.Manufacturing, request.PostingDate, request.Remark,
+            request.Lines.Select(l => new ModuleJournalPoster.Line(l.AccountCode, l.Debit, l.Credit, null)).ToList(), "manufacturing", cancellationToken);
+    }
+}
+
 /// <summary>A cancelled stock entry reverses its value journal (events from before step 30; cancelling now sends an adjustment).</summary>
 public sealed class StockEntryCancelledConsumer(ModuleJournalPoster poster) : IIntegrationEventConsumer<Gebeta.Stock.Contracts.StockEntryCancelled>
 {

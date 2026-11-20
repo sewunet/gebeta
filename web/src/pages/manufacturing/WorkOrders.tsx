@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
+import { useWarehouses } from "../../lib/queries";
 import { can, type BomDto, type EmployeeDto, type JobCardDto, type WorkOrderDto } from "../../lib/types";
 import { Dialog, DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, type Tone } from "../../ui/fiori";
 import { historySection } from "../../app/history";
@@ -191,12 +192,16 @@ export function WorkOrderDetail() {
   const queryClient = useQueryClient();
   const { id } = useParams({ from: "/manufacturing/work-orders/$id" });
   const [logging, setLogging] = useState<JobCardDto | null>(null);
-  const [dialog, setDialog] = useState<"production" | "materials" | null>(null);
+  const [dialog, setDialog] = useState<"production" | "materials" | "issue" | "receive" | null>(null);
+  const warehouses = useWarehouses();
   const order = useQuery({ queryKey: ["work-order", id], queryFn: () => api<WorkOrderDto>(`/api/manufacturing/work-orders/${id}`) });
   const done = (o: WorkOrderDto) => { queryClient.setQueryData(["work-order", id], o); void queryClient.invalidateQueries({ queryKey: ["work-orders"] }); setDialog(null); };
   const act = useMutation({ mutationFn: (action: string) => post<WorkOrderDto>(`/api/manufacturing/work-orders/${id}/${action}`), onSuccess: done });
   const production = useMutation({ mutationFn: (qty: number) => post<WorkOrderDto>(`/api/manufacturing/work-orders/${id}/production`, { qty }), onSuccess: done });
   const materials = useMutation({ mutationFn: (lines: object[]) => put<WorkOrderDto>(`/api/manufacturing/work-orders/${id}/materials-used`, { lines }), onSuccess: done });
+  const refreshStock = () => { for (const key of ["stock-balance", "stock-entries", "stock-ledger"]) void queryClient.invalidateQueries({ queryKey: [key] }); };
+  const issue = useMutation({ mutationFn: (body: object) => post<WorkOrderDto>(`/api/manufacturing/work-orders/${id}/issue`, body), onSuccess: (o) => { done(o); refreshStock(); } });
+  const receive = useMutation({ mutationFn: (body: object) => post<WorkOrderDto>(`/api/manufacturing/work-orders/${id}/receive`, body), onSuccess: (o) => { done(o); refreshStock(); } });
   if (order.isPending) return <p className="muted">{t("common.loading")}</p>;
   if (order.isError) return <MessageStrip tone="negative">{order.error.message}</MessageStrip>;
   const o = order.data;
@@ -205,6 +210,10 @@ export function WorkOrderDetail() {
   const manage = can(me, "manufacturing.work-orders.manage");
   const running = o.state === "NotStarted" || o.state === "InProcess";
   const error = act.error ?? production.error ?? materials.error;
+  const stocked = o.stockTracked;
+  const warehouseSelect = (name: string) => (
+    <select name={name} required defaultValue=""><option value="" disabled>—</option>{warehouses.data?.map((w) => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}</select>
+  );
 
   return (
     <>
@@ -228,6 +237,37 @@ export function WorkOrderDetail() {
           {materials.isError && <MessageStrip tone="negative">{materials.error.message}</MessageStrip>}
         </form>
       </Dialog>
+      <Dialog open={dialog === "issue"} title={t("wo.issue")} onClose={() => setDialog(null)}
+        footer={<><button type="submit" form="issue-form" disabled={issue.isPending}>{t("wo.issue")}</button><button className="secondary" onClick={() => setDialog(null)}>{t("common.cancel")}</button></>}>
+        <form id="issue-form" className="dialog-form" onSubmit={(e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          issue.mutate({ date: f.get("date"), lines: o.materials.map((m) => ({ itemId: m.itemId, qty: Number(f.get(m.itemId) || 0), warehouseId: f.get("warehouseId") })).filter((l) => l.qty > 0) });
+        }}>
+          <label>{t("attendance.date")}<input name="date" type="date" required defaultValue={todayIso()} /></label>
+          <label>{t("wo.fromWarehouse")}{warehouseSelect("warehouseId")}</label>
+          {o.materials.map((m) => <label key={m.itemId}>{m.itemCode} · {m.itemName} ({t("wo.stillToIssue", { qty: Math.max(0, m.requiredQty - m.usedQty), uom: m.uom })})
+            <input name={m.itemId} type="number" min={0} step="any" defaultValue={Math.max(0, Math.round((m.requiredQty - m.usedQty) * 1000) / 1000)} /></label>)}
+          <p className="muted small">{t("wo.issueHint")}</p>
+          {issue.isError && <MessageStrip tone="negative">{issue.error.message}</MessageStrip>}
+        </form>
+      </Dialog>
+      <Dialog open={dialog === "receive"} title={t("wo.receive")} onClose={() => setDialog(null)}
+        footer={<><button type="submit" form="receive-form" disabled={receive.isPending}>{t("wo.receive")}</button><button className="secondary" onClick={() => setDialog(null)}>{t("common.cancel")}</button></>}>
+        <form id="receive-form" className="dialog-form" onSubmit={(e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          receive.mutate({ date: f.get("date"), qty: Number(f.get("qty")), warehouseId: f.get("warehouseId"), outputWarehouseId: f.get("outputWarehouseId") || null });
+        }}>
+          <label>{t("attendance.date")}<input name="date" type="date" required defaultValue={todayIso()} /></label>
+          <label>{t("wo.madeNow", { uom: o.uom, left: o.quantity - o.producedQty })}<input name="qty" type="number" min={0.001} step="any" required defaultValue={o.quantity - o.producedQty} /></label>
+          <label>{t("wo.intoWarehouse")}{warehouseSelect("warehouseId")}</label>
+          {(o.outputs?.length ?? 0) > 0 && <label>{t("wo.outputWarehouse")}
+            <select name="outputWarehouseId" defaultValue=""><option value="">{t("wo.sameWarehouse")}</option>{warehouses.data?.map((w) => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}</select></label>}
+          <p className="muted small">{t("wo.receiveHint")}</p>
+          {receive.isError && <MessageStrip tone="negative">{receive.error.message}</MessageStrip>}
+        </form>
+      </Dialog>
       <LogTimeDialog card={logging} onClose={() => setLogging(null)} />
       <ObjectPage
         breadcrumb={<Link to="/manufacturing/work-orders">{t("nav.workOrders")}</Link>}
@@ -242,8 +282,10 @@ export function WorkOrderDetail() {
         ]}
         actions={<>
           {o.state === "Draft" && submit && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
-          {running && manage && <button onClick={() => setDialog("production")}>{t("wo.recordProduction")}</button>}
-          {running && manage && <button className="secondary" onClick={() => setDialog("materials")}>{t("wo.materialsUsed")}</button>}
+          {running && manage && stocked && <button onClick={() => setDialog("issue")}>{t("wo.issue")}</button>}
+          {running && manage && stocked && <button onClick={() => setDialog("receive")}>{t("wo.receive")}</button>}
+          {running && manage && !stocked && <button onClick={() => setDialog("production")}>{t("wo.recordProduction")}</button>}
+          {running && manage && !stocked && <button className="secondary" onClick={() => setDialog("materials")}>{t("wo.materialsUsed")}</button>}
           {running && submit && <button className="secondary" onClick={() => act.mutate("stop")} disabled={act.isPending}>{t("wo.stop")}</button>}
           {o.state === "Stopped" && submit && <button className="secondary" onClick={() => act.mutate("resume")} disabled={act.isPending}>{t("wo.resume")}</button>}
           {(running || o.state === "Stopped") && submit && <button className="secondary" onClick={() => act.mutate("close")} disabled={act.isPending}>{t("wo.close")}</button>}
@@ -254,6 +296,28 @@ export function WorkOrderDetail() {
           {o.state === "Draft" && <MessageStrip tone="critical">{t("wo.draftHint")}</MessageStrip>}
         </>}
         sections={[
+          { id: "wip", title: t("wo.wip"), hidden: !stocked || (o.movements?.length ?? 0) === 0, content: (
+            <>
+              <Fields items={[
+                { label: t("wo.issued"), value: formatMoney(o.issuedValue) },
+                { label: t("wo.absorbed"), value: formatMoney(o.absorbedOperatingCost) },
+                { label: t("wo.received"), value: formatMoney(o.receivedValue) },
+                { label: t("wo.variance"), value: formatMoney(o.varianceValue) },
+                { label: t("wo.wipBalance"), value: formatMoney(o.wipBalance) },
+              ]} />
+              <table className="table responsive">
+                <thead><tr><th>{t("fields.type")}</th><th>{t("fields.number")}</th><th>{t("attendance.date")}</th><th className="num">{t("cash.amount")}</th></tr></thead>
+                <tbody>{o.movements?.map((m, i) => (
+                  <tr key={i}>
+                    <td data-label={t("fields.type")}>{t(`wo.movement.${m.kind}`)}</td>
+                    <td data-label={t("fields.number")} className="mono">{m.stockEntryId ? <Link to="/stock/entries/$id" params={{ id: m.stockEntryId }}>{m.number}</Link> : m.number}</td>
+                    <td data-label={t("attendance.date")}>{formatDate(m.date, me.calendar, am)}</td>
+                    <td data-label={t("cash.amount")} className="num">{formatMoney(m.value)}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </>
+          ) },
           { id: "cards", title: t("nav.jobCards"), hidden: o.jobCards.length === 0, content: (
             <JobCardTable cards={o.jobCards} onLog={can(me, "manufacturing.job-cards.log") ? setLogging : undefined} />
           ) },

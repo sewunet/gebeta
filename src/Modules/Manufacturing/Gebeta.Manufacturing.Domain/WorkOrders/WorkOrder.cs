@@ -5,6 +5,12 @@ namespace Gebeta.Manufacturing.Domain.WorkOrders;
 /// <summary>A material the work order needs (the BOM's quantity scaled to the order), its estimated rate when the order was made, and what was used.</summary>
 public sealed record WorkOrderMaterial(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal RequiredQty, decimal Rate, decimal UsedQty);
 
+/// <summary>A by-product or scrap of the order, per unit made, valued at <see cref="Rate"/> (from the BOM).</summary>
+public sealed record WorkOrderOutput(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal QtyPerUnit, string Kind, decimal Rate);
+
+/// <summary>Something posted for the order: materials issued, what was made received, operating cost absorbed, or the variance on closing.</summary>
+public sealed record WorkOrderMovement(string Kind, string Number, DateOnly Date, decimal Value, Guid? EntryId);
+
 /// <summary>An operation of the order: <see cref="MinutesPerUnit"/> per unit made, on a workstation with <see cref="Machines"/> machines side by side.</summary>
 public sealed record WorkOrderOperation(int Sequence, string Name, Guid WorkstationId, string WorkstationCode, int Machines, decimal MinutesPerUnit)
 {
@@ -29,6 +35,8 @@ public sealed class WorkOrder : DocumentBase
 {
     private List<WorkOrderMaterial> _materials = [];
     private List<WorkOrderOperation> _operations = [];
+    private List<WorkOrderOutput> _outputs = [];
+    private List<WorkOrderMovement> _movements = [];
 
     private WorkOrder()
     {
@@ -65,10 +73,23 @@ public sealed class WorkOrder : DocumentBase
     public string? Remark { get; private set; }
     public IReadOnlyList<WorkOrderMaterial> Materials => _materials;
     public IReadOnlyList<WorkOrderOperation> Operations => _operations;
+    public IReadOnlyList<WorkOrderOutput> Outputs => _outputs;
+    public IReadOnlyList<WorkOrderMovement> Movements => _movements;
+
+    /// <summary>With Stock: what the materials issued cost, operating cost absorbed, what was made, and the variance written off on closing.</summary>
+    public decimal IssuedValue { get; private set; }
+
+    public decimal AbsorbedOperatingCost { get; private set; }
+    public decimal ReceivedValue { get; private set; }
+    public decimal VarianceValue { get; private set; }
+
+    /// <summary>What is in work in progress for this order now.</summary>
+    public decimal WipBalance => IssuedValue + AbsorbedOperatingCost - ReceivedValue - VarianceValue;
 
     public static WorkOrder Create(Guid companyId, DateOnly plannedStart, Guid itemId, string itemCode, string itemName, string uom, Guid bomId, string bomName,
         decimal bomQuantity, decimal quantity, decimal plannedUnitCost, IReadOnlyList<(Guid ItemId, string Code, string Name, string Uom, decimal Qty, decimal Rate)> bomMaterials,
-        IReadOnlyList<(int Sequence, string Name, Guid WorkstationId, string WorkstationCode, int Machines, decimal Minutes)> bomOperations, string? remark)
+        IReadOnlyList<(int Sequence, string Name, Guid WorkstationId, string WorkstationCode, int Machines, decimal Minutes)> bomOperations, string? remark,
+        IReadOnlyList<(Guid ItemId, string Code, string Name, string Uom, decimal Qty, string Kind, decimal Rate)>? bomOutputs = null)
     {
         ArgumentNullException.ThrowIfNull(bomMaterials);
         ArgumentNullException.ThrowIfNull(bomOperations);
@@ -84,6 +105,7 @@ public sealed class WorkOrder : DocumentBase
         order._operations = bomOperations.Select(o => new WorkOrderOperation(o.Sequence, o.Name, o.WorkstationId, o.WorkstationCode, Math.Max(1, o.Machines),
             o.Minutes / bomQuantity)).ToList();
         order._materials = bomMaterials.Select(m => new WorkOrderMaterial(m.ItemId, m.Code, m.Name, m.Uom, m.Qty / bomQuantity, m.Rate, 0m)).ToList(); // per unit until scaled
+        order._outputs = (bomOutputs ?? []).Select(o => new WorkOrderOutput(o.ItemId, o.Code, o.Name, o.Uom, o.Qty / bomQuantity, o.Kind, o.Rate)).ToList();
         order.SetQuantity(quantity, plannedStart, remark);
         return order;
     }
@@ -146,6 +168,81 @@ public sealed class WorkOrder : DocumentBase
         }
 
         _materials = _materials.Select(m => used.TryGetValue(m.ItemId, out var q) ? m with { UsedQty = q } : m).ToList();
+    }
+
+    /// <summary>Materials issued from stock into work in progress (with Stock): the quantities count as used, at the value Stock gave them.</summary>
+    public void RecordIssue(IReadOnlyDictionary<Guid, decimal> quantities, WorkOrderMovement movement)
+    {
+        ArgumentNullException.ThrowIfNull(quantities);
+        ArgumentNullException.ThrowIfNull(movement);
+        EnsureRunning();
+        if (quantities.Count == 0 || quantities.Keys.Any(i => _materials.All(m => m.ItemId != i)) || quantities.Values.Any(q => q <= 0m))
+        {
+            throw new DomainException("manufacturing.wo_issue", "Issue the order's own materials, each with a quantity above zero.");
+        }
+
+        _materials = _materials.Select(m => quantities.TryGetValue(m.ItemId, out var q) ? m with { UsedQty = m.UsedQty + q } : m).ToList();
+        IssuedValue += movement.Value;
+        _movements = [.. _movements, movement];
+    }
+
+    /// <summary>Operating cost from the job cards taken into work in progress.</summary>
+    public void AbsorbOperatingCost(WorkOrderMovement movement)
+    {
+        ArgumentNullException.ThrowIfNull(movement);
+        AbsorbedOperatingCost += movement.Value;
+        _movements = [.. _movements, movement];
+    }
+
+    /// <summary>
+    /// What <paramref name="qty"/> made takes out of work in progress: its share of the balance by quantity still to make, or all of it for the last of the
+    /// order. The by-products made with it come out at their rates first; the main product takes the rest.
+    /// </summary>
+    public (decimal MainValue, IReadOnlyList<(WorkOrderOutput Output, decimal Qty, decimal Value)> Outputs) ProductionValue(decimal qty)
+    {
+        EnsureRunning();
+        if (qty <= 0m || decimal.Round(qty, 3) != qty || ProducedQty + qty > Quantity)
+        {
+            throw new DomainException("manufacturing.wo_produced", $"{Name}: the quantity made must be above zero and, in all, at most {Quantity} {Uom} ({ProducedQty} made so far).");
+        }
+
+        var last = ProducedQty + qty == Quantity;
+        var share = last ? WipBalance : Rounding.ToCurrency(WipBalance * qty / (Quantity - ProducedQty));
+        var outputs = _outputs.Select(o => (o, Math.Round(o.QtyPerUnit * qty, 3), Rounding.ToCurrency(Math.Round(o.QtyPerUnit * qty, 3) * o.Rate)))
+            .Where(x => x.Item2 > 0m).ToList();
+        return (Math.Max(0m, share - outputs.Sum(x => x.Item3)), outputs);
+    }
+
+    /// <summary>What was made received into stock out of work in progress.</summary>
+    public void RecordReceipt(decimal qty, WorkOrderMovement movement)
+    {
+        ArgumentNullException.ThrowIfNull(movement);
+        EnsureRunning();
+        if (qty <= 0m || ProducedQty + qty > Quantity)
+        {
+            throw new DomainException("manufacturing.wo_produced", $"{Name}: at most {Quantity - ProducedQty} {Uom} more can be made.");
+        }
+
+        ProducedQty += qty;
+        ReceivedValue += movement.Value;
+        _movements = [.. _movements, movement];
+    }
+
+    /// <summary>
+    /// Brings the order's figures to what Stock says its entries are worth now (an earlier movement may have repriced the materials), and writes off what is
+    /// left in work in progress as the variance. Called when the order closes or is completed.
+    /// </summary>
+    public decimal SettleVariance(decimal issuedNow, decimal receivedNow, string number, DateOnly date)
+    {
+        (IssuedValue, ReceivedValue) = (issuedNow, receivedNow);
+        var variance = WipBalance;
+        if (variance != 0m)
+        {
+            VarianceValue += variance;
+            _movements = [.. _movements, new WorkOrderMovement("Variance", number, date, variance, null)];
+        }
+
+        return variance;
     }
 
     public void Stop()

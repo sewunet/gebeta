@@ -233,6 +233,11 @@ namespace Gebeta.Manufacturing.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<decimal>("AbsorbedOperatingCost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("absorbed_operating_cost");
+
                     b.Property<Guid?>("AmendedFromId")
                         .HasColumnType("uuid")
                         .HasColumnName("amended_from_id");
@@ -273,6 +278,11 @@ namespace Gebeta.Manufacturing.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsStopped")
                         .HasColumnType("boolean")
                         .HasColumnName("is_stopped");
+
+                    b.Property<decimal>("IssuedValue")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("issued_value");
 
                     b.Property<string>("ItemCode")
                         .IsRequired()
@@ -323,6 +333,11 @@ namespace Gebeta.Manufacturing.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(18,3)")
                         .HasColumnName("quantity");
 
+                    b.Property<decimal>("ReceivedValue")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("received_value");
+
                     b.Property<string>("Remark")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
@@ -338,15 +353,30 @@ namespace Gebeta.Manufacturing.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("uom");
 
+                    b.Property<decimal>("VarianceValue")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("variance_value");
+
                     b.Property<string>("_materials")
                         .IsRequired()
                         .HasColumnType("jsonb")
                         .HasColumnName("materials");
 
+                    b.Property<string>("_movements")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("movements");
+
                     b.Property<string>("_operations")
                         .IsRequired()
                         .HasColumnType("jsonb")
                         .HasColumnName("operations");
+
+                    b.Property<string>("_outputs")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("outputs");
 
                     b.HasKey("Id")
                         .HasName("pk_work_order");

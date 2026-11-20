@@ -73,12 +73,21 @@ public class WorkOrderApiTests(GebetaApiFactory factory)
         var open = await floor.GetFromJsonAsync<List<JobCardDto>>(U($"/api/manufacturing/job-cards?companyId={id}"), Ct);
         Assert.Equal([("Boiling", 1), ("Curing", 2)], open!.Select(c => (c.OperationName, c.Machine)));
 
-        // Production and materials, until Stock records them: never more than ordered.
-        order = await OkAsync<WorkOrderDto>(await admin.PostAsJsonAsync(U($"/api/manufacturing/work-orders/{order.Id}/production"), new { qty = 60m }, Ct));
+        // With Stock installed the order's own shortcuts are refused: materials are issued from stock and production received into it.
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync(U($"/api/manufacturing/work-orders/{order.Id}/production"), new { qty = 1m }, Ct)).StatusCode);
+        var store = await OkAsync<Gebeta.Stock.Contracts.WarehouseDto>(await admin.PostAsJsonAsync(U("/api/stock/warehouses"), new { companyId = id, code = "STORE", name = "Store" }, Ct));
+        var limeIn = await OkAsync<Gebeta.Stock.Contracts.StockEntryDto>(await admin.PostAsJsonAsync(U("/api/stock/entries"), new
+        {
+            companyId = id, purpose = "Receipt", postingDate = "2026-11-19", lines = new[] { new { itemId = lime.Id, qty = 500m, rate = 15m, targetWarehouseId = store.Id } },
+        }, Ct));
+        await OkAsync<Gebeta.Stock.Contracts.StockEntryDto>(await admin.PostAsync(U($"/api/stock/entries/{limeIn.Id}/submit"), null, Ct));
+        order = await OkAsync<WorkOrderDto>(await admin.PostAsJsonAsync(U($"/api/manufacturing/work-orders/{order.Id}/issue"),
+            new { date = "2026-11-20", lines = new[] { new { itemId = lime.Id, qty = 130m, warehouseId = store.Id } } }, Ct));
+        order = await OkAsync<WorkOrderDto>(await admin.PostAsJsonAsync(U($"/api/manufacturing/work-orders/{order.Id}/receive"),
+            new { date = "2026-11-20", qty = 60m, warehouseId = store.Id }, Ct));
         Assert.Equal(("InProcess", 60m), (order.State, order.ProducedQty));
-        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync(U($"/api/manufacturing/work-orders/{order.Id}/production"), new { qty = 50m }, Ct)).StatusCode);
-        order = await OkAsync<WorkOrderDto>(await admin.PutAsJsonAsync(U($"/api/manufacturing/work-orders/{order.Id}/materials-used"),
-            new { lines = new[] { new { itemId = lime.Id, usedQty = 130m } } }, Ct));
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync(U($"/api/manufacturing/work-orders/{order.Id}/receive"),
+            new { date = "2026-11-20", qty = 50m, warehouseId = store.Id }, Ct)).StatusCode); // never more than ordered
         Assert.Equal((1_950m, 350m), (order.UsedMaterialCost, order.ActualOperatingCost)); // 130 kg × 15; 35 min on the centrifugals at 600/h
 
         // Stopped: no time; resumed, then closed short. A started order is closed, never cancelled.

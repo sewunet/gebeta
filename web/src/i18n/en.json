@@ -294,7 +294,9 @@
       "Payment": "Payment",
       "Opening": "Opening balances",
       "YearEnd": "Year-end closing",
-      "Bank": "Bank statement"
+      "Bank": "Bank statement",
+      "Manufacturing": "Production",
+      "Stock": "Stock"
     },
     "rootTypes": {
       "Asset": "Asset",
@@ -1044,8 +1046,20 @@
     "plannedStart": "Planned start",
     "made": "Made",
     "bom": "Bill of materials",
-    "state": { "Draft": "Draft", "NotStarted": "Not started", "InProcess": "In process", "Completed": "Completed", "Stopped": "Stopped", "Cancelled": "Cancelled" },
-    "card": { "Open": "Open", "InProgress": "In progress", "Completed": "Completed", "Cancelled": "Cancelled" },
+    "state": {
+      "Draft": "Draft",
+      "NotStarted": "Not started",
+      "InProcess": "In process",
+      "Completed": "Completed",
+      "Stopped": "Stopped",
+      "Cancelled": "Cancelled"
+    },
+    "card": {
+      "Open": "Open",
+      "InProgress": "In progress",
+      "Completed": "Completed",
+      "Cancelled": "Cancelled"
+    },
     "plannedCost": "Planned cost",
     "actualCost": "Actual cost",
     "operatingCost": "Operations (actual / planned)",
@@ -1071,7 +1085,28 @@
     "toTime": "To",
     "completed": "Completed (at most {{left}})",
     "toDo": "To do",
-    "noCards": "No job cards to do."
+    "noCards": "No job cards to do.",
+    "issue": "Issue materials",
+    "receive": "Receive production",
+    "fromWarehouse": "From warehouse",
+    "stillToIssue": "{{qty}} {{uom}} still to issue",
+    "issueHint": "Stock values the materials (FIFO or moving average) and takes them out of the warehouse into work in progress (1350).",
+    "intoWarehouse": "Into warehouse",
+    "outputWarehouse": "By-products into",
+    "sameWarehouse": "The same warehouse",
+    "receiveHint": "Operating cost logged on the job cards goes into work in progress first; what is made then takes its share out, the by-products at their rates. The last of the order takes all that is left.",
+    "wip": "Work in progress",
+    "issued": "Materials issued",
+    "absorbed": "Operating cost absorbed",
+    "received": "Received into stock",
+    "variance": "Variance written off",
+    "wipBalance": "Still in work in progress",
+    "movement": {
+      "Issue": "Materials issued",
+      "Receipt": "Made, received",
+      "Overhead": "Operating cost",
+      "Variance": "Variance"
+    }
   },
   "mfg": {
     "electricity": "Electricity",
@@ -1084,12 +1119,23 @@
     "inactive": "Inactive",
     "noWorkstations": "No workstations yet.",
     "newWorkstation": "New workstation",
-    "kind": { "Electricity": "Electricity", "Labour": "Labour", "Depreciation": "Depreciation", "Maintenance": "Maintenance", "Fuel": "Fuel", "Other": "Other" },
+    "kind": {
+      "Electricity": "Electricity",
+      "Labour": "Labour",
+      "Depreciation": "Depreciation",
+      "Maintenance": "Maintenance",
+      "Fuel": "Fuel",
+      "Other": "Other"
+    },
     "noBoms": "No bills of materials yet.",
     "newBom": "New bill of materials",
     "unitCost": "Unit cost",
     "unitCostPer": "Cost per {{uom}}",
-    "status": { "Draft": "Draft", "Submitted": "Submitted", "Inactive": "Inactive" },
+    "status": {
+      "Draft": "Draft",
+      "Submitted": "Submitted",
+      "Inactive": "Inactive"
+    },
     "default": "Default",
     "makes": "Makes",
     "quantity": "Quantity made",
@@ -1110,7 +1156,12 @@
     "totalCost": "Total cost",
     "credit": "Credit",
     "source": "Rate from",
-    "sourceKind": { "SubAssembly": "Its own BOM", "Valuation": "Stock value", "Estimate": "Estimate", "None": "No cost" },
+    "sourceKind": {
+      "SubAssembly": "Its own BOM",
+      "Valuation": "Stock value",
+      "Estimate": "Estimate",
+      "None": "No cost"
+    },
     "makeDefault": "Make default",
     "newVersion": "New version",
     "deactivate": "Make inactive",
@@ -1127,7 +1178,10 @@
     "lines": "Lines",
     "noLines": "No lines yet: use Paste lines.",
     "total": "Total budget",
-    "status": { "Draft": "Draft", "Approved": "Approved" },
+    "status": {
+      "Draft": "Draft",
+      "Approved": "Approved"
+    },
     "approvedBy": "Approved by",
     "approve": "Approve",
     "reopen": "Reopen",
@@ -1141,7 +1195,12 @@
     "report": "Budget against actual",
     "month": "Month",
     "wholeCompany": "Whole company",
-    "section": { "Income": "Income", "Expenses": "Recurrent expenses", "Capital": "Capital (assets)", "Other": "Other" },
+    "section": {
+      "Income": "Income",
+      "Expenses": "Recurrent expenses",
+      "Capital": "Capital (assets)",
+      "Other": "Other"
+    },
     "budgetMonth": "Budget (month)",
     "actualMonth": "Actual (month)",
     "budgetToDate": "Budget to date",
@@ -1159,7 +1218,12 @@
     "thisInvoice": "This invoice",
     "orderRate": "Order rate",
     "ok": "Matches",
-    "issue": { "NotOnOrder": "Not on the order", "MoreThanReceived": "More than received", "MoreThanOrdered": "More than ordered", "RateAboveOrder": "Rate above the order" },
+    "issue": {
+      "NotOnOrder": "Not on the order",
+      "MoreThanReceived": "More than received",
+      "MoreThanOrdered": "More than ordered",
+      "RateAboveOrder": "Rate above the order"
+    },
     "differs": "This invoice differs from order {{order}}:",
     "mayAccept": "Correct it, or submit it accepting the differences; your name is recorded on the invoice.",
     "askSomeone": "Correct it, or ask someone allowed to accept the differences.",
@@ -1179,9 +1243,21 @@
     "start": "Starts",
     "end": "Ends",
     "dueDays": "Days to pay",
-    "frequency": { "Monthly": "Monthly", "Quarterly": "Every quarter", "HalfYearly": "Every six months", "Yearly": "Every year" },
-    "calendar": { "Ethiopian": "Ethiopian calendar", "Gregorian": "Gregorian calendar" },
-    "kind": { "Journal": "Journal", "SalesInvoice": "Sales invoice", "PurchaseInvoice": "Purchase invoice" },
+    "frequency": {
+      "Monthly": "Monthly",
+      "Quarterly": "Every quarter",
+      "HalfYearly": "Every six months",
+      "Yearly": "Every year"
+    },
+    "calendar": {
+      "Ethiopian": "Ethiopian calendar",
+      "Gregorian": "Gregorian calendar"
+    },
+    "kind": {
+      "Journal": "Journal",
+      "SalesInvoice": "Sales invoice",
+      "PurchaseInvoice": "Purchase invoice"
+    },
     "schedule": "{{frequency}}, day {{day}} ({{calendar}})",
     "scheduleLabel": "Schedule",
     "dueBy": "Due by",
@@ -1214,7 +1290,10 @@
     "used": "Credit used",
     "total": "Owed or on order",
     "available": "Still available",
-    "part": { "accounting": "Unpaid sales invoices", "selling": "Sales orders not yet billed" },
+    "part": {
+      "accounting": "Unpaid sales invoices",
+      "selling": "Sales orders not yet billed"
+    },
     "over": "This takes {{name}} to {{after}}, over their credit limit of {{limit}} (owed or on order now: {{now}}).",
     "mayOverride": "As a credit controller you may still submit it.",
     "needsController": "Submitting will be refused; ask a credit controller."

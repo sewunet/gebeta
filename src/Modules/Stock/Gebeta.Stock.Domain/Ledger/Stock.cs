@@ -501,6 +501,12 @@ public interface IStockRepository
     Task<IReadOnlyList<StockEntry>> ListEntriesAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
     void Add(StockEntry entry);
 
+    /// <summary>Removes a draft that was never submitted (one made for production that Stock then refused).</summary>
+    void RemoveDraft(StockEntry entry);
+
+    /// <summary>The submitted entries whose reference is <paramref name="reference"/> and whose counter account is <paramref name="counterAccount"/>.</summary>
+    Task<IReadOnlyList<StockEntry>> EntriesByReferenceAsync(Guid companyId, string reference, string counterAccount, CancellationToken cancellationToken);
+
     Task<LandedCost?> GetLandedCostAsync(Guid id, CancellationToken cancellationToken);
     Task<IReadOnlyList<LandedCost>> ListLandedCostsAsync(Guid receiptId, CancellationToken cancellationToken);
 

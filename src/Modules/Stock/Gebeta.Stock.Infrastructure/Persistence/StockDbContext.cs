@@ -264,6 +264,22 @@ internal sealed class StockRepository(StockDbContext db) : IStockRepository
 
     public void Add(StockEntry entry) => db.Entries.Add(entry);
 
+    public void RemoveDraft(StockEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (entry.DocStatus != Gebeta.SharedKernel.DocStatus.Draft)
+        {
+            throw new InvalidOperationException("Only a draft stock entry can be removed.");
+        }
+
+        db.Entries.Remove(entry);
+    }
+
+    public async Task<IReadOnlyList<StockEntry>> EntriesByReferenceAsync(Guid companyId, string reference, string counterAccount, CancellationToken cancellationToken) =>
+        await db.Entries.AsNoTracking()
+            .Where(e => e.CompanyId == companyId && e.Reference == reference && e.CounterAccountCode == counterAccount && e.DocStatus == Gebeta.SharedKernel.DocStatus.Submitted)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
     public Task<LandedCost?> GetLandedCostAsync(Guid id, CancellationToken cancellationToken) => db.LandedCosts.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
 
     public async Task<IReadOnlyList<LandedCost>> ListLandedCostsAsync(Guid receiptId, CancellationToken cancellationToken) =>
@@ -348,5 +364,60 @@ internal sealed class StockItemCosts(IStockRepository stock, TimeProvider clock)
             .Select(g => (Item: g.Key, Qty: g.Sum(b => b.QtyAfter), Value: g.Sum(b => b.ValueAfter)))
             .Where(x => x.Qty > 0m)
             .ToDictionary(x => x.Item, x => Math.Round(x.Value / x.Qty, 4));
+    }
+}
+
+/// <summary>
+/// Production movements for Manufacturing: materials issued into work in progress and what was made received out of it, as ordinary stock entries (so they
+/// are valued, reposted and journalled like any other) with the work order as reference and account 1350 Work in Progress on the other side.
+/// </summary>
+internal sealed class StockProductionMovements(
+    Gebeta.Application.ICommandHandler<Gebeta.Stock.Application.CreateStockEntryCommand, Gebeta.Stock.Contracts.StockEntryDto> create,
+    Gebeta.Application.ICommandHandler<Gebeta.Stock.Application.SubmitStockEntryCommand, Gebeta.Stock.Contracts.StockEntryDto> submit,
+    IStockRepository stock,
+    IStockUnitOfWork unitOfWork) : Gebeta.Manufacturing.Contracts.IProductionStock
+{
+    private const string Wip = Gebeta.Manufacturing.Contracts.ProductionAccounts.WorkInProgress;
+
+    public Task<(Gebeta.Manufacturing.Contracts.ProductionStockMovement? Movement, string? Problem)> IssueAsync(Guid companyId, string workOrderNumber, DateOnly date,
+        IReadOnlyList<Gebeta.Manufacturing.Contracts.ProductionStockLine> lines, CancellationToken cancellationToken) =>
+        MoveAsync(companyId, workOrderNumber, date, StockEntryPurpose.Issue, $"Materials for {workOrderNumber}",
+            lines.Select(l => new Gebeta.Stock.Application.StockEntryLineInput(l.ItemId, l.Qty, null, l.WarehouseId, null)).ToList(), cancellationToken);
+
+    public Task<(Gebeta.Manufacturing.Contracts.ProductionStockMovement? Movement, string? Problem)> ReceiveAsync(Guid companyId, string workOrderNumber, DateOnly date,
+        IReadOnlyList<Gebeta.Manufacturing.Contracts.ProductionStockLine> lines, CancellationToken cancellationToken) =>
+        MoveAsync(companyId, workOrderNumber, date, StockEntryPurpose.Receipt, $"Made on {workOrderNumber}",
+            lines.Select(l => new Gebeta.Stock.Application.StockEntryLineInput(l.ItemId, l.Qty, l.Rate ?? 0m, null, l.WarehouseId)).ToList(), cancellationToken);
+
+    public async Task<Gebeta.Manufacturing.Contracts.ProductionStockValues> ValuesAsync(Guid companyId, string workOrderNumber, CancellationToken cancellationToken)
+    {
+        var entries = await stock.EntriesByReferenceAsync(companyId, workOrderNumber, Wip, cancellationToken).ConfigureAwait(false);
+        return new Gebeta.Manufacturing.Contracts.ProductionStockValues(entries.Where(e => e.Purpose == StockEntryPurpose.Issue).Sum(e => e.TotalValue),
+            entries.Where(e => e.Purpose == StockEntryPurpose.Receipt).Sum(e => e.TotalValue));
+    }
+
+    private async Task<(Gebeta.Manufacturing.Contracts.ProductionStockMovement?, string?)> MoveAsync(Guid companyId, string workOrderNumber, DateOnly date,
+        StockEntryPurpose purpose, string remark, List<Gebeta.Stock.Application.StockEntryLineInput> lines, CancellationToken cancellationToken)
+    {
+        var draft = await create.Handle(new Gebeta.Stock.Application.CreateStockEntryCommand(companyId, purpose, date, lines, Wip, remark, null, workOrderNumber), cancellationToken)
+            .ConfigureAwait(false);
+        if (draft.IsFailure)
+        {
+            return (null, draft.Error!.Message);
+        }
+
+        var posted = await submit.Handle(new Gebeta.Stock.Application.SubmitStockEntryCommand(draft.Value.Id), cancellationToken).ConfigureAwait(false);
+        if (posted.IsFailure)
+        {
+            if (await stock.GetEntryAsync(draft.Value.Id, cancellationToken).ConfigureAwait(false) is { } entry)
+            {
+                stock.RemoveDraft(entry); // nothing half-made is left behind
+                await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return (null, posted.Error!.Message);
+        }
+
+        return (new Gebeta.Manufacturing.Contracts.ProductionStockMovement(posted.Value.Id, posted.Value.Number!, posted.Value.Lines.Sum(l => l.Value)), null);
     }
 }

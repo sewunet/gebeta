@@ -294,7 +294,9 @@
       "Payment": "ክፍያ",
       "Opening": "የመክፈቻ ሂሳቦች",
       "YearEnd": "የዓመት መዝጊያ",
-      "Bank": "የባንክ መግለጫ"
+      "Bank": "የባንክ መግለጫ",
+      "Manufacturing": "ምርት",
+      "Stock": "ክምችት"
     },
     "rootTypes": {
       "Asset": "ሀብት",
@@ -1044,8 +1046,20 @@
     "plannedStart": "የታቀደ መጀመሪያ",
     "made": "የተመረተ",
     "bom": "የግብዓት ዝርዝር",
-    "state": { "Draft": "ረቂቅ", "NotStarted": "ያልተጀመረ", "InProcess": "በሂደት ላይ", "Completed": "የተጠናቀቀ", "Stopped": "የቆመ", "Cancelled": "የተሰረዘ" },
-    "card": { "Open": "ክፍት", "InProgress": "በሂደት ላይ", "Completed": "የተጠናቀቀ", "Cancelled": "የተሰረዘ" },
+    "state": {
+      "Draft": "ረቂቅ",
+      "NotStarted": "ያልተጀመረ",
+      "InProcess": "በሂደት ላይ",
+      "Completed": "የተጠናቀቀ",
+      "Stopped": "የቆመ",
+      "Cancelled": "የተሰረዘ"
+    },
+    "card": {
+      "Open": "ክፍት",
+      "InProgress": "በሂደት ላይ",
+      "Completed": "የተጠናቀቀ",
+      "Cancelled": "የተሰረዘ"
+    },
     "plannedCost": "የታቀደ ወጪ",
     "actualCost": "ትክክለኛ ወጪ",
     "operatingCost": "ሥራዎች (ትክክለኛ / የታቀደ)",
@@ -1071,7 +1085,28 @@
     "toTime": "እስከ",
     "completed": "የተጠናቀቀ (ቢበዛ {{left}})",
     "toDo": "የሚሠሩ",
-    "noCards": "የሚሠራ የሥራ ካርድ የለም።"
+    "noCards": "የሚሠራ የሥራ ካርድ የለም።",
+    "issue": "ግብዓት አውጣ",
+    "receive": "ምርት ተቀበል",
+    "fromWarehouse": "ከመጋዘን",
+    "stillToIssue": "{{qty}} {{uom}} ገና የሚወጣ",
+    "issueHint": "ክምችት ግብዓቶቹን ይገምታል (FIFO ወይም ተንቀሳቃሽ አማካይ) እና ከመጋዘኑ ወደ በሂደት ላይ ያለ ሥራ (1350) ያወጣቸዋል።",
+    "intoWarehouse": "ወደ መጋዘን",
+    "outputWarehouse": "ተረፈ ምርቶች ወደ",
+    "sameWarehouse": "ያው መጋዘን",
+    "receiveHint": "በሥራ ካርዶቹ ላይ የተመዘገበው የሥራ ወጪ መጀመሪያ ወደ በሂደት ላይ ያለ ሥራ ይገባል፤ የተመረተው ድርሻውን ይወስዳል፣ ተረፈ ምርቶቹ በዋጋቸው። የትዕዛዙ የመጨረሻው የቀረውን ሁሉ ይወስዳል።",
+    "wip": "በሂደት ላይ ያለ ሥራ",
+    "issued": "የወጡ ግብዓቶች",
+    "absorbed": "የተወሰደ የሥራ ወጪ",
+    "received": "ወደ ክምችት የገባ",
+    "variance": "የተሰረዘ ልዩነት",
+    "wipBalance": "ገና በሂደት ላይ",
+    "movement": {
+      "Issue": "የወጡ ግብዓቶች",
+      "Receipt": "የተመረተ፣ የገባ",
+      "Overhead": "የሥራ ወጪ",
+      "Variance": "ልዩነት"
+    }
   },
   "mfg": {
     "electricity": "ኤሌክትሪክ",
@@ -1084,12 +1119,23 @@
     "inactive": "ሥራ ላይ ያልሆነ",
     "noWorkstations": "እስካሁን የሥራ ጣቢያ የለም።",
     "newWorkstation": "አዲስ የሥራ ጣቢያ",
-    "kind": { "Electricity": "ኤሌክትሪክ", "Labour": "የሰው ኃይል", "Depreciation": "የእርጅና ቅናሽ", "Maintenance": "ጥገና", "Fuel": "ነዳጅ", "Other": "ሌላ" },
+    "kind": {
+      "Electricity": "ኤሌክትሪክ",
+      "Labour": "የሰው ኃይል",
+      "Depreciation": "የእርጅና ቅናሽ",
+      "Maintenance": "ጥገና",
+      "Fuel": "ነዳጅ",
+      "Other": "ሌላ"
+    },
     "noBoms": "እስካሁን የግብዓት ዝርዝር የለም።",
     "newBom": "አዲስ የግብዓት ዝርዝር",
     "unitCost": "የአንድ መለኪያ ወጪ",
     "unitCostPer": "ወጪ በ{{uom}}",
-    "status": { "Draft": "ረቂቅ", "Submitted": "የገባ", "Inactive": "ሥራ ላይ ያልሆነ" },
+    "status": {
+      "Draft": "ረቂቅ",
+      "Submitted": "የገባ",
+      "Inactive": "ሥራ ላይ ያልሆነ"
+    },
     "default": "ነባሪ",
     "makes": "የሚመረተው",
     "quantity": "የሚመረት መጠን",
@@ -1110,7 +1156,12 @@
     "totalCost": "ጠቅላላ ወጪ",
     "credit": "ቅናሽ",
     "source": "ዋጋው ከ",
-    "sourceKind": { "SubAssembly": "የራሱ ዝርዝር", "Valuation": "የክምችት ዋጋ", "Estimate": "ግምት", "None": "ወጪ የለም" },
+    "sourceKind": {
+      "SubAssembly": "የራሱ ዝርዝር",
+      "Valuation": "የክምችት ዋጋ",
+      "Estimate": "ግምት",
+      "None": "ወጪ የለም"
+    },
     "makeDefault": "ነባሪ አድርግ",
     "newVersion": "አዲስ እትም",
     "deactivate": "ከሥራ ውጪ አድርግ",
@@ -1127,7 +1178,10 @@
     "lines": "መስመሮች",
     "noLines": "እስካሁን መስመር የለም፤ «መስመሮችን ለጥፍ»ን ይጠቀሙ።",
     "total": "ጠቅላላ በጀት",
-    "status": { "Draft": "ረቂቅ", "Approved": "የጸደቀ" },
+    "status": {
+      "Draft": "ረቂቅ",
+      "Approved": "የጸደቀ"
+    },
     "approvedBy": "ያጸደቀው",
     "approve": "አጽድቅ",
     "reopen": "እንደገና ክፈት",
@@ -1141,7 +1195,12 @@
     "report": "በጀትና ትክክለኛ",
     "month": "ወር",
     "wholeCompany": "መላው ድርጅት",
-    "section": { "Income": "ገቢ", "Expenses": "መደበኛ ወጪዎች", "Capital": "ካፒታል (ንብረቶች)", "Other": "ሌላ" },
+    "section": {
+      "Income": "ገቢ",
+      "Expenses": "መደበኛ ወጪዎች",
+      "Capital": "ካፒታል (ንብረቶች)",
+      "Other": "ሌላ"
+    },
     "budgetMonth": "በጀት (ወር)",
     "actualMonth": "ትክክለኛ (ወር)",
     "budgetToDate": "እስካሁን በጀት",
@@ -1159,7 +1218,12 @@
     "thisInvoice": "ይህ ደረሰኝ",
     "orderRate": "የትዕዛዝ ዋጋ",
     "ok": "ይዛመዳል",
-    "issue": { "NotOnOrder": "በትዕዛዙ ላይ የለም", "MoreThanReceived": "ከገባው በላይ", "MoreThanOrdered": "ከታዘዘው በላይ", "RateAboveOrder": "ዋጋው ከትዕዛዙ በላይ" },
+    "issue": {
+      "NotOnOrder": "በትዕዛዙ ላይ የለም",
+      "MoreThanReceived": "ከገባው በላይ",
+      "MoreThanOrdered": "ከታዘዘው በላይ",
+      "RateAboveOrder": "ዋጋው ከትዕዛዙ በላይ"
+    },
     "differs": "ይህ ደረሰኝ ከትዕዛዝ {{order}} ይለያል፦",
     "mayAccept": "ያስተካክሉት፣ ወይም ልዩነቱን ተቀብለው ያስገቡት፤ ስምዎ በደረሰኙ ላይ ይመዘገባል።",
     "askSomeone": "ያስተካክሉት፣ ወይም ልዩነቱን የመቀበል ፈቃድ ያለውን ሰው ይጠይቁ።",
@@ -1179,9 +1243,21 @@
     "start": "ይጀምራል",
     "end": "ያበቃል",
     "dueDays": "የክፍያ ቀናት",
-    "frequency": { "Monthly": "በየወሩ", "Quarterly": "በየሩብ ዓመቱ", "HalfYearly": "በየስድስት ወሩ", "Yearly": "በየዓመቱ" },
-    "calendar": { "Ethiopian": "የኢትዮጵያ ቀን አቆጣጠር", "Gregorian": "የግሪጎሪያን ቀን አቆጣጠር" },
-    "kind": { "Journal": "ጆርናል", "SalesInvoice": "የሽያጭ ደረሰኝ", "PurchaseInvoice": "የግዢ ደረሰኝ" },
+    "frequency": {
+      "Monthly": "በየወሩ",
+      "Quarterly": "በየሩብ ዓመቱ",
+      "HalfYearly": "በየስድስት ወሩ",
+      "Yearly": "በየዓመቱ"
+    },
+    "calendar": {
+      "Ethiopian": "የኢትዮጵያ ቀን አቆጣጠር",
+      "Gregorian": "የግሪጎሪያን ቀን አቆጣጠር"
+    },
+    "kind": {
+      "Journal": "ጆርናል",
+      "SalesInvoice": "የሽያጭ ደረሰኝ",
+      "PurchaseInvoice": "የግዢ ደረሰኝ"
+    },
     "schedule": "{{frequency}}፣ ቀን {{day}} ({{calendar}})",
     "scheduleLabel": "መርሐ ግብር",
     "dueBy": "እስከ",
@@ -1214,7 +1290,10 @@
     "used": "ጥቅም ላይ የዋለ ብድር",
     "total": "ያልተከፈለ ወይም በትዕዛዝ ላይ ያለ",
     "available": "የቀረ",
-    "part": { "accounting": "ያልተከፈሉ የሽያጭ ደረሰኞች", "selling": "ገና ደረሰኝ ያልተቆረጠላቸው የሽያጭ ትዕዛዞች" },
+    "part": {
+      "accounting": "ያልተከፈሉ የሽያጭ ደረሰኞች",
+      "selling": "ገና ደረሰኝ ያልተቆረጠላቸው የሽያጭ ትዕዛዞች"
+    },
     "over": "ይህ {{name}}ን ወደ {{after}} ያደርሳል፤ ከብድር ገደባቸው {{limit}} በላይ ነው (አሁን ያለባቸው ወይም በትዕዛዝ ላይ ያለ፦ {{now}})።",
     "mayOverride": "እንደ ብድር ተቆጣጣሪ አሁንም ማስገባት ይችላሉ።",
     "needsController": "ማስገባቱ ተቀባይነት አያገኝም፤ የብድር ተቆጣጣሪን ይጠይቁ።"

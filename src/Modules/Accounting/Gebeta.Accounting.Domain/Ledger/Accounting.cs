@@ -82,6 +82,7 @@ public static class EthiopianChartOfAccounts
         new("1250", "VAT Receivable (Input VAT)", RootType.Asset, false, "1000"),
         new("1260", "Withholding Tax Receivable", RootType.Asset, false, "1000"),
         new("1300", "Inventories", RootType.Asset, false, "1000"),
+        new("1350", "Work in Progress", RootType.Asset, false, "1000"),
         new(EmployeeAdvances, "Employee Advances", RootType.Asset, false, "1000"),
         new("1500", "Property, Plant and Equipment", RootType.Asset, false, "1000"),
         new("2000", "Liabilities", RootType.Liability, true, null),
@@ -104,6 +105,8 @@ public static class EthiopianChartOfAccounts
         new(InterestIncome, "Interest Income", RootType.Income, false, "4000"),
         new("5000", "Cost of Sales", RootType.Expense, false, null),
         new("5100", "Stock Adjustment", RootType.Expense, false, null),
+        new("5200", "Manufacturing Overhead Absorbed", RootType.Expense, false, null),
+        new("5300", "Production Variance", RootType.Expense, false, null),
         new("6000", "Operating Expenses", RootType.Expense, true, null),
         new("6100", "Employee Costs", RootType.Expense, true, "6000"),
         new(SalaryExpense, "Salaries and Wages", RootType.Expense, false, "6100"),
@@ -141,6 +144,9 @@ public enum JournalSource
 
     /// <summary>The value of a stock entry (perpetual inventory), requested by Stock.</summary>
     Stock,
+
+    /// <summary>Production: operating cost absorbed into work in progress, or a work order's variance, requested by Manufacturing.</summary>
+    Manufacturing,
 }
 
 /// <summary>

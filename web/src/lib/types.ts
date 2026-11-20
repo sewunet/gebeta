@@ -147,6 +147,9 @@ export type WorkOrderDto = {
   materials: { itemId: string; itemCode: string; itemName: string; uom: string; requiredQty: number; usedQty: number; rate: number; plannedAmount: number; usedAmount: number }[];
   operations: { sequence: number; name: string; workstationId: string; workstationCode: string; machines: number; plannedMinutes: number; actualMinutes: number; hourRate: number; plannedCost: number; actualCost: number }[];
   jobCards: JobCardDto[]; plannedCost: number; plannedMaterialCost: number; usedMaterialCost: number; plannedOperatingCost: number; actualOperatingCost: number;
+  stockTracked: boolean; issuedValue: number; absorbedOperatingCost: number; receivedValue: number; varianceValue: number; wipBalance: number;
+  outputs?: { itemId: string; itemCode: string; itemName: string; uom: string; expectedQty: number; kind: string; rate: number }[];
+  movements?: { kind: "Issue" | "Receipt" | "Overhead" | "Variance"; number: string; date: string; value: number; stockEntryId?: string | null }[];
 };
 export type BudgetPeriodDto = { index: number; label: string; from: string; to: string };
 export type BudgetLineDto = { accountCode: string; accountName: string; rootType: string; costCenterId?: string | null; costCenterCode?: string | null; months: number[]; annual: number };

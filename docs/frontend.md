@@ -63,6 +63,9 @@
 > **Recurring documents** (step 67): `/accounting/recurring` (due now, make drafts; all templates) and
 > `/accounting/recurring/$id`; **Repeat** on journals and invoices (`src/app/recurring.tsx`); the supplier's invoice
 > number on a draft purchase invoice.
+>
+> **Three-way match** (step 68): the Order and goods received section and "Submit, accepting the differences" on
+> purchase invoices that name an order; the billed-beyond-received warning on purchase orders.
 > Data hooks shared between screens (parties, items, warehouses, bank accounts, cashiers, orders) live in
 > `src/lib/queries.ts`; screens never import each other.
 

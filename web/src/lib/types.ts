@@ -122,6 +122,15 @@ export type RecurringRunDto = {
   asOf: string; created: { templateId: string; name: string; date: string; kind: string; documentId: string; number?: string }[];
   failed: { templateId: string; name: string; date: string; message: string }[];
 };
+export type InvoiceMatchLineDto = {
+  itemId: string; itemCode: string; orderedQty: number; orderRate: number; receivedQty: number; billedBefore: number; invoiceQty: number; invoiceRate: number;
+  againstReceipts: boolean; limit: number; issues: ("NotOnOrder" | "MoreThanReceived" | "MoreThanOrdered" | "RateAboveOrder")[];
+};
+/** A purchase invoice checked against its order and the goods received (GET /api/accounting/invoices/{id}/match). */
+export type InvoiceMatchDto = {
+  invoiceId: string; orderNumber?: string; result: "NoOrder" | "NotChecked" | "Matched" | "Differences"; problems: string[]; lines: InvoiceMatchLineDto[];
+  canAccept: boolean; acceptedBy?: string; acceptedAt?: string;
+};
 export type CreditExposureDto = { source: string; label: string; amount: number; byDocument: Record<string, number> };
 /** A customer's credit position with one more document (GET /api/core/parties/{id}/credit). */
 export type CreditCheckDto = {
@@ -220,7 +229,7 @@ export type PurchaseOrderDto = {
   id: string; number?: string; companyId: string; supplierId: string; supplierName: string; orderDate: string; requiredBy: string; status: string;
   state: "Draft" | "ToReceiveAndBill" | "ToReceive" | "ToBill" | "Completed" | "Closed" | "Cancelled";
   lines: PurchaseOrderLineDto[]; netTotal: number; percentReceived: number; percentBilled: number; remark?: string;
-  agreementId?: string; agreementNumber?: string;
+  agreementId?: string; agreementNumber?: string; billedBeyondReceived?: boolean;
 };
 export type AgreementLineDto = { itemId: string; itemCode: string; itemName: string; uom: string; rate: number; plannedQty?: number; calledQty: number; calledAmount: number; remainingQty?: number };
 export type BlanketAgreementDto = {

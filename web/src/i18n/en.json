@@ -1025,6 +1025,22 @@
     "pension": "Pension number",
     "mainDefault": "Main (default)"
   },
+  "match": {
+    "title": "Order and goods received",
+    "ordered": "Ordered",
+    "received": "Received (GRN)",
+    "billedBefore": "Billed before",
+    "thisInvoice": "This invoice",
+    "orderRate": "Order rate",
+    "ok": "Matches",
+    "issue": { "NotOnOrder": "Not on the order", "MoreThanReceived": "More than received", "MoreThanOrdered": "More than ordered", "RateAboveOrder": "Rate above the order" },
+    "differs": "This invoice differs from order {{order}}:",
+    "mayAccept": "Correct it, or submit it accepting the differences; your name is recorded on the invoice.",
+    "askSomeone": "Correct it, or ask someone allowed to accept the differences.",
+    "acceptSubmit": "Submit, accepting the differences",
+    "accepted": "Submitted with differences from the order, accepted by {{user}} on {{at}}.",
+    "orderException": "More has been billed than was received on this order (goods received note). Check the supplier invoices before paying."
+  },
   "recurring": {
     "all": "All recurring documents",
     "none": "Nothing recurs yet. Open a journal or an invoice and choose Repeat.",

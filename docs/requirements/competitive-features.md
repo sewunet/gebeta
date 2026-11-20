@@ -703,7 +703,7 @@ against the same span of FY 2018 (8 Jul – 9 Dec 2025).
 - **Effort: M.** Accounting must ask Buying through a new capability (Accounting must not depend on Buying),
   with a fallback when Buying is not installed.
 
-> **Built (step 68), API only so far.** `GET /api/accounting/invoices/{id}/match` checks a purchase invoice that
+> **Built (step 68).** `GET /api/accounting/invoices/{id}/match` checks a purchase invoice that
 > names an order: goods are billed up to what the goods received note shows (all invoices of the order together,
 > debit notes deducted), services up to what was ordered, no rate above the order's, the order's own supplier, the
 > order submitted. Buying provides the order through `IPurchaseOrderLookup` (Accounting falls back to "not
@@ -714,9 +714,15 @@ against the same span of FY 2018 (8 Jul – 9 Dec 2025).
 > `accounting.*`, so for accountants this is a deliberate confirmation, not a block.) The purchase order shows
 > `BilledBeyondReceived`.
 >
-> **Not built yet:** the web screens (a match section and a "Submit, accepting the differences" button on the
-> invoice page, and the exception on the order page); lines without an item (freight, charges) are not matched; no
-> tolerance on rates or quantities.
+> Web: a purchase invoice naming an order shows **Order and goods received** (ordered, received on the GRN, billed
+> before, this invoice, rates, and what differs); a draft with differences shows them and, for someone allowed,
+> **Submit, accepting the differences** in place of Submit; a submitted one shows who accepted them. The purchase
+> order shows a warning when more has been billed than received. English and Amharic texts; not opened in a
+> browser by the author.
+>
+> **Not built:** lines without an item (freight, charges) are not matched; no tolerance on rates or quantities; the
+> "Goods Received Note" is the stock receipt naming the order (a public body's own receiving form, e.g. Model 19,
+> is not printed yet; **VERIFY** which form the customer's stores use).
 
 ### 11. Budget vs actual report (M, value 4)
 

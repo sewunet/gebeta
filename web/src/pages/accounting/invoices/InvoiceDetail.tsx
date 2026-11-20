@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useSession } from "../../../app/context";
 import { api, post, put } from "../../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../../lib/ethiopian";
-import { can, type InvoiceDto, type PaymentDto } from "../../../lib/types";
+import { can, type InvoiceDto, type InvoiceMatchDto, type PaymentDto } from "../../../lib/types";
 import { CreditWarning } from "../../../app/credit";
 import { RepeatDialog } from "../../../app/recurring";
 import { Dialog, Fields, MessageStrip, ObjectPage, ObjectStatus } from "../../../ui/fiori";
@@ -29,8 +29,15 @@ export function InvoiceDetail() {
   const invoice = useQuery({ queryKey: ["invoice", id], queryFn: () => api<InvoiceDto>(`/api/accounting/invoices/${id}`) });
   const payments = useQuery({ queryKey: ["invoice", id, "payments"], queryFn: () => api<PaymentDto[]>(`/api/accounting/invoices/${id}/payments`) });
   const done = (message: string) => { setDialog(null); setNotice(message); refresh(); };
+  // A purchase invoice naming an order: checked against the order and the goods received note (three-way match).
+  const match = useQuery({
+    queryKey: ["invoice", id, "match"],
+    queryFn: () => api<InvoiceMatchDto>(`/api/accounting/invoices/${id}/match`),
+    enabled: invoice.data?.kind === "Purchase" && !!invoice.data.orderReference && !invoice.data.isReturn,
+  });
   const act = useMutation({
-    mutationFn: (action: "submit" | "cancel") => post<InvoiceDto>(`/api/accounting/invoices/${id}/${action}`),
+    mutationFn: (action: "submit" | "cancel" | "accept") =>
+      post<InvoiceDto>(action === "accept" ? `/api/accounting/invoices/${id}/submit?acceptMatchDifferences=true` : `/api/accounting/invoices/${id}/${action}`),
     onSuccess: (inv) => done(t(inv.status === "Cancelled" ? "inv.cancelled" : "inv.submitted", { number: inv.number })),
   });
   const pay = useMutation({ mutationFn: (body: object) => post<PaymentDto>("/api/accounting/payments", body),
@@ -88,7 +95,9 @@ export function InvoiceDetail() {
             <Link to="/accounting/invoices/new" search={{ kind: inv.kind, copy: inv.id }} className="button secondary">{t("copy.action")}</Link>}
           {!inv.isReturn && !inv.isOpening && can(me, "accounting.recurring.manage") &&
             <button className="secondary" onClick={() => setDialog("repeat")}>{t("recurring.repeat")}</button>}
-          {inv.status === "Draft" && can(me, "accounting.invoices.submit") && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
+          {inv.status === "Draft" && can(me, "accounting.invoices.submit") && (match.data?.result === "Differences"
+            ? match.data.canAccept && <button className="danger" onClick={() => act.mutate("accept")} disabled={act.isPending}>{t("match.acceptSubmit")}</button>
+            : <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>)}
           {payable && can(me, "accounting.payments.create") && <button onClick={() => setDialog("pay")}>{t(sales ? "inv.receive" : "inv.pay")}</button>}
           {payable && !inv.isOpening && can(me, "accounting.invoices.create") && <button className="secondary" onClick={() => setDialog("return")}>{t(sales ? "inv.creditNote" : "inv.debitNote")}</button>}
           {inv.withholdingReceiptNumber && <Link to="/accounting/invoices/$id/receipt" params={{ id: inv.id }} className="button secondary">{t("receipt.short")}</Link>}
@@ -99,6 +108,13 @@ export function InvoiceDetail() {
           {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
           {error && <MessageStrip tone="negative">{error.message}</MessageStrip>}
           {inv.status === "Draft" && <MessageStrip tone="critical">{t("inv.draftHint")}</MessageStrip>}
+          {match.data?.result === "Differences" && inv.status === "Draft" && (
+            <MessageStrip tone="negative">
+              {t("match.differs", { order: match.data.orderNumber })} {match.data.problems.join("; ")}.{" "}
+              {match.data.canAccept ? t("match.mayAccept") : t("match.askSomeone")}
+            </MessageStrip>
+          )}
+          {match.data?.acceptedBy && <MessageStrip tone="critical">{t("match.accepted", { user: match.data.acceptedBy, at: match.data.acceptedAt ? new Date(match.data.acceptedAt).toLocaleString(am ? "am-ET" : "en-GB") : "" })}</MessageStrip>}
           {inv.status === "Draft" && !sales && !inv.isReturn && can(me, "accounting.invoices.create") && (
             <form className="inline-form" onSubmit={(e) => { e.preventDefault(); supplierNumber.mutate(String(new FormData(e.currentTarget).get("number") ?? "").trim()); }}>
               <label>{t("inv.supplierInvoiceNumber")} <input name="number" defaultValue={inv.supplierInvoiceNumber ?? ""} key={inv.supplierInvoiceNumber ?? ""} maxLength={60} /></label>
@@ -110,6 +126,26 @@ export function InvoiceDetail() {
             <CreditWarning customerId={inv.partyId} amount={inv.payableAmount} againstOrder={inv.orderReference} />}
         </>}
         sections={[
+          ...(match.data && match.data.lines.length > 0 ? [{ id: "match", title: t("match.title"), content: (
+            <table className="table responsive">
+              <thead><tr><th>{t("acc.code")}</th><th className="num">{t("match.ordered")}</th><th className="num">{t("match.received")}</th><th className="num">{t("match.billedBefore")}</th>
+                <th className="num">{t("match.thisInvoice")}</th><th className="num">{t("match.orderRate")}</th><th className="num">{t("inv.rate")}</th><th>{t("fields.status")}</th></tr></thead>
+              <tbody>{match.data.lines.map((l) => (
+                <tr key={l.itemId}>
+                  <td data-label={t("acc.code")} className="mono">{l.itemCode}</td>
+                  <td data-label={t("match.ordered")} className="num">{l.orderedQty}</td>
+                  <td data-label={t("match.received")} className="num">{l.againstReceipts ? l.receivedQty : "—"}</td>
+                  <td data-label={t("match.billedBefore")} className="num">{l.billedBefore}</td>
+                  <td data-label={t("match.thisInvoice")} className={`num ${l.issues.some((i) => i !== "RateAboveOrder") ? "neg" : ""}`}>{l.invoiceQty}</td>
+                  <td data-label={t("match.orderRate")} className="num">{formatMoney(l.orderRate)}</td>
+                  <td data-label={t("inv.rate")} className={`num ${l.issues.includes("RateAboveOrder") ? "neg" : ""}`}>{formatMoney(l.invoiceRate)}</td>
+                  <td data-label={t("fields.status")}>{l.issues.length
+                    ? <ObjectStatus tone="negative">{l.issues.map((i) => t(`match.issue.${i}`)).join(", ")}</ObjectStatus>
+                    : <ObjectStatus tone="positive">{t("match.ok")}</ObjectStatus>}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          ) }] : []),
           { id: "general", title: t("ui.general"), content: (
             <Fields items={[
               { label: t(sales ? "inv.customer" : "inv.supplier"), value: inv.partyName },

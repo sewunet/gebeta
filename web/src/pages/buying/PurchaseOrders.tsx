@@ -228,6 +228,7 @@ export function PurchaseOrderDetail() {
         {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
         {act.isError && <MessageStrip tone="negative">{act.error.message}</MessageStrip>}
         {o.status === "Draft" && <MessageStrip tone="critical">{t("buy.draftHint")}</MessageStrip>}
+        {o.billedBeyondReceived && <MessageStrip tone="negative">{t("match.orderException")}</MessageStrip>}
       </>}
       sections={[
         { id: "lines", title: t("ui.lines"), content: (

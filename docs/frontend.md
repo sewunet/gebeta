@@ -16,7 +16,7 @@
 > **UI pattern: SAP Fiori floorplans** (chosen over Odoo and NetSuite styles; layout and interaction only, with
 > Gebeta's own colors, type and icons; no SAP fonts, icons or branding). Building blocks in `src/ui/fiori.tsx`:
 > - **Shell bar** across the top (menu, Gebeta, current app, company, user menu with language, calendar and
->   sign-out) and a **navigation menu** that opens over the page; both, and the home tiles, come from the app
+>   sign-out) and a **navigation menu** that stays docked beside the page while it scrolls on screens 1100 px and wider (☰ tucks it away; remembered in the browser) and opens over the page on narrower ones; both, and the home tiles, come from the app
 >   registry `src/app/apps.ts`.
 > - **Launchpad** home: tiles grouped by area, key tiles with a live figure (receivables, payables, VAT this
 >   month, lock date, bank accounts, employees).

@@ -9,6 +9,33 @@ import { APPS, GROUPS, type Group } from "./apps";
 import { useSession } from "./context";
 
 const FOLDED_KEY = "gebeta.menu.folded";
+const PINNED_KEY = "gebeta.menu.pinned";
+const WIDE = "(min-width: 1100px)";
+
+/** Whether the screen is wide enough to keep the menu beside the page. */
+function useWide() {
+  const [wide, setWide] = useState(() => typeof window !== "undefined" && window.matchMedia?.(WIDE).matches === true);
+  useEffect(() => {
+    const query = window.matchMedia?.(WIDE);
+    if (!query) return;
+    const change = () => setWide(query.matches);
+    query.addEventListener("change", change);
+    return () => query.removeEventListener("change", change);
+  }, []);
+  return wide;
+}
+
+/** On a wide screen the menu stays beside the page unless the user tucks it away (remembered in this browser). */
+function usePinned() {
+  const [pinned, setPinned] = useState<boolean>(() => {
+    try { return localStorage.getItem(PINNED_KEY) !== "false"; } catch { return true; }
+  });
+  const toggle = () => setPinned((p) => {
+    try { localStorage.setItem(PINNED_KEY, String(!p)); } catch { /* storage unavailable */ }
+    return !p;
+  });
+  return [pinned, toggle] as const;
+}
 
 /** The menu groups the user folded, remembered in this browser (a convenience: everything works without it). */
 function useFolded() {
@@ -25,7 +52,8 @@ function useFolded() {
 
 /**
  * Fiori-style shell: a shell bar across the top (menu, Gebeta, the current app, company, user menu) and a
- * navigation menu that opens over the page. The home page is the launchpad of tiles.
+ * navigation menu. On a wide screen the menu stays beside the page while it scrolls (☰ tucks it away or brings it back);
+ * on a narrow one it opens over the page. The home page is the launchpad of tiles.
  */
 export function Layout() {
   const { t } = useTranslation();
@@ -35,6 +63,9 @@ export function Layout() {
   const [menu, setMenu] = useState(false);
   const [userMenu, setUserMenu] = useState(false);
   const [folded, toggleGroup] = useFolded();
+  const wide = useWide();
+  const [pinned, togglePinned] = usePinned();
+  const docked = wide && pinned;
   const path = useRouterState({ select: (s) => s.location.pathname });
   const userRef = useRef<HTMLDivElement>(null);
   const installed = (m?: string) => !m || modules.some((x) => x.id === m);
@@ -50,9 +81,10 @@ export function Layout() {
   }, []);
 
   return (
-    <div className="shell">
+    <div className={`shell ${docked ? "docked" : ""}`}>
       <header className="shell-bar">
-        <button className="shell-icon" aria-label={t("shell.menu")} aria-expanded={menu} onClick={() => setMenu((m) => !m)}>☰</button>
+        <button className="shell-icon" aria-label={t("shell.menu")} aria-expanded={docked || menu}
+          onClick={() => (wide ? togglePinned() : setMenu((m) => !m))}>☰</button>
         <Link to="/" className="shell-brand">
           <img src="/gebeta-mark.svg" alt="" width={26} height={26} />
           <span>{t("app.name")}</span>
@@ -88,8 +120,8 @@ export function Layout() {
         </div>
       </header>
 
-      {menu && <div className="nav-scrim" onClick={() => setMenu(false)} />}
-      <nav className={`nav-menu ${menu ? "open" : ""}`} aria-label={t("shell.menu")} aria-hidden={!menu}>
+      {menu && !wide && <div className="nav-scrim" onClick={() => setMenu(false)} />}
+      <nav className={`nav-menu ${docked ? "docked" : menu && !wide ? "open" : ""}`} aria-label={t("shell.menu")} aria-hidden={!docked && !(menu && !wide)}>
         <Link to="/" className="nav-link" activeOptions={{ exact: true }}>{t("nav.home")}</Link>
         {GROUPS.map((g) => {
           const items = apps.filter((a) => a.group === g);

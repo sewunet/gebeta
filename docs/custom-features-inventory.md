@@ -70,9 +70,9 @@ Source: `customized_forcommon` (and `cash_management`) on the Sugar bench, Novem
 ### → Manufacturing
 | Doctype | Status |
 |---|---|
-| workstation_detail, workstation_operating_component, cost_components | ☐ |
-| maintenance_request, maintenance_department, maintenance_employee, maintenance_material_table | ☐ |
-| Override: job-card time for parallel workstations (`overrides/workorder.py`) | ☐ |
+| workstation_detail, workstation_operating_component, cost_components | ☑ Manufacturing: workstations with cost components (step 70) |
+| maintenance_request, maintenance_department, maintenance_employee, maintenance_material_table | ☑ Manufacturing: maintenance requests, departments, technicians' hours, spare parts (step 73) |
+| Override: job-card time for parallel workstations (`overrides/workorder.py`) | ☑ Manufacturing: job cards per machine with the full time per unit (step 71, regression tested) |
 
 ### → Assets
 | Doctype | Status |

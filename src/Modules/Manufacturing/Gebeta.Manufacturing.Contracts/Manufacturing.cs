@@ -21,8 +21,17 @@ public static class ManufacturingPermissions
     /// <summary>Log time on job cards and complete them (operators, shift supervisors).</summary>
     public const string JobCardsLog = "manufacturing.job-cards.log";
 
+    public const string MaintenanceRead = "manufacturing.maintenance.read";
+
+    /// <summary>Raise a maintenance request (operators, shift supervisors).</summary>
+    public const string MaintenanceRequest = "manufacturing.maintenance.request";
+
+    /// <summary>Work on requests: log technicians' hours, use spare parts, complete or cancel; keep the departments.</summary>
+    public const string MaintenanceManage = "manufacturing.maintenance.manage";
+
     public static IReadOnlyList<string> All { get; } =
-        [WorkstationsRead, WorkstationsManage, BomsRead, BomsManage, BomsSubmit, WorkOrdersRead, WorkOrdersManage, WorkOrdersSubmit, JobCardsRead, JobCardsLog];
+        [WorkstationsRead, WorkstationsManage, BomsRead, BomsManage, BomsSubmit, WorkOrdersRead, WorkOrdersManage, WorkOrdersSubmit, JobCardsRead, JobCardsLog,
+         MaintenanceRead, MaintenanceRequest, MaintenanceManage];
 }
 
 /// <param name="Kind">Electricity, Labour, Depreciation, Maintenance, Fuel or Other.</param>
@@ -97,6 +106,9 @@ public static class ProductionAccounts
     public const string WorkInProgress = "1350";
     public const string OverheadAbsorbed = "5200";
     public const string Variance = "5300";
+
+    /// <summary>Spare parts used on maintenance.</summary>
+    public const string RepairsAndMaintenance = "6500";
 }
 
 public sealed record ProductionStockLine(Guid ItemId, decimal Qty, decimal? Rate, Guid WarehouseId);
@@ -123,6 +135,10 @@ public interface IProductionStock
         CancellationToken cancellationToken);
 
     Task<ProductionStockValues> ValuesAsync(Guid companyId, string workOrderNumber, CancellationToken cancellationToken);
+
+    /// <summary>Issues items to an expense account (spare parts used on maintenance), with <paramref name="reference"/> on the stock entry.</summary>
+    Task<(ProductionStockMovement? Movement, string? Problem)> IssueToExpenseAsync(Guid companyId, string reference, DateOnly date, string accountCode,
+        IReadOnlyList<ProductionStockLine> lines, CancellationToken cancellationToken);
 }
 
 public sealed record ManufacturingJournalLine(string AccountCode, decimal Debit, decimal Credit);
@@ -130,3 +146,17 @@ public sealed record ManufacturingJournalLine(string AccountCode, decimal Debit,
 /// <summary>A production journal: operating cost absorbed into work in progress, or a closed work order's variance. Accounting posts it when installed.</summary>
 public sealed record ManufacturingJournalRequested(Guid SourceId, string SourceNumber, Guid CompanyId, DateOnly PostingDate, string Remark,
     IReadOnlyList<ManufacturingJournalLine> Lines, DateTimeOffset OccurredAt);
+
+public sealed record MaintenanceDepartmentDto(Guid Id, Guid CompanyId, string Code, string Name, bool IsActive);
+
+public sealed record MaintenanceLabourDto(Guid EmployeeId, string EmployeeName, DateOnly Date, decimal Hours, string? Note);
+
+public sealed record MaintenancePartDto(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal Value, string? StockEntryNumber, Guid? StockEntryId);
+
+/// <param name="Type">Breakdown, Preventive, Overhaul (off-crop) or Improvement.</param>
+/// <param name="Priority">Low, Normal, High or Urgent.</param>
+/// <param name="Status">Open, InProgress, Completed or Cancelled.</param>
+public sealed record MaintenanceRequestDto(Guid Id, string Number, Guid CompanyId, DateOnly RequestDate, string Type, string Priority, Guid? WorkstationId,
+    string? WorkstationCode, string Equipment, Guid? DepartmentId, string? DepartmentName, string Description, string? RequestedBy, string Status, DateTimeOffset? DownFrom,
+    DateTimeOffset? DownTo, decimal? DowntimeHours, string? CompletionNote, IReadOnlyList<MaintenanceLabourDto> Labour, IReadOnlyList<MaintenancePartDto> Parts,
+    decimal LabourHours, decimal PartsValue, bool StockTracked);

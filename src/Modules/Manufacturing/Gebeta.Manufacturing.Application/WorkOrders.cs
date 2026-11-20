@@ -41,6 +41,9 @@ public interface IProductionStockAccess
         CancellationToken cancellationToken);
 
     Task<ProductionStockValues> ValuesAsync(Guid companyId, string workOrderNumber, CancellationToken cancellationToken);
+
+    Task<(ProductionStockMovement? Movement, string? Problem)> IssueToExpenseAsync(Guid companyId, string reference, DateOnly date, string accountCode,
+        IReadOnlyList<ProductionStockLine> lines, CancellationToken cancellationToken);
 }
 
 public sealed record IssueLineInput(Guid ItemId, decimal Qty, Guid WarehouseId);

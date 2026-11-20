@@ -76,6 +76,9 @@
 > actual) and `/manufacturing/job-cards` (the shop floor; Log time takes an employee or a name, in Addis Ababa time).
 > Step 72: with Stock, the work order page has Issue materials and Receive production (instead of recording them on the
 > order) and a Work in progress section with each movement, linked to its stock entry.
+> Step 73: `/manufacturing/maintenance` (open requests, most urgent first, or all in a period; Raise a request;
+> Departments) and `/manufacturing/maintenance/$id` (log hours, use spare parts, complete with the time the machine ran
+> again).
 > Data hooks shared between screens (parties, items, warehouses, bank accounts, cashiers, orders) live in
 > `src/lib/queries.ts`; screens never import each other.
 

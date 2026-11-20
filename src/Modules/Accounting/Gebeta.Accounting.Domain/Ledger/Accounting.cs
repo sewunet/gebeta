@@ -113,6 +113,7 @@ public static class EthiopianChartOfAccounts
         new(EmployerPensionExpense, "Employer Pension Contribution", RootType.Expense, false, "6100"),
         new("6200", "Rent", RootType.Expense, false, "6000"),
         new("6300", "Utilities", RootType.Expense, false, "6000"),
+        new("6500", "Repairs and Maintenance", RootType.Expense, false, "6000"),
         new(BankCharges, "Bank Charges", RootType.Expense, false, "6000"),
         new("6900", "Other Expenses", RootType.Expense, false, "6000"),
     ];

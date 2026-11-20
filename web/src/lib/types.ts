@@ -151,6 +151,15 @@ export type WorkOrderDto = {
   outputs?: { itemId: string; itemCode: string; itemName: string; uom: string; expectedQty: number; kind: string; rate: number }[];
   movements?: { kind: "Issue" | "Receipt" | "Overhead" | "Variance"; number: string; date: string; value: number; stockEntryId?: string | null }[];
 };
+export type MaintenanceDepartmentDto = { id: string; companyId: string; code: string; name: string; isActive: boolean };
+export type MaintenanceRequestDto = {
+  id: string; number: string; companyId: string; requestDate: string; type: "Breakdown" | "Preventive" | "Overhaul" | "Improvement"; priority: "Low" | "Normal" | "High" | "Urgent";
+  workstationId?: string | null; workstationCode?: string | null; equipment: string; departmentId?: string | null; departmentName?: string | null; description: string;
+  requestedBy?: string | null; status: "Open" | "InProgress" | "Completed" | "Cancelled"; downFrom?: string | null; downTo?: string | null; downtimeHours?: number | null;
+  completionNote?: string | null; labour: { employeeId: string; employeeName: string; date: string; hours: number; note?: string | null }[];
+  parts: { itemId: string; itemCode: string; itemName: string; uom: string; qty: number; value: number; stockEntryNumber?: string | null; stockEntryId?: string | null }[];
+  labourHours: number; partsValue: number; stockTracked: boolean;
+};
 export type BudgetPeriodDto = { index: number; label: string; from: string; to: string };
 export type BudgetLineDto = { accountCode: string; accountName: string; rootType: string; costCenterId?: string | null; costCenterCode?: string | null; months: number[]; annual: number };
 export type BudgetDto = {

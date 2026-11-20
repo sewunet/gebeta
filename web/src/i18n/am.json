@@ -61,7 +61,8 @@
     "costCenters": "የወጪ ማዕከላት",
     "agreements": "የስምምነት ማዕቀፍ",
     "alerts": "ማንቂያዎች",
-    "stockReorder": "ከእንደገና ማዘዣ ደረጃ በታች"
+    "stockReorder": "ከእንደገና ማዘዣ ደረጃ በታች",
+    "maintenance": "ጥገና"
   },
   "common": {
     "company": "ኩባንያ",
@@ -583,7 +584,8 @@
     "costCenters": "እርሻ፣ ፋብሪካ፣ ዋና መሥሪያ ቤት",
     "agreements": "ከአቅራቢዎች ጋር የተስማሙ ዋጋዎችና ብዛቶች",
     "alerts": "ያለፈባቸው ደረሰኞች፣ የሚያልቁ ብድሮች፣ የሚያበቁ ውሎች",
-    "stockReorder": "እንደገና መግዛት ያለበት"
+    "stockReorder": "እንደገና መግዛት ያለበት",
+    "maintenance": "ብልሽቶችና አገልግሎት፦ ቴክኒሻኖች፣ መለዋወጫዎች፣ የቆመበት ጊዜ"
   },
   "ui": {
     "search": "ፈልግ",
@@ -1397,5 +1399,56 @@
       "buying_agreements_expiring": "የሚያበቁ ማዕቀፍ ስምምነቶች",
       "buying_agreements_nearly_exhausted": "ሊያልቁ የተቃረቡ ማዕቀፍ ስምምነቶች"
     }
+  },
+  "mr": {
+    "open": "ክፍት ጥያቄዎች",
+    "all": "ሁሉም ጥያቄዎች",
+    "show": "አሳይ",
+    "none": "የጥገና ጥያቄ የለም።",
+    "raise": "ጥያቄ አቅርብ",
+    "departments": "ክፍሎች",
+    "equipment": "ማሽን ወይም መሣሪያ",
+    "equipmentHint": "ለምሳሌ የወፍጮ 3 ማርሽ ሳጥን (ወይም የሥራ ጣቢያውን ይምረጡ)",
+    "priority": "ቅድሚያ",
+    "downtime": "የቆመበት ጊዜ",
+    "stillDown": "አሁንም ቆሟል",
+    "type": {
+      "Breakdown": "ብልሽት",
+      "Preventive": "መከላከያ",
+      "Overhaul": "ከወቅት ውጪ ጠቅላላ ጥገና",
+      "Improvement": "ማሻሻያ"
+    },
+    "priorityKind": {
+      "Low": "ዝቅተኛ",
+      "Normal": "መደበኛ",
+      "High": "ከፍተኛ",
+      "Urgent": "አስቸኳይ"
+    },
+    "status": {
+      "Open": "ክፍት",
+      "InProgress": "በሂደት ላይ",
+      "Completed": "የተጠናቀቀ",
+      "Cancelled": "የተሰረዘ"
+    },
+    "department": "የጥገና ክፍል",
+    "departmentNameHint": "ለምሳሌ የሜካኒካል ወርክሾፕ",
+    "description": "ምን ተበላሸ፣ ወይም ምን መሠራት አለበት",
+    "machineStopped": "ማሽኑ ቆሟል",
+    "downFrom": "የቆመበት",
+    "runningAgain": "እንደገና የሠራበት",
+    "logHours": "ሰዓት መዝግብ",
+    "technician": "ቴክኒሻን",
+    "technicians": "ቴክኒሻኖች",
+    "hours": "ሰዓቶች",
+    "useParts": "መለዋወጫ ተጠቀም",
+    "part": "መለዋወጫ",
+    "parts": "መለዋወጫዎች",
+    "partsHint": "ከመጋዘኑ በክምችት ዋጋው ወደ 6500 ጥገናና እድሳት ይወጣል።",
+    "partsNoStock": "ክምችት አልተጫነም፤ መጠኑ በጥያቄው ላይ ብቻ ይመዘገባል።",
+    "completionNote": "የተሠራው",
+    "labourHours": "የቴክኒሻን ሰዓቶች",
+    "partsValue": "መለዋወጫዎች",
+    "requestedBy": "ያቀረበው",
+    "stockEntry": "የክምችት ምዝገባ"
   }
 }

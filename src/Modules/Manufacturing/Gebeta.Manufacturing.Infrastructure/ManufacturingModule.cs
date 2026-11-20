@@ -2,6 +2,7 @@ using Gebeta.Application;
 using Gebeta.Manufacturing.Application;
 using Gebeta.Manufacturing.Contracts;
 using Gebeta.Manufacturing.Domain.Boms;
+using Gebeta.Manufacturing.Domain.Maintenance;
 using Gebeta.Manufacturing.Domain.Workstations;
 using Gebeta.Manufacturing.Domain.WorkOrders;
 using Gebeta.Manufacturing.Infrastructure.Persistence;
@@ -40,6 +41,7 @@ public sealed class ManufacturingModule : IErpModule
         services.AddScoped<IWorkstationRepository, WorkstationRepository>();
         services.AddScoped<IBomRepository, BomRepository>();
         services.AddScoped<IWorkOrderRepository, WorkOrderRepository>();
+        services.AddScoped<IMaintenanceRepository, MaintenanceRepository>();
         services.AddScoped<IManufacturingNumbers, ManufacturingNumbers>();
         services.AddScoped<IModuleMigrator, ManufacturingMigrator>();
         services.AddOutboxDispatcher<ManufacturingDbContext>(Id, ManufacturingDbContext.SchemaName);
@@ -75,6 +77,18 @@ public sealed class ManufacturingModule : IErpModule
         services.AddScoped<ICommandHandler<CompleteJobCardCommand, JobCardDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());
         services.AddScoped<ICommandHandler<IssueMaterialsCommand, WorkOrderDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());
         services.AddScoped<ICommandHandler<ReceiveProductionCommand, WorkOrderDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());
+
+        services.AddScoped<MaintenanceHandler>();
+        services.AddScoped<ICommandHandler<CreateDepartmentCommand, MaintenanceDepartmentDto>>(sp => sp.GetRequiredService<MaintenanceHandler>());
+        services.AddScoped<ICommandHandler<UpdateDepartmentCommand, MaintenanceDepartmentDto>>(sp => sp.GetRequiredService<MaintenanceHandler>());
+        services.AddScoped<IQueryHandler<ListDepartmentsQuery, IReadOnlyList<MaintenanceDepartmentDto>>>(sp => sp.GetRequiredService<MaintenanceHandler>());
+        services.AddScoped<ICommandHandler<CreateMaintenanceRequestCommand, MaintenanceRequestDto>>(sp => sp.GetRequiredService<MaintenanceHandler>());
+        services.AddScoped<ICommandHandler<LogMaintenanceLabourCommand, MaintenanceRequestDto>>(sp => sp.GetRequiredService<MaintenanceHandler>());
+        services.AddScoped<ICommandHandler<UseMaintenancePartsCommand, MaintenanceRequestDto>>(sp => sp.GetRequiredService<MaintenanceHandler>());
+        services.AddScoped<ICommandHandler<CompleteMaintenanceCommand, MaintenanceRequestDto>>(sp => sp.GetRequiredService<MaintenanceHandler>());
+        services.AddScoped<ICommandHandler<CancelMaintenanceCommand, MaintenanceRequestDto>>(sp => sp.GetRequiredService<MaintenanceHandler>());
+        services.AddScoped<IQueryHandler<GetMaintenanceRequestQuery, MaintenanceRequestDto>>(sp => sp.GetRequiredService<MaintenanceHandler>());
+        services.AddScoped<IQueryHandler<ListMaintenanceRequestsQuery, IReadOnlyList<MaintenanceRequestDto>>>(sp => sp.GetRequiredService<MaintenanceHandler>());
         services.AddScoped<IQueryHandler<GetJobCardQuery, JobCardDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());
         services.AddScoped<IQueryHandler<ListOpenJobCardsQuery, IReadOnlyList<JobCardDto>>>(sp => sp.GetRequiredService<WorkOrderHandler>());
     }

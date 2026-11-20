@@ -57,8 +57,22 @@ Runs alone on Core; Stock and Accounting make it much richer (see below).
 > the order (cancel the stock entry in Stock, then the order no longer agrees). **VERIFY** with the factory's
 > accountant: accounts 1350/5200/5300, and valuing molasses at a fixed rate rather than by net realisable value.
 >
-> **Next:** maintenance requests; piece-rate and overtime from job-card time in Payroll (Labour Proclamation
-> 1156/2019).
+> **Maintenance** (step 73; replaces the custom maintenance_request, maintenance_department, maintenance_employee and
+> maintenance_material_table): a **maintenance request** (`MR-<FY>-#####`, `/api/manufacturing/maintenance`) for a
+> machine (a workstation, or named), of a type (**breakdown** during the crushing season, **preventive**, the
+> **off-crop overhaul** in the rainy season, improvement) and a priority, for a **maintenance department**
+> (mechanical, electrical, instrumentation…; `/api/manufacturing/maintenance-departments`). Operators raise it
+> (`manufacturing.maintenance.request`, given to the Machine Operator role); a Maintenance Supervisor
+> (`manufacturing.maintenance.manage`) logs technicians' hours (employees, at most 24 a day each), uses **spare
+> parts** (with Stock, a stock issue from the store at its value to **6500 Repairs and Maintenance**, the request's
+> number as reference; without Stock, quantities only) and completes it. **Downtime** runs from when the machine
+> stopped to when it ran again (stored in UTC, shown in Addis Ababa time). Open requests list the most urgent first.
+>
+> **Not built:** preventive schedules that raise requests by themselves (e.g. every 500 running hours, or the
+> off-crop plan); a downtime report per machine and season; labour cost on the request (technicians are paid through
+> payroll, so their hours are not costed twice); linking to Assets (Phase 6).
+>
+> **Next:** piece-rate and overtime from job-card time in Payroll (Labour Proclamation 1156/2019).
 > **VERIFY** with the factory: units (quintal, tonne), the by-products it values (molasses, bagasse used as fuel)
 > and at what rate, and its workstation list.
 

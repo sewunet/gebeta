@@ -2,6 +2,7 @@ using Gebeta.Application;
 using Gebeta.Manufacturing.Application;
 using Gebeta.Manufacturing.Contracts;
 using Gebeta.Manufacturing.Domain.Boms;
+using Gebeta.Manufacturing.Domain.Maintenance;
 using Gebeta.Manufacturing.Domain.Workstations;
 using Gebeta.Manufacturing.Domain.WorkOrders;
 using Gebeta.Modularity;
@@ -26,6 +27,8 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
     public DbSet<Bom> Boms => Set<Bom>();
     public DbSet<WorkOrder> WorkOrders => Set<WorkOrder>();
     public DbSet<JobCard> JobCards => Set<JobCard>();
+    public DbSet<MaintenanceRequest> MaintenanceRequests => Set<MaintenanceRequest>();
+    public DbSet<MaintenanceDepartment> MaintenanceDepartments => Set<MaintenanceDepartment>();
 
     internal static void Configure(DbContextOptionsBuilder options, string connectionString) =>
         options.UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable(MigrationsHistoryTable, SchemaName))
@@ -166,6 +169,70 @@ internal sealed class WorkOrderRepository(ManufacturingDbContext db) : IWorkOrde
     public void Add(JobCard card) => db.JobCards.Add(card);
 }
 
+internal sealed class MaintenanceDepartmentConfiguration : IEntityTypeConfiguration<MaintenanceDepartment>
+{
+    public void Configure(EntityTypeBuilder<MaintenanceDepartment> builder)
+    {
+        builder.ToTable("maintenance_department");
+        builder.HasKey(d => d.Id);
+        builder.Property(d => d.Id).ValueGeneratedNever();
+        builder.HasIndex(d => new { d.CompanyId, d.Code }).IsUnique();
+        builder.Property(d => d.Code).HasMaxLength(20).IsRequired();
+        builder.Property(d => d.Name).HasMaxLength(140).IsRequired();
+        builder.Property(d => d.CreatedBy).HasMaxLength(140);
+        builder.Property(d => d.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(d => d.DomainEvents);
+    }
+}
+
+internal sealed class MaintenanceRequestConfiguration : IEntityTypeConfiguration<MaintenanceRequest>
+{
+    public void Configure(EntityTypeBuilder<MaintenanceRequest> builder)
+    {
+        builder.ToTable("maintenance_request");
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.Id).ValueGeneratedNever();
+        builder.Property(r => r.Name).HasMaxLength(60).IsRequired();
+        builder.HasIndex(r => new { r.CompanyId, r.Name }).IsUnique();
+        builder.HasIndex(r => new { r.CompanyId, r.RequestDate });
+        builder.HasIndex(r => new { r.CompanyId, r.Status });
+        builder.Property(r => r.Type).HasConversion<string>().HasMaxLength(20);
+        builder.Property(r => r.Priority).HasConversion<string>().HasMaxLength(20);
+        builder.Property(r => r.Status).HasConversion<string>().HasMaxLength(20);
+        builder.Property(r => r.Equipment).HasMaxLength(140).IsRequired();
+        builder.Property(r => r.Description).HasMaxLength(2000).IsRequired();
+        builder.Property(r => r.RequestedBy).HasMaxLength(140);
+        builder.Property(r => r.CompletionNote).HasMaxLength(2000);
+        builder.Property<List<MaintenanceLabour>>("_labour").HasColumnName("labour").IsJsonList();
+        builder.Property<List<MaintenancePart>>("_parts").HasColumnName("parts").IsJsonList();
+        builder.Ignore(r => r.Labour);
+        builder.Ignore(r => r.Parts);
+        builder.Ignore(r => r.LabourHours);
+        builder.Ignore(r => r.PartsValue);
+        builder.Ignore(r => r.DowntimeHours);
+        builder.Property(r => r.CreatedBy).HasMaxLength(140);
+        builder.Property(r => r.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(r => r.DomainEvents);
+    }
+}
+
+internal sealed class MaintenanceRepository(ManufacturingDbContext db) : IMaintenanceRepository
+{
+    public Task<MaintenanceRequest?> GetAsync(Guid id, CancellationToken cancellationToken) => db.MaintenanceRequests.FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<MaintenanceRequest>> ListAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        await db.MaintenanceRequests.AsNoTracking().Where(r => r.CompanyId == companyId && r.RequestDate >= from && r.RequestDate <= to).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public void Add(MaintenanceRequest request) => db.MaintenanceRequests.Add(request);
+
+    public async Task<IReadOnlyList<MaintenanceDepartment>> DepartmentsAsync(Guid companyId, CancellationToken cancellationToken) =>
+        await db.MaintenanceDepartments.AsNoTracking().Where(d => d.CompanyId == companyId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public Task<MaintenanceDepartment?> GetDepartmentAsync(Guid id, CancellationToken cancellationToken) => db.MaintenanceDepartments.FirstOrDefaultAsync(d => d.Id == id, cancellationToken);
+
+    public void Add(MaintenanceDepartment department) => db.MaintenanceDepartments.Add(department);
+}
+
 internal sealed class ManufacturingNumbers(ManufacturingDbContext db, DocumentNumbering numbering) : ModuleDocumentNumbers(db, numbering), IManufacturingNumbers;
 
 internal sealed class WorkstationRepository(ManufacturingDbContext db) : IWorkstationRepository
@@ -222,6 +289,11 @@ internal sealed class ManufacturingRecordPermissions(ManufacturingDbContext db) 
             return new RecordPermissions(ManufacturingPermissions.WorkOrdersRead, ManufacturingPermissions.WorkOrdersManage);
         }
 
+        if (await db.MaintenanceRequests.AsNoTracking().AnyAsync(r => r.Id == recordId && r.CompanyId == companyId, cancellationToken).ConfigureAwait(false))
+        {
+            return new RecordPermissions(ManufacturingPermissions.MaintenanceRead, ManufacturingPermissions.MaintenanceRequest);
+        }
+
         if (await db.Workstations.AsNoTracking().AnyAsync(w => w.Id == recordId && w.CompanyId == companyId, cancellationToken).ConfigureAwait(false))
         {
             return new RecordPermissions(ManufacturingPermissions.WorkstationsRead, ManufacturingPermissions.WorkstationsManage);
@@ -261,6 +333,9 @@ internal sealed class ProductionStockAccess([FromKeyedServices(ManufacturingModu
 
     public Task<ProductionStockValues> ValuesAsync(Guid companyId, string workOrderNumber, CancellationToken cancellationToken) =>
         stock.ValuesAsync(companyId, workOrderNumber, cancellationToken);
+
+    public Task<(ProductionStockMovement? Movement, string? Problem)> IssueToExpenseAsync(Guid companyId, string reference, DateOnly date, string accountCode,
+        IReadOnlyList<ProductionStockLine> lines, CancellationToken cancellationToken) => stock.IssueToExpenseAsync(companyId, reference, date, accountCode, lines, cancellationToken);
 }
 
 /// <summary>Without Stock: work orders record quantities on themselves.</summary>
@@ -274,4 +349,7 @@ internal sealed class NoProductionStock : IProductionStock
 
     public Task<ProductionStockValues> ValuesAsync(Guid companyId, string workOrderNumber, CancellationToken cancellationToken) =>
         Task.FromResult(new ProductionStockValues(0m, 0m));
+
+    public Task<(ProductionStockMovement? Movement, string? Problem)> IssueToExpenseAsync(Guid companyId, string reference, DateOnly date, string accountCode,
+        IReadOnlyList<ProductionStockLine> lines, CancellationToken cancellationToken) => Task.FromResult<(ProductionStockMovement?, string?)>((null, "Stock is not installed."));
 }

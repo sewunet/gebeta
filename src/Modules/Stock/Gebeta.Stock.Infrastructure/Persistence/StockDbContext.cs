@@ -389,6 +389,11 @@ internal sealed class StockProductionMovements(
         MoveAsync(companyId, workOrderNumber, date, StockEntryPurpose.Receipt, $"Made on {workOrderNumber}",
             lines.Select(l => new Gebeta.Stock.Application.StockEntryLineInput(l.ItemId, l.Qty, l.Rate ?? 0m, null, l.WarehouseId)).ToList(), cancellationToken);
 
+    public Task<(Gebeta.Manufacturing.Contracts.ProductionStockMovement? Movement, string? Problem)> IssueToExpenseAsync(Guid companyId, string reference, DateOnly date,
+        string accountCode, IReadOnlyList<Gebeta.Manufacturing.Contracts.ProductionStockLine> lines, CancellationToken cancellationToken) =>
+        MoveAsync(companyId, reference, date, StockEntryPurpose.Issue, $"Used on {reference}",
+            lines.Select(l => new Gebeta.Stock.Application.StockEntryLineInput(l.ItemId, l.Qty, null, l.WarehouseId, null)).ToList(), cancellationToken, accountCode);
+
     public async Task<Gebeta.Manufacturing.Contracts.ProductionStockValues> ValuesAsync(Guid companyId, string workOrderNumber, CancellationToken cancellationToken)
     {
         var entries = await stock.EntriesByReferenceAsync(companyId, workOrderNumber, Wip, cancellationToken).ConfigureAwait(false);
@@ -396,10 +401,10 @@ internal sealed class StockProductionMovements(
             entries.Where(e => e.Purpose == StockEntryPurpose.Receipt).Sum(e => e.TotalValue));
     }
 
-    private async Task<(Gebeta.Manufacturing.Contracts.ProductionStockMovement?, string?)> MoveAsync(Guid companyId, string workOrderNumber, DateOnly date,
-        StockEntryPurpose purpose, string remark, List<Gebeta.Stock.Application.StockEntryLineInput> lines, CancellationToken cancellationToken)
+    private async Task<(Gebeta.Manufacturing.Contracts.ProductionStockMovement? Movement, string? Problem)> MoveAsync(Guid companyId, string workOrderNumber, DateOnly date,
+        StockEntryPurpose purpose, string remark, List<Gebeta.Stock.Application.StockEntryLineInput> lines, CancellationToken cancellationToken, string? counterAccount = null)
     {
-        var draft = await create.Handle(new Gebeta.Stock.Application.CreateStockEntryCommand(companyId, purpose, date, lines, Wip, remark, null, workOrderNumber), cancellationToken)
+        var draft = await create.Handle(new Gebeta.Stock.Application.CreateStockEntryCommand(companyId, purpose, date, lines, counterAccount ?? Wip, remark, null, workOrderNumber), cancellationToken)
             .ConfigureAwait(false);
         if (draft.IsFailure)
         {

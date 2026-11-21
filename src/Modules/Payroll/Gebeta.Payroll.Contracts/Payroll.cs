@@ -30,8 +30,14 @@ public static class PayrollPermissions
     /// <summary>Self-service: an employee sees their own submitted payslips.</summary>
     public const string SelfRead = "payroll.self.read";
 
+    public const string OvertimeRead = "payroll.overtime.read";
+    public const string OvertimeManage = "payroll.overtime.manage";
+
+    /// <summary>Submit an overtime sheet (it is then paid with the month's slips) or cancel it.</summary>
+    public const string OvertimeSubmit = "payroll.overtime.submit";
+
     public static IReadOnlyList<string> All { get; } =
-        [CalculatorUse, TaxTablesRead, StructuresRead, StructuresManage, AssignmentsRead, AssignmentsManage, SlipsRead, SlipsCreate, SlipsSubmit, SlipsCancel,
+        [OvertimeRead, OvertimeManage, OvertimeSubmit, CalculatorUse, TaxTablesRead, StructuresRead, StructuresManage, AssignmentsRead, AssignmentsManage, SlipsRead, SlipsCreate, SlipsSubmit, SlipsCancel,
          BackPaymentsRead, BackPaymentsCreate, BackPaymentsSubmit, BackPaymentsCancel, ProfilesManage, RunsRead, RunsManage, ReportsRead, SelfRead, AdditionalRead, AdditionalManage, LoansRead, LoansManage];
 }
 
@@ -260,3 +266,25 @@ public sealed record PayrollCheckCount(string Check, string Severity, int Employ
 public sealed record PayrollChecksDto(Guid RunId, DateOnly PeriodStart, DateOnly PeriodEnd, int SlipsChecked, decimal MinimumNetSharePercent,
     IReadOnlyList<PayrollCheckCount> Counts, IReadOnlyList<PayrollCheckRow> Rows, int Errors, int Warnings, int FlaggedEmployees);
 
+
+/// <summary>A period an employee worked, from the shop floor (job-card time logs).</summary>
+public sealed record ShopFloorTime(Guid EmployeeId, DateTimeOffset From, DateTimeOffset To, string Source);
+
+/// <summary>
+/// The time employees logged on the shop floor between two moments, for overtime. Provided by Manufacturing (job-card time logs that name an employee);
+/// without it, overtime is entered by hand.
+/// </summary>
+public interface IShopFloorTimeLookup
+{
+    Task<IReadOnlyList<ShopFloorTime>> TimeAsync(Guid companyId, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken);
+}
+
+/// <param name="Kind">Day (× 1.5), Night (× 1.75), RestDay (× 2) or Holiday (× 2.5).</param>
+public sealed record OvertimeLineDto(Guid EmployeeId, string EmployeeNumber, string EmployeeName, DateOnly Date, string Kind, decimal Hours, decimal HourlyRate, decimal Multiplier,
+    decimal Amount, string? Source);
+
+/// <summary>Hours above the legal limits (Proclamation 1156/2019 Art. 67): per day, or per week from <paramref name="Date"/> (a Monday) when <paramref name="Weekly"/>.</summary>
+public sealed record OvertimeWarningDto(Guid EmployeeId, string EmployeeName, DateOnly Date, decimal Hours, bool Weekly);
+
+public sealed record OvertimeSheetDto(Guid Id, string? Number, Guid CompanyId, DateOnly PayrollDate, string Status, string? Remark, IReadOnlyList<OvertimeLineDto> Lines, decimal Total,
+    decimal TotalHours, IReadOnlyList<OvertimeWarningDto> Warnings, Guid? AdditionalSalaryId, string? AdditionalSalaryNumber);

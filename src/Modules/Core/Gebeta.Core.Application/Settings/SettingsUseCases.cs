@@ -166,3 +166,19 @@ public sealed class HolidayHandler(IHolidayRepository holidays, ICompanyAccess a
     private static HolidayDto ToDto(DateOnly date, string name, string? amharic, string kind, Guid? companyId) =>
         new(date, EthiopianDate.FromGregorian(date).ToString(), name, amharic, kind, companyId);
 }
+
+/// <summary>The holidays other modules count (overtime, leave): computed fixed and movable ones, and those entered for everyone or for the company.</summary>
+public sealed class HolidayCalendar(IHolidayRepository holidays) : IHolidayCalendar
+{
+    public async Task<IReadOnlySet<DateOnly>> HolidaysAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken)
+    {
+        var set = new HashSet<DateOnly>();
+        for (var year = from.Year; year <= to.Year; year++)
+        {
+            set.UnionWith(EthiopianHolidays.ForGregorianYear(year).Select(h => h.Date).Where(d => d >= from && d <= to));
+        }
+
+        set.UnionWith((await holidays.ListAsync(from, to, companyId, cancellationToken).ConfigureAwait(false)).Select(h => h.Date));
+        return set;
+    }
+}

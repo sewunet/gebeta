@@ -434,3 +434,54 @@ internal sealed class PayrollProfileRepository(PayrollDbContext db) : IPayrollPr
 
     public void Add(EmployeePayrollProfile profile) => db.Profiles.Add(profile);
 }
+
+internal sealed class OvertimeSheetConfiguration : IEntityTypeConfiguration<Gebeta.Payroll.Domain.Overtime.OvertimeSheet>
+{
+    public void Configure(EntityTypeBuilder<Gebeta.Payroll.Domain.Overtime.OvertimeSheet> builder)
+    {
+        builder.ToTable("overtime_sheet");
+        builder.HasKey(s => s.Id);
+        builder.Property(s => s.Id).ValueGeneratedNever();
+        builder.Property(s => s.Name).HasMaxLength(60);
+        builder.HasIndex(s => new { s.CompanyId, s.Name }).IsUnique();
+        builder.HasIndex(s => new { s.CompanyId, s.PostingDate });
+        builder.Property(s => s.DocStatus).HasConversion<string>().HasMaxLength(20);
+        builder.Property(s => s.Remark).HasMaxLength(500);
+        builder.Property(s => s.AdditionalSalaryNumber).HasMaxLength(60);
+        builder.Property<List<Gebeta.Payroll.Domain.Overtime.OvertimeLine>>("_lines").HasColumnName("lines").IsJsonList();
+        builder.Ignore(s => s.Lines);
+        builder.Ignore(s => s.Total);
+        builder.Ignore(s => s.DocumentType);
+        builder.Property(s => s.CreatedBy).HasMaxLength(140);
+        builder.Property(s => s.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(s => s.DomainEvents);
+    }
+}
+
+internal sealed class OvertimeRepository(PayrollDbContext db) : Gebeta.Payroll.Domain.Overtime.IOvertimeRepository
+{
+    public Task<Gebeta.Payroll.Domain.Overtime.OvertimeSheet?> GetAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Set<Gebeta.Payroll.Domain.Overtime.OvertimeSheet>().FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<Gebeta.Payroll.Domain.Overtime.OvertimeSheet>> ListAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        await db.Set<Gebeta.Payroll.Domain.Overtime.OvertimeSheet>().AsNoTracking().Where(s => s.CompanyId == companyId && s.PostingDate >= from && s.PostingDate <= to)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public void Add(Gebeta.Payroll.Domain.Overtime.OvertimeSheet sheet) => db.Set<Gebeta.Payroll.Domain.Overtime.OvertimeSheet>().Add(sheet);
+}
+
+/// <summary>Shop-floor time through the capability Manufacturing provides (or the fallback below).</summary>
+internal sealed class ShopFloorTimeAccess([FromKeyedServices(PayrollModule.Id)] IShopFloorTimeLookup lookup) : IShopFloorTime
+{
+    public bool Available => lookup is not NoShopFloorTime;
+
+    public Task<IReadOnlyList<ShopFloorTime>> TimeAsync(Guid companyId, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
+        lookup.TimeAsync(companyId, from, to, cancellationToken);
+}
+
+/// <summary>Without Manufacturing: no shop-floor time; overtime is entered by hand.</summary>
+internal sealed class NoShopFloorTime : IShopFloorTimeLookup
+{
+    public Task<IReadOnlyList<ShopFloorTime>> TimeAsync(Guid companyId, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ShopFloorTime>>([]);
+}

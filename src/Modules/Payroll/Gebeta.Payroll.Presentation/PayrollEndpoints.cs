@@ -117,7 +117,35 @@ public static class PayrollEndpoints
             .RequirePermission(PayrollPermissions.SlipsCancel);
 
         MapBackPayments(endpoints);
+        MapOvertime(endpoints);
         RunAndReportEndpoints.Map(endpoints);
+    }
+
+    public static void MapOvertime(IEndpointRouteBuilder endpoints)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        var ot = endpoints.MapGroup("/api/payroll/overtime").WithTags("Payroll: Overtime");
+        ot.MapGet("/", async (Guid companyId, DateOnly from, DateOnly to, IQueryHandler<ListOvertimeSheetsQuery, IReadOnlyList<OvertimeSheetDto>> h, CancellationToken ct) =>
+                (await h.Handle(new ListOvertimeSheetsQuery(companyId, from, to), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListOvertimeSheets").RequirePermission(PayrollPermissions.OvertimeRead);
+        ot.MapGet("/suggest", async (Guid companyId, DateOnly from, DateOnly to, IQueryHandler<SuggestOvertimeQuery, IReadOnlyList<OvertimeLineDto>> h, CancellationToken ct) =>
+                (await h.Handle(new SuggestOvertimeQuery(companyId, from, to), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("SuggestOvertime").RequirePermission(PayrollPermissions.OvertimeManage);
+        ot.MapGet("/{id:guid}", async (Guid id, IQueryHandler<GetOvertimeSheetQuery, OvertimeSheetDto> h, CancellationToken ct) =>
+                (await h.Handle(new GetOvertimeSheetQuery(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("GetOvertimeSheet").RequirePermission(PayrollPermissions.OvertimeRead);
+        ot.MapPost("/", async (CreateOvertimeSheetCommand command, ICommandHandler<CreateOvertimeSheetCommand, OvertimeSheetDto> h, CancellationToken ct) =>
+                Created(await h.Handle(command, ct).ConfigureAwait(false), r => $"/api/payroll/overtime/{r.Id}"))
+            .WithName("CreateOvertimeSheet").RequirePermission(PayrollPermissions.OvertimeManage);
+        ot.MapPut("/{id:guid}", async (Guid id, OvertimeBody body, ICommandHandler<UpdateOvertimeSheetCommand, OvertimeSheetDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateOvertimeSheetCommand(id, body.PayrollDate, body.Lines ?? [], body.Remark), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateOvertimeSheet").RequirePermission(PayrollPermissions.OvertimeManage);
+        ot.MapPost("/{id:guid}/submit", async (Guid id, ICommandHandler<SubmitOvertimeSheetCommand, OvertimeSheetDto> h, CancellationToken ct) =>
+                (await h.Handle(new SubmitOvertimeSheetCommand(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("SubmitOvertimeSheet").RequirePermission(PayrollPermissions.OvertimeSubmit);
+        ot.MapPost("/{id:guid}/cancel", async (Guid id, ICommandHandler<CancelOvertimeSheetCommand, OvertimeSheetDto> h, CancellationToken ct) =>
+                (await h.Handle(new CancelOvertimeSheetCommand(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("CancelOvertimeSheet").RequirePermission(PayrollPermissions.OvertimeSubmit);
     }
 
     public static void MapBackPayments(IEndpointRouteBuilder endpoints)
@@ -158,3 +186,4 @@ public static class PayrollEndpoints
 /// <summary>Body of a loan settlement: the date, and the receipt or order reference.</summary>
 public sealed record SettleLoanBody(DateOnly Date, string? Reference);
 
+public sealed record OvertimeBody(DateOnly PayrollDate, IReadOnlyList<OvertimeLineInput>? Lines, string? Remark);

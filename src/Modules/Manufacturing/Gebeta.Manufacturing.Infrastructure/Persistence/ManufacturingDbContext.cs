@@ -353,3 +353,17 @@ internal sealed class NoProductionStock : IProductionStock
     public Task<(ProductionStockMovement? Movement, string? Problem)> IssueToExpenseAsync(Guid companyId, string reference, DateOnly date, string accountCode,
         IReadOnlyList<ProductionStockLine> lines, CancellationToken cancellationToken) => Task.FromResult<(ProductionStockMovement?, string?)>((null, "Stock is not installed."));
 }
+
+/// <summary>Employees' time on job cards, for Payroll's overtime: each time log that names an employee, overlapping the period asked for.</summary>
+internal sealed class JobCardShopFloorTime(ManufacturingDbContext db) : Gebeta.Payroll.Contracts.IShopFloorTimeLookup
+{
+    public async Task<IReadOnlyList<Gebeta.Payroll.Contracts.ShopFloorTime>> TimeAsync(Guid companyId, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
+    {
+        // Time logs live inside each card; cards made more than a year before the period cannot hold time in it.
+        var since = from.ToUniversalTime().AddYears(-1); // the database compares in UTC
+        var cards = await db.JobCards.AsNoTracking().Where(c => c.CompanyId == companyId && c.CreatedAt >= since).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return cards.SelectMany(c => c.TimeLogs.Where(l => l.EmployeeId is not null && l.From < to && l.To > from)
+                .Select(l => new Gebeta.Payroll.Contracts.ShopFloorTime(l.EmployeeId!.Value, l.From, l.To, c.Name)))
+            .OrderBy(t => t.From).ToList();
+    }
+}

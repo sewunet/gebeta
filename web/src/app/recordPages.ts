@@ -12,6 +12,7 @@ export const RECORD_PAGE: Record<string, string> = {
   WorkOrder: "/manufacturing/work-orders/$id",
   MaintenanceRequest: "/manufacturing/maintenance/$id",
   SalaryBackPayment: "/payroll/back-payments/$id",
+  OvertimeSheet: "/payroll/overtime/$id",
   SalarySlip: "/payroll/slips/$id",
   EmployeeLoan: "/payroll/loans/$id",
   AdditionalSalary: "/payroll/additional-salary/$id",

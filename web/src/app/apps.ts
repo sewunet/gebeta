@@ -62,6 +62,7 @@ export const APPS: AppEntry[] = [
   { id: "slips", group: "payroll", path: "/payroll/slips", title: "nav.salarySlips", subtitle: "tiles.slips", permission: "payroll.salary-slips.read", module: "payroll" },
   { id: "loans", group: "payroll", path: "/payroll/loans", title: "nav.loans", subtitle: "tiles.loans", permission: "payroll.loans.read", module: "payroll" },
   { id: "additional-salary", group: "payroll", path: "/payroll/additional-salary", title: "nav.additionalSalary", subtitle: "tiles.additionalSalary", permission: "payroll.additional-salary.read", module: "payroll" },
+  { id: "overtime", group: "payroll", path: "/payroll/overtime", title: "nav.overtime", subtitle: "tiles.overtime", permission: "payroll.overtime.read", module: "payroll" },
   { id: "back-payments", group: "payroll", path: "/payroll/back-payments", title: "nav.backPayments", subtitle: "tiles.backPayments", permission: "payroll.back-payments.read", module: "payroll" },
   { id: "structures", group: "payroll", path: "/payroll/structures", title: "nav.salaryStructures", subtitle: "tiles.structures", permission: "payroll.structures.read", module: "payroll" },
   { id: "tax-tables", group: "payroll", path: "/payroll/tax-tables", title: "nav.taxTables", subtitle: "tiles.taxTables", permission: "payroll.structures.read", module: "payroll" },

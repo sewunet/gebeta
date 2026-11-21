@@ -68,3 +68,11 @@ public interface ICostCenterDirectory
     Task<IReadOnlyList<CostCenterInfo>> ListAsync(Guid companyId, CancellationToken cancellationToken);
 }
 
+
+/// <summary>
+/// Public holidays (fixed, Orthodox Easter, and the Islamic ones announced each year) and the company's own days off, between two dates. Provided by Core.
+/// </summary>
+public interface IHolidayCalendar
+{
+    Task<IReadOnlySet<DateOnly>> HolidaysAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
+}

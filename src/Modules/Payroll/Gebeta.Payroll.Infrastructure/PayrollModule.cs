@@ -23,7 +23,7 @@ public sealed class PayrollModule : IErpModule
 
     public ModuleInfo Info { get; } = new(Id, "Payroll", new Version(0, 2, 0));
     public IReadOnlyList<string> Requires { get; } = [ModuleLoader.CoreModuleId];
-    public IReadOnlyList<string> Enhances { get; } = ["hr", "accounting", "cash"];
+    public IReadOnlyList<string> Enhances { get; } = ["hr", "accounting", "cash", "manufacturing"];
 
     public void Register(ModuleRegistrationContext context)
     {
@@ -56,7 +56,18 @@ public sealed class PayrollModule : IErpModule
         services.AddOutboxDispatcher<PayrollDbContext>(Id, PayrollDbContext.SchemaName);
 
         // Payment days: HR provides them from attendance when installed; otherwise joining/leaving dates.
-        context.Capabilities.UseWithFallback<IPaymentDaysProvider, NoAttendanceData>();
+        context.Capabilities.UseWithFallback<IPaymentDaysProvider, NoAttendanceData>()
+            .UseWithFallback<IShopFloorTimeLookup, NoShopFloorTime>();
+        services.AddScoped<IShopFloorTime, ShopFloorTimeAccess>();
+        services.AddScoped<Gebeta.Payroll.Domain.Overtime.IOvertimeRepository, OvertimeRepository>();
+        services.AddScoped<OvertimeHandler>();
+        services.AddScoped<ICommandHandler<CreateOvertimeSheetCommand, OvertimeSheetDto>>(sp => sp.GetRequiredService<OvertimeHandler>());
+        services.AddScoped<ICommandHandler<UpdateOvertimeSheetCommand, OvertimeSheetDto>>(sp => sp.GetRequiredService<OvertimeHandler>());
+        services.AddScoped<ICommandHandler<SubmitOvertimeSheetCommand, OvertimeSheetDto>>(sp => sp.GetRequiredService<OvertimeHandler>());
+        services.AddScoped<ICommandHandler<CancelOvertimeSheetCommand, OvertimeSheetDto>>(sp => sp.GetRequiredService<OvertimeHandler>());
+        services.AddScoped<IQueryHandler<GetOvertimeSheetQuery, OvertimeSheetDto>>(sp => sp.GetRequiredService<OvertimeHandler>());
+        services.AddScoped<IQueryHandler<ListOvertimeSheetsQuery, IReadOnlyList<OvertimeSheetDto>>>(sp => sp.GetRequiredService<OvertimeHandler>());
+        services.AddScoped<IQueryHandler<SuggestOvertimeQuery, IReadOnlyList<OvertimeLineDto>>>(sp => sp.GetRequiredService<OvertimeHandler>());
         services.AddScoped<IPayrollPaymentDays, PayrollPaymentDays>();
 
         services.AddScoped<IQueryHandler<CalculateSalaryQuery, SalaryCalculationDto>, CalculateSalaryHandler>();

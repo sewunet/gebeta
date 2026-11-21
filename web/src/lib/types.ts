@@ -175,6 +175,12 @@ export type NamingSeriesDto = { id: string; companyId: string; documentType: str
 export type HolidayDto = { date: string; ethiopianDate: string; name: string; amharicName?: string | null; kind: string; companyId?: string | null };
 export type CashSettingsDto = { companyId: string; enableAutoRequest: boolean; minimumBalance: number; targetBalance: number; defaultCashAccountCode: string; defaultSourceAccountCode: string };
 export type LeaveRuleDto = { type: string; isPaid: boolean; counting: string; maximumDays?: number | null; usesBalance: boolean; legalBasis: string };
+export type OvertimeKind = "Day" | "Night" | "RestDay" | "Holiday";
+export type OvertimeLineDto = { employeeId: string; employeeNumber: string; employeeName: string; date: string; kind: OvertimeKind; hours: number; hourlyRate: number; multiplier: number; amount: number; source?: string | null };
+export type OvertimeSheetDto = {
+  id: string; number?: string; companyId: string; payrollDate: string; status: string; remark?: string | null; lines: OvertimeLineDto[]; total: number; totalHours: number;
+  warnings: { employeeId: string; employeeName: string; date: string; hours: number; weekly: boolean }[]; additionalSalaryId?: string | null; additionalSalaryNumber?: string | null;
+};
 export type BudgetPeriodDto = { index: number; label: string; from: string; to: string };
 export type BudgetLineDto = { accountCode: string; accountName: string; rootType: string; costCenterId?: string | null; costCenterCode?: string | null; months: number[]; annual: number };
 export type BudgetDto = {

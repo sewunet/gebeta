@@ -53,7 +53,7 @@ configuration.
 | Pension (private) | Employee **7%**, employer **11%** of basic salary (Private Organization Employees' Pension Proclamation 1268/2022). | Planned (Payroll) |
 | Pension (public servants) | Employee 7%, employer 11% (Proclamation 1267/2022); different rates for military and police. | Planned; military/police **verify** |
 | Working hours | 8 hours a day, 48 a week (Labour Proclamation 1156/2019). | Planned (HR) |
-| Overtime | ×1.5 normal day work (6:00–22:00), ×1.75 night (22:00–6:00), ×2 weekly rest day, ×2.5 public holiday. | Planned (HR/Payroll) |
+| Overtime | ×1.5 normal day work (6:00–22:00), ×1.75 night (22:00–6:00), ×2 weekly rest day, ×2.5 public holiday (Proclamation 1156/2019 Art. 68). Normal hours 8 a day (Art. 61). Limits flagged at 4 h a day and 12 h a week (Art. 67: **verify**). Hourly rate = monthly base ÷ 208 (`Payroll:OvertimeHoursPerMonth`; **verify** the divisor the company uses). | Built (step 74, Payroll overtime sheets) |
 | Annual leave | 16 working days for the first year of service, plus 1 day for every additional 2 years. Leave ledger with accrual and expiry rules. | Planned (HR) |
 | Maternity leave | 30 days before and 90 days after confinement, paid (120 days). | Planned (HR); **verify** |
 | Paternity leave | 3 working days, paid. | Planned (HR) |

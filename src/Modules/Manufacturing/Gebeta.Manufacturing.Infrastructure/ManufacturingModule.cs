@@ -25,7 +25,7 @@ public sealed class ManufacturingModule : IErpModule
 
     public ModuleInfo Info { get; } = new(Id, "Manufacturing", new Version(0, 1, 0));
     public IReadOnlyList<string> Requires { get; } = [ModuleLoader.CoreModuleId];
-    public IReadOnlyList<string> Enhances { get; } = ["stock", "accounting"];
+    public IReadOnlyList<string> Enhances { get; } = ["stock", "accounting", "payroll"];
 
     public void Register(ModuleRegistrationContext context)
     {
@@ -46,7 +46,8 @@ public sealed class ManufacturingModule : IErpModule
         services.AddScoped<IModuleMigrator, ManufacturingMigrator>();
         services.AddOutboxDispatcher<ManufacturingDbContext>(Id, ManufacturingDbContext.SchemaName);
         context.Capabilities.UseWithFallback<IItemCostLookup, NoItemCosts>()
-            .UseWithFallback<IProductionStock, NoProductionStock>();
+            .UseWithFallback<IProductionStock, NoProductionStock>()
+            .Provide<Gebeta.Payroll.Contracts.IShopFloorTimeLookup, JobCardShopFloorTime>();
         services.AddScoped<IProductionStockAccess, ProductionStockAccess>();
         services.AddScoped<IItemCosts, ItemCosts>();
 

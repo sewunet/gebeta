@@ -173,3 +173,23 @@ included. Each row is *Changed*, *New*, *Missing* or *Same*.
 - **No block:** it is a warning, and submitting is never blocked.
 - **Reads:** everything is read in batches, never one query per employee.
 
+
+## Overtime (step 74)
+
+An **overtime sheet** (`OT-<FY>-#####`, `/api/payroll/overtime`) holds hours per employee, day and kind: **day**
+(× 1.5, 6:00–22:00), **night** (× 1.75, 22:00–6:00), **rest day** (× 2, Sunday) and **public holiday** (× 2.5), the
+rates of Labour Proclamation 1156/2019 Art. 68. Each line is priced at the employee's hourly rate on that day: the base
+salary of the assignment in force ÷ `Payroll:OvertimeHoursPerMonth` (208 by default; **verify**). Submitting it creates
+and submits a taxable **Overtime** (`OT`) additional salary for the payroll month, so the slip taxes it and pensions see
+it; cancelling the sheet cancels that (refused once a slip pays it). Days over 4 hours and weeks over 12 (Art. 67;
+**verify**) are flagged, not refused.
+
+**From the shop floor**: `GET /overtime/suggest?companyId&from&to` takes the job-card time logs that name an employee
+(Manufacturing provides `IShopFloorTimeLookup`; without it, hours are entered by hand) in Addis Ababa time and works out
+overtime: on a working day the hours after the first 8 (a night shift is normal work; only its hours beyond 8 count),
+the part between 22:00 and 6:00 at the night rate; every hour on Sunday or a public holiday (Core's `IHolidayCalendar`:
+fixed, Orthodox Easter, announced and company days). The suggestion is not saved; it fills a sheet to check and edit.
+
+**Not built:** overtime from HR attendance (clock-in times); piece-rate pay from job-card quantities; a night-shift
+allowance (not overtime, and not in the Proclamation); HR's leave counting still uses only the computed holidays, not
+the announced ones `IHolidayCalendar` now offers.

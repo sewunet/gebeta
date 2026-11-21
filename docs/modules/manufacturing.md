@@ -72,7 +72,10 @@ Runs alone on Core; Stock and Accounting make it much richer (see below).
 > off-crop plan); a downtime report per machine and season; labour cost on the request (technicians are paid through
 > payroll, so their hours are not costed twice); linking to Assets (Phase 6).
 >
-> **Next:** piece-rate and overtime from job-card time in Payroll (Labour Proclamation 1156/2019).
+> **Overtime from job cards** (step 74): Manufacturing provides employees' job-card time to Payroll, which works out
+> overtime at the Proclamation's rates (docs/modules/payroll.md, "Overtime").
+>
+> **Next:** piece-rate pay from job-card quantities; preventive maintenance schedules.
 > **VERIFY** with the factory: units (quintal, tonne), the by-products it values (molasses, bagasse used as fuel)
 > and at what rate, and its workstation list.
 

@@ -30,6 +30,12 @@ public sealed class PayrollOptions
 
     /// <summary>The payroll comparison flags an employee whose net pay changes by more than this, in percent.</summary>
     public decimal ComparisonThresholdPercent { get; set; } = 10m;
+
+    /// <summary>
+    /// Overtime: an hour of salary is the monthly base divided by this (208 = 48 hours a week × 52 weeks ÷ 12). **VERIFY** the divisor the company uses
+    /// (some use 26 days × 8 hours, or 30 × 8).
+    /// </summary>
+    public decimal OvertimeHoursPerMonth { get; set; } = 208m;
 }
 
 /// <param name="AssignmentId">The revised salary structure assignment (the new salary).</param>

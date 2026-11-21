@@ -343,3 +343,100 @@ public sealed class MaintenancePlan : Entity, IAudited
         }
     }
 }
+
+/// <summary>One machine's downtime in a period.</summary>
+/// <param name="StillDown">Requests whose machine had not run again by the end of the period (counted to the end).</param>
+public sealed record MachineDowntime(Guid? WorkstationId, string Equipment, int Breakdowns, decimal BreakdownHours, decimal PlannedHours, decimal RunningHours, int Requests,
+    decimal LabourHours, decimal PartsValue, int StillDown)
+{
+    public decimal DowntimeHours => BreakdownHours + PlannedHours;
+
+    /// <summary>Mean time to repair: breakdown hours per breakdown.</summary>
+    public decimal? Mttr => Breakdowns > 0 ? Math.Round(BreakdownHours / Breakdowns, 2) : null;
+
+    /// <summary>Mean time between failures: running hours (job-card time) per breakdown.</summary>
+    public decimal? Mtbf => Breakdowns > 0 && RunningHours > 0m ? Math.Round(RunningHours / Breakdowns, 2) : null;
+
+    /// <summary>Running hours as a share of running plus breakdown hours (planned stops are not counted against it).</summary>
+    public decimal? Availability => RunningHours + BreakdownHours > 0m && RunningHours > 0m ? Math.Round(RunningHours / (RunningHours + BreakdownHours), 4) : null;
+}
+
+/// <summary>
+/// Downtime per machine over a period (a month, the crushing season, the fiscal year): stops clipped to the period, breakdowns apart from planned work
+/// (preventive, overhaul, improvement), with the running hours from job cards for MTBF and availability. Labour and parts count for requests dated in the period.
+/// </summary>
+public static class DowntimeAnalysis
+{
+    public static IReadOnlyList<MachineDowntime> Build(IEnumerable<MaintenanceRequest> requests, IReadOnlyDictionary<Guid, decimal> runningHours,
+        IReadOnlyDictionary<Guid, string> machineNames, DateTimeOffset from, DateTimeOffset to, DateOnly firstDay, DateOnly lastDay)
+    {
+        ArgumentNullException.ThrowIfNull(requests);
+        ArgumentNullException.ThrowIfNull(runningHours);
+        ArgumentNullException.ThrowIfNull(machineNames);
+        var rows = new Dictionary<string, Acc>(StringComparer.OrdinalIgnoreCase);
+        foreach (var r in requests.Where(r => r.Status != MaintenanceStatus.Cancelled))
+        {
+            var key = r.WorkstationId?.ToString() ?? r.Equipment.Trim();
+            if (!rows.TryGetValue(key, out var row))
+            {
+                var name = r.WorkstationId is { } ws && machineNames.TryGetValue(ws, out var n) ? n : r.Equipment;
+                rows[key] = row = new Acc(r.WorkstationId, name);
+            }
+
+            if (r.DownFrom is { } down && down < to && (r.DownTo ?? to) > from)
+            {
+                var up = r.DownTo ?? to; // not running again yet: down to the end of the period
+                var hours = Math.Max(0, ((up < to ? up : to) - (down > from ? down : from)).TotalHours);
+                if (r.Type == MaintenanceType.Breakdown)
+                {
+                    row.Breakdown += hours;
+                    if (down >= from)
+                    {
+                        row.Breakdowns++;
+                    }
+                }
+                else
+                {
+                    row.Planned += hours;
+                }
+
+                if (r.DownTo is null || r.DownTo > to)
+                {
+                    row.StillDown++;
+                }
+            }
+
+            if (r.RequestDate >= firstDay && r.RequestDate <= lastDay)
+            {
+                row.Requests++;
+                row.Labour += r.LabourHours;
+                row.Parts += r.PartsValue;
+            }
+        }
+
+        // Machines that ran without any request still show, with their running hours.
+        foreach (var (ws, _) in runningHours.Where(kv => kv.Value > 0m && !rows.ContainsKey(kv.Key.ToString())))
+        {
+            rows[ws.ToString()] = new Acc(ws, machineNames.GetValueOrDefault(ws, "?"));
+        }
+
+        return rows.Values
+            .Where(r => r.Requests > 0 || r.Breakdown > 0 || r.Planned > 0 || r.StillDown > 0 || (r.Ws is { } w && runningHours.GetValueOrDefault(w) > 0m))
+            .Select(r => new MachineDowntime(r.Ws, r.Name, r.Breakdowns, Math.Round((decimal)r.Breakdown, 2), Math.Round((decimal)r.Planned, 2),
+                r.Ws is { } w ? runningHours.GetValueOrDefault(w) : 0m, r.Requests, r.Labour, r.Parts, r.StillDown))
+            .OrderByDescending(r => r.BreakdownHours).ThenByDescending(r => r.PlannedHours).ThenBy(r => r.Equipment, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private sealed class Acc(Guid? ws, string name)
+    {
+        public Guid? Ws { get; } = ws;
+        public string Name { get; } = name;
+        public int Breakdowns { get; set; }
+        public double Breakdown { get; set; }
+        public double Planned { get; set; }
+        public int Requests { get; set; }
+        public decimal Labour { get; set; }
+        public decimal Parts { get; set; }
+        public int StillDown { get; set; }
+    }
+}

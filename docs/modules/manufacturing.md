@@ -74,8 +74,17 @@ Runs alone on Core; Stock and Accounting make it much richer (see below).
 > their progress; **Raise due requests** makes one maintenance request per due plan (one open request per plan at a
 > time), and completing that request restarts the count from when it was completed.
 >
+> **Downtime report** (step 77, `GET /api/manufacturing/reports/downtime?companyId&from&to`, at most a year): per
+> machine (workstation, or the equipment named on requests), the stops from maintenance requests clipped to the period,
+> **breakdown** hours apart from **planned** ones (preventive, overhaul, improvement); a machine not running again is
+> counted to the end of the period and flagged. With job-card **running hours**: MTTR (breakdown hours per breakdown),
+> MTBF (running hours per breakdown) and availability (running ÷ running + breakdown hours; planned stops do not count
+> against it). Labour hours and spare-parts value of requests dated in the period. The screen offers the Ethiopian month
+> and the fiscal year (Hamle 1 – Sene 30); the crushing season is chosen by its dates.
+>
 > **Not built:** plans raising requests by themselves on a schedule (they are raised from the list); running hours
-> from a machine counter rather than job-card time; a downtime report per machine and season; labour cost on the request (technicians are paid through
+> from a machine counter rather than job-card time; a named crushing season per company; lost production (tonnes not
+> crushed) per stop; labour cost on the request (technicians are paid through
 > payroll, so their hours are not costed twice); linking to Assets (Phase 6).
 >
 > **Overtime from job cards** (step 74): Manufacturing provides employees' job-card time to Payroll, which works out

@@ -88,3 +88,49 @@ public class MaintenancePlanTests
         Assert.True(overhaul.Status(Start.AddDays(365), 0m).Due);
     }
 }
+
+public class DowntimeAnalysisTests
+{
+    private static readonly TimeSpan Addis = TimeSpan.FromHours(3);
+    private static readonly Guid Mill = Guid.CreateVersion7();
+    private static readonly DateTimeOffset From = new(2026, 11, 1, 0, 0, 0, Addis);
+    private static readonly DateTimeOffset To = new(2026, 12, 1, 0, 0, 0, Addis);
+
+    private static MaintenanceRequest Stop(MaintenanceType type, DateTimeOffset down, DateTimeOffset? up, Guid? ws = null, string equipment = "Mill 1")
+    {
+        var r = MaintenanceRequest.Create(Guid.CreateVersion7(), "MR", DateOnly.FromDateTime(down.DateTime), type, MaintenancePriority.High, ws, equipment, null, "Stopped", null, down);
+        if (up is not null)
+        {
+            r.Complete(up, null);
+        }
+
+        return r;
+    }
+
+    private static IReadOnlyList<MachineDowntime> Build(params MaintenanceRequest[] requests) => DowntimeAnalysis.Build(requests,
+        new Dictionary<Guid, decimal> { [Mill] = 594m }, new Dictionary<Guid, string> { [Mill] = "MILL1 · Mill 1" }, From, To, new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30));
+
+    [Fact]
+    public void Breakdowns_give_mttr_mtbf_and_availability_and_planned_stops_do_not_count_against_availability()
+    {
+        var mill = Build(
+            Stop(MaintenanceType.Breakdown, new DateTimeOffset(2026, 11, 5, 8, 0, 0, Addis), new DateTimeOffset(2026, 11, 5, 12, 0, 0, Addis), Mill),
+            Stop(MaintenanceType.Breakdown, new DateTimeOffset(2026, 11, 9, 22, 0, 0, Addis), new DateTimeOffset(2026, 11, 10, 0, 0, 0, Addis), Mill),
+            Stop(MaintenanceType.Preventive, new DateTimeOffset(2026, 11, 15, 6, 0, 0, Addis), new DateTimeOffset(2026, 11, 15, 14, 0, 0, Addis), Mill)).Single();
+        Assert.Equal(("MILL1 · Mill 1", 2, 6m, 8m, 14m), (mill.Equipment, mill.Breakdowns, mill.BreakdownHours, mill.PlannedHours, mill.DowntimeHours));
+        Assert.Equal((3m, 297m, 0.99m), (mill.Mttr!.Value, mill.Mtbf!.Value, mill.Availability!.Value)); // 594 ÷ (594 + 6)
+    }
+
+    [Fact]
+    public void A_stop_is_clipped_to_the_period_and_a_machine_still_down_counts_to_its_end()
+    {
+        var rows = Build(
+            Stop(MaintenanceType.Breakdown, new DateTimeOffset(2026, 10, 31, 20, 0, 0, Addis), new DateTimeOffset(2026, 11, 1, 2, 0, 0, Addis), Mill), // 2 h in November, began in October
+            Stop(MaintenanceType.Breakdown, new DateTimeOffset(2026, 11, 30, 12, 0, 0, Addis), null, null, "Boiler 2"));                              // still down
+        var mill = rows.Single(r => r.WorkstationId == Mill);
+        Assert.Equal((0, 2m), (mill.Breakdowns, mill.BreakdownHours));
+        var boiler = rows.Single(r => r.Equipment == "Boiler 2");
+        Assert.Equal((1, 12m, 1, (decimal?)null), (boiler.Breakdowns, boiler.BreakdownHours, boiler.StillDown, boiler.Mtbf));
+        Assert.Equal("Boiler 2", rows[0].Equipment); // the most breakdown hours first
+    }
+}

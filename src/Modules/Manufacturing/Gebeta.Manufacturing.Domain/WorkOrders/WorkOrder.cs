@@ -436,6 +436,9 @@ public interface IWorkOrderRepository
     /// <summary>Minutes logged on a workstation's job cards after <paramref name="sinceUtc"/> (logs that started before count from it).</summary>
     Task<decimal> MinutesOnWorkstationAsync(Guid companyId, Guid workstationId, DateTimeOffset sinceUtc, CancellationToken cancellationToken);
 
+    /// <summary>Hours logged on job cards per workstation between two moments (logs clipped to them), for downtime analysis.</summary>
+    Task<IReadOnlyDictionary<Guid, decimal>> HoursByWorkstationAsync(Guid companyId, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken);
+
     void Add(WorkOrder order);
     void Add(JobCard card);
 }

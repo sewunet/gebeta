@@ -97,6 +97,9 @@
 > the arrears month by month, each month's tax by its own table; submit, cancel) and Income tax tables
 > (`/payroll/tax-tables`); Settings, Naming series (`/settings/naming-series`) and Public holidays
 > (`/settings/holidays`, by Ethiopian year; add an announced or company holiday); Leave rules from the leave page;
+> Manufacturing, Downtime (`/manufacturing/downtime`: Ethiopian month or fiscal year, per-machine breakdown and planned
+> hours, MTTR, MTBF, availability, labour, parts) (step 77); `lib/ethiopian.ts` gains `fromEthiopian`, `fiscalYearOf`
+> and `ethiopianMonthOf`;
 > Manufacturing, Maintenance plans (`/manufacturing/maintenance-plans`: progress by days or running hours, Raise due
 > requests, plan editor) (step 75);
 > Payroll, Piece work (`/payroll/piecework`: list, new with Fill from job cards and unrated operations, page with units

@@ -166,3 +166,12 @@ public sealed record MaintenanceRequestDto(Guid Id, string Number, Guid CompanyI
 public sealed record MaintenancePlanDto(Guid Id, Guid CompanyId, string Name, Guid? WorkstationId, string? WorkstationCode, string Equipment, Guid? DepartmentId,
     string? DepartmentName, string Type, string Priority, string Work, int? EveryDays, decimal? EveryRunningHours, DateOnly StartDate, bool IsActive,
     DateTimeOffset? LastDoneAt, Guid? OpenRequestId, string? OpenRequestNumber, decimal RunningHoursSince, decimal Progress, bool Due, DateOnly? NextDate);
+
+/// <param name="Mttr">Mean time to repair, hours per breakdown.</param>
+/// <param name="Mtbf">Mean time between failures, running hours (job cards) per breakdown.</param>
+/// <param name="Availability">Running ÷ (running + breakdown hours), 0–1; planned stops do not count against it.</param>
+public sealed record MachineDowntimeDto(Guid? WorkstationId, string Equipment, int Breakdowns, decimal BreakdownHours, decimal PlannedHours, decimal DowntimeHours,
+    decimal RunningHours, decimal? Mttr, decimal? Mtbf, decimal? Availability, int Requests, decimal LabourHours, decimal PartsValue, int StillDown);
+
+public sealed record DowntimeReportDto(DateOnly From, DateOnly To, IReadOnlyList<MachineDowntimeDto> Machines, int Breakdowns, decimal BreakdownHours, decimal PlannedHours,
+    decimal LabourHours, decimal PartsValue);

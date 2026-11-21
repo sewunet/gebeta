@@ -89,6 +89,10 @@ public static class ManufacturingEndpoints
                 (await h.Handle(new RaiseFromPlansCommand(companyId, planId), ct).ConfigureAwait(false)).ToHttp())
             .WithName("RaiseFromMaintenancePlans").RequirePermission(ManufacturingPermissions.MaintenanceManage);
 
+        endpoints.MapGet("/api/manufacturing/reports/downtime", async (Guid companyId, DateOnly from, DateOnly to, IQueryHandler<DowntimeReportQuery, DowntimeReportDto> h,
+                CancellationToken ct) => (await h.Handle(new DowntimeReportQuery(companyId, from, to), ct).ConfigureAwait(false)).ToHttp())
+            .WithTags("Manufacturing: Maintenance").WithName("DowntimeReport").RequirePermission(ManufacturingPermissions.MaintenanceRead);
+
         var mr = endpoints.MapGroup("/api/manufacturing/maintenance").WithTags("Manufacturing: Maintenance");
         mr.MapGet("/", async (Guid companyId, DateOnly? from, DateOnly? to, bool? openOnly, IQueryHandler<ListMaintenanceRequestsQuery, IReadOnlyList<MaintenanceRequestDto>> h,
                 CancellationToken ct) =>

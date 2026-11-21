@@ -527,3 +527,39 @@ public sealed class MaintenanceHandler(
 
     private static MaintenanceDepartmentDto ToDto(MaintenanceDepartment d) => new(d.Id, d.CompanyId, d.Code, d.Name, d.IsActive);
 }
+
+/// <summary>Downtime per machine between two dates (inclusive, Addis Ababa time): a month, the crushing season or the fiscal year.</summary>
+public sealed record DowntimeReportQuery(Guid CompanyId, DateOnly From, DateOnly To) : IQuery<DowntimeReportDto>;
+
+/// <summary>The downtime report: maintenance requests' stops and job-card running hours per machine.</summary>
+public sealed class DowntimeReportHandler(IMaintenanceRepository maintenance, IWorkstationRepository workstations, IWorkOrderRepository workOrders, ICompanyAccess access)
+    : IQueryHandler<DowntimeReportQuery, DowntimeReportDto>
+{
+    private static readonly TimeSpan Addis = TimeSpan.FromHours(3);
+
+    public async Task<Result<DowntimeReportDto>> Handle(DowntimeReportQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (!await access.CanAccessAsync(query.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Company", query.CompanyId);
+        }
+
+        if (query.To < query.From || query.To.DayNumber - query.From.DayNumber > 400)
+        {
+            return Error.Validation("Choose a period of at most a year (a fiscal year is Hamle 1 to Sene 30).");
+        }
+
+        var from = new DateTimeOffset(query.From.ToDateTime(TimeOnly.MinValue), Addis);
+        var to = new DateTimeOffset(query.To.AddDays(1).ToDateTime(TimeOnly.MinValue), Addis);
+        // A stop that began up to a year earlier can still run into the period.
+        var requests = await maintenance.ListAsync(query.CompanyId, query.From.AddDays(-366), query.To, cancellationToken).ConfigureAwait(false);
+        var names = (await workstations.ListAsync(query.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(w => w.Id, w => $"{w.Code} · {w.Name}");
+        var running = await workOrders.HoursByWorkstationAsync(query.CompanyId, from, to, cancellationToken).ConfigureAwait(false);
+        var rows = DowntimeAnalysis.Build(requests, running, names, from, to, query.From, query.To);
+        return new DowntimeReportDto(query.From, query.To,
+            rows.Select(r => new MachineDowntimeDto(r.WorkstationId, r.Equipment, r.Breakdowns, r.BreakdownHours, r.PlannedHours, r.DowntimeHours, r.RunningHours, r.Mttr, r.Mtbf,
+                r.Availability, r.Requests, r.LabourHours, r.PartsValue, r.StillDown)).ToList(),
+            rows.Sum(r => r.Breakdowns), rows.Sum(r => r.BreakdownHours), rows.Sum(r => r.PlannedHours), rows.Sum(r => r.LabourHours), rows.Sum(r => r.PartsValue));
+    }
+}

@@ -48,6 +48,7 @@ export const APPS: AppEntry[] = [
   { id: "work-orders", group: "manufacturing", path: "/manufacturing/work-orders", title: "nav.workOrders", subtitle: "tiles.workOrders", permission: "manufacturing.work-orders.read", module: "manufacturing" },
   { id: "job-cards", group: "manufacturing", path: "/manufacturing/job-cards", title: "nav.jobCards", subtitle: "tiles.jobCards", permission: "manufacturing.job-cards.read", module: "manufacturing" },
   { id: "maintenance", group: "manufacturing", path: "/manufacturing/maintenance", title: "nav.maintenance", subtitle: "tiles.maintenance", permission: "manufacturing.maintenance.read", module: "manufacturing" },
+  { id: "downtime", group: "manufacturing", path: "/manufacturing/downtime", title: "nav.downtime", subtitle: "tiles.downtime", permission: "manufacturing.maintenance.read", module: "manufacturing" },
   { id: "maintenance-plans", group: "manufacturing", path: "/manufacturing/maintenance-plans", title: "nav.maintenancePlans", subtitle: "tiles.maintenancePlans", permission: "manufacturing.maintenance.read", module: "manufacturing" },
   { id: "boms", group: "manufacturing", path: "/manufacturing/boms", title: "nav.boms", subtitle: "tiles.boms", permission: "manufacturing.boms.read", module: "manufacturing" },
   { id: "workstations", group: "manufacturing", path: "/manufacturing/workstations", title: "nav.workstations", subtitle: "tiles.workstations", permission: "manufacturing.workstations.read", module: "manufacturing" },

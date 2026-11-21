@@ -70,7 +70,8 @@
     "overtime": "Overtime",
     "maintenancePlans": "Maintenance plans",
     "piecework": "Piece work",
-    "pieceRates": "Piece rates"
+    "pieceRates": "Piece rates",
+    "downtime": "Downtime"
   },
   "common": {
     "company": "Company",
@@ -603,7 +604,8 @@
     "overtime": "Overtime from job cards at the legal rates, paid with the slips",
     "maintenancePlans": "Preventive servicing by days or running hours",
     "piecework": "Pay per unit completed on job cards",
-    "pieceRates": "Birr per unit of each operation"
+    "pieceRates": "Birr per unit of each operation",
+    "downtime": "Breakdowns, MTTR, MTBF and availability per machine"
   },
   "ui": {
     "search": "Search",
@@ -1654,5 +1656,25 @@
     "alreadyPaid_one": "{{count}} line is already on another sheet and was left out.",
     "alreadyPaid_other": "{{count}} lines are already on other sheets and were left out.",
     "unrated": "Completed units with no piece rate (not suggested):"
+  },
+  "dt": {
+    "machines": "Machines",
+    "period": "Period",
+    "thisMonth": "This Ethiopian month",
+    "fiscalYear": "Fiscal year {{label}}",
+    "totals": "Totals",
+    "breakdowns": "Breakdowns",
+    "breakdownHours": "Breakdown hours",
+    "plannedHours": "Planned stop hours",
+    "running": "Running hours",
+    "availability": "Availability",
+    "labour": "Labour hours",
+    "parts": "Spare parts",
+    "stillDown": "Still down",
+    "none": "No downtime or running hours in this period.",
+    "mttrHint": "Mean time to repair: breakdown hours per breakdown",
+    "mtbfHint": "Mean time between failures: running hours per breakdown",
+    "availabilityHint": "Running hours ÷ (running + breakdown hours); planned stops do not count against it",
+    "hint": "Stops come from maintenance requests (when the machine stopped and ran again), clipped to the period; a machine not running again is counted to the end of the period. Running hours are the time logged on the workstation's job cards. For the crushing season, choose its dates."
   }
 }

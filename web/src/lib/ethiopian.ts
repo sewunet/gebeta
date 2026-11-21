@@ -63,3 +63,29 @@ export const todayIso = () => {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 };
+
+/** The ISO date of an Ethiopian date (month 13 is Pagume). Meskerem 1 falls on 11 or 12 September of the Gregorian year seven or eight later. */
+export function fromEthiopian(year: number, month: number, day: number): string {
+  const base = Date.UTC(year + 7, 8, 11) + ((month - 1) * 30 + (day - 1)) * 86_400_000;
+  for (const shift of [0, 1, -1]) {
+    const iso = new Date(base + shift * 86_400_000).toISOString().slice(0, 10);
+    const e = toEthiopian(iso);
+    if (e.year === year && e.month === month && e.day === day) return iso;
+  }
+  throw new Error(`Not an Ethiopian date: ${year}-${month}-${day}`);
+}
+
+/** The Ethiopian fiscal year holding a date: Hamle 1 to Sene 30 (Pagume and the new year fall inside it). */
+export function fiscalYearOf(iso: string): { from: string; to: string; label: string } {
+  const e = toEthiopian(iso);
+  const start = e.month >= 11 ? e.year : e.year - 1; // Hamle is month 11
+  return { from: fromEthiopian(start, 11, 1), to: fromEthiopian(start + 1, 10, 30), label: `${start}/${String(start + 1).slice(-2)}` };
+}
+
+/** The Ethiopian month holding a date (Pagume is 5 or 6 days). */
+export function ethiopianMonthOf(iso: string): { from: string; to: string } {
+  const e = toEthiopian(iso);
+  const from = fromEthiopian(e.year, e.month, 1);
+  if (e.month < 13) return { from, to: new Date(Date.parse(fromEthiopian(e.year, e.month + 1, 1)) - 86_400_000).toISOString().slice(0, 10) };
+  return { from, to: new Date(Date.parse(fromEthiopian(e.year + 1, 1, 1)) - 86_400_000).toISOString().slice(0, 10) };
+}

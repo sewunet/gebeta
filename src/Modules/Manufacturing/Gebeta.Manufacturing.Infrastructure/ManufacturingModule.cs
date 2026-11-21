@@ -81,6 +81,7 @@ public sealed class ManufacturingModule : IErpModule
         services.AddScoped<ICommandHandler<ReceiveProductionCommand, WorkOrderDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());
 
         services.AddScoped<MaintenanceHandler>();
+        services.AddScoped<IQueryHandler<DowntimeReportQuery, DowntimeReportDto>, DowntimeReportHandler>();
         services.AddScoped<ICommandHandler<CreateDepartmentCommand, MaintenanceDepartmentDto>>(sp => sp.GetRequiredService<MaintenanceHandler>());
         services.AddScoped<ICommandHandler<UpdateDepartmentCommand, MaintenanceDepartmentDto>>(sp => sp.GetRequiredService<MaintenanceHandler>());
         services.AddScoped<IQueryHandler<ListDepartmentsQuery, IReadOnlyList<MaintenanceDepartmentDto>>>(sp => sp.GetRequiredService<MaintenanceHandler>());

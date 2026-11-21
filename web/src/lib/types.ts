@@ -345,3 +345,9 @@ export type PieceworkSheetDto = {
   additionalSalaryId?: string | null; additionalSalaryNumber?: string | null;
 };
 export type PieceworkSuggestionDto = { lines: PieceworkLineDto[]; unrated: { operation: string; quantity: number }[]; alreadyPaid: number };
+
+export type MachineDowntimeDto = {
+  workstationId?: string | null; equipment: string; breakdowns: number; breakdownHours: number; plannedHours: number; downtimeHours: number; runningHours: number;
+  mttr?: number | null; mtbf?: number | null; availability?: number | null; requests: number; labourHours: number; partsValue: number; stillDown: number;
+};
+export type DowntimeReportDto = { from: string; to: string; machines: MachineDowntimeDto[]; breakdowns: number; breakdownHours: number; plannedHours: number; labourHours: number; partsValue: number };

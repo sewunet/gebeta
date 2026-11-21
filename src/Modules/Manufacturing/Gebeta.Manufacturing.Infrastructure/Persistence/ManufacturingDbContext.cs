@@ -173,6 +173,14 @@ internal sealed class WorkOrderRepository(ManufacturingDbContext db) : IWorkOrde
             .Sum(l => (l.To - (l.From < since ? since : l.From)).TotalMinutes), 2);
     }
 
+    public async Task<IReadOnlyDictionary<Guid, decimal>> HoursByWorkstationAsync(Guid companyId, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
+    {
+        var since = from.ToUniversalTime(); // a log is added after it happens, so its card changed after the period began
+        var cards = await db.JobCards.AsNoTracking().Where(c => c.CompanyId == companyId && c.ModifiedAt >= since).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return cards.GroupBy(c => c.WorkstationId).ToDictionary(g => g.Key, g => Math.Round((decimal)g.SelectMany(c => c.TimeLogs).Where(l => l.To > from && l.From < to)
+            .Sum(l => ((l.To < to ? l.To : to) - (l.From > from ? l.From : from)).TotalHours), 2));
+    }
+
     public void Add(WorkOrder order) => db.WorkOrders.Add(order);
 
     public void Add(JobCard card) => db.JobCards.Add(card);

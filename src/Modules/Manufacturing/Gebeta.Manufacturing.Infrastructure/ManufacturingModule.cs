@@ -36,7 +36,8 @@ public sealed class ManufacturingModule : IErpModule
 
         services.AddDbContext<ManufacturingDbContext>(options => ManufacturingDbContext.Configure(options, connectionString));
         services.AddScoped<IChangeHistory, Gebeta.Persistence.ModuleChangeHistory<ManufacturingDbContext>>(); // this module's records in /api/history
-        services.AddScoped<IRecordPermissions, ManufacturingRecordPermissions>(); // which permission guards a record, for its attachments
+        services.AddScoped<IRecordPermissions, ManufacturingRecordPermissions>();
+        services.AddScoped<IRelatedDocuments, ManufacturingRelatedDocuments>(); // its numbers in /api/documents/find // which permission guards a record, for its attachments
         services.AddScoped<IManufacturingUnitOfWork>(sp => sp.GetRequiredService<ManufacturingDbContext>());
         services.AddScoped<IWorkstationRepository, WorkstationRepository>();
         services.AddScoped<IBomRepository, BomRepository>();

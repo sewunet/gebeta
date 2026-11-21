@@ -538,7 +538,9 @@
     "mainNav": "Main navigation",
     "collapse": "Collapse menu",
     "expand": "Expand menu",
-    "skip": "Skip to content"
+    "skip": "Skip to content",
+    "help": "Help and shortcuts",
+    "breadcrumb": "Where you are"
   },
   "tiles": {
     "workOrders": "Production orders, plan against actual",
@@ -1608,5 +1610,24 @@
     "everyHours": "Every … running hours",
     "start": "Counting from",
     "intervalHint": "Due after the days or the running hours, whichever comes first. Running hours are the time logged on the workstation's job cards. The off-crop overhaul: every 365 days. Completing the request restarts the count."
+  },
+  "search": {
+    "title": "Search",
+    "prompt": "Search screens, documents, items, customers…",
+    "placeholder": "A screen, a document number (SINV-2019-00012), an item or a customer",
+    "documents": "Document",
+    "screens": "Screens",
+    "items": "Items",
+    "parties": "Customers and suppliers",
+    "nothing": "Nothing found.",
+    "move": "move",
+    "open": "open",
+    "numberHint": "Type a full document number to open it"
+  },
+  "help": {
+    "search": "Search screens, documents, items and parties",
+    "escape": "Close a dialog, the menu or the search",
+    "skip": "From the top of a page: skip to its content",
+    "calendar": "Dates follow your calendar setting (Ethiopian, Gregorian or both) in the user menu."
   }
 }

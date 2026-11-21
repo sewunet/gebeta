@@ -26,6 +26,8 @@ public static class RelatedDocumentsEndpoint
         ["PurchaseOrder"] = "buying.orders.read",
         ["SalesOrder"] = "selling.orders.read",
         ["StockEntry"] = "stock.entries.read",
+        ["WorkOrder"] = "manufacturing.work-orders.read",
+        ["MaintenanceRequest"] = "manufacturing.maintenance.read",
         ["Order"] = "core.companies.read", // an order number no installed module knows
     };
 
@@ -86,6 +88,29 @@ public static class RelatedDocumentsEndpoint
                 return Results.Ok(shown.OrderBy(d => d.Date ?? DateOnly.MaxValue).ThenBy(d => d.Number, StringComparer.Ordinal).ToList());
             })
             .WithTags("Platform").WithName("RelatedDocuments");
+
+        // GET /api/documents/find?companyId&number: a document by its number (SINV-2019-00012, PO-…), from whichever installed module knows it, for the
+        // shell's search. Found only for a user who may read that kind of document.
+        endpoints.MapGet("/api/documents/find", async (Guid companyId, string number, IEnumerable<IRelatedDocuments> modules, ICompanyAccess access,
+                IPermissionChecker permissions, CancellationToken ct) =>
+            {
+                if (!await access.CanAccessAsync(companyId, ct).ConfigureAwait(false) || string.IsNullOrWhiteSpace(number))
+                {
+                    return Results.NotFound();
+                }
+
+                foreach (var module in modules)
+                {
+                    if (await module.FindAsync(companyId, number.Trim(), ct).ConfigureAwait(false) is { Id: not null } found
+                        && ReadPermission.TryGetValue(found.Type, out var permission) && await permissions.HasPermissionAsync(permission, ct).ConfigureAwait(false))
+                    {
+                        return Results.Ok(found);
+                    }
+                }
+
+                return Results.NotFound();
+            })
+            .WithTags("Platform").WithName("FindDocument");
         return endpoints;
     }
 }

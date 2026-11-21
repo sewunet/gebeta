@@ -404,3 +404,22 @@ internal sealed class JobCardShopFloorTime(ManufacturingDbContext db) : Gebeta.P
             .OrderBy(t => t.From).ToList();
     }
 }
+
+/// <summary>Manufacturing keeps no links to other modules' documents; it recognises its work order and maintenance request numbers (for search).</summary>
+internal sealed class ManufacturingRelatedDocuments(ManufacturingDbContext db) : IRelatedDocuments
+{
+    public Task<IReadOnlyList<RelatedDocument>> ForAsync(Guid companyId, Guid id, string? number, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<RelatedDocument>>([]);
+
+    public async Task<RelatedDocument?> FindAsync(Guid companyId, string number, CancellationToken cancellationToken)
+    {
+        if (await db.WorkOrders.AsNoTracking().FirstOrDefaultAsync(o => o.CompanyId == companyId && o.Name == number, cancellationToken).ConfigureAwait(false) is { } order)
+        {
+            return new RelatedDocument("WorkOrder", order.Id, order.Name, order.PostingDate, order.State.ToString(), null);
+        }
+
+        return await db.MaintenanceRequests.AsNoTracking().FirstOrDefaultAsync(r => r.CompanyId == companyId && r.Name == number, cancellationToken).ConfigureAwait(false) is { } request
+            ? new RelatedDocument("MaintenanceRequest", request.Id, request.Name, request.RequestDate, request.Status.ToString(), null)
+            : null;
+    }
+}

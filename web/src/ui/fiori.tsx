@@ -1,15 +1,19 @@
 /**
- * Page building blocks after the SAP Fiori floorplans (layout and interaction only; Gebeta's own colors, type and icons):
+ * Page building blocks after the SAP Fiori floorplans, in the Fiori Horizon visual system (tokens in app.css):
  * dynamic page with a header that shrinks on scroll, list report (filter bar + table toolbar), object page
  * (header with key figures, anchor bar, sections), object status, message strip, dialog and footer bar.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { CircleAlert, CircleCheck, CircleDashed, Clock, Info, type LucideIcon } from "lucide-react";
 
 export type Tone = "positive" | "critical" | "negative" | "information" | "neutral";
 
-/** A status as coloured text (Fiori "object status"). */
+const TONE_ICON: Record<Tone, LucideIcon> = { positive: CircleCheck, critical: Clock, negative: CircleAlert, information: Info, neutral: CircleDashed };
+
+/** A status as a Horizon pill: tinted background, matching border and an icon, so it does not rely on colour alone (Fiori "object status"). */
 export function ObjectStatus({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
-  return <span className={`object-status ${tone}`}>{children}</span>;
+  const Glyph = TONE_ICON[tone];
+  return <span className={`object-status ${tone}`}><Glyph className="icon" aria-hidden="true" focusable="false" />{children}</span>;
 }
 
 export const statusTone = (status: string): Tone =>

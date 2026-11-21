@@ -13,11 +13,24 @@
 > now; shadcn/ui and Tailwind can come later. The OpenAPI client is hand-typed in `src/lib/types.ts`
 > until client generation is set up.
 >
-> **UI pattern: SAP Fiori floorplans** (chosen over Odoo and NetSuite styles; layout and interaction only, with
-> Gebeta's own colors, type and icons; no SAP fonts, icons or branding). Building blocks in `src/ui/fiori.tsx`:
-> - **Shell bar** across the top (menu, Gebeta, current app, company, user menu with language, calendar and
->   sign-out) and a **sidebar** (`<aside>` + `<nav aria-label="Main navigation">`, `src/app/Layout.tsx`): from 1024 px always beside the page, expanded (256 px) or a 68 px rail of group icons (`src/app/icons.tsx`) with tooltips on hover and focus, remembered in the browser; below 1024 px an off-canvas drawer over a 40% backdrop, with focus kept inside, Escape to close and the rest inert. The company switcher is pinned at its top, Settings and the user menu (language, calendar, sign out) at its bottom, outside the scrolling list; the active page is a tinted pill with `aria-current="page"`; both, and the home tiles, come from the app
->   registry `src/app/apps.ts`.
+> **UI pattern: SAP Fiori floorplans in the Fiori Horizon visual system** (chosen over Odoo and NetSuite styles; Gebeta's
+> name and mark, no SAP fonts or branding). **Tokens** in `src/app.css` `:root`: canvas `#F5F6F7`, white cards and
+> tables, navigation rail `#F9FAFB`, hairline borders `rgba(0,0,0,.08)`, Horizon blue `#0070F2` (hover `#0058C4`,
+> active tint `#EBF5FF`) as the one accent, slate ink `#1D2D3E` and muted `#556B82`; `tabular-nums` on codes,
+> numbers and dates. Icons: `lucide-react`. Building blocks in `src/ui/fiori.tsx`:
+> - **Shell bar** (52 px, white): menu, Gebeta, a breadcrumb (home › group › screen), the **search** pill (⌘K /
+>   Ctrl+K, `src/app/CommandPalette.tsx`: screens by name, a document by its number through `GET /api/documents/find`
+>   for a user who may read it, items, customers and suppliers), the **company** pill, notifications (a dot when
+>   unread), help (shortcuts) and the user menu (language, calendar, sign-out).
+> - **Sidebar** (`<aside>` + `<nav aria-label="Main navigation">`, `src/app/Layout.tsx`): from 1024 px always
+>   beside the page, 240 px or a 64 px rail of group icons with tooltips (200 ms), remembered in the browser; below
+>   1024 px an off-canvas drawer over a 40% backdrop, with focus kept inside, Escape to close and the rest inert.
+>   Settings and the collapse toggle are pinned at the bottom; the active page is a `#EBF5FF` pill in Horizon blue
+>   with `aria-current="page"`. The menu and the home tiles come from the app registry `src/app/apps.ts`.
+> - **Status** pills: tinted background, matching border and an icon per tone (emerald posted, amber open or in
+>   approval, crimson blocked or overdue, blue information, grey neutral).
+> - **Not adopted from the Horizon brief:** a slide-over drawer instead of object pages (object pages stay full pages:
+>   they are linked to from search, notifications and related documents, and carry history and attachments).
 > - **Launchpad** home: tiles grouped by area, key tiles with a live figure (receivables, payables, VAT this
 >   month, lock date, bank accounts, employees).
 > - **List report**: filter bar in the page header, a table card with its own toolbar (title with count,

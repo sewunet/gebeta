@@ -4,10 +4,12 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "../lib/auth";
 import { useUnreadNotifications } from "../lib/queries";
 import { can } from "../lib/types";
-import { unreadLabel } from "../pages/inboxModel";
 import { APPS, GROUPS, type Group } from "./apps";
 import { useSession } from "./context";
-import { BellIcon, ChevronIcon, CloseIcon, CollapseIcon, ExpandIcon, GROUP_ICONS, HomeIcon, MenuIcon } from "./icons";
+import { Building2, ChevronRight, Search } from "lucide-react";
+import { Dialog } from "../ui/fiori";
+import { CommandPalette } from "./CommandPalette";
+import { BellIcon, ChevronIcon, CloseIcon, CollapseIcon, ExpandIcon, GROUP_ICONS, HelpIcon, HomeIcon, MenuIcon } from "./icons";
 
 const FOLDED_KEY = "gebeta.menu.folded";
 const RAIL_KEY = "gebeta.menu.rail";
@@ -52,11 +54,11 @@ function useFolded() {
 }
 
 /**
- * The application shell: a utility header across the top (menu, Gebeta, the current app, notifications) and a sidebar.
+ * The application shell in the SAP Fiori Horizon style: a 52 px shell bar (menu, Gebeta, breadcrumb, the ⌘K search, the company, notifications, help, the
+ * user menu) and a sidebar.
  * From 1024 px the sidebar is always there, beside a page that scrolls on its own: expanded (256 px) or collapsed to a rail of
  * icons (68 px) with tooltips. Below that it is an off-canvas drawer over a backdrop, with focus kept inside and Escape to
- * close. The company switcher is pinned at the top of the sidebar, Settings and the user menu at the bottom, outside the
- * scrolling list. The home page is the launchpad of tiles.
+ * close. Settings and the collapse toggle are pinned at the bottom, outside the scrolling list. The home page is the launchpad of tiles.
  */
 export function Layout() {
   const { t } = useTranslation();
@@ -67,6 +69,9 @@ export function Layout() {
   const [rail, setRail] = useRail();
   const [drawer, setDrawer] = useState(false);
   const [userMenu, setUserMenu] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [help, setHelp] = useState(false);
+  const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
   const [folded, toggleGroup] = useFolded();
   const path = useRouterState({ select: (s) => s.location.pathname });
   const userRef = useRef<HTMLDivElement>(null);
@@ -84,6 +89,15 @@ export function Layout() {
     const close = (e: MouseEvent) => { if (userRef.current && !userRef.current.contains(e.target as Node)) setUserMenu(false); };
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
+  }, []);
+
+  // ⌘K / Ctrl+K opens the search from anywhere.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearching(true); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, []);
 
   // Escape closes the user menu, then the drawer (focus goes back to the menu button).
@@ -137,34 +151,71 @@ export function Layout() {
       <header className="shell-bar">
         <button ref={menuButton} className="shell-icon" aria-label={desktop ? t(collapsed ? "shell.expand" : "shell.collapse") : t("shell.menu")}
           aria-expanded={desktop ? !collapsed : drawer} aria-controls="sidebar" onClick={toggleMenu}><MenuIcon /></button>
-        <Link to="/" className="shell-brand">
-          <img src="/gebeta-mark.svg" alt="" width={26} height={26} />
-          <span>{t("app.name")}</span>
+        <Link to="/" className="shell-brand" aria-label={t("app.name")}>
+          <span className="brand-badge"><img src="/gebeta-mark.svg" alt="" width={20} height={20} /></span>
+          <span className="brand-title">{t("app.name")}</span>
         </Link>
-        {current && <span className="shell-app">{t(current.title)}</span>}
-        <div className="shell-spacer" />
+        <nav className="crumbs" aria-label={t("shell.breadcrumb")}>
+          <ChevronRight className="icon" aria-hidden />
+          {current ? <>
+            <Link to="/">{t("nav.home")}</Link>
+            <ChevronRight className="icon" aria-hidden /><span>{t(`nav.${current.group}`)}</span>
+            <ChevronRight className="icon" aria-hidden /><span aria-current="page">{t(current.title)}</span>
+          </> : <span aria-current="page">{t("nav.home")}</span>}
+        </nav>
+        <button type="button" className="shell-search" onClick={() => setSearching(true)} aria-label={t("search.title")} aria-keyshortcuts="Control+K Meta+K">
+          <Search size={16} aria-hidden /><span>{t("search.prompt")}</span><kbd>{isMac ? "⌘K" : "Ctrl K"}</kbd>
+        </button>
+        <label className="org-pill" title={t("common.company")}>
+          <Building2 className="icon" aria-hidden />
+          <select aria-label={t("common.company")} value={company?.id ?? ""} onChange={(e) => setCompanyId(e.target.value)}>
+            {companies.map((c) => <option key={c.id} value={c.id}>{c.abbreviation ? `${c.abbreviation} · ${c.name}` : c.name}</option>)}
+          </select>
+        </label>
         <Link to="/inbox" className="shell-icon shell-bell" aria-label={unread > 0 ? t("inbox.bellUnread", { count: unread }) : t("inbox.title")}>
           <BellIcon />
-          {unread > 0 && <span className="bell-badge" aria-hidden>{unreadLabel(unread)}</span>}
+          {unread > 0 && <span className="bell-dot" aria-hidden />}
         </Link>
+        <button type="button" className="shell-icon" aria-label={t("shell.help")} onClick={() => setHelp(true)}><HelpIcon /></button>
+        <div className="shell-user" ref={userRef}>
+          <button className="avatar" aria-label={me.fullName ?? me.username} aria-haspopup="menu" aria-expanded={userMenu} onClick={() => setUserMenu((u) => !u)}>{initials}</button>
+          {userMenu && (
+            <div className="popover" role="menu">
+              <div className="popover-head"><strong>{me.fullName ?? me.username}</strong><span className="muted small">{me.username}</span></div>
+              <label className="popover-row">{t("common.language")}
+                <div className="segmented">
+                  <button className={me.language === "en" ? "on" : ""} onClick={() => savePreferences({ language: "en" })}>English</button>
+                  <button className={me.language === "am" ? "on" : ""} onClick={() => savePreferences({ language: "am" })}>አማርኛ</button>
+                </div>
+              </label>
+              <label className="popover-row">{t("common.calendar")}
+                <select value={me.calendar} onChange={(e) => savePreferences({ calendar: e.target.value as typeof me.calendar })}>
+                  {(["Ethiopian", "Gregorian", "Both"] as const).map((c) => <option key={c} value={c}>{t(`calendar.${c}`)}</option>)}
+                </select>
+              </label>
+              <button className="secondary" onClick={() => void signOut()}>{t("common.signOut")}</button>
+            </div>
+          )}
+        </div>
       </header>
+      <CommandPalette open={searching} onClose={() => setSearching(false)} apps={apps} />
+      <Dialog open={help} title={t("shell.help")} onClose={() => setHelp(false)}>
+        <ul className="plain-list help-list">
+          <li><kbd>{isMac ? "⌘K" : "Ctrl K"}</kbd> {t("help.search")}</li>
+          <li><kbd>Esc</kbd> {t("help.escape")}</li>
+          <li><kbd>Tab</kbd> {t("help.skip")}</li>
+        </ul>
+        <p className="muted small">{t("help.calendar")}</p>
+      </Dialog>
 
       {drawer && !desktop && <div className="nav-scrim" onClick={() => setDrawer(false)} aria-hidden />}
       <aside id="sidebar" ref={asideRef} className={`sidebar ${collapsed ? "rail" : ""} ${!desktop ? (drawer ? "drawer open" : "drawer") : ""}`}
         aria-hidden={!open} inert={!open} {...(!desktop && drawer ? { role: "dialog", "aria-modal": true, "aria-label": t("shell.menu") } : {})}>
-        <div className="sidebar-top">
-          {!desktop && <button className="sidebar-close" aria-label={t("common.close")} onClick={() => { setDrawer(false); menuButton.current?.focus(); }}><CloseIcon /></button>}
-          {collapsed
-            ? <span className="company-badge" data-tip={company?.name} aria-label={company?.name} tabIndex={0}>{(company?.name ?? "?").slice(0, 2).toUpperCase()}</span>
-            : (
-              <label className="company-switcher">
-                <span className="nav-micro">{t("common.company")}</span>
-                <select value={company?.id ?? ""} onChange={(e) => setCompanyId(e.target.value)}>
-                  {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-              </label>
-            )}
-        </div>
+        {!desktop && (
+          <div className="sidebar-top">
+            <button className="sidebar-close" aria-label={t("common.close")} onClick={() => { setDrawer(false); menuButton.current?.focus(); }}><CloseIcon /></button>
+          </div>
+        )}
 
         <nav className="sidebar-nav" aria-label={t("shell.mainNav")}>
           {link("/", t("nav.home"), <HomeIcon />, true)}
@@ -207,30 +258,6 @@ export function Layout() {
                 {groupOpen("settings") && <div className="nav-items" id="nav-settings">{settings.map((a) => link(a.path, t(a.title)))}</div>}
               </div>
             ))}
-          <div className="sidebar-user" ref={userRef}>
-            <button className="user-button" aria-label={me.fullName ?? me.username} aria-haspopup="menu" aria-expanded={userMenu} data-tip={collapsed ? me.fullName ?? me.username : undefined}
-              onClick={() => setUserMenu((u) => !u)}>
-              <span className="avatar" aria-hidden>{initials}</span>
-              <span className="nav-label user-name"><strong>{me.fullName ?? me.username}</strong><span className="muted small">{me.username}</span></span>
-            </button>
-            {userMenu && (
-              <div className={`popover up ${collapsed ? "beside" : ""}`} role="menu">
-                <div className="popover-head"><strong>{me.fullName ?? me.username}</strong><span className="muted small">{me.username}</span></div>
-                <label className="popover-row">{t("common.language")}
-                  <div className="segmented">
-                    <button className={me.language === "en" ? "on" : ""} onClick={() => savePreferences({ language: "en" })}>English</button>
-                    <button className={me.language === "am" ? "on" : ""} onClick={() => savePreferences({ language: "am" })}>አማርኛ</button>
-                  </div>
-                </label>
-                <label className="popover-row">{t("common.calendar")}
-                  <select value={me.calendar} onChange={(e) => savePreferences({ calendar: e.target.value as typeof me.calendar })}>
-                    {(["Ethiopian", "Gregorian", "Both"] as const).map((c) => <option key={c} value={c}>{t(`calendar.${c}`)}</option>)}
-                  </select>
-                </label>
-                <button className="secondary" onClick={() => void signOut()}>{t("common.signOut")}</button>
-              </div>
-            )}
-          </div>
           {desktop && (
             <button type="button" className="nav-link collapse-toggle" onClick={() => setRail(!collapsed)} aria-label={t(collapsed ? "shell.expand" : "shell.collapse")}
               data-tip={collapsed ? t("shell.expand") : undefined}>

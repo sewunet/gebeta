@@ -36,8 +36,16 @@ public static class PayrollPermissions
     /// <summary>Submit an overtime sheet (it is then paid with the month's slips) or cancel it.</summary>
     public const string OvertimeSubmit = "payroll.overtime.submit";
 
+    public const string PieceworkRead = "payroll.piecework.read";
+
+    /// <summary>Keep piece rates and prepare piece-work sheets.</summary>
+    public const string PieceworkManage = "payroll.piecework.manage";
+
+    /// <summary>Submit a piece-work sheet (it is then paid with the month's slips) or cancel it.</summary>
+    public const string PieceworkSubmit = "payroll.piecework.submit";
+
     public static IReadOnlyList<string> All { get; } =
-        [OvertimeRead, OvertimeManage, OvertimeSubmit, CalculatorUse, TaxTablesRead, StructuresRead, StructuresManage, AssignmentsRead, AssignmentsManage, SlipsRead, SlipsCreate, SlipsSubmit, SlipsCancel,
+        [PieceworkRead, PieceworkManage, PieceworkSubmit, OvertimeRead, OvertimeManage, OvertimeSubmit, CalculatorUse, TaxTablesRead, StructuresRead, StructuresManage, AssignmentsRead, AssignmentsManage, SlipsRead, SlipsCreate, SlipsSubmit, SlipsCancel,
          BackPaymentsRead, BackPaymentsCreate, BackPaymentsSubmit, BackPaymentsCancel, ProfilesManage, RunsRead, RunsManage, ReportsRead, SelfRead, AdditionalRead, AdditionalManage, LoansRead, LoansManage];
 }
 
@@ -267,8 +275,8 @@ public sealed record PayrollChecksDto(Guid RunId, DateOnly PeriodStart, DateOnly
     IReadOnlyList<PayrollCheckCount> Counts, IReadOnlyList<PayrollCheckRow> Rows, int Errors, int Warnings, int FlaggedEmployees);
 
 
-/// <summary>A period an employee worked, from the shop floor (job-card time logs).</summary>
-public sealed record ShopFloorTime(Guid EmployeeId, DateTimeOffset From, DateTimeOffset To, string Source);
+/// <summary>A period an employee worked, from the shop floor (job-card time logs), with the operation and the units completed in it (for piece work).</summary>
+public sealed record ShopFloorTime(Guid EmployeeId, DateTimeOffset From, DateTimeOffset To, string Source, string? Operation = null, decimal CompletedQty = 0m);
 
 /// <summary>
 /// The time employees logged on the shop floor between two moments, for overtime. Provided by Manufacturing (job-card time logs that name an employee);
@@ -288,3 +296,17 @@ public sealed record OvertimeWarningDto(Guid EmployeeId, string EmployeeName, Da
 
 public sealed record OvertimeSheetDto(Guid Id, string? Number, Guid CompanyId, DateOnly PayrollDate, string Status, string? Remark, IReadOnlyList<OvertimeLineDto> Lines, decimal Total,
     decimal TotalHours, IReadOnlyList<OvertimeWarningDto> Warnings, Guid? AdditionalSalaryId, string? AdditionalSalaryNumber);
+
+public sealed record PieceRateDto(Guid Id, Guid CompanyId, string Operation, string Uom, decimal Rate, bool IsActive);
+
+public sealed record PieceworkLineDto(Guid EmployeeId, string EmployeeNumber, string EmployeeName, DateOnly Date, string Operation, string Uom, decimal Quantity, decimal Rate,
+    decimal Amount, string? Source);
+
+public sealed record PieceworkSheetDto(Guid Id, string? Number, Guid CompanyId, DateOnly PayrollDate, string Status, string? Remark, IReadOnlyList<PieceworkLineDto> Lines,
+    decimal Total, Guid? AdditionalSalaryId, string? AdditionalSalaryNumber);
+
+/// <summary>Units completed on job cards with no piece rate for their operation (so not suggested).</summary>
+public sealed record UnratedOperationDto(string Operation, decimal Quantity);
+
+/// <summary>Piece work from job cards: the lines to start a sheet from, the operations without a rate, and units already on another sheet (left out).</summary>
+public sealed record PieceworkSuggestionDto(IReadOnlyList<PieceworkLineDto> Lines, IReadOnlyList<UnratedOperationDto> Unrated, int AlreadyPaid);

@@ -68,7 +68,9 @@
     "namingSeries": "Naming series",
     "holidays": "Public holidays",
     "overtime": "Overtime",
-    "maintenancePlans": "Maintenance plans"
+    "maintenancePlans": "Maintenance plans",
+    "piecework": "Piece work",
+    "pieceRates": "Piece rates"
   },
   "common": {
     "company": "Company",
@@ -599,7 +601,9 @@
     "namingSeries": "How each kind of document is numbered",
     "holidays": "Ethiopian public holidays and company days off",
     "overtime": "Overtime from job cards at the legal rates, paid with the slips",
-    "maintenancePlans": "Preventive servicing by days or running hours"
+    "maintenancePlans": "Preventive servicing by days or running hours",
+    "piecework": "Pay per unit completed on job cards",
+    "pieceRates": "Birr per unit of each operation"
   },
   "ui": {
     "search": "Search",
@@ -1629,5 +1633,26 @@
     "escape": "Close a dialog, the menu or the search",
     "skip": "From the top of a page: skip to its content",
     "calendar": "Dates follow your calendar setting (Ethiopian, Gregorian or both) in the user menu."
+  },
+  "pw": {
+    "none": "No piece-work sheets in this period.",
+    "new": "New piece-work sheet",
+    "noRates": "No piece rates yet.",
+    "newRate": "New piece rate",
+    "operation": "Operation",
+    "operationHint": "As named on job cards, e.g. Sewing",
+    "uom": "Unit",
+    "rate": "Rate (birr per unit)",
+    "quantity": "Units",
+    "units": "Units",
+    "noRate": "no rate",
+    "rateHint": "The rate applies to units completed on job cards whose operation has this name. A change applies to drafts and new sheets, never to submitted ones.",
+    "payrollHint": "Submitting pays each employee's total as a taxable \"Piece Work\" earning with this month's salary slip.",
+    "fromJobCards": "From job cards",
+    "suggestHint": "Units each employee completed on job cards in the period, per day and operation, at the piece rates. Units already on another sheet are left out.",
+    "nothingFound": "No completed units with a piece rate in this period.",
+    "alreadyPaid_one": "{{count}} line is already on another sheet and was left out.",
+    "alreadyPaid_other": "{{count}} lines are already on other sheets and were left out.",
+    "unrated": "Completed units with no piece rate (not suggested):"
   }
 }

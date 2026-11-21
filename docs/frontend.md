@@ -99,6 +99,8 @@
 > (`/settings/holidays`, by Ethiopian year; add an announced or company holiday); Leave rules from the leave page;
 > Manufacturing, Maintenance plans (`/manufacturing/maintenance-plans`: progress by days or running hours, Raise due
 > requests, plan editor) (step 75);
+> Payroll, Piece work (`/payroll/piecework`: list, new with Fill from job cards and unrated operations, page with units
+> and pay per employee) and Piece rates (`/payroll/piece-rates`) (step 76);
 > Payroll, Overtime (`/payroll/overtime`: list, new with Fill from job cards, page with per-employee totals and the
 > legal-limit warnings; submit pays it with the month's slips) (step 74);
 > Cash settings from the cashiers page (new `GET /api/cash/companies/{id}/settings`); maintenance departments edited in

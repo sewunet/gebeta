@@ -485,3 +485,63 @@ internal sealed class NoShopFloorTime : IShopFloorTimeLookup
     public Task<IReadOnlyList<ShopFloorTime>> TimeAsync(Guid companyId, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<ShopFloorTime>>([]);
 }
+
+internal sealed class PieceRateConfiguration : IEntityTypeConfiguration<Gebeta.Payroll.Domain.Piecework.PieceRate>
+{
+    public void Configure(EntityTypeBuilder<Gebeta.Payroll.Domain.Piecework.PieceRate> builder)
+    {
+        builder.ToTable("piece_rate");
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.Id).ValueGeneratedNever();
+        builder.HasIndex(r => r.CompanyId);
+        builder.Property(r => r.Operation).HasMaxLength(140);
+        builder.Property(r => r.Uom).HasMaxLength(20);
+        builder.Property(r => r.Rate).HasPrecision(18, 4);
+        builder.Property(r => r.CreatedBy).HasMaxLength(140);
+        builder.Property(r => r.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(r => r.DomainEvents);
+    }
+}
+
+internal sealed class PieceworkSheetConfiguration : IEntityTypeConfiguration<Gebeta.Payroll.Domain.Piecework.PieceworkSheet>
+{
+    public void Configure(EntityTypeBuilder<Gebeta.Payroll.Domain.Piecework.PieceworkSheet> builder)
+    {
+        builder.ToTable("piecework_sheet");
+        builder.HasKey(s => s.Id);
+        builder.Property(s => s.Id).ValueGeneratedNever();
+        builder.Property(s => s.Name).HasMaxLength(60);
+        builder.HasIndex(s => new { s.CompanyId, s.Name }).IsUnique();
+        builder.HasIndex(s => new { s.CompanyId, s.PostingDate });
+        builder.Property(s => s.DocStatus).HasConversion<string>().HasMaxLength(20);
+        builder.Property(s => s.Remark).HasMaxLength(500);
+        builder.Property(s => s.AdditionalSalaryNumber).HasMaxLength(60);
+        builder.Property<List<Gebeta.Payroll.Domain.Piecework.PieceworkLine>>("_lines").HasColumnName("lines").IsJsonList();
+        builder.Ignore(s => s.Lines);
+        builder.Ignore(s => s.Total);
+        builder.Ignore(s => s.DocumentType);
+        builder.Property(s => s.CreatedBy).HasMaxLength(140);
+        builder.Property(s => s.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(s => s.DomainEvents);
+    }
+}
+
+internal sealed class PieceworkRepository(PayrollDbContext db) : Gebeta.Payroll.Domain.Piecework.IPieceworkRepository
+{
+    public Task<Gebeta.Payroll.Domain.Piecework.PieceworkSheet?> GetAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Set<Gebeta.Payroll.Domain.Piecework.PieceworkSheet>().FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<Gebeta.Payroll.Domain.Piecework.PieceworkSheet>> ListAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        await db.Set<Gebeta.Payroll.Domain.Piecework.PieceworkSheet>().AsNoTracking().Where(s => s.CompanyId == companyId && s.PostingDate >= from && s.PostingDate <= to)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public void Add(Gebeta.Payroll.Domain.Piecework.PieceworkSheet sheet) => db.Set<Gebeta.Payroll.Domain.Piecework.PieceworkSheet>().Add(sheet);
+
+    public async Task<IReadOnlyList<Gebeta.Payroll.Domain.Piecework.PieceRate>> RatesAsync(Guid companyId, CancellationToken cancellationToken) =>
+        await db.Set<Gebeta.Payroll.Domain.Piecework.PieceRate>().Where(r => r.CompanyId == companyId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public Task<Gebeta.Payroll.Domain.Piecework.PieceRate?> GetRateAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Set<Gebeta.Payroll.Domain.Piecework.PieceRate>().FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
+
+    public void Add(Gebeta.Payroll.Domain.Piecework.PieceRate rate) => db.Set<Gebeta.Payroll.Domain.Piecework.PieceRate>().Add(rate);
+}

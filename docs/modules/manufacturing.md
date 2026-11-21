@@ -81,7 +81,8 @@ Runs alone on Core; Stock and Accounting make it much richer (see below).
 > **Overtime from job cards** (step 74): Manufacturing provides employees' job-card time to Payroll, which works out
 > overtime at the Proclamation's rates (docs/modules/payroll.md, "Overtime").
 >
-> **Next:** piece-rate pay from job-card quantities.
+> **Piece work** (step 76): Payroll pays per unit from job-card completed quantities that name an employee (see
+> docs/modules/payroll.md).
 > **VERIFY** with the factory: units (quintal, tonne), the by-products it values (molasses, bagasse used as fuel)
 > and at what rate, and its workstation list.
 

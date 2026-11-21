@@ -59,6 +59,18 @@ public sealed class PayrollModule : IErpModule
         context.Capabilities.UseWithFallback<IPaymentDaysProvider, NoAttendanceData>()
             .UseWithFallback<IShopFloorTimeLookup, NoShopFloorTime>();
         services.AddScoped<IShopFloorTime, ShopFloorTimeAccess>();
+        services.AddScoped<Gebeta.Payroll.Domain.Piecework.IPieceworkRepository, PieceworkRepository>();
+        services.AddScoped<PieceworkHandler>();
+        services.AddScoped<ICommandHandler<CreatePieceRateCommand, PieceRateDto>>(sp => sp.GetRequiredService<PieceworkHandler>());
+        services.AddScoped<ICommandHandler<UpdatePieceRateCommand, PieceRateDto>>(sp => sp.GetRequiredService<PieceworkHandler>());
+        services.AddScoped<IQueryHandler<ListPieceRatesQuery, IReadOnlyList<PieceRateDto>>>(sp => sp.GetRequiredService<PieceworkHandler>());
+        services.AddScoped<ICommandHandler<CreatePieceworkSheetCommand, PieceworkSheetDto>>(sp => sp.GetRequiredService<PieceworkHandler>());
+        services.AddScoped<ICommandHandler<UpdatePieceworkSheetCommand, PieceworkSheetDto>>(sp => sp.GetRequiredService<PieceworkHandler>());
+        services.AddScoped<ICommandHandler<SubmitPieceworkSheetCommand, PieceworkSheetDto>>(sp => sp.GetRequiredService<PieceworkHandler>());
+        services.AddScoped<ICommandHandler<CancelPieceworkSheetCommand, PieceworkSheetDto>>(sp => sp.GetRequiredService<PieceworkHandler>());
+        services.AddScoped<IQueryHandler<GetPieceworkSheetQuery, PieceworkSheetDto>>(sp => sp.GetRequiredService<PieceworkHandler>());
+        services.AddScoped<IQueryHandler<ListPieceworkSheetsQuery, IReadOnlyList<PieceworkSheetDto>>>(sp => sp.GetRequiredService<PieceworkHandler>());
+        services.AddScoped<IQueryHandler<SuggestPieceworkQuery, PieceworkSuggestionDto>>(sp => sp.GetRequiredService<PieceworkHandler>());
         services.AddScoped<Gebeta.Payroll.Domain.Overtime.IOvertimeRepository, OvertimeRepository>();
         services.AddScoped<OvertimeHandler>();
         services.AddScoped<ICommandHandler<CreateOvertimeSheetCommand, OvertimeSheetDto>>(sp => sp.GetRequiredService<OvertimeHandler>());

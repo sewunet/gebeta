@@ -190,5 +190,25 @@ overtime: on a working day the hours after the first 8 (a night shift is normal 
 the part between 22:00 and 6:00 at the night rate; every hour on Sunday or a public holiday (Core's `IHolidayCalendar`:
 fixed, Orthodox Easter, announced and company days). The suggestion is not saved; it fills a sheet to check and edit.
 
-**Not built:** overtime from HR attendance (clock-in times); piece-rate pay from job-card quantities; a night-shift
-allowance (not overtime, and not in the Proclamation).
+**Not built:** overtime from HR attendance (clock-in times); a night-shift allowance (not overtime, and not in the
+Proclamation).
+
+## Piece work (step 76)
+
+Wages may be fixed by time or by output (Labour Proclamation 1156/2019); garment, leather, weaving and packing plants
+often pay per unit. **Piece rates** (`/api/payroll/piece-rates`) give birr per unit of an operation, matched by the
+operation's name on job cards ("Sewing", "Stitching uppers"); one active rate per operation. A **piece-work sheet**
+(`PW-<FY>-#####`, `/api/payroll/piecework`) holds units per employee, day and operation at the active rate; submitting
+it creates and submits a taxable **Piece Work** (`PW`) additional salary for the payroll month (cancelling it cancels
+that, refused once a slip pays it). A rate change reprices drafts only. Work is never dated after the payroll month.
+
+**From job cards**: `GET /piecework/suggest?companyId&from&to` sums the units each employee completed on job-card time
+logs that name them, per day (the day the log ends, Addis Ababa time) and operation. Operations with no rate are listed,
+not suggested. **Never paid twice**: the same employee, day and operation cannot be on two sheets that are not cancelled
+(409), and the suggestion leaves out what another sheet already pays.
+
+**Verify** with the company's pension adviser whether piece earnings of workers paid only by output count towards the
+pension base (Proclamation 1268/2022); the `PW` earning is taxable, and pension follows the structure's formulas.
+
+**Not built:** a guaranteed minimum per day or month for piece workers (a company policy, or a collective agreement);
+rates per item or grade of work rather than per operation; reject or rework quantities deducted from completed units.

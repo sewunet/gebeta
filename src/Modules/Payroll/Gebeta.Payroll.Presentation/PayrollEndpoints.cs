@@ -118,7 +118,45 @@ public static class PayrollEndpoints
 
         MapBackPayments(endpoints);
         MapOvertime(endpoints);
+        MapPiecework(endpoints);
         RunAndReportEndpoints.Map(endpoints);
+    }
+
+    public static void MapPiecework(IEndpointRouteBuilder endpoints)
+    {
+        var rates = endpoints.MapGroup("/api/payroll/piece-rates").WithTags("Payroll: Piece work");
+        rates.MapGet("/", async (Guid companyId, IQueryHandler<ListPieceRatesQuery, IReadOnlyList<PieceRateDto>> h, CancellationToken ct) =>
+                (await h.Handle(new ListPieceRatesQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListPieceRates").RequirePermission(PayrollPermissions.PieceworkRead);
+        rates.MapPost("/", async (CreatePieceRateCommand command, ICommandHandler<CreatePieceRateCommand, PieceRateDto> h, CancellationToken ct) =>
+                Created(await h.Handle(command, ct).ConfigureAwait(false), r => $"/api/payroll/piece-rates/{r.Id}"))
+            .WithName("CreatePieceRate").RequirePermission(PayrollPermissions.PieceworkManage);
+        rates.MapPut("/{id:guid}", async (Guid id, PieceRateBody body, ICommandHandler<UpdatePieceRateCommand, PieceRateDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdatePieceRateCommand(id, body.Operation, body.Uom, body.Rate, body.IsActive), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdatePieceRate").RequirePermission(PayrollPermissions.PieceworkManage);
+
+        var pw = endpoints.MapGroup("/api/payroll/piecework").WithTags("Payroll: Piece work");
+        pw.MapGet("/", async (Guid companyId, DateOnly from, DateOnly to, IQueryHandler<ListPieceworkSheetsQuery, IReadOnlyList<PieceworkSheetDto>> h, CancellationToken ct) =>
+                (await h.Handle(new ListPieceworkSheetsQuery(companyId, from, to), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListPieceworkSheets").RequirePermission(PayrollPermissions.PieceworkRead);
+        pw.MapGet("/suggest", async (Guid companyId, DateOnly from, DateOnly to, IQueryHandler<SuggestPieceworkQuery, PieceworkSuggestionDto> h, CancellationToken ct) =>
+                (await h.Handle(new SuggestPieceworkQuery(companyId, from, to), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("SuggestPiecework").RequirePermission(PayrollPermissions.PieceworkManage);
+        pw.MapGet("/{id:guid}", async (Guid id, IQueryHandler<GetPieceworkSheetQuery, PieceworkSheetDto> h, CancellationToken ct) =>
+                (await h.Handle(new GetPieceworkSheetQuery(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("GetPieceworkSheet").RequirePermission(PayrollPermissions.PieceworkRead);
+        pw.MapPost("/", async (CreatePieceworkSheetCommand command, ICommandHandler<CreatePieceworkSheetCommand, PieceworkSheetDto> h, CancellationToken ct) =>
+                Created(await h.Handle(command, ct).ConfigureAwait(false), r => $"/api/payroll/piecework/{r.Id}"))
+            .WithName("CreatePieceworkSheet").RequirePermission(PayrollPermissions.PieceworkManage);
+        pw.MapPut("/{id:guid}", async (Guid id, PieceworkBody body, ICommandHandler<UpdatePieceworkSheetCommand, PieceworkSheetDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdatePieceworkSheetCommand(id, body.PayrollDate, body.Lines ?? [], body.Remark), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdatePieceworkSheet").RequirePermission(PayrollPermissions.PieceworkManage);
+        pw.MapPost("/{id:guid}/submit", async (Guid id, ICommandHandler<SubmitPieceworkSheetCommand, PieceworkSheetDto> h, CancellationToken ct) =>
+                (await h.Handle(new SubmitPieceworkSheetCommand(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("SubmitPieceworkSheet").RequirePermission(PayrollPermissions.PieceworkSubmit);
+        pw.MapPost("/{id:guid}/cancel", async (Guid id, ICommandHandler<CancelPieceworkSheetCommand, PieceworkSheetDto> h, CancellationToken ct) =>
+                (await h.Handle(new CancelPieceworkSheetCommand(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("CancelPieceworkSheet").RequirePermission(PayrollPermissions.PieceworkSubmit);
     }
 
     public static void MapOvertime(IEndpointRouteBuilder endpoints)
@@ -185,5 +223,9 @@ public static class PayrollEndpoints
 
 /// <summary>Body of a loan settlement: the date, and the receipt or order reference.</summary>
 public sealed record SettleLoanBody(DateOnly Date, string? Reference);
+
+public sealed record PieceRateBody(string Operation, string Uom, decimal Rate, bool IsActive);
+
+public sealed record PieceworkBody(DateOnly PayrollDate, IReadOnlyList<PieceworkLineInput>? Lines, string? Remark);
 
 public sealed record OvertimeBody(DateOnly PayrollDate, IReadOnlyList<OvertimeLineInput>? Lines, string? Remark);

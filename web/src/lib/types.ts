@@ -335,3 +335,13 @@ export type AlertRuleDto = {
   lastRunOn?: string; lastRunAt?: string; lastMatchCount: number; lastNotifiedCount: number; lastError?: string; conditionAvailable: boolean;
 };
 export type AlertRunDto = { ruleId: string; matched: number; notified: number; cleared: number; skipped: boolean; error?: string };
+
+export type PieceRateDto = { id: string; companyId: string; operation: string; uom: string; rate: number; isActive: boolean };
+export type PieceworkLineDto = {
+  employeeId: string; employeeNumber: string; employeeName: string; date: string; operation: string; uom: string; quantity: number; rate: number; amount: number; source?: string | null;
+};
+export type PieceworkSheetDto = {
+  id: string; number?: string | null; companyId: string; payrollDate: string; status: string; remark?: string | null; lines: PieceworkLineDto[]; total: number;
+  additionalSalaryId?: string | null; additionalSalaryNumber?: string | null;
+};
+export type PieceworkSuggestionDto = { lines: PieceworkLineDto[]; unrated: { operation: string; quantity: number }[]; alreadyPaid: number };

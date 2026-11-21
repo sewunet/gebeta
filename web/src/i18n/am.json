@@ -183,7 +183,9 @@
     "bank": "የባንክ ዝውውር ዝርዝር",
     "slips": "ወረቀቶች",
     "explain": "በወሩ ለተቀጠሩ ሠራተኞች ሁሉ የደመወዝ ወረቀት ያዘጋጃል፣ ከዚያም በአንድ ላይ ያቀርባል።",
-    "process": "ደረጃዎች"
+    "process": "ደረጃዎች",
+    "recent": "የደመወዝ ሂደቶች",
+    "period": "ጊዜ"
   },
   "calculator": {
     "calculate": "አስላ",
@@ -1133,7 +1135,10 @@
       "Receipt": "የተመረተ፣ የገባ",
       "Overhead": "የሥራ ወጪ",
       "Variance": "ልዩነት"
-    }
+    },
+    "timeLogs": "የጊዜ መዝገቦች",
+    "completedShort": "የተጠናቀቀ",
+    "noLogs": "እስካሁን የተመዘገበ ጊዜ የለም።"
   },
   "mfg": {
     "electricity": "ኤሌክትሪክ",

@@ -80,6 +80,9 @@ public sealed record SubmitPayrollRunCommand(Guid RunId) : ICommand<PayrollRunDt
 
 public sealed record GetPayrollRunQuery(Guid RunId) : IQuery<PayrollRunDto>;
 
+/// <summary>A company's payroll runs, newest period first (to reopen a month's run).</summary>
+public sealed record ListPayrollRunsQuery(Guid CompanyId) : IQuery<IReadOnlyList<PayrollRunDto>>;
+
 public sealed class PayrollRunHandler(
     IPayrollRunRepository runs,
     ISalarySlipRepository slips,
@@ -93,7 +96,8 @@ public sealed class PayrollRunHandler(
     : ICommandHandler<CreatePayrollRunCommand, PayrollRunDto>,
       ICommandHandler<GeneratePayrollRunCommand, PayrollRunDto>,
       ICommandHandler<SubmitPayrollRunCommand, PayrollRunDto>,
-      IQueryHandler<GetPayrollRunQuery, PayrollRunDto>
+      IQueryHandler<GetPayrollRunQuery, PayrollRunDto>,
+      IQueryHandler<ListPayrollRunsQuery, IReadOnlyList<PayrollRunDto>>
 {
     public const string DefaultPattern = "PR-.FY.-.####";
 
@@ -114,6 +118,13 @@ public sealed class PayrollRunHandler(
         catch (DomainException ex)
         {
             return Error.Validation(ex.Message);
+        }
+
+        // One run per month: a second would make slips the first already made.
+        if ((await runs.ListAsync(command.CompanyId, cancellationToken).ConfigureAwait(false))
+            .FirstOrDefault(r => r.DocStatus != DocStatus.Cancelled && r.PeriodStart <= command.PeriodEnd && r.PeriodEnd >= command.PeriodStart) is { } existing)
+        {
+            return Error.Conflict($"{existing.Name} already covers {existing.PeriodStart:yyyy-MM-dd} to {existing.PeriodEnd:yyyy-MM-dd}; continue with it.");
         }
 
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -215,6 +226,23 @@ public sealed class PayrollRunHandler(
         ArgumentNullException.ThrowIfNull(query);
         var run = await AccessibleRunAsync(query.RunId, cancellationToken).ConfigureAwait(false);
         return run is null ? Error.NotFound("Payroll run", query.RunId) : await ToDtoAsync(run, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<IReadOnlyList<PayrollRunDto>>> Handle(ListPayrollRunsQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (!await access.CanAccessAsync(query.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Company", query.CompanyId);
+        }
+
+        var list = new List<PayrollRunDto>();
+        foreach (var run in (await runs.ListAsync(query.CompanyId, cancellationToken).ConfigureAwait(false)).OrderByDescending(r => r.PeriodStart).Take(36))
+        {
+            list.Add(await ToDtoAsync(run, cancellationToken).ConfigureAwait(false));
+        }
+
+        return list;
     }
 
     private async Task<PayrollRun?> AccessibleRunAsync(Guid id, CancellationToken cancellationToken)

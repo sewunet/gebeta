@@ -133,6 +133,7 @@ public sealed class PayrollModule : IErpModule
         services.AddScoped<ICommandHandler<GeneratePayrollRunCommand, PayrollRunDto>>(sp => sp.GetRequiredService<PayrollRunHandler>());
         services.AddScoped<ICommandHandler<SubmitPayrollRunCommand, PayrollRunDto>>(sp => sp.GetRequiredService<PayrollRunHandler>());
         services.AddScoped<IQueryHandler<GetPayrollRunQuery, PayrollRunDto>>(sp => sp.GetRequiredService<PayrollRunHandler>());
+        services.AddScoped<IQueryHandler<ListPayrollRunsQuery, IReadOnlyList<PayrollRunDto>>>(sp => sp.GetRequiredService<PayrollRunHandler>());
         services.AddScoped<PayrollReportsHandler>();
         services.AddScoped<IQueryHandler<IncomeTaxDeclarationQuery, IncomeTaxDeclarationDto>>(sp => sp.GetRequiredService<PayrollReportsHandler>());
         services.AddScoped<IQueryHandler<PensionScheduleQuery, PensionScheduleDto>>(sp => sp.GetRequiredService<PayrollReportsHandler>());

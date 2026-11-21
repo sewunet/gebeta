@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
-import { download, post } from "../../lib/api";
-import { formatMoney } from "../../lib/ethiopian";
+import { api, download, post } from "../../lib/api";
+import { formatDate, formatMoney } from "../../lib/ethiopian";
 import { can, type PayrollRunDto } from "../../lib/types";
 import { DynamicPage, FilterBar, FilterField, MessageStrip, ObjectStatus, statusTone } from "../../ui/fiori";
 import { currentMonth, monthRange } from "./month";
@@ -13,22 +13,26 @@ import { RunComparison } from "./RunComparison";
 
 /** The month's payroll run as a three-step process (create, generate slips, submit), with the declaration files. */
 export function Run() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { me, company } = useSession();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [month, setMonth] = useState(currentMonth());
-  const [run, setRun] = useState<PayrollRunDto | null>(null);
+  const [picked, setRun] = useState<PayrollRunDto | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const checks = useRunChecks(run);
   const { start, end } = monthRange(month);
+  // The month's run, if it was started before (one run per month): coming back to this page continues it.
+  const runs = useQuery({ queryKey: ["payroll-runs", company?.id], queryFn: () => api<PayrollRunDto[]>(`/api/payroll/runs?companyId=${company!.id}`), enabled: !!company });
+  const existing = runs.data?.find((r) => r.status !== "Cancelled" && r.periodStart <= end && r.periodEnd >= start) ?? null;
+  const run = picked ?? existing;
+  const checks = useRunChecks(run);
 
   const step = useMutation({
     mutationFn: async (action: "create" | "generate" | "submit") =>
       action === "create"
         ? post<PayrollRunDto>("/api/payroll/runs", { companyId: company!.id, periodStart: start, periodEnd: end })
         : post<PayrollRunDto>(`/api/payroll/runs/${run!.id}/${action}`),
-    onSuccess: (r) => { setRun(r); setConfirming(false); void queryClient.invalidateQueries({ queryKey: ["slips"] }); },
+    onSuccess: (r) => { setRun(r); setConfirming(false); void queryClient.invalidateQueries({ queryKey: ["slips"] }); void queryClient.invalidateQueries({ queryKey: ["payroll-runs"] }); },
   });
 
   if (!company) return <p>{t("common.noCompany")}</p>;
@@ -91,6 +95,26 @@ export function Run() {
 
       {run?.slipsGenerated && <RunChecks run={run} />}
       {run?.slipsGenerated && <RunComparison run={run} />}
+
+      {(runs.data?.length ?? 0) > 0 && (
+        <section className="object-section">
+          <h2>{t("run.recent")}</h2>
+          <table className="table responsive">
+            <thead><tr><th>{t("fields.number")}</th><th>{t("run.period")}</th><th className="num">{t("run.slips")}</th><th className="num">{t("fields.net")}</th><th>{t("fields.status")}</th></tr></thead>
+            <tbody>{runs.data!.slice(0, 12).map((r) => (
+              <tr key={r.id} className="navigable" tabIndex={0} aria-current={r.id === run?.id ? "true" : undefined}
+                onClick={() => { setMonth(r.periodStart.slice(0, 7)); setRun(r); setConfirming(false); }}
+                onKeyDown={(e) => { if (e.key === "Enter") { setMonth(r.periodStart.slice(0, 7)); setRun(r); setConfirming(false); } }}>
+                <td data-label={t("fields.number")} className="mono strong-link">{r.number}</td>
+                <td data-label={t("run.period")}>{formatDate(r.periodStart, me.calendar, i18n.language === "am")} – {formatDate(r.periodEnd, me.calendar, i18n.language === "am")}</td>
+                <td data-label={t("run.slips")} className="num">{r.slipCount}</td>
+                <td data-label={t("fields.net")} className="num">{formatMoney(r.totalNet)}</td>
+                <td data-label={t("fields.status")}><ObjectStatus tone={statusTone(r.status)}>{t(`status.${r.status}`)}</ObjectStatus></td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </section>
+      )}
 
       {can(me, "payroll.reports.read") && (
         <section className="object-section">

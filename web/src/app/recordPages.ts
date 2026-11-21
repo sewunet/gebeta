@@ -10,6 +10,7 @@ export const RECORD_PAGE: Record<string, string> = {
   Budget: "/accounting/budgets/$id",
   Bom: "/manufacturing/boms/$id",
   WorkOrder: "/manufacturing/work-orders/$id",
+  JobCard: "/manufacturing/job-cards/$id",
   MaintenanceRequest: "/manufacturing/maintenance/$id",
   SalaryBackPayment: "/payroll/back-payments/$id",
   OvertimeSheet: "/payroll/overtime/$id",

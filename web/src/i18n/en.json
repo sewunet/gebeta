@@ -183,7 +183,9 @@
     "bank": "Bank transfer list",
     "slips": "Slips",
     "explain": "Prepares a salary slip for every employee employed in the month, then submits them together.",
-    "process": "Steps"
+    "process": "Steps",
+    "recent": "Runs",
+    "period": "Period"
   },
   "calculator": {
     "calculate": "Calculate",
@@ -1133,7 +1135,10 @@
       "Receipt": "Made, received",
       "Overhead": "Operating cost",
       "Variance": "Variance"
-    }
+    },
+    "timeLogs": "Time logs",
+    "completedShort": "Completed",
+    "noLogs": "No time logged yet."
   },
   "mfg": {
     "electricity": "Electricity",

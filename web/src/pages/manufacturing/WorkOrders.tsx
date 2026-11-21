@@ -104,7 +104,7 @@ function LogTimeDialog({ card, onClose }: { card: JobCardDto | null; onClose: ()
   });
   const log = useMutation({
     mutationFn: (body: object) => post<JobCardDto>(`/api/manufacturing/job-cards/${card!.id}/time-logs`, body),
-    onSuccess: () => { for (const key of ["work-order", "job-cards", "work-orders"]) void queryClient.invalidateQueries({ queryKey: [key] }); onClose(); },
+    onSuccess: () => { for (const key of ["work-order", "job-cards", "work-orders", "job-card"]) void queryClient.invalidateQueries({ queryKey: [key] }); onClose(); },
   });
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -139,7 +139,7 @@ function JobCardTable({ cards, onLog, showOrder }: { cards: JobCardDto[]; onLog?
   const queryClient = useQueryClient();
   const complete = useMutation({
     mutationFn: (id: string) => post<JobCardDto>(`/api/manufacturing/job-cards/${id}/complete`),
-    onSuccess: () => { for (const key of ["work-order", "job-cards"]) void queryClient.invalidateQueries({ queryKey: [key] }); },
+    onSuccess: () => { for (const key of ["work-order", "job-cards", "job-card"]) void queryClient.invalidateQueries({ queryKey: [key] }); },
   });
   return (
     <>
@@ -149,7 +149,7 @@ function JobCardTable({ cards, onLog, showOrder }: { cards: JobCardDto[]; onLog?
           <th className="num">{t("stock.qty")}</th><th className="num">{t("wo.plannedTime")}</th><th className="num">{t("wo.actualTime")}</th><th>{t("fields.status")}</th><th /></tr></thead>
         <tbody>{cards.map((c) => (
           <tr key={c.id}>
-            <td data-label={t("fields.number")} className="mono">{c.name}</td>
+            <td data-label={t("fields.number")}><Link to="/manufacturing/job-cards/$id" params={{ id: c.id }} className="mono strong-link">{c.name}</Link></td>
             {showOrder && <td data-label={t("nav.workOrders")}><Link to="/manufacturing/work-orders/$id" params={{ id: c.workOrderId }} className="mono">{c.workOrderName}</Link></td>}
             <td data-label={t("mfg.operations")}>{c.sequence} · {c.operationName}</td>
             <td data-label={t("mfg.workstation")} className="mono">{c.workstationCode} #{c.machine}</td>
@@ -350,6 +350,68 @@ export function WorkOrderDetail() {
           ...historySection(t, me, id, "WorkOrder"),
         ]}
       />
+    </>
+  );
+}
+
+/** One job card: what it is for, its time logs (who, when, how many), and logging time or completing it. */
+export function JobCardDetail() {
+  const { t, i18n } = useTranslation();
+  const { me } = useSession();
+  const queryClient = useQueryClient();
+  const { id } = useParams({ from: "/manufacturing/job-cards/$id" });
+  const [logging, setLogging] = useState(false);
+  const card = useQuery({ queryKey: ["job-card", id], queryFn: () => api<JobCardDto>(`/api/manufacturing/job-cards/${id}`) });
+  const complete = useMutation({
+    mutationFn: () => post<JobCardDto>(`/api/manufacturing/job-cards/${id}/complete`),
+    onSuccess: (c) => { queryClient.setQueryData(["job-card", id], c); for (const key of ["work-order", "job-cards"]) void queryClient.invalidateQueries({ queryKey: [key] }); },
+  });
+  if (card.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (card.isError) return <MessageStrip tone="negative">{card.error.message}</MessageStrip>;
+  const c = card.data;
+  const am = i18n.language === "am";
+  const open = c.status === "Open" || c.status === "InProgress";
+  const time = (iso: string) => new Date(Date.parse(iso) + 3 * 3600_000).toISOString().slice(11, 16); // Addis Ababa
+  const day = (iso: string) => formatDate(new Date(Date.parse(iso) + 3 * 3600_000).toISOString().slice(0, 10), me.calendar, am);
+
+  return (
+    <>
+      <ObjectPage
+        breadcrumb={<><Link to="/manufacturing/job-cards">{t("nav.jobCards")}</Link> / <Link to="/manufacturing/work-orders/$id" params={{ id: c.workOrderId }}>{c.workOrderName}</Link></>}
+        title={c.name}
+        subtitle={<>{c.sequence} · {c.operationName} · <span className="mono">{c.workstationCode} #{c.machine}</span></>}
+        status={<ObjectStatus tone={cardTone[c.status]}>{t(`wo.card.${c.status}`)}</ObjectStatus>}
+        kpis={[
+          { label: t("stock.qty"), value: `${c.completedQty} / ${c.forQty}` },
+          { label: t("wo.plannedTime"), value: hours(c.plannedMinutes) },
+          { label: t("wo.actualTime"), value: hours(c.actualMinutes) },
+        ]}
+        actions={open && can(me, "manufacturing.job-cards.log") && <>
+          <button onClick={() => setLogging(true)}>{t("wo.logTime")}</button>
+          {c.status === "InProgress" && <button className="secondary" onClick={() => complete.mutate()} disabled={complete.isPending}>{t("wo.complete")}</button>}
+        </>}
+        messages={complete.isError && <MessageStrip tone="negative">{complete.error.message}</MessageStrip>}
+        sections={[
+          { id: "logs", title: t("wo.timeLogs"), content: c.timeLogs.length ? (
+            <table className="table responsive">
+              <thead><tr><th>{t("wo.operator")}</th><th>{t("attendance.date")}</th><th>{t("wo.fromTime")}</th><th>{t("wo.toTime")}</th>
+                <th className="num">{t("wo.actualTime")}</th><th className="num">{t("wo.completedShort")}</th></tr></thead>
+              <tbody>{c.timeLogs.map((l, i) => (
+                <tr key={i}>
+                  <td data-label={t("wo.operator")}>{l.operator}</td>
+                  <td data-label={t("attendance.date")}>{day(l.from)}</td>
+                  <td data-label={t("wo.fromTime")} className="mono">{time(l.from)}</td>
+                  <td data-label={t("wo.toTime")} className="mono">{time(l.to)}</td>
+                  <td data-label={t("wo.actualTime")} className="num">{hours(l.minutes)}</td>
+                  <td data-label={t("wo.completedShort")} className="num">{l.completedQty}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          ) : <p className="muted">{t("wo.noLogs")}</p> },
+          ...historySection(t, me, id, "JobCard"),
+        ]}
+      />
+      <LogTimeDialog card={logging ? c : null} onClose={() => setLogging(false)} />
     </>
   );
 }

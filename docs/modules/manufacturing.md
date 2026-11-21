@@ -68,14 +68,20 @@ Runs alone on Core; Stock and Accounting make it much richer (see below).
 > number as reference; without Stock, quantities only) and completes it. **Downtime** runs from when the machine
 > stopped to when it ran again (stored in UTC, shown in Addis Ababa time). Open requests list the most urgent first.
 >
-> **Not built:** preventive schedules that raise requests by themselves (e.g. every 500 running hours, or the
-> off-crop plan); a downtime report per machine and season; labour cost on the request (technicians are paid through
+> **Preventive maintenance plans** (step 75, `/api/manufacturing/maintenance-plans`): a plan for a machine with the
+> work to do, due every N days, every N **running hours** (the time logged on its workstation's job cards since the
+> count started), or whichever comes first; the off-crop overhaul is a plan every 365 days. Due plans come first with
+> their progress; **Raise due requests** makes one maintenance request per due plan (one open request per plan at a
+> time), and completing that request restarts the count from when it was completed.
+>
+> **Not built:** plans raising requests by themselves on a schedule (they are raised from the list); running hours
+> from a machine counter rather than job-card time; a downtime report per machine and season; labour cost on the request (technicians are paid through
 > payroll, so their hours are not costed twice); linking to Assets (Phase 6).
 >
 > **Overtime from job cards** (step 74): Manufacturing provides employees' job-card time to Payroll, which works out
 > overtime at the Proclamation's rates (docs/modules/payroll.md, "Overtime").
 >
-> **Next:** piece-rate pay from job-card quantities; preventive maintenance schedules.
+> **Next:** piece-rate pay from job-card quantities.
 > **VERIFY** with the factory: units (quintal, tonne), the by-products it values (molasses, bagasse used as fuel)
 > and at what rate, and its workstation list.
 

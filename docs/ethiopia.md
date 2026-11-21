@@ -20,7 +20,7 @@ configuration.
 | Monthly periods | 12 periods Hamle … Sene; Pagume is added to Nehase. | Built |
 | Time zone | `Africa/Addis_Ababa` (UTC+3, no daylight saving). | Built (company default) |
 | Ethiopian time of day | Optional display of local time (hour 1 = 7:00). Display only. | Planned |
-| Public holidays | Enkutatash, Meskel, Genna, Timket, Adwa Victory Day, Labour Day, Patriots' Victory Day, Downfall of the Derg (Ginbot 20), Siklet (Good Friday), Fasika, Eid al-Fitr, Eid al-Adha, Mawlid. Fixed ones computed from the Ethiopian calendar (`EthiopianHolidays`); Siklet and Fasika from Orthodox Easter; Islamic holidays and company holidays entered each year when announced (`/api/core/holidays`). | Built |
+| Public holidays | Enkutatash, Meskel, Genna, Timket, Adwa Victory Day, Labour Day, Patriots' Victory Day, Downfall of the Derg (Ginbot 20), Siklet (Good Friday), Fasika, Eid al-Fitr, Eid al-Adha, Mawlid. Fixed ones computed from the Ethiopian calendar (`EthiopianHolidays`); Siklet and Fasika from Orthodox Easter; Islamic holidays and company holidays entered each year when announced (`/api/core/holidays`); leave and overtime count all of them (Core `IHolidayCalendar`, step 75). | Built |
 
 ## 2. Company and tax registration
 

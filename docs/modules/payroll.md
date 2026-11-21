@@ -191,5 +191,4 @@ the part between 22:00 and 6:00 at the night rate; every hour on Sunday or a pub
 fixed, Orthodox Easter, announced and company days). The suggestion is not saved; it fills a sheet to check and edit.
 
 **Not built:** overtime from HR attendance (clock-in times); piece-rate pay from job-card quantities; a night-shift
-allowance (not overtime, and not in the Proclamation); HR's leave counting still uses only the computed holidays, not
-the announced ones `IHolidayCalendar` now offers.
+allowance (not overtime, and not in the Proclamation).

@@ -84,6 +84,8 @@
 > the arrears month by month, each month's tax by its own table; submit, cancel) and Income tax tables
 > (`/payroll/tax-tables`); Settings, Naming series (`/settings/naming-series`) and Public holidays
 > (`/settings/holidays`, by Ethiopian year; add an announced or company holiday); Leave rules from the leave page;
+> Manufacturing, Maintenance plans (`/manufacturing/maintenance-plans`: progress by days or running hours, Raise due
+> requests, plan editor) (step 75);
 > Payroll, Overtime (`/payroll/overtime`: list, new with Fill from job cards, page with per-employee totals and the
 > legal-limit warnings; submit pays it with the month's slips) (step 74);
 > Cash settings from the cashiers page (new `GET /api/cash/companies/{id}/settings`); maintenance departments edited in

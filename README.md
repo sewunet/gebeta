@@ -33,6 +33,7 @@ TIN, Ethiopian tax, pension and labour rules as dated configuration, English and
 | [Frontend](docs/frontend.md) | React app structure, forms, lists, theming |
 | [ERPNext coexistence](docs/erpnext-integration.md) | How the new system and ERPNext run together during the move |
 | [Data migration](docs/data-migration.md) | Moving data from ERPNext and proving it matches |
+| [Demo data](docs/demo-data.md) | Loading a demonstration Ethiopian company (flour and pasta factory) into a database |
 | [Roadmap](docs/roadmap.md) | Phases, order of modules, exit criteria |
 | [Custom features inventory](docs/custom-features-inventory.md) | Every custom doctype in the current system and where it goes |
 

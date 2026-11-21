@@ -90,6 +90,10 @@ public sealed class ManufacturingModule : IErpModule
         services.AddScoped<ICommandHandler<CancelMaintenanceCommand, MaintenanceRequestDto>>(sp => sp.GetRequiredService<MaintenanceHandler>());
         services.AddScoped<IQueryHandler<GetMaintenanceRequestQuery, MaintenanceRequestDto>>(sp => sp.GetRequiredService<MaintenanceHandler>());
         services.AddScoped<IQueryHandler<ListMaintenanceRequestsQuery, IReadOnlyList<MaintenanceRequestDto>>>(sp => sp.GetRequiredService<MaintenanceHandler>());
+        services.AddScoped<ICommandHandler<CreateMaintenancePlanCommand, MaintenancePlanDto>>(sp => sp.GetRequiredService<MaintenanceHandler>());
+        services.AddScoped<ICommandHandler<UpdateMaintenancePlanCommand, MaintenancePlanDto>>(sp => sp.GetRequiredService<MaintenanceHandler>());
+        services.AddScoped<IQueryHandler<ListMaintenancePlansQuery, IReadOnlyList<MaintenancePlanDto>>>(sp => sp.GetRequiredService<MaintenanceHandler>());
+        services.AddScoped<ICommandHandler<RaiseFromPlansCommand, IReadOnlyList<MaintenanceRequestDto>>>(sp => sp.GetRequiredService<MaintenanceHandler>());
         services.AddScoped<IQueryHandler<GetJobCardQuery, JobCardDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());
         services.AddScoped<IQueryHandler<ListOpenJobCardsQuery, IReadOnlyList<JobCardDto>>>(sp => sp.GetRequiredService<WorkOrderHandler>());
     }

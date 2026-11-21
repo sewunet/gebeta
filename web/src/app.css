@@ -345,3 +345,7 @@ tr.suggested td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 .warning-row td { background: color-mix(in srgb, var(--danger) 8%, transparent); }
 .form-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; margin: 16px 0; }
 .row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; }
+/* A small progress bar (maintenance plans): gold while counting, red once due. */
+.progress { display: inline-block; vertical-align: middle; width: 90px; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.progress > span { display: block; height: 100%; background: var(--gold); }
+.progress > span.over { background: var(--danger); }

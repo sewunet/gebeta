@@ -106,6 +106,13 @@ public sealed class MaintenanceRequest : Entity, IAudited
 
     public DateTimeOffset? DownTo { get; private set; }
     public string? CompletionNote { get; private set; }
+
+    /// <summary>The preventive plan this request was raised from, if any.</summary>
+    public Guid? PlanId { get; private set; }
+
+    /// <summary>When it was completed (the plan counts from here).</summary>
+    public DateTimeOffset? CompletedAt { get; private set; }
+
     public IReadOnlyList<MaintenanceLabour> Labour => _labour;
     public IReadOnlyList<MaintenancePart> Parts => _parts;
 
@@ -164,7 +171,9 @@ public sealed class MaintenanceRequest : Entity, IAudited
         Status = MaintenanceStatus.InProgress;
     }
 
-    public void Complete(DateTimeOffset? downTo, string? note)
+    public void FromPlan(Guid planId) => PlanId = planId;
+
+    public void Complete(DateTimeOffset? downTo, string? note, DateTimeOffset? completedAt = null)
     {
         EnsureOpen();
         var end = downTo?.ToUniversalTime() ?? DownTo;
@@ -175,6 +184,7 @@ public sealed class MaintenanceRequest : Entity, IAudited
 
         DownTo = end;
         CompletionNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        CompletedAt = completedAt?.ToUniversalTime();
         Status = MaintenanceStatus.Completed;
     }
 
@@ -207,4 +217,129 @@ public interface IMaintenanceRepository
     Task<IReadOnlyList<MaintenanceDepartment>> DepartmentsAsync(Guid companyId, CancellationToken cancellationToken);
     Task<MaintenanceDepartment?> GetDepartmentAsync(Guid id, CancellationToken cancellationToken);
     void Add(MaintenanceDepartment department);
+    Task<IReadOnlyList<MaintenancePlan>> PlansAsync(Guid companyId, CancellationToken cancellationToken);
+    Task<MaintenancePlan?> GetPlanAsync(Guid id, CancellationToken cancellationToken);
+    void Add(MaintenancePlan plan);
+}
+
+/// <summary>
+/// A preventive maintenance plan for a machine: serviced every <see cref="EveryDays"/> days, every <see cref="EveryRunningHours"/> hours it has run (from
+/// job-card time on its workstation), or whichever comes first. A due plan raises a maintenance request; completing that request restarts the count.
+/// The off-crop overhaul is a plan every 365 days.
+/// </summary>
+public sealed class MaintenancePlan : Entity, IAudited
+{
+    private MaintenancePlan()
+    {
+        Name = string.Empty;
+        Equipment = string.Empty;
+        Work = string.Empty;
+    }
+
+    public Guid CompanyId { get; private set; }
+    public string Name { get; private set; }
+    public Guid? WorkstationId { get; private set; }
+    public string Equipment { get; private set; }
+    public Guid? DepartmentId { get; private set; }
+    public MaintenanceType Type { get; private set; }
+    public MaintenancePriority Priority { get; private set; }
+
+    /// <summary>What is to be done (the checklist the request carries).</summary>
+    public string Work { get; private set; }
+
+    public int? EveryDays { get; private set; }
+    public decimal? EveryRunningHours { get; private set; }
+    public DateOnly StartDate { get; private set; }
+    public bool IsActive { get; private set; }
+
+    /// <summary>When the last request raised from the plan was completed; the count runs from here (or from <see cref="StartDate"/>).</summary>
+    public DateTimeOffset? LastDoneAt { get; private set; }
+
+    /// <summary>The request raised and not yet completed or cancelled: no second one is raised meanwhile.</summary>
+    public Guid? OpenRequestId { get; private set; }
+
+    public string? OpenRequestNumber { get; private set; }
+
+    public static MaintenancePlan Create(Guid companyId, string name, Guid? workstationId, string equipment, Guid? departmentId, MaintenanceType type,
+        MaintenancePriority priority, string work, int? everyDays, decimal? everyRunningHours, DateOnly startDate)
+    {
+        var plan = new MaintenancePlan { CompanyId = companyId, IsActive = true };
+        plan.Define(name, workstationId, equipment, departmentId, type, priority, work, everyDays, everyRunningHours, startDate, true);
+        return plan;
+    }
+
+    public void Define(string name, Guid? workstationId, string equipment, Guid? departmentId, MaintenanceType type, MaintenancePriority priority, string work,
+        int? everyDays, decimal? everyRunningHours, DateOnly startDate, bool active)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 140 || string.IsNullOrWhiteSpace(work) || work.Trim().Length > 2000)
+        {
+            throw new DomainException("manufacturing.plan_name", "A plan needs a name (at most 140 characters) and the work to do (at most 2,000).");
+        }
+
+        if (string.IsNullOrWhiteSpace(equipment) || equipment.Trim().Length > 140)
+        {
+            throw new DomainException("manufacturing.plan_equipment", "Name the machine or equipment (at most 140 characters).");
+        }
+
+        if (everyDays is null && everyRunningHours is null || everyDays is < 1 or > 3650 || everyRunningHours is <= 0m)
+        {
+            throw new DomainException("manufacturing.plan_interval", "Give how often: every 1 to 3,650 days, every so many running hours, or both.");
+        }
+
+        if (everyRunningHours is not null && workstationId is null)
+        {
+            throw new DomainException("manufacturing.plan_hours", "Running hours come from a workstation's job cards: choose the workstation.");
+        }
+
+        Name = name.Trim();
+        WorkstationId = workstationId;
+        Equipment = equipment.Trim();
+        DepartmentId = departmentId;
+        Type = type;
+        Priority = priority;
+        Work = work.Trim();
+        EveryDays = everyDays;
+        EveryRunningHours = everyRunningHours;
+        StartDate = startDate;
+        IsActive = active;
+    }
+
+    /// <summary>
+    /// Whether it is due on <paramref name="today"/> given the hours run since the count started, and how far along it is (1 = due): the further of the days
+    /// and the hours.
+    /// </summary>
+    public (bool Due, decimal Progress, DateOnly? NextDate) Status(DateOnly today, decimal runningHoursSince)
+    {
+        var from = LastDoneAt is { } done ? DateOnly.FromDateTime(done.ToOffset(TimeSpan.FromHours(3)).DateTime) : StartDate;
+        DateOnly? next = EveryDays is { } days ? from.AddDays(days) : null;
+        var byDays = EveryDays is { } d ? (decimal)(today.DayNumber - from.DayNumber) / d : 0m;
+        var byHours = EveryRunningHours is { } h ? runningHoursSince / h : 0m;
+        var progress = Math.Round(Math.Max(byDays, byHours), 2);
+        return (IsActive && OpenRequestId is null && progress >= 1m, progress, next);
+    }
+
+    public void Raised(Guid requestId, string number)
+    {
+        if (OpenRequestId is not null)
+        {
+            throw new DomainException("manufacturing.plan_open", $"{Name} already has {OpenRequestNumber} open.");
+        }
+
+        (OpenRequestId, OpenRequestNumber) = (requestId, number);
+    }
+
+    /// <summary>The request raised from the plan was completed (the count restarts) or cancelled (it does not).</summary>
+    public void RequestClosed(Guid requestId, DateTimeOffset? completedAt)
+    {
+        if (OpenRequestId != requestId)
+        {
+            return;
+        }
+
+        (OpenRequestId, OpenRequestNumber) = (null, null);
+        if (completedAt is { } at)
+        {
+            LastDoneAt = at.ToUniversalTime();
+        }
+    }
 }

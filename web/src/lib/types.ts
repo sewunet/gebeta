@@ -158,7 +158,7 @@ export type MaintenanceRequestDto = {
   requestedBy?: string | null; status: "Open" | "InProgress" | "Completed" | "Cancelled"; downFrom?: string | null; downTo?: string | null; downtimeHours?: number | null;
   completionNote?: string | null; labour: { employeeId: string; employeeName: string; date: string; hours: number; note?: string | null }[];
   parts: { itemId: string; itemCode: string; itemName: string; uom: string; qty: number; value: number; stockEntryNumber?: string | null; stockEntryId?: string | null }[];
-  labourHours: number; partsValue: number; stockTracked: boolean;
+  labourHours: number; partsValue: number; stockTracked: boolean; planId?: string | null;
 };
 export type BackPaymentMonthDto = {
   periodStart: string; periodEnd: string; ethiopianMonth: string; source: string; taxTable: string; oldGross: number; newGross: number; oldTax: number; newTax: number;
@@ -180,6 +180,11 @@ export type OvertimeLineDto = { employeeId: string; employeeNumber: string; empl
 export type OvertimeSheetDto = {
   id: string; number?: string; companyId: string; payrollDate: string; status: string; remark?: string | null; lines: OvertimeLineDto[]; total: number; totalHours: number;
   warnings: { employeeId: string; employeeName: string; date: string; hours: number; weekly: boolean }[]; additionalSalaryId?: string | null; additionalSalaryNumber?: string | null;
+};
+export type MaintenancePlanDto = {
+  id: string; companyId: string; name: string; workstationId?: string | null; workstationCode?: string | null; equipment: string; departmentId?: string | null; departmentName?: string | null;
+  type: MaintenanceRequestDto["type"]; priority: MaintenanceRequestDto["priority"]; work: string; everyDays?: number | null; everyRunningHours?: number | null; startDate: string;
+  isActive: boolean; lastDoneAt?: string | null; openRequestId?: string | null; openRequestNumber?: string | null; runningHoursSince: number; progress: number; due: boolean; nextDate?: string | null;
 };
 export type BudgetPeriodDto = { index: number; label: string; from: string; to: string };
 export type BudgetLineDto = { accountCode: string; accountName: string; rootType: string; costCenterId?: string | null; costCenterCode?: string | null; months: number[]; annual: number };

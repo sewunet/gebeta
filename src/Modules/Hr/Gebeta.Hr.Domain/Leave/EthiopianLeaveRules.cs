@@ -67,7 +67,8 @@ public static class EthiopianLeaveRules
     }
 
     /// <summary>Days a leave takes, counted the way its type requires.</summary>
-    public static decimal CountDays(LeaveType type, DateOnly from, DateOnly to)
+    /// <param name="moreHolidays">Holidays the calendar alone does not know: the Islamic ones announced each year and the company's own days off.</param>
+    public static decimal CountDays(LeaveType type, DateOnly from, DateOnly to, IReadOnlySet<DateOnly>? moreHolidays = null)
     {
         if (to < from)
         {
@@ -83,7 +84,7 @@ public static class EthiopianLeaveRules
         var days = 0;
         for (var d = from; d <= to; d = d.AddDays(1))
         {
-            if (d.DayOfWeek != DayOfWeek.Sunday && !holidays.Contains(d))
+            if (d.DayOfWeek != DayOfWeek.Sunday && !holidays.Contains(d) && moreHolidays?.Contains(d) != true)
             {
                 days++;
             }

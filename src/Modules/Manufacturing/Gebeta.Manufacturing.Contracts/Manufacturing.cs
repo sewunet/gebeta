@@ -159,4 +159,10 @@ public sealed record MaintenancePartDto(Guid ItemId, string ItemCode, string Ite
 public sealed record MaintenanceRequestDto(Guid Id, string Number, Guid CompanyId, DateOnly RequestDate, string Type, string Priority, Guid? WorkstationId,
     string? WorkstationCode, string Equipment, Guid? DepartmentId, string? DepartmentName, string Description, string? RequestedBy, string Status, DateTimeOffset? DownFrom,
     DateTimeOffset? DownTo, decimal? DowntimeHours, string? CompletionNote, IReadOnlyList<MaintenanceLabourDto> Labour, IReadOnlyList<MaintenancePartDto> Parts,
-    decimal LabourHours, decimal PartsValue, bool StockTracked);
+    decimal LabourHours, decimal PartsValue, bool StockTracked, Guid? PlanId = null);
+
+/// <param name="Progress">How far along the interval it is: 1 or more is due (the further of days and running hours).</param>
+/// <param name="RunningHoursSince">Hours logged on the workstation's job cards since the count started.</param>
+public sealed record MaintenancePlanDto(Guid Id, Guid CompanyId, string Name, Guid? WorkstationId, string? WorkstationCode, string Equipment, Guid? DepartmentId,
+    string? DepartmentName, string Type, string Priority, string Work, int? EveryDays, decimal? EveryRunningHours, DateOnly StartDate, bool IsActive,
+    DateTimeOffset? LastDoneAt, Guid? OpenRequestId, string? OpenRequestNumber, decimal RunningHoursSince, decimal Progress, bool Due, DateOnly? NextDate);

@@ -36,6 +36,7 @@ public sealed class LeaveHandler(
     ILeaveRepository leave,
     IEmployeeDirectory employees,
     IEmployeeList employeeList,
+    IHolidayCalendar holidays,
     ICompanyAccess access,
     ICurrentUser currentUser,
     IHrNumbers numbers,
@@ -65,11 +66,15 @@ public sealed class LeaveHandler(
             return Error.Conflict($"{employee.FullName} already has leave in these dates.");
         }
 
+        // Announced holidays (Eid al-Fitr, Eid al-Adha, Mawlid) and the company's days off are not leave days either.
+        var announced = command.ToDate >= command.FromDate
+            ? await holidays.HolidaysAsync(employee.CompanyId, command.FromDate, command.ToDate, cancellationToken).ConfigureAwait(false)
+            : new HashSet<DateOnly>();
         LeaveApplication application;
         try
         {
             application = LeaveApplication.Create(employee.CompanyId, employee.Id, employee.FullName, command.Type, command.FromDate, command.ToDate,
-                command.Reason, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
+                command.Reason, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), announced);
         }
         catch (DomainException ex)
         {

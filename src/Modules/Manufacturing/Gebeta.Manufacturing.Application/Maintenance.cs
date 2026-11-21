@@ -2,6 +2,7 @@ using Gebeta.Application;
 using Gebeta.Manufacturing.Contracts;
 using Gebeta.Manufacturing.Domain.Maintenance;
 using Gebeta.Manufacturing.Domain.Workstations;
+using Gebeta.Manufacturing.Domain.WorkOrders;
 using Gebeta.SharedKernel;
 
 namespace Gebeta.Manufacturing.Application;
@@ -30,6 +31,18 @@ public sealed record CancelMaintenanceCommand(Guid Id) : ICommand<MaintenanceReq
 
 public sealed record GetMaintenanceRequestQuery(Guid Id) : IQuery<MaintenanceRequestDto>;
 
+public sealed record MaintenancePlanInput(string Name, Guid? WorkstationId, string? Equipment, Guid? DepartmentId, MaintenanceType Type, MaintenancePriority Priority,
+    string Work, int? EveryDays, decimal? EveryRunningHours, DateOnly StartDate, bool IsActive);
+
+public sealed record CreateMaintenancePlanCommand(Guid CompanyId, MaintenancePlanInput Input) : ICommand<MaintenancePlanDto>;
+
+public sealed record UpdateMaintenancePlanCommand(Guid Id, MaintenancePlanInput Input) : ICommand<MaintenancePlanDto>;
+
+public sealed record ListMaintenancePlansQuery(Guid CompanyId) : IQuery<IReadOnlyList<MaintenancePlanDto>>;
+
+/// <summary>Raises a request from a plan now (due or not), or from every due plan of the company when <paramref name="PlanId"/> is null.</summary>
+public sealed record RaiseFromPlansCommand(Guid CompanyId, Guid? PlanId) : ICommand<IReadOnlyList<MaintenanceRequestDto>>;
+
 /// <param name="OpenOnly">Only requests not yet completed or cancelled, whatever their date.</param>
 public sealed record ListMaintenanceRequestsQuery(Guid CompanyId, DateOnly From, DateOnly To, bool OpenOnly) : IQuery<IReadOnlyList<MaintenanceRequestDto>>;
 
@@ -38,6 +51,7 @@ public sealed class MaintenanceHandler(
     IMaintenanceRepository maintenance,
     IWorkstationRepository workstations,
     IItemDirectory items,
+    IWorkOrderRepository workOrders,
     IEmployeeDirectory employees,
     IProductionStockAccess stock,
     ICompanyAccess access,
@@ -49,7 +63,9 @@ public sealed class MaintenanceHandler(
       IQueryHandler<ListDepartmentsQuery, IReadOnlyList<MaintenanceDepartmentDto>>, ICommandHandler<CreateMaintenanceRequestCommand, MaintenanceRequestDto>,
       ICommandHandler<LogMaintenanceLabourCommand, MaintenanceRequestDto>, ICommandHandler<UseMaintenancePartsCommand, MaintenanceRequestDto>,
       ICommandHandler<CompleteMaintenanceCommand, MaintenanceRequestDto>, ICommandHandler<CancelMaintenanceCommand, MaintenanceRequestDto>,
-      IQueryHandler<GetMaintenanceRequestQuery, MaintenanceRequestDto>, IQueryHandler<ListMaintenanceRequestsQuery, IReadOnlyList<MaintenanceRequestDto>>
+      IQueryHandler<GetMaintenanceRequestQuery, MaintenanceRequestDto>, IQueryHandler<ListMaintenanceRequestsQuery, IReadOnlyList<MaintenanceRequestDto>>,
+      ICommandHandler<CreateMaintenancePlanCommand, MaintenancePlanDto>, ICommandHandler<UpdateMaintenancePlanCommand, MaintenancePlanDto>,
+      IQueryHandler<ListMaintenancePlansQuery, IReadOnlyList<MaintenancePlanDto>>, ICommandHandler<RaiseFromPlansCommand, IReadOnlyList<MaintenanceRequestDto>>
 {
     public const string Pattern = "MR-.FY.-.#####";
     private const string DocumentType = "Maintenance Request";
@@ -248,14 +264,14 @@ public sealed class MaintenanceHandler(
         var request = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
         return request is null
             ? Error.NotFound("Maintenance request", command.Id)
-            : await ChangeAsync(request, r => r.Complete(command.DownTo, command.Note), cancellationToken).ConfigureAwait(false);
+            : await ChangeAsync(request, r => r.Complete(command.DownTo, command.Note, clock.GetUtcNow()), cancellationToken, closesPlan: true).ConfigureAwait(false);
     }
 
     public async Task<Result<MaintenanceRequestDto>> Handle(CancelMaintenanceCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
         var request = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
-        return request is null ? Error.NotFound("Maintenance request", command.Id) : await ChangeAsync(request, r => r.Cancel(), cancellationToken).ConfigureAwait(false);
+        return request is null ? Error.NotFound("Maintenance request", command.Id) : await ChangeAsync(request, r => r.Cancel(), cancellationToken, closesPlan: true).ConfigureAwait(false);
     }
 
     public async Task<Result<MaintenanceRequestDto>> Handle(GetMaintenanceRequestQuery query, CancellationToken cancellationToken)
@@ -282,7 +298,8 @@ public sealed class MaintenanceHandler(
             .Select(r => ToDto(r, stations, departments)).ToList());
     }
 
-    private async Task<Result<MaintenanceRequestDto>> ChangeAsync(MaintenanceRequest request, Action<MaintenanceRequest> change, CancellationToken cancellationToken)
+    private async Task<Result<MaintenanceRequestDto>> ChangeAsync(MaintenanceRequest request, Action<MaintenanceRequest> change, CancellationToken cancellationToken,
+        bool closesPlan = false)
     {
         try
         {
@@ -293,10 +310,195 @@ public sealed class MaintenanceHandler(
             return Error.Validation(ex.Message);
         }
 
+        // A request raised from a plan frees the plan when it is completed (the count restarts) or cancelled.
+        if (closesPlan && request.PlanId is { } planId && await maintenance.GetPlanAsync(planId, cancellationToken).ConfigureAwait(false) is { } plan)
+        {
+            plan.RequestClosed(request.Id, request.Status == MaintenanceStatus.Completed ? request.CompletedAt : null);
+        }
+
         request.ModifiedAt = clock.GetUtcNow();
         request.ModifiedBy = currentUser.Username;
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return await ToDtoAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<MaintenancePlanDto>> Handle(CreateMaintenancePlanCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if (!await access.CanAccessAsync(command.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Company", command.CompanyId);
+        }
+
+        var checkedInput = await CheckPlanAsync(command.CompanyId, command.Input, cancellationToken).ConfigureAwait(false);
+        if (checkedInput.IsFailure)
+        {
+            return checkedInput.Error!;
+        }
+
+        MaintenancePlan plan;
+        try
+        {
+            var i = command.Input;
+            plan = MaintenancePlan.Create(command.CompanyId, i.Name ?? string.Empty, i.WorkstationId, checkedInput.Value, i.DepartmentId, i.Type, i.Priority, i.Work ?? string.Empty,
+                i.EveryDays, i.EveryRunningHours, i.StartDate);
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        plan.CreatedAt = clock.GetUtcNow();
+        plan.CreatedBy = currentUser.Username;
+        maintenance.Add(plan);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return await PlanDtoAsync(plan, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<MaintenancePlanDto>> Handle(UpdateMaintenancePlanCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var plan = await maintenance.GetPlanAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (plan is null || !await access.CanAccessAsync(plan.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Maintenance plan", command.Id);
+        }
+
+        var checkedInput = await CheckPlanAsync(plan.CompanyId, command.Input, cancellationToken).ConfigureAwait(false);
+        if (checkedInput.IsFailure)
+        {
+            return checkedInput.Error!;
+        }
+
+        try
+        {
+            var i = command.Input;
+            plan.Define(i.Name ?? string.Empty, i.WorkstationId, checkedInput.Value, i.DepartmentId, i.Type, i.Priority, i.Work ?? string.Empty, i.EveryDays, i.EveryRunningHours,
+                i.StartDate, i.IsActive);
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        plan.ModifiedAt = clock.GetUtcNow();
+        plan.ModifiedBy = currentUser.Username;
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return await PlanDtoAsync(plan, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<IReadOnlyList<MaintenancePlanDto>>> Handle(ListMaintenancePlansQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (!await access.CanAccessAsync(query.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Company", query.CompanyId);
+        }
+
+        var list = new List<MaintenancePlanDto>();
+        foreach (var plan in (await maintenance.PlansAsync(query.CompanyId, cancellationToken).ConfigureAwait(false)).OrderBy(p => p.Name, StringComparer.Ordinal))
+        {
+            list.Add(await PlanDtoAsync(plan, cancellationToken).ConfigureAwait(false));
+        }
+
+        return list.OrderByDescending(p => p.Due).ThenByDescending(p => p.Progress).ToList();
+    }
+
+    public async Task<Result<IReadOnlyList<MaintenanceRequestDto>>> Handle(RaiseFromPlansCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if (!await access.CanAccessAsync(command.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Company", command.CompanyId);
+        }
+
+        var plans = (await maintenance.PlansAsync(command.CompanyId, cancellationToken).ConfigureAwait(false)).Where(p => command.PlanId is null || p.Id == command.PlanId).ToList();
+        if (command.PlanId is { } wanted && plans.Count == 0)
+        {
+            return Error.NotFound("Maintenance plan", wanted);
+        }
+
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(3)).DateTime);
+        var raised = new List<MaintenanceRequest>();
+        foreach (var plan in plans)
+        {
+            if (plan.OpenRequestId is not null || !plan.IsActive)
+            {
+                if (command.PlanId is not null)
+                {
+                    return Error.Validation(plan.OpenRequestId is not null ? $"{plan.Name} already has {plan.OpenRequestNumber} open." : $"{plan.Name} is paused.");
+                }
+
+                continue;
+            }
+
+            if (command.PlanId is null && !plan.Status(today, await RunningHoursAsync(plan, cancellationToken).ConfigureAwait(false)).Due)
+            {
+                continue;
+            }
+
+            // Each request is numbered and saved on its own, so one plan's failure leaves the others raised.
+            await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            var request = MaintenanceRequest.Create(plan.CompanyId, await numbers.NextAsync(plan.CompanyId, DocumentType, Pattern, today, cancellationToken).ConfigureAwait(false),
+                today, plan.Type, plan.Priority, plan.WorkstationId, plan.Equipment, plan.DepartmentId, $"{plan.Name}: {plan.Work}".Length > 2000 ? plan.Work : $"{plan.Name}: {plan.Work}",
+                currentUser.Username, null);
+            request.FromPlan(plan.Id);
+            request.CreatedAt = clock.GetUtcNow();
+            request.CreatedBy = currentUser.Username;
+            maintenance.Add(request);
+            plan.Raised(request.Id, request.Name);
+            plan.ModifiedAt = clock.GetUtcNow();
+            await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            raised.Add(request);
+        }
+
+        var (stations, departments) = await LookupsAsync(command.CompanyId, cancellationToken).ConfigureAwait(false);
+        return Result.Success<IReadOnlyList<MaintenanceRequestDto>>(raised.Select(r => ToDto(r, stations, departments)).ToList());
+    }
+
+    /// <summary>The equipment name (the workstation's when none is given), after checking the workstation and department belong to the company.</summary>
+    private async Task<Result<string>> CheckPlanAsync(Guid companyId, MaintenancePlanInput input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        Workstation? station = null;
+        if (input.WorkstationId is { } stationId
+            && ((station = await workstations.GetAsync(stationId, cancellationToken).ConfigureAwait(false)) is null || station.CompanyId != companyId))
+        {
+            return Error.Validation("The machine must be one of this company's workstations.");
+        }
+
+        if (input.DepartmentId is { } departmentId)
+        {
+            var department = await maintenance.GetDepartmentAsync(departmentId, cancellationToken).ConfigureAwait(false);
+            if (department is null || department.CompanyId != companyId)
+            {
+                return Error.Validation("Choose a maintenance department of this company.");
+            }
+        }
+
+        return string.IsNullOrWhiteSpace(input.Equipment) ? station is null ? string.Empty : $"{station.Code} · {station.Name}" : input.Equipment.Trim();
+    }
+
+    private async Task<decimal> RunningHoursAsync(MaintenancePlan plan, CancellationToken cancellationToken)
+    {
+        if (plan.WorkstationId is not { } station || plan.EveryRunningHours is null)
+        {
+            return 0m;
+        }
+
+        var since = plan.LastDoneAt ?? new DateTimeOffset(plan.StartDate.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(3));
+        return Math.Round(await workOrders.MinutesOnWorkstationAsync(plan.CompanyId, station, since, cancellationToken).ConfigureAwait(false) / 60m, 2);
+    }
+
+    private async Task<MaintenancePlanDto> PlanDtoAsync(MaintenancePlan p, CancellationToken cancellationToken)
+    {
+        var hours = await RunningHoursAsync(p, cancellationToken).ConfigureAwait(false);
+        var (due, progress, next) = p.Status(DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(3)).DateTime), hours);
+        var (stations, departments) = await LookupsAsync(p.CompanyId, cancellationToken).ConfigureAwait(false);
+        return new MaintenancePlanDto(p.Id, p.CompanyId, p.Name, p.WorkstationId, p.WorkstationId is { } w ? stations.GetValueOrDefault(w)?.Code : null, p.Equipment, p.DepartmentId,
+            p.DepartmentId is { } d ? departments.GetValueOrDefault(d)?.Name : null, p.Type.ToString(), p.Priority.ToString(), p.Work, p.EveryDays, p.EveryRunningHours, p.StartDate,
+            p.IsActive, p.LastDoneAt, p.OpenRequestId, p.OpenRequestNumber, hours, progress, due, next);
     }
 
     private async Task<MaintenanceRequest?> AccessibleAsync(Guid id, CancellationToken cancellationToken)
@@ -321,7 +523,7 @@ public sealed class MaintenanceHandler(
             r.DepartmentId is { } d ? departments.GetValueOrDefault(d)?.Name : null, r.Description, r.RequestedBy, r.Status.ToString(), r.DownFrom, r.DownTo, r.DowntimeHours,
             r.CompletionNote, r.Labour.Select(l => new MaintenanceLabourDto(l.EmployeeId, l.EmployeeName, l.Date, l.Hours, l.Note)).ToList(),
             r.Parts.Select(p => new MaintenancePartDto(p.ItemId, p.ItemCode, p.ItemName, p.Uom, p.Qty, p.Value, p.StockEntryNumber, p.StockEntryId)).ToList(),
-            r.LabourHours, r.PartsValue, stock.Available);
+            r.LabourHours, r.PartsValue, stock.Available, r.PlanId);
 
     private static MaintenanceDepartmentDto ToDto(MaintenanceDepartment d) => new(d.Id, d.CompanyId, d.Code, d.Name, d.IsActive);
 }

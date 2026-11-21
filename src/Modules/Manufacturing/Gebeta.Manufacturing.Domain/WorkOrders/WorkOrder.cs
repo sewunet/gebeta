@@ -433,6 +433,9 @@ public interface IWorkOrderRepository
     /// <summary>The company's job cards not completed or cancelled, oldest work order first.</summary>
     Task<IReadOnlyList<JobCard>> OpenJobCardsAsync(Guid companyId, CancellationToken cancellationToken);
 
+    /// <summary>Minutes logged on a workstation's job cards after <paramref name="sinceUtc"/> (logs that started before count from it).</summary>
+    Task<decimal> MinutesOnWorkstationAsync(Guid companyId, Guid workstationId, DateTimeOffset sinceUtc, CancellationToken cancellationToken);
+
     void Add(WorkOrder order);
     void Add(JobCard card);
 }

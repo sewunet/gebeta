@@ -31,7 +31,7 @@ public sealed class LeaveApplication : DocumentBase
     public string? ApprovedBy { get; private set; }
 
     public static LeaveApplication Create(Guid companyId, Guid employeeId, string employeeName, LeaveType type, DateOnly from, DateOnly to,
-        string? reason, DateOnly today)
+        string? reason, DateOnly today, IReadOnlySet<DateOnly>? moreHolidays = null)
     {
         if (to < from)
         {
@@ -39,7 +39,7 @@ public sealed class LeaveApplication : DocumentBase
         }
 
         var rule = EthiopianLeaveRules.Rules[type];
-        var days = EthiopianLeaveRules.CountDays(type, from, to);
+        var days = EthiopianLeaveRules.CountDays(type, from, to, moreHolidays);
         if (days <= 0)
         {
             throw new DomainException("hr.leave_no_days", "The chosen dates contain no working days (Sundays and public holidays are not counted).");

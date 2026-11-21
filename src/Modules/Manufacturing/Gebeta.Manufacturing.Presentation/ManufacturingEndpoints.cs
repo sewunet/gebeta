@@ -75,6 +75,20 @@ public static class ManufacturingEndpoints
                 (await h.Handle(new UpdateDepartmentCommand(id, body.Code, body.Name, body.IsActive), ct).ConfigureAwait(false)).ToHttp())
             .WithName("UpdateMaintenanceDepartment").RequirePermission(ManufacturingPermissions.MaintenanceManage);
 
+        var plans = endpoints.MapGroup("/api/manufacturing/maintenance-plans").WithTags("Manufacturing: Maintenance");
+        plans.MapGet("/", async (Guid companyId, IQueryHandler<ListMaintenancePlansQuery, IReadOnlyList<MaintenancePlanDto>> h, CancellationToken ct) =>
+                (await h.Handle(new ListMaintenancePlansQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListMaintenancePlans").RequirePermission(ManufacturingPermissions.MaintenanceRead);
+        plans.MapPost("/", async (MaintenancePlanBody body, ICommandHandler<CreateMaintenancePlanCommand, MaintenancePlanDto> h, CancellationToken ct) =>
+                (await h.Handle(new CreateMaintenancePlanCommand(body.CompanyId, body.ToInput()), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("CreateMaintenancePlan").RequirePermission(ManufacturingPermissions.MaintenanceManage);
+        plans.MapPut("/{id:guid}", async (Guid id, MaintenancePlanBody body, ICommandHandler<UpdateMaintenancePlanCommand, MaintenancePlanDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateMaintenancePlanCommand(id, body.ToInput()), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateMaintenancePlan").RequirePermission(ManufacturingPermissions.MaintenanceManage);
+        plans.MapPost("/raise", async (Guid companyId, Guid? planId, ICommandHandler<RaiseFromPlansCommand, IReadOnlyList<MaintenanceRequestDto>> h, CancellationToken ct) =>
+                (await h.Handle(new RaiseFromPlansCommand(companyId, planId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("RaiseFromMaintenancePlans").RequirePermission(ManufacturingPermissions.MaintenanceManage);
+
         var mr = endpoints.MapGroup("/api/manufacturing/maintenance").WithTags("Manufacturing: Maintenance");
         mr.MapGet("/", async (Guid companyId, DateOnly? from, DateOnly? to, bool? openOnly, IQueryHandler<ListMaintenanceRequestsQuery, IReadOnlyList<MaintenanceRequestDto>> h,
                 CancellationToken ct) =>
@@ -156,6 +170,14 @@ public static class ManufacturingEndpoints
                 (await h.Handle(new CompleteJobCardCommand(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("CompleteJobCard").RequirePermission(ManufacturingPermissions.JobCardsLog);
     }
+}
+
+/// <summary>A maintenance plan as sent by the web app; the company is used only when it is created.</summary>
+public sealed record MaintenancePlanBody(Guid CompanyId, string Name, Guid? WorkstationId, string? Equipment, Guid? DepartmentId,
+    Gebeta.Manufacturing.Domain.Maintenance.MaintenanceType Type, Gebeta.Manufacturing.Domain.Maintenance.MaintenancePriority Priority, string Work, int? EveryDays,
+    decimal? EveryRunningHours, DateOnly StartDate, bool? IsActive)
+{
+    public MaintenancePlanInput ToInput() => new(Name, WorkstationId, Equipment, DepartmentId, Type, Priority, Work, EveryDays, EveryRunningHours, StartDate, IsActive ?? true);
 }
 
 public sealed record DepartmentBody(string Code, string Name, bool IsActive);

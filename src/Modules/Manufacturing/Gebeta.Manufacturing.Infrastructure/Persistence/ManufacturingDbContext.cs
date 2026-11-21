@@ -164,6 +164,15 @@ internal sealed class WorkOrderRepository(ManufacturingDbContext db) : IWorkOrde
         await db.JobCards.AsNoTracking().Where(c => c.CompanyId == companyId && (c.Status == JobCardStatus.Open || c.Status == JobCardStatus.InProgress))
             .OrderBy(c => c.WorkOrderName).ThenBy(c => c.Sequence).ThenBy(c => c.Machine).ToListAsync(cancellationToken).ConfigureAwait(false);
 
+    public async Task<decimal> MinutesOnWorkstationAsync(Guid companyId, Guid workstationId, DateTimeOffset sinceUtc, CancellationToken cancellationToken)
+    {
+        var since = sinceUtc.ToUniversalTime();
+        var cards = await db.JobCards.AsNoTracking().Where(c => c.CompanyId == companyId && c.WorkstationId == workstationId && c.ModifiedAt >= since)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return Math.Round((decimal)cards.SelectMany(c => c.TimeLogs).Where(l => l.To > since)
+            .Sum(l => (l.To - (l.From < since ? since : l.From)).TotalMinutes), 2);
+    }
+
     public void Add(WorkOrder order) => db.WorkOrders.Add(order);
 
     public void Add(JobCard card) => db.JobCards.Add(card);
@@ -216,6 +225,27 @@ internal sealed class MaintenanceRequestConfiguration : IEntityTypeConfiguration
     }
 }
 
+internal sealed class MaintenancePlanConfiguration : IEntityTypeConfiguration<MaintenancePlan>
+{
+    public void Configure(EntityTypeBuilder<MaintenancePlan> builder)
+    {
+        builder.ToTable("maintenance_plan");
+        builder.HasKey(p => p.Id);
+        builder.Property(p => p.Id).ValueGeneratedNever();
+        builder.HasIndex(p => p.CompanyId);
+        builder.Property(p => p.Name).HasMaxLength(140).IsRequired();
+        builder.Property(p => p.Equipment).HasMaxLength(140).IsRequired();
+        builder.Property(p => p.Work).HasMaxLength(2000).IsRequired();
+        builder.Property(p => p.Type).HasConversion<string>().HasMaxLength(20);
+        builder.Property(p => p.Priority).HasConversion<string>().HasMaxLength(20);
+        builder.Property(p => p.EveryRunningHours).HasPrecision(18, 2);
+        builder.Property(p => p.OpenRequestNumber).HasMaxLength(60);
+        builder.Property(p => p.CreatedBy).HasMaxLength(140);
+        builder.Property(p => p.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(p => p.DomainEvents);
+    }
+}
+
 internal sealed class MaintenanceRepository(ManufacturingDbContext db) : IMaintenanceRepository
 {
     public Task<MaintenanceRequest?> GetAsync(Guid id, CancellationToken cancellationToken) => db.MaintenanceRequests.FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
@@ -231,6 +261,13 @@ internal sealed class MaintenanceRepository(ManufacturingDbContext db) : IMainte
     public Task<MaintenanceDepartment?> GetDepartmentAsync(Guid id, CancellationToken cancellationToken) => db.MaintenanceDepartments.FirstOrDefaultAsync(d => d.Id == id, cancellationToken);
 
     public void Add(MaintenanceDepartment department) => db.MaintenanceDepartments.Add(department);
+
+    public async Task<IReadOnlyList<MaintenancePlan>> PlansAsync(Guid companyId, CancellationToken cancellationToken) =>
+        await db.Set<MaintenancePlan>().Where(p => p.CompanyId == companyId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public Task<MaintenancePlan?> GetPlanAsync(Guid id, CancellationToken cancellationToken) => db.Set<MaintenancePlan>().FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+
+    public void Add(MaintenancePlan plan) => db.Set<MaintenancePlan>().Add(plan);
 }
 
 internal sealed class ManufacturingNumbers(ManufacturingDbContext db, DocumentNumbering numbering) : ModuleDocumentNumbers(db, numbering), IManufacturingNumbers;

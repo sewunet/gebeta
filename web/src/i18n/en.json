@@ -67,7 +67,8 @@
     "taxTables": "Income tax tables",
     "namingSeries": "Naming series",
     "holidays": "Public holidays",
-    "overtime": "Overtime"
+    "overtime": "Overtime",
+    "maintenancePlans": "Maintenance plans"
   },
   "common": {
     "company": "Company",
@@ -595,7 +596,8 @@
     "taxTables": "Employment income tax slabs by date",
     "namingSeries": "How each kind of document is numbered",
     "holidays": "Ethiopian public holidays and company days off",
-    "overtime": "Overtime from job cards at the legal rates, paid with the slips"
+    "overtime": "Overtime from job cards at the legal rates, paid with the slips",
+    "maintenancePlans": "Preventive servicing by days or running hours"
   },
   "ui": {
     "search": "Search",
@@ -1582,5 +1584,29 @@
     "limitsIntro": "Over the limits of the Proclamation (Art. 67: 4 hours a day, 12 a week; verify):",
     "dayOver": "{{name}} {{hours}} h on {{date}}",
     "weekOver": "{{name}} {{hours}} h in the week of {{date}}"
+  },
+  "mp": {
+    "none": "No maintenance plans yet.",
+    "new": "New maintenance plan",
+    "nameHint": "e.g. Mill 1 gearbox service",
+    "every": "Every",
+    "progress": "Progress",
+    "next": "Next by date",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "hours_one": "{{count}} running hour",
+    "hours_other": "{{count}} running hours",
+    "ran": "{{hours}} h run",
+    "due": "Due",
+    "ok": "Not yet",
+    "raiseNow": "Raise now",
+    "raiseDue_one": "Raise {{count}} due request",
+    "raiseDue_other": "Raise {{count}} due requests",
+    "raised": "Requests raised:",
+    "work": "Work to do",
+    "everyDays": "Every … days",
+    "everyHours": "Every … running hours",
+    "start": "Counting from",
+    "intervalHint": "Due after the days or the running hours, whichever comes first. Running hours are the time logged on the workstation's job cards. The off-crop overhaul: every 365 days. Completing the request restarts the count."
   }
 }

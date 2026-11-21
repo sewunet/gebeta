@@ -45,3 +45,46 @@ public class MaintenanceTests
         Assert.Equal(MaintenanceStatus.Cancelled, nothingDone.Status);
     }
 }
+
+public class MaintenancePlanTests
+{
+    private static readonly DateOnly Start = new(2026, 7, 8); // Hamle 1, the fiscal year's first day
+
+    private static MaintenancePlan Plan(int? days, decimal? hours) => MaintenancePlan.Create(Guid.CreateVersion7(), "Mill 3 gearbox service", Guid.CreateVersion7(), "Mill 3",
+        null, MaintenanceType.Preventive, MaintenancePriority.Normal, "Change oil; check bearings.", days, hours, Start);
+
+    [Fact]
+    public void A_plan_is_due_by_days_or_by_running_hours_whichever_comes_first()
+    {
+        var plan = Plan(90, 500m);
+        Assert.Equal((false, 0.5m), (plan.Status(Start.AddDays(45), 100m).Due, plan.Status(Start.AddDays(45), 100m).Progress));
+        Assert.True(plan.Status(Start.AddDays(45), 520m).Due);   // the hours came first
+        Assert.True(plan.Status(Start.AddDays(90), 10m).Due);    // the days came first
+        Assert.Equal(Start.AddDays(90), plan.Status(Start, 0m).NextDate);
+    }
+
+    [Fact]
+    public void A_raised_plan_waits_for_its_request_and_completing_it_restarts_the_count()
+    {
+        var plan = Plan(90, null);
+        var request = Guid.CreateVersion7();
+        plan.Raised(request, "MR-1");
+        Assert.False(plan.Status(Start.AddDays(120), 0m).Due); // one request at a time
+        Assert.Throws<DomainException>(() => plan.Raised(Guid.CreateVersion7(), "MR-2"));
+        var done = new DateTimeOffset(2026, 11, 20, 10, 0, 0, TimeSpan.FromHours(3));
+        plan.RequestClosed(request, done);
+        Assert.Null(plan.OpenRequestId);
+        Assert.Equal(new DateOnly(2027, 2, 18), plan.Status(new DateOnly(2026, 11, 21), 0m).NextDate); // 90 days from the service
+    }
+
+    [Fact]
+    public void A_plan_needs_an_interval_and_running_hours_need_a_workstation()
+    {
+        Assert.Throws<DomainException>(() => Plan(null, null));
+        Assert.Throws<DomainException>(() => MaintenancePlan.Create(Guid.CreateVersion7(), "Boiler", null, "Boiler 2", null, MaintenanceType.Overhaul, MaintenancePriority.High,
+            "Retube", null, 1000m, Start));
+        var overhaul = MaintenancePlan.Create(Guid.CreateVersion7(), "Off-crop overhaul", null, "Boiler 2", null, MaintenanceType.Overhaul, MaintenancePriority.High, "Retube",
+            365, null, Start);
+        Assert.True(overhaul.Status(Start.AddDays(365), 0m).Due);
+    }
+}

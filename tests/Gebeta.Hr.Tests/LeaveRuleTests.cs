@@ -71,4 +71,12 @@ public class LeaveRuleTests
 
         Assert.Equal(2m, leave.Days);
     }
+
+    [Fact]
+    public void An_announced_holiday_inside_annual_leave_is_not_a_leave_day()
+    {
+        var eid = new HashSet<DateOnly> { new(2026, 11, 18) }; // a Wednesday, announced as a holiday
+        Assert.Equal(5m, EthiopianLeaveRules.CountDays(LeaveType.Annual, new DateOnly(2026, 11, 16), new DateOnly(2026, 11, 22), eid)); // Mon–Sun: 6 working days less Eid
+        Assert.Equal(7m, EthiopianLeaveRules.CountDays(LeaveType.Sick, new DateOnly(2026, 11, 16), new DateOnly(2026, 11, 22), eid));   // calendar days still count
+    }
 }

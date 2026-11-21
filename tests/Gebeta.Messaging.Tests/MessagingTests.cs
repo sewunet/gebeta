@@ -201,3 +201,76 @@ public sealed class MessagingTests : IAsyncLifetime
         throw new TimeoutException("The event was not handled in time.");
     }
 }
+
+/// <summary>
+/// A new broker (a new installation, or a new virtual host): the outbox may publish before any consumer has declared its queue. The queues are declared
+/// before publishing, so the event waits in the module's queue instead of being dropped as unroutable (as happened loading demo data into a new vhost).
+/// </summary>
+public sealed class FreshBrokerTests : IAsyncLifetime
+{
+    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:18.3").Build();
+    private readonly RabbitMqContainer _rabbit = new RabbitMqBuilder("rabbitmq:4-management").WithUsername("gebeta").WithPassword("gebeta").Build();
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync() => await Task.WhenAll(_postgres.StartAsync(Ct), _rabbit.StartAsync(Ct));
+
+    public async ValueTask DisposeAsync() => await Task.WhenAll(_postgres.DisposeAsync().AsTask(), _rabbit.DisposeAsync().AsTask());
+
+    [Fact]
+    public async Task An_event_published_before_any_consumer_starts_waits_in_the_module_queue()
+    {
+        var builder = Host.CreateApplicationBuilder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["RabbitMq:Host"] = _rabbit.Hostname,
+            ["RabbitMq:Port"] = _rabbit.GetMappedPublicPort(5672).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["RabbitMq:VirtualHost"] = "/",
+            ["RabbitMq:Username"] = "gebeta",
+            ["RabbitMq:Password"] = "gebeta",
+        });
+        builder.Services.AddDbContext<SampleDbContext>(o => o.UseNpgsql(_postgres.GetConnectionString()));
+        builder.Services.AddGebetaMessaging(builder.Configuration);
+        builder.Services.AddOutboxDispatcher<SampleDbContext>("sample", SampleDbContext.Schema);
+        builder.Services.AddIntegrationEventConsumer<ThingHappened, RecordThing, SampleDbContext>("sample");
+        // Only the dispatcher runs: the consumer service never starts, so nothing else declares the queue.
+        var consumerService = builder.Services.Single(d => d.ServiceType == typeof(IHostedService) && d.ImplementationType?.Name == "EventConsumerService");
+        builder.Services.Remove(consumerService);
+        using var host = builder.Build();
+
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SampleDbContext>();
+            await db.Database.EnsureCreatedAsync(Ct);
+            db.AddIntegrationEvent(new ThingHappened(Guid.CreateVersion7(), "Before any consumer"), DateTimeOffset.UtcNow);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await host.StartAsync(Ct);
+        try
+        {
+            var sent = false;
+            for (var i = 0; i < 120 && !sent; i++)
+            {
+                await using var scope = host.Services.CreateAsyncScope();
+                sent = await scope.ServiceProvider.GetRequiredService<SampleDbContext>().Set<OutboxMessage>().AllAsync(m => m.ProcessedAt != null, Ct);
+                if (!sent)
+                {
+                    await Task.Delay(250, Ct);
+                }
+            }
+
+            Assert.True(sent, "The outbox did not publish.");
+            await using var connection = await new ConnectionFactory
+            {
+                HostName = _rabbit.Hostname, Port = _rabbit.GetMappedPublicPort(5672), UserName = "gebeta", Password = "gebeta",
+            }.CreateConnectionAsync(Ct);
+            await using var channel = await connection.CreateChannelAsync(cancellationToken: Ct);
+            Assert.Equal(1u, (await channel.QueueDeclarePassiveAsync("gebeta.sample", Ct)).MessageCount);
+        }
+        finally
+        {
+            await host.StopAsync(CancellationToken.None);
+        }
+    }
+}

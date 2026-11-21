@@ -35,3 +35,21 @@ Hidar 12, 2019 (21 November 2026). All names, TINs (`0040…`) and account numbe
 
 `tests/Gebeta.Api.Tests/DemoDataTests.cs` loads it in every API test run, so a change to the API that breaks the loader
 fails the build.
+
+## Next to a running installation
+
+To keep the demo apart from real data, load it into its own database in the same PostgreSQL, and deliver its postings
+through its own RabbitMQ virtual host, so no demo event can reach the real installation's consumers:
+
+```bash
+docker compose -f deploy/docker-compose.yml exec postgres psql -U gebeta -d postgres -c "create database gebeta_demo"
+docker compose -f deploy/docker-compose.yml exec rabbitmq rabbitmqctl add_vhost gebeta_demo
+docker compose -f deploy/docker-compose.yml exec rabbitmq rabbitmqctl set_permissions -p gebeta_demo gebeta ".*" ".*" ".*"
+GEBETA_DEMO_DB="Host=localhost;Port=5434;Database=gebeta_demo;Username=gebeta;Password=…" dotnet run --project src/Tools/Gebeta.Demo
+ConnectionStrings__Main="Host=localhost;Port=5434;Database=gebeta_demo;Username=gebeta;Password=…" \
+  RabbitMq__VirtualHost=gebeta_demo RabbitMq__Password=… dotnet run --project src/Gebeta.Api   # delivers the postings; serves the demo
+```
+
+Before the fix that came with this note, a brand-new virtual host lost the first events: the outbox published before
+Accounting had declared its queue, and RabbitMQ dropped them as unroutable. The dispatchers now declare every module's
+queue before publishing (`RabbitMqConnection.EnsureTopologyAsync`; `FreshBrokerTests`).

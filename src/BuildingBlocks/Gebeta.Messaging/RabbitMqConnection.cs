@@ -26,8 +26,10 @@ public sealed class RabbitMqOptions
 }
 
 /// <summary>One shared connection per process; channels are created per use.</summary>
-public sealed class RabbitMqConnection(IOptions<RabbitMqOptions> options) : IAsyncDisposable
+public sealed class RabbitMqConnection(IOptions<RabbitMqOptions> options, IEnumerable<EventSubscription> subscriptions) : IAsyncDisposable
 {
+    private readonly List<EventSubscription> _subscriptions = subscriptions.ToList();
+
     private readonly SemaphoreSlim _lock = new(1, 1);
     private IConnection? _connection;
     private bool _topologyDeclared;
@@ -71,7 +73,11 @@ public sealed class RabbitMqConnection(IOptions<RabbitMqOptions> options) : IAsy
         }
     }
 
-    /// <summary>Declares the events exchange (topic) and the dead-letter exchange (direct).</summary>
+    /// <summary>
+    /// Declares the events exchange (topic), the dead-letter exchange (direct), and every installed module's queue with its bindings. The outbox
+    /// dispatchers call this before they publish: on a new broker (a new installation, or a new virtual host) an event published before its
+    /// consumer's queue exists is unroutable and RabbitMQ drops it, so the queues must exist first, whichever background service starts first.
+    /// </summary>
     public async Task EnsureTopologyAsync(IChannel channel, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(channel);
@@ -82,7 +88,34 @@ public sealed class RabbitMqConnection(IOptions<RabbitMqOptions> options) : IAsy
 
         await channel.ExchangeDeclareAsync(Options.Exchange, ExchangeType.Topic, durable: true, autoDelete: false, cancellationToken: cancellationToken).ConfigureAwait(false);
         await channel.ExchangeDeclareAsync(Options.DeadLetterExchange, ExchangeType.Direct, durable: true, autoDelete: false, cancellationToken: cancellationToken).ConfigureAwait(false);
+        foreach (var module in _subscriptions.GroupBy(s => s.ModuleId))
+        {
+            await DeclareModuleQueueAsync(channel, module.Key, module.Select(s => s.RoutingKey), cancellationToken).ConfigureAwait(false);
+        }
+
         _topologyDeclared = true;
+    }
+
+    /// <summary>A module's quorum queue (<c>gebeta.&lt;module&gt;</c>) bound to the events it subscribes to, and its dead-letter queue.</summary>
+    internal async Task DeclareModuleQueueAsync(IChannel channel, string moduleId, IEnumerable<string> routingKeys, CancellationToken cancellationToken)
+    {
+        var quorum = new Dictionary<string, object?> { ["x-queue-type"] = "quorum" };
+        var deadLetterQueue = EventConsumerService.DeadLetterQueueFor(moduleId);
+        await channel.QueueDeclareAsync(deadLetterQueue, durable: true, exclusive: false, autoDelete: false, arguments: quorum, cancellationToken: cancellationToken).ConfigureAwait(false);
+        await channel.QueueBindAsync(deadLetterQueue, Options.DeadLetterExchange, moduleId, cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        var queue = EventConsumerService.QueueFor(moduleId);
+        var arguments = new Dictionary<string, object?>
+        {
+            ["x-queue-type"] = "quorum",
+            ["x-dead-letter-exchange"] = Options.DeadLetterExchange,
+            ["x-dead-letter-routing-key"] = moduleId,
+        };
+        await channel.QueueDeclareAsync(queue, durable: true, exclusive: false, autoDelete: false, arguments: arguments, cancellationToken: cancellationToken).ConfigureAwait(false);
+        foreach (var routingKey in routingKeys.Distinct(StringComparer.Ordinal))
+        {
+            await channel.QueueBindAsync(queue, Options.Exchange, routingKey, cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
     }
 
     public async ValueTask DisposeAsync()

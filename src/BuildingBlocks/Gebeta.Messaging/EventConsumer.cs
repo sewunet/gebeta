@@ -98,23 +98,8 @@ internal sealed partial class EventConsumerService(
         _channels.Add(channel);
         await connection.EnsureTopologyAsync(channel, cancellationToken).ConfigureAwait(false);
 
-        var quorum = new Dictionary<string, object?> { ["x-queue-type"] = "quorum" };
-        var deadLetterQueue = DeadLetterQueueFor(moduleId);
-        await channel.QueueDeclareAsync(deadLetterQueue, durable: true, exclusive: false, autoDelete: false, arguments: quorum, cancellationToken: cancellationToken).ConfigureAwait(false);
-        await channel.QueueBindAsync(deadLetterQueue, options.DeadLetterExchange, moduleId, cancellationToken: cancellationToken).ConfigureAwait(false);
-
         var queue = QueueFor(moduleId);
-        var arguments = new Dictionary<string, object?>
-        {
-            ["x-queue-type"] = "quorum",
-            ["x-dead-letter-exchange"] = options.DeadLetterExchange,
-            ["x-dead-letter-routing-key"] = moduleId,
-        };
-        await channel.QueueDeclareAsync(queue, durable: true, exclusive: false, autoDelete: false, arguments: arguments, cancellationToken: cancellationToken).ConfigureAwait(false);
-        foreach (var routingKey in moduleSubscriptions.Select(s => s.RoutingKey).Distinct())
-        {
-            await channel.QueueBindAsync(queue, options.Exchange, routingKey, cancellationToken: cancellationToken).ConfigureAwait(false);
-        }
+        await connection.DeclareModuleQueueAsync(channel, moduleId, moduleSubscriptions.Select(s => s.RoutingKey), cancellationToken).ConfigureAwait(false);
 
         await channel.BasicQosAsync(0, options.PrefetchCount, global: false, cancellationToken).ConfigureAwait(false);
 

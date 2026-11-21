@@ -57,11 +57,11 @@ internal static class DemoScript
             companyId = id, date = "2026-07-07",
             lines = new object[]
             {
-                new { accountCode = bank, debit = 4_500_000m, credit = 0m },
+                new { accountCode = bank, debit = 9_500_000m, credit = 0m },
                 new { accountCode = awash.Str("ledgerAccountCode"), debit = 600_000m, credit = 0m },
                 new { accountCode = "1500", debit = 22_000_000m, credit = 0m },
                 new { accountCode = "3100", debit = 0m, credit = 20_000_000m },
-                new { accountCode = "3200", debit = 0m, credit = 7_100_000m },
+                new { accountCode = "3200", debit = 0m, credit = 12_100_000m },
             },
         });
         // Islamic holidays are announced each year; these dates are this demo's, to be corrected when announced.
@@ -145,7 +145,7 @@ internal static class DemoScript
         async Task Pay(JsonElement invoice, string date, string reference, decimal? amount = null) =>
             await api.Post("/api/accounting/payments", new
             {
-                invoiceId = invoice.Id(), amount = amount ?? invoice.GetProperty("payableAmount").GetDecimal(), postingDate = date, reference,
+                invoiceId = invoice.Id(), amount = amount ?? invoice.GetProperty("payableAmount").GetDecimal(), postingDate = date, reference, bankAccountCode = bank,
             });
 
         var poWheat1 = await Order(arsi, "2026-07-15", "2026-07-20", new { itemId = wheat, qty = 600m, rate = 6_400m, warehouseId = raw });

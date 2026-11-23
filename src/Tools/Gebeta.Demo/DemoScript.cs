@@ -60,8 +60,9 @@ internal static class DemoScript
                 new { accountCode = bank, debit = 9_500_000m, credit = 0m },
                 new { accountCode = awash.Str("ledgerAccountCode"), debit = 600_000m, credit = 0m },
                 new { accountCode = "1500", debit = 22_000_000m, credit = 0m },
+                new { accountCode = "1590", debit = 0m, credit = 6_621_666.67m }, // depreciation to date of the assets in the register (below)
                 new { accountCode = "3100", debit = 0m, credit = 20_000_000m },
-                new { accountCode = "3200", debit = 0m, credit = 12_100_000m },
+                new { accountCode = "3200", debit = 0m, credit = 5_478_333.33m },
             },
         });
         // Islamic holidays are announced each year; these dates are this demo's, to be corrected when announced.
@@ -608,7 +609,90 @@ internal static class DemoScript
         });
         await Request("2026-11-20", "Breakdown", "Urgent", pack.Id(), electrical.Id(), "Packing machine 2: sealing heater not heating.", new DateTimeOffset(2026, 11, 20, 10, 15, 0, Addis));
 
+        // ── Fixed assets: the register behind the opening 1500 and 1590, depreciation Hamle–Tikimt, the old pickup sold ─────────────────────────
+        Step("Fixed assets: register, depreciation Hamle–Tikimt 2019, the old pickup sold");
+        async Task<Guid> Category(string code, string name, int life, string taxClass) =>
+            (await api.Post("/api/assets/categories", new { companyId = id, category = new { code, name, method = "StraightLine", usefulLifeMonths = life, taxClass } })).Id();
+        var buildings = await Category("BLDG", "Buildings", 480, "BuildingsAndStructures");
+        var plant = await Category("PLANT", "Plant and machinery", 180, "OtherBusinessAssets");
+        var vehicles = await Category("VEH", "Vehicles", 96, "OtherBusinessAssets");
+        var computers = await Category("IT", "Computers and servers", 48, "ComputersAndSoftware");
+        async Task<JsonElement> Asset(string description, Guid category, string inUse, decimal cost, decimal opening, string? tag = null, string? location = null,
+            string? custodian = null, decimal residual = 0m, Guid? parent = null)
+        {
+            var draft = await api.Post("/api/assets/assets", new
+            {
+                companyId = id, description, categoryId = category, availableForUse = inUse, cost, residualValue = residual, openingAccumulatedDepreciation = opening,
+                tagNumber = tag, location, custodian, parentAssetId = parent, purchaseReference = "Opening register",
+            });
+            return await api.Post($"/api/assets/assets/{draft.Id()}/submit");
+        }
+
+        await Asset("Factory and warehouse building, Adama", buildings, "2018-07-08", 11_300_000m, 2_260_000m, "AFC-B-001", "Adama industrial zone");
+        var rollerMill = await Asset("Roller mill line, 120 t/day", plant, "2020-07-07", 6_000_000m, 2_400_000m, "AFC-P-001", "Flour mill", "Mill supervisor");
+        await Asset("Main drive motor, 55 kW (roller mill)", plant, "2020-07-07", 500_000m, 200_000m, "AFC-P-001-M", "Flour mill", "Mill supervisor", parent: rollerMill.Id());
+        await Asset("Pasta press and dryer line", plant, "2022-07-08", 2_200_000m, 586_666.67m, "AFC-P-002", "Pasta plant", "Pasta supervisor");
+        await Asset("Isuzu FSR truck, 3-45678 AA", vehicles, "2023-07-08", 1_000_000m, 375_000m, "AFC-V-002", "Main depot", "Transport section");
+        await Asset("Computers, servers and network", computers, "2024-07-08", 300_000m, 150_000m, "AFC-IT-001", "Head office", "IT officer");
+        var pickup = await Asset("Toyota Hilux pickup, 3-21123 AA (2018)", vehicles, "2018-07-08", 700_000m, 650_000m, "AFC-V-001", "Main depot", "Transport section", residual: 50_000m);
+        foreach (var month in new[] { "2026-07-20", "2026-08-20", "2026-09-20" })
+        {
+            await api.Post("/api/assets/depreciation", new { companyId = id, date = month });
+        }
+
+        await api.Post($"/api/assets/assets/{pickup.Id()}/dispose", new
+        {
+            date = "2026-10-20", method = "Sale", proceeds = 120_000m, proceedsAccountCode = bank, reason = "Sold by auction to the highest bidder",
+        });
+        await api.Post("/api/assets/depreciation", new { companyId = id, date = "2026-10-20" }); // Tikimt; Hidar is still to post
+
+        // ── Material requests ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+        Step("Material requests: V-belts issued in part, bearings to buy, cartons awaiting approval");
+        async Task<JsonElement> Requisition(object body, bool approve)
+        {
+            var draft = await api.Post("/api/stock/material-requests", body);
+            var sent = await api.Post($"/api/stock/material-requests/{draft.Id()}/submit");
+            return approve ? await api.Post($"/api/stock/material-requests/{draft.Id()}/approve") : sent;
+        }
+
+        var belts = await Requisition(new
+        {
+            companyId = id, type = "Issue", date = "2026-11-16", requiredBy = "2026-11-18", department = "Mechanical maintenance", warehouseId = spares,
+            lines = new[] { new { itemId = belt, qty = 4m } }, remark = "Belts for the packing line overhaul",
+        }, approve: true);
+        await Stock(new
+        {
+            companyId = id, purpose = "Issue", postingDate = "2026-11-17", materialRequestId = belts.Id(), remark = "Issued against the requisition", counterAccountCode = "6500",
+            lines = new[] { new { itemId = belt, qty = 2m, sourceWarehouseId = spares } },
+        }); // 2 still to issue
+        await Requisition(new
+        {
+            companyId = id, type = "Purchase", date = "2026-11-18", requiredBy = "2026-11-30", department = "Mechanical maintenance", warehouseId = spares,
+            lines = new[] { new { itemId = bearing, qty = 6m } }, remark = "Bearings at reorder level",
+        }, approve: true); // approved, waiting for the buyer
+        await Requisition(new
+        {
+            companyId = id, type = "Purchase", date = "2026-11-20", requiredBy = "2026-12-10", department = "Pasta plant", warehouseId = raw,
+            lines = new[] { new { itemId = carton, qty = 3_000m } }, remark = "Cartons for the Dire Dawa order and December",
+        }, approve: false); // awaiting approval
+
+        // ── VAT: Hamle to Tikimt 2019 closed, the first three paid; Tikimt's due by the end of Hidar ─────────────────────────────────────────────
+        Step("VAT closing Hamle–Tikimt 2019; Hamle–Meskerem paid to the Ministry of Revenue");
+        var vatPaid = new Dictionary<string, (string Date, string Receipt)>
+        {
+            ["2026-07-20"] = ("2026-08-28", "MoR receipt 0012451"), ["2026-08-20"] = ("2026-10-05", "MoR receipt 0013108"), ["2026-09-20"] = ("2026-11-06", "MoR receipt 0013977"),
+        };
+        foreach (var month in new[] { "2026-07-20", "2026-08-20", "2026-09-20", "2026-10-20" })
+        {
+            var closing = await api.Post("/api/accounting/vat-closings", new { companyId = id, date = month });
+            if (vatPaid.TryGetValue(month, out var paid) && closing.GetProperty("payable").GetDecimal() > 0m)
+            {
+                await api.Post($"/api/accounting/vat-closings/{closing.Id()}/pay", new { postingDate = paid.Date, bankAccountCode = bank, reference = paid.Receipt });
+            }
+        }
+
         return $"Loaded \"Abay Food Complex PLC\" ({Abbreviation}): 12 employees, 10 parties, 9 items, {orderNo} work orders (one in process: {running.Str("number")}, one draft: {planned.Str("number")}), " +
-               "6 sales orders, 4 purchase orders, rent and electricity, a budget, two payroll months (Meskerem and Tikimt 2019) and maintenance.";
+               "6 sales orders, 4 purchase orders, rent and electricity, a budget, two payroll months (Meskerem and Tikimt 2019), maintenance, " +
+               "a fixed asset register depreciated to Tikimt, 3 material requests and VAT closed to Tikimt.";
     }
 }

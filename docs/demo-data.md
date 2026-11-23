@@ -28,6 +28,9 @@ Hidar 12, 2019 (21 November 2026). All names, TINs (`0040…`) and account numbe
 | Buying | A blanket agreement for wheat with a farmers' cooperative union; 4 purchase orders: completed, part received and not billed |
 | Stock | Raw material, finished goods and spare parts stores; receipts against orders; a landed cost (freight) on spare parts; deliveries against sales orders; reorder levels |
 | Selling | 6 sales orders: completed, part delivered, and one not yet delivered |
+| Assets | Categories (buildings, plant, vehicles, computers) with their income tax class; a register of 7 assets behind the opening 22,000,000 on 1500 and 6,621,666.67 depreciation on 1590 (the mill's main motor as a sub-asset of the line); depreciation posted Hamle–Tikimt 2019 (Hidar still to post); the fully depreciated 2018 pickup sold in Tikimt at a gain |
+| Material requests | V-belts for maintenance, approved and half issued; bearings at reorder level, approved and waiting for the buyer; cartons for the pasta plant awaiting approval |
+| VAT | Hamle–Tikimt 2019 closed in order; months with VAT to pay paid to the Ministry of Revenue with receipt numbers, Tikimt's due by the end of Hidar |
 | Manufacturing | Roller mill, pasta press and two-machine packing line with hourly costs (electricity at 1.80 birr/kWh, operators, depreciation); BOMs for flour (bran as by-product) and pasta; 6 completed work orders, one in process and one draft; job-card time by named operators in 10-hour shifts (so there is overtime); 2 breakdowns with labour, spare parts and downtime, a preventive plan serviced, an annual overhaul plan, and a packing machine still down |
 | Cash | Factory-gate sales counter and petty cash with automatic top-up requests |
 | HR | 12 employees with TINs; FY 2019 annual leave allocated; sick and annual leave approved, one application waiting; an absence and a half day |

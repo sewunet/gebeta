@@ -71,7 +71,8 @@
     "maintenancePlans": "Maintenance plans",
     "piecework": "Piece work",
     "pieceRates": "Piece rates",
-    "downtime": "Downtime"
+    "downtime": "Downtime",
+    "paymentProposal": "Payments due"
   },
   "common": {
     "company": "Company",
@@ -607,7 +608,8 @@
     "maintenancePlans": "Preventive servicing by days or running hours",
     "piecework": "Pay per unit completed on job cards",
     "pieceRates": "Birr per unit of each operation",
-    "downtime": "Breakdowns, MTTR, MTBF and availability per machine"
+    "downtime": "Breakdowns, MTTR, MTBF and availability per machine",
+    "paymentProposal": "Suggested supplier payments by due date"
   },
   "ui": {
     "search": "Search",
@@ -1681,5 +1683,22 @@
     "mtbfHint": "Mean time between failures: running hours per breakdown",
     "availabilityHint": "Running hours ÷ (running + breakdown hours); planned stops do not count against it",
     "hint": "Stops come from maintenance requests (when the machine stopped and ran again), clipped to the period; a machine not running again is counted to the end of the period. Running hours are the time logged on the workstation's job cards. For the crushing season, choose its dates."
+  },
+  "proposal": {
+    "dueBy": "Due by",
+    "dueTotal": "Due in all",
+    "selectedTotal": "Ticked to pay",
+    "suppliers": "Suppliers",
+    "supplierInvoice": "Supplier's invoice",
+    "due": "Due",
+    "daysOverdue": "{{count}} days overdue",
+    "dueIn": "due in {{count}} days",
+    "dueToday": "due today",
+    "pay": "Pay ticked",
+    "payTitle": "Pay {{count}} invoices",
+    "paySummary": "One payment per supplier, for what is still outstanding on each ticked invoice.",
+    "nothingDue": "No supplier invoice is open and due by this date.",
+    "paid": "{{count}} payments made, {{amount}} in all: {{numbers}}.",
+    "hint": "Amounts are after withholding: the withheld tax goes to the Ministry of Revenue, not to the supplier. Bank transfer files per bank are not made yet."
   }
 }

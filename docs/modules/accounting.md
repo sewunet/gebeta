@@ -66,6 +66,16 @@
 > `Bank` on the line's date, matched to the line at once. Cancelling that journal unmatches the line; a line is
 > booked from the statement only once (afterwards, post a journal by hand and match it).
 >
+> **Suggested supplier payments** (step 78): `GET /payment-proposal?companyId&dueBy` lists every submitted purchase
+> invoice still owed (not a debit note) due on or before the date, grouped by supplier, most overdue first, with the
+> amount still to pay after withholding (the withheld tax goes to the Ministry of Revenue). `POST
+> /payment-proposal/pay` (`companyId, postingDate, bankAccountCode?, reference?, invoiceIds`, at most 500) pays the
+> ticked invoices in full: one payment per supplier through the allocations above, all or none. Payments, single
+> or by run, now load their invoices with `SELECT … FOR UPDATE` in id order, so two payments of one invoice at the
+> same moment wait for each other and the second is refused ("already paid") instead of paying twice. Not yet: a
+> bank transfer file per bank (waits for the bank formats, `docs/ethiopia.md` §5); paying part of an invoice in a
+> run (use the invoice list's "Pay in one payment"); payment terms or discounts for early payment.
+>
 > **Month close and reports** (step 18): `POST /api/accounting/periods/close` closes the month containing a date:
 > one of the 12 Ethiopian fiscal periods for companies on the Ethiopian fiscal year (Nehase takes Pagume), else the
 > calendar month. Months close in order, only with no draft journals or invoices left in them, and the closing

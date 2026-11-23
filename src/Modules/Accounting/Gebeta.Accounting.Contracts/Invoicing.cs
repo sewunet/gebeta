@@ -35,6 +35,19 @@ public sealed record PaymentDto(Guid Id, string? Number, string Kind, Guid Party
 
 public sealed record PaymentAllocationDto(Guid InvoiceId, string? InvoiceNumber, decimal Amount);
 
+/// <summary>An open purchase invoice due by the proposal's date; <see cref="Outstanding"/> is what is still to pay, after withholding.</summary>
+/// <param name="DaysOverdue">Days past the due date on the proposal's date; zero or less when not yet due.</param>
+public sealed record ProposedInvoiceDto(Guid InvoiceId, string? Number, string? SupplierInvoiceNumber, DateOnly PostingDate, DateOnly DueDate, int DaysOverdue,
+    decimal PayableAmount, decimal Outstanding);
+
+public sealed record ProposedSupplierDto(Guid PartyId, string PartyName, string? PartyTin, decimal Total, IReadOnlyList<ProposedInvoiceDto> Invoices);
+
+/// <summary>Suggested supplier payments: every open purchase invoice due by <see cref="DueBy"/>, grouped by supplier, earliest due first.</summary>
+public sealed record PaymentProposalDto(DateOnly DueBy, IReadOnlyList<ProposedSupplierDto> Suppliers, decimal Total);
+
+/// <summary>The payments made by paying a proposal: one per supplier.</summary>
+public sealed record PaymentRunDto(IReadOnlyList<PaymentDto> Payments, decimal Total);
+
 public sealed record VatReportRow(string Kind, string? Number, DateOnly Date, string PartyName, string? PartyTin, decimal Net, decimal Vat);
 
 /// <summary>VAT for a period: output VAT on sales minus input VAT on purchases (the monthly VAT return figures).</summary>

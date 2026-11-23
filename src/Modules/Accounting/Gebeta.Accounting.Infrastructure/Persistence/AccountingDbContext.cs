@@ -356,6 +356,21 @@ internal sealed class InvoiceRepository(AccountingDbContext db) : Gebeta.Account
             .GroupBy(x => x.Item).ToDictionary(g => g.Key, g => g.Sum(x => x.Qty));
     }
 
+    public async Task<IReadOnlyList<Gebeta.Accounting.Domain.Invoicing.Invoice>> OpenPurchasesDueAsync(Guid companyId, DateOnly dueBy, CancellationToken cancellationToken) =>
+        await db.Set<Gebeta.Accounting.Domain.Invoicing.Invoice>().AsNoTracking()
+            .Where(i => i.CompanyId == companyId && i.Kind == Gebeta.Accounting.Domain.Invoicing.InvoiceKind.Purchase && i.Outstanding > 0m && i.DueDate <= dueBy
+                && !i.IsReturn && i.DocStatus == DocStatus.Submitted)
+            .OrderBy(i => i.DueDate).ThenBy(i => i.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<Gebeta.Accounting.Domain.Invoicing.Invoice>> LockAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        // Rows are locked in id order, so two payments over overlapping invoices cannot deadlock.
+        var array = ids.Distinct().ToArray();
+        return await db.Set<Gebeta.Accounting.Domain.Invoicing.Invoice>()
+            .FromSqlInterpolated($"SELECT * FROM accounting.invoice WHERE id = ANY({array}) ORDER BY id FOR UPDATE")
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<string?> SameSupplierInvoiceAsync(Guid companyId, Guid supplierId, string supplierInvoiceNumber, Guid? exceptId, bool submittedOnly,
         CancellationToken cancellationToken)
     {

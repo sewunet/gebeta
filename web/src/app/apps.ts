@@ -38,6 +38,7 @@ export const APPS: AppEntry[] = [
   { id: "journals", group: "accounting", path: "/accounting/journals", title: "nav.journals", subtitle: "tiles.journals", permission: "accounting.journals.read", module: "accounting" },
   { id: "recurring", group: "accounting", path: "/accounting/recurring", title: "nav.recurring", subtitle: "tiles.recurring", permission: "accounting.recurring.read", module: "accounting" },
   { id: "accounts", group: "accounting", path: "/accounting/accounts", title: "nav.accounts", subtitle: "tiles.accounts", permission: "accounting.accounts.read", module: "accounting" },
+  { id: "payment-proposal", group: "accounting", path: "/accounting/payment-proposal", title: "nav.paymentProposal", subtitle: "tiles.paymentProposal", permission: "accounting.payments.create", module: "accounting" },
   { id: "periods", group: "accounting", path: "/accounting/periods", title: "nav.periods", subtitle: "tiles.periods", permission: "accounting.reports.read", module: "accounting" },
 
   { id: "cashiers", group: "cash", path: "/cash/cashiers", title: "nav.cashiers", subtitle: "tiles.cashiers", permission: "cash.cashiers.read", module: "cash" },

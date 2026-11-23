@@ -782,6 +782,24 @@ against the same span of FY 2018 (8 Jul – 9 Dec 2025).
 - **Effort: M.** It is a list screen plus bulk creation. A bank file per bank waits for bank formats
   (`docs/ethiopia.md` §5).
 
+> **Built (step 78).** `GET /api/accounting/payment-proposal?companyId&dueBy` and `POST /payment-proposal/pay`
+> (`accounting.invoices.read` and `accounting.payments.create`). Web: Accounting, **Payments due**
+> (`/accounting/payment-proposal`): due by a date (a week ahead to start with), invoices grouped by supplier, all
+> ticked to start with, a tick per supplier and per invoice, the ticked total, and **Pay ticked**: date, reference
+> and bank, one payment per supplier.
+>
+> Made for Ethiopian practice:
+> - **Withholding:** amounts are what the supplier is owed after withholding (3% by default; the withheld tax goes to the
+>   Ministry of Revenue with its receipt, not to the supplier).
+> - **Never twice:** an invoice paid by someone else in the meantime (another run, a cheque entered on the invoice)
+>   is refused with "already paid; refresh the list" and nothing of the run is made. Payments lock their invoices,
+>   so two runs at the same moment cannot both pay.
+> - **Supplier's own invoice number** is shown, as the supplier quotes it when asking to be paid.
+>
+> **Not built:** a bank transfer file per bank (CBE, Awash, Dashen…), waiting for their formats; part payments in a
+> run; payment terms and early-payment discounts; an approval step before paying (needs the workflow engine).
+> English and Amharic texts; not opened in a browser by the author.
+
 ---
 
 ## What I would not build now

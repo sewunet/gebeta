@@ -181,6 +181,13 @@ public static class AccountingEndpoints
         acc.MapPost("/payments", async (CreatePaymentCommand command, ICommandHandler<CreatePaymentCommand, PaymentDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("CreatePayment").RequirePermission(InvoicingPermissions.PaymentsCreate);
+        // Suggested supplier payments: what falls due by a date, grouped by supplier; paying the ticked invoices makes one payment per supplier.
+        acc.MapGet("/payment-proposal", async (Guid companyId, DateOnly dueBy, IQueryHandler<PaymentProposalQuery, PaymentProposalDto> h, CancellationToken ct) =>
+                (await h.Handle(new PaymentProposalQuery(companyId, dueBy), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("PaymentProposal").RequirePermission(InvoicingPermissions.InvoicesRead);
+        acc.MapPost("/payment-proposal/pay", async (PayProposalCommand command, ICommandHandler<PayProposalCommand, PaymentRunDto> h, CancellationToken ct) =>
+                (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
+            .WithName("PayProposal").RequirePermission(InvoicingPermissions.PaymentsCreate);
         acc.MapGet("/invoices/{id:guid}/withholding-receipt", async (Guid id, IQueryHandler<GetWithholdingReceiptQuery, WithholdingReceiptDto> h, CancellationToken ct) =>
                 (await h.Handle(new GetWithholdingReceiptQuery(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("GetWithholdingReceipt").RequirePermission(InvoicingPermissions.InvoicesRead);

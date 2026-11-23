@@ -65,6 +65,15 @@ public sealed record GetWithholdingReceiptQuery(Guid InvoiceId) : IQuery<Withhol
 
 public sealed record AgeingReportQuery(Guid CompanyId, InvoiceKind Kind, DateOnly AsOf) : IQuery<AgeingReportDto>;
 
+public sealed record PaymentProposalQuery(Guid CompanyId, DateOnly DueBy) : IQuery<PaymentProposalDto>;
+
+/// <summary>Pays the ticked invoices of a payment proposal in full, one payment per supplier, from one bank or cash account.</summary>
+public sealed record PayProposalCommand(Guid CompanyId, DateOnly PostingDate, string? BankAccountCode, string? Reference, IReadOnlyList<Guid> InvoiceIds)
+    : ICommand<PaymentRunDto>
+{
+    public const int MaxInvoices = 500;
+}
+
 public sealed record VatReportQuery(Guid CompanyId, DateOnly From, DateOnly To) : IQuery<VatReportDto>;
 
 public sealed record WithholdingReportQuery(Guid CompanyId, DateOnly From, DateOnly To) : IQuery<WithholdingReportDto>;
@@ -100,6 +109,8 @@ public sealed class InvoicingHandler(
       IQueryHandler<GetPaymentQuery, PaymentDto>,
       ICommandHandler<CancelPaymentCommand, PaymentDto>,
       IQueryHandler<AgeingReportQuery, AgeingReportDto>,
+      IQueryHandler<PaymentProposalQuery, PaymentProposalDto>,
+      ICommandHandler<PayProposalCommand, PaymentRunDto>,
       IQueryHandler<GetWithholdingReceiptQuery, WithholdingReceiptDto>
 {
     public const string WithholdingReceiptType = "Withholding Receipt";
@@ -349,10 +360,12 @@ public sealed class InvoicingHandler(
             return Error.Validation("Say which invoice or invoices the payment is for.");
         }
 
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var locked = (await invoices.LockAsync(requested.Select(r => r.InvoiceId).ToList(), cancellationToken).ConfigureAwait(false)).ToDictionary(i => i.Id);
         var shares = new List<(Invoice, decimal)>();
         foreach (var r in requested)
         {
-            if (await AccessibleAsync(r.InvoiceId, cancellationToken).ConfigureAwait(false) is not { } found)
+            if (!locked.TryGetValue(r.InvoiceId, out var found) || !await access.CanAccessAsync(found.CompanyId, cancellationToken).ConfigureAwait(false))
             {
                 return Error.NotFound("Invoice", r.InvoiceId);
             }
@@ -362,23 +375,14 @@ public sealed class InvoicingHandler(
 
         var invoice = shares[0].Item1;
         var bankCode = string.IsNullOrWhiteSpace(command.BankAccountCode) ? EthiopianChartOfAccounts.Bank : command.BankAccountCode.Trim();
-        var bankAccount = (await accounts.ListAsync(invoice.CompanyId, cancellationToken).ConfigureAwait(false)).FirstOrDefault(a => a.Code == bankCode);
-        if (bankAccount is null || bankAccount.IsGroup || bankAccount.RootType != RootType.Asset)
+        if (await BankAccountErrorAsync(invoice.CompanyId, bankCode, cancellationToken).ConfigureAwait(false) is { } bankError)
         {
-            return Error.Validation($"Account {bankCode} is not a cash or bank account of this company.");
+            return bankError;
         }
 
         try
         {
-            var payment = Payment.Create(shares, command.PostingDate, bankCode, command.Reference);
-            await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            payment.AssignName(await numbers.NextAsync(invoice.CompanyId, payment.DocumentType, "PAY-.FY.-.#####", command.PostingDate, cancellationToken).ConfigureAwait(false));
-            payment.Submit();
-            payment.CreatedAt = clock.GetUtcNow();
-            payment.CreatedBy = currentUser.Username;
-            invoices.Add(payment);
-            await PostAsync(invoice.CompanyId, command.PostingDate, $"Payment {payment.Name} · {invoice.PartyName} · {invoice.Name}", payment.JournalLines(),
-                JournalSource.Payment, payment.Id, payment.Name!, cancellationToken).ConfigureAwait(false);
+            var payment = await PayAsync(shares, command.PostingDate, bankCode, command.Reference, cancellationToken).ConfigureAwait(false);
             await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             return ToDto(payment);
@@ -387,6 +391,129 @@ public sealed class InvoicingHandler(
         {
             return Error.Validation(ex.Message);
         }
+    }
+
+    /// <summary>
+    /// Suggested supplier payments (docs/requirements/competitive-features.md #12): every purchase invoice with something still to pay that falls due by
+    /// <see cref="PaymentProposalQuery.DueBy"/>, grouped by supplier with the most overdue first. Amounts are after withholding, which is paid to the
+    /// Ministry of Revenue, not to the supplier.
+    /// </summary>
+    public async Task<Result<PaymentProposalDto>> Handle(PaymentProposalQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (!await access.CanAccessAsync(query.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Company", query.CompanyId);
+        }
+
+        var open = await invoices.OpenPurchasesDueAsync(query.CompanyId, query.DueBy, cancellationToken).ConfigureAwait(false);
+        var suppliers = open.GroupBy(i => i.PartyId)
+            .Select(g => new ProposedSupplierDto(g.Key, g.First().PartyName, g.First().PartyTin, g.Sum(i => i.Outstanding),
+                g.Select(i => new ProposedInvoiceDto(i.Id, i.Name, i.SupplierInvoiceNumber, i.PostingDate, i.DueDate, query.DueBy.DayNumber - i.DueDate.DayNumber,
+                    i.PayableAmount, i.Outstanding)).ToList()))
+            .OrderBy(s => s.Invoices.Min(i => i.DueDate)).ThenBy(s => s.PartyName, StringComparer.CurrentCultureIgnoreCase).ToList();
+        return new PaymentProposalDto(query.DueBy, suppliers, suppliers.Sum(s => s.Total));
+    }
+
+    /// <summary>
+    /// Pays the chosen invoices of a proposal in full: one payment per supplier through the multi-invoice payment, all or none. Each invoice is paid
+    /// what is outstanding when the run is made (read under a row lock), so an invoice paid in the meantime is refused rather than paid twice.
+    /// </summary>
+    public async Task<Result<PaymentRunDto>> Handle(PayProposalCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if (!await access.CanAccessAsync(command.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Company", command.CompanyId);
+        }
+
+        var ids = (command.InvoiceIds ?? []).Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return Error.Validation("Tick the invoices to pay.");
+        }
+
+        if (ids.Count > PayProposalCommand.MaxInvoices)
+        {
+            return Error.Validation($"One run pays at most {PayProposalCommand.MaxInvoices} invoices; split it.");
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var locked = (await invoices.LockAsync(ids, cancellationToken).ConfigureAwait(false)).ToDictionary(i => i.Id);
+        var chosen = new List<Invoice>();
+        foreach (var id in ids)
+        {
+            if (!locked.TryGetValue(id, out var invoice) || invoice.CompanyId != command.CompanyId)
+            {
+                return Error.NotFound("Invoice", id);
+            }
+
+            if (invoice.Kind != InvoiceKind.Purchase || invoice.IsReturn || invoice.DocStatus != DocStatus.Submitted)
+            {
+                return Error.Validation($"{invoice.Name} is not a submitted purchase invoice.");
+            }
+
+            if (invoice.Outstanding <= 0m)
+            {
+                return Error.Validation($"{invoice.Name} of {invoice.PartyName} is already paid; refresh the list.");
+            }
+
+            chosen.Add(invoice);
+        }
+
+        var bankCode = string.IsNullOrWhiteSpace(command.BankAccountCode) ? EthiopianChartOfAccounts.Bank : command.BankAccountCode.Trim();
+        if (await BankAccountErrorAsync(command.CompanyId, bankCode, cancellationToken).ConfigureAwait(false) is { } bankError)
+        {
+            return bankError;
+        }
+
+        try
+        {
+            var made = new List<Payment>();
+            foreach (var supplier in chosen.GroupBy(i => i.PartyId).OrderBy(g => g.First().PartyName, StringComparer.CurrentCultureIgnoreCase))
+            {
+                var shares = supplier.OrderBy(i => i.DueDate).ThenBy(i => i.Name).Select(i => (i, i.Outstanding)).ToList();
+                made.Add(await PayAsync(shares, command.PostingDate, bankCode, command.Reference, cancellationToken).ConfigureAwait(false));
+            }
+
+            await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return new PaymentRunDto(made.Select(ToDto).ToList(), made.Sum(p => p.Amount));
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+    }
+
+    /// <summary>Creates, numbers and posts one payment for the shares (invoices already loaded under lock); the caller saves and commits.</summary>
+    private async Task<Payment> PayAsync(IReadOnlyList<(Invoice Invoice, decimal Amount)> shares, DateOnly postingDate, string bankCode, string? reference,
+        CancellationToken cancellationToken)
+    {
+        var invoice = shares[0].Invoice;
+        var payment = Payment.Create(shares, postingDate, bankCode, reference);
+        payment.AssignName(await numbers.NextAsync(invoice.CompanyId, payment.DocumentType, "PAY-.FY.-.#####", postingDate, cancellationToken).ConfigureAwait(false));
+        payment.Submit();
+        payment.CreatedAt = clock.GetUtcNow();
+        payment.CreatedBy = currentUser.Username;
+        foreach (var (paid, _) in shares)
+        {
+            paid.ModifiedAt = payment.CreatedAt;
+        }
+
+        invoices.Add(payment);
+        var paidFor = shares.Count == 1 ? invoice.Name : $"{invoice.Name} and {shares.Count - 1} more";
+        await PostAsync(invoice.CompanyId, postingDate, $"Payment {payment.Name} · {invoice.PartyName} · {paidFor}",
+            payment.JournalLines(), JournalSource.Payment, payment.Id, payment.Name!, cancellationToken).ConfigureAwait(false);
+        return payment;
+    }
+
+    private async Task<Error?> BankAccountErrorAsync(Guid companyId, string bankCode, CancellationToken cancellationToken)
+    {
+        var bankAccount = (await accounts.ListAsync(companyId, cancellationToken).ConfigureAwait(false)).FirstOrDefault(a => a.Code == bankCode);
+        return bankAccount is null || bankAccount.IsGroup || bankAccount.RootType != RootType.Asset
+            ? Error.Validation($"Account {bankCode} is not a cash or bank account of this company.")
+            : null;
     }
 
     public async Task<Result<VatReportDto>> Handle(VatReportQuery query, CancellationToken cancellationToken)

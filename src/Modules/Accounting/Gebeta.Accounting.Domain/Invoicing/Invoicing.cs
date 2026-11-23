@@ -533,6 +533,15 @@ public interface IInvoiceRepository
     /// <summary>What submitted purchase invoices of an order billed per item (debit notes negative), leaving out <paramref name="exceptId"/>.</summary>
     Task<IReadOnlyDictionary<Guid, decimal>> BilledAgainstOrderAsync(Guid companyId, string orderNumber, Guid? exceptId, CancellationToken cancellationToken);
 
+    /// <summary>Submitted purchase invoices (not debit notes) with something still to pay, due on or before <paramref name="dueBy"/>.</summary>
+    Task<IReadOnlyList<Invoice>> OpenPurchasesDueAsync(Guid companyId, DateOnly dueBy, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Loads the invoices for update, locking their rows until the transaction ends, so two payments of the same invoice wait for each other
+    /// and the second sees what the first left outstanding. Call inside a transaction; missing ids are left out.
+    /// </summary>
+    Task<IReadOnlyList<Invoice>> LockAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
     void Add(Invoice invoice);
     void Add(Payment payment);
 }

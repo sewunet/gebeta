@@ -100,6 +100,8 @@
 > Manufacturing, Job card page (`/manufacturing/job-cards/$id`: time logs with operator, Addis Ababa times and units, Log
 > time, Complete, history; job-card numbers link to it); Payroll run reopens the month's run (`GET /api/payroll/runs`)
 > and lists recent runs, and a second run for the same month is refused (409);
+> Accounting, Payments due (`/accounting/payment-proposal`: open supplier invoices due by a date, grouped by supplier,
+> ticked by supplier or invoice, Pay ticked makes one payment per supplier) (step 78);
 > Manufacturing, Downtime (`/manufacturing/downtime`: Ethiopian month or fiscal year, per-machine breakdown and planned
 > hours, MTTR, MTBF, availability, labour, parts) (step 77); `lib/ethiopian.ts` gains `fromEthiopian`, `fiscalYearOf`
 > and `ethiopianMonthOf`;

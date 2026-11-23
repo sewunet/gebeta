@@ -120,6 +120,8 @@ public sealed class AccountingModule : IErpModule
         services.AddScoped<IQueryHandler<GetPaymentQuery, PaymentDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
         services.AddScoped<ICommandHandler<CancelPaymentCommand, PaymentDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
         services.AddScoped<IQueryHandler<AgeingReportQuery, AgeingReportDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
+        services.AddScoped<IQueryHandler<PaymentProposalQuery, PaymentProposalDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
+        services.AddScoped<ICommandHandler<PayProposalCommand, PaymentRunDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
         services.AddScoped<IQueryHandler<GetWithholdingReceiptQuery, WithholdingReceiptDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
         services.AddOutboxDispatcher<AccountingDbContext>(Id, AccountingDbContext.SchemaName);
 

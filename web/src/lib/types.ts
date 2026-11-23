@@ -229,6 +229,12 @@ export type ProposedInvoiceDto = { invoiceId: string; number?: string; supplierI
 export type ProposedSupplierDto = { partyId: string; partyName: string; partyTin?: string; total: number; invoices: ProposedInvoiceDto[] };
 export type PaymentProposalDto = { dueBy: string; suppliers: ProposedSupplierDto[]; total: number };
 export type PaymentRunDto = { payments: PaymentDto[]; total: number };
+export type VatClosingDto = {
+  id?: string; companyId: string; label: string; start: string; end: string; dueDate: string; outputVat: number; inputVat: number; creditBroughtForward: number;
+  offset: number; payable: number; creditCarriedForward: number; invoiceOutputVat: number; invoiceInputVat: number; status: "Preview" | "Closed" | "Paid" | "Cancelled";
+  journalId?: string; journalNumber?: string; paidOn?: string; bankAccountCode?: string; paymentReference?: string; paymentJournalId?: string; paymentJournalNumber?: string;
+  cancelReason?: string; closedAt?: string; closedBy?: string;
+};
 export type AgeingRow = { partyId: string; partyName: string; partyTin?: string; notDue: number; days1To30: number; days31To60: number; days61To90: number; over90: number; total: number };
 export type LoanRepaymentDto = { date: string; amount: number; source: "Payroll" | "Manual"; reference?: string; inSlip: boolean };
 export type EmployeeLoanDto = {

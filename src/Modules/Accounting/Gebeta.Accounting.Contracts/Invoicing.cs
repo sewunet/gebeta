@@ -48,6 +48,19 @@ public sealed record PaymentProposalDto(DateOnly DueBy, IReadOnlyList<ProposedSu
 /// <summary>The payments made by paying a proposal: one per supplier.</summary>
 public sealed record PaymentRunDto(IReadOnlyList<PaymentDto> Payments, decimal Total);
 
+/// <summary>
+/// A month's VAT closing, or the preview of one (<see cref="Status"/> "Preview", no id). Output less input VAT less the credit brought forward is
+/// <see cref="Payable"/> to the Ministry of Revenue by <see cref="DueDate"/>, or a <see cref="CreditCarriedForward"/> to the next month.
+/// </summary>
+/// <param name="Offset">Output VAT set off against input VAT by the closing journal.</param>
+/// <param name="InvoiceOutputVat">Output VAT on the month's invoices (the VAT report); a difference from <see cref="OutputVat"/> was posted by journal.</param>
+/// <param name="InvoiceInputVat">Input VAT on the month's invoices; a difference from <see cref="InputVat"/> is e.g. VAT paid at customs.</param>
+/// <param name="Status">Preview, Closed, Paid or Cancelled.</param>
+public sealed record VatClosingDto(Guid? Id, Guid CompanyId, string Label, DateOnly Start, DateOnly End, DateOnly DueDate, decimal OutputVat, decimal InputVat,
+    decimal CreditBroughtForward, decimal Offset, decimal Payable, decimal CreditCarriedForward, decimal InvoiceOutputVat, decimal InvoiceInputVat, string Status,
+    Guid? JournalId, string? JournalNumber, DateOnly? PaidOn, string? BankAccountCode, string? PaymentReference, Guid? PaymentJournalId, string? PaymentJournalNumber,
+    string? CancelReason, DateTimeOffset? ClosedAt, string? ClosedBy);
+
 public sealed record VatReportRow(string Kind, string? Number, DateOnly Date, string PartyName, string? PartyTin, decimal Net, decimal Vat);
 
 /// <summary>VAT for a period: output VAT on sales minus input VAT on purchases (the monthly VAT return figures).</summary>

@@ -227,6 +227,25 @@ public static class AccountingEndpoints
         acc.MapPost("/periods/reopen", async (ReopenPeriodCommand command, ICommandHandler<ReopenPeriodCommand, PeriodClosingDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("ReopenPeriod").RequirePermission(AccountingPermissions.PeriodsClose);
+        // Monthly VAT closing: output VAT set off against input VAT; the rest is payable to the Ministry of Revenue or carried forward as a credit.
+        acc.MapGet("/vat-closings", async (Guid companyId, IQueryHandler<ListVatClosingsQuery, IReadOnlyList<VatClosingDto>> h, CancellationToken ct) =>
+                (await h.Handle(new ListVatClosingsQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListVatClosings").RequirePermission(AccountingPermissions.ReportsRead);
+        acc.MapGet("/vat-closings/preview", async (Guid companyId, DateOnly date, IQueryHandler<PreviewVatClosingQuery, VatClosingDto> h, CancellationToken ct) =>
+                (await h.Handle(new PreviewVatClosingQuery(companyId, date), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("PreviewVatClosing").RequirePermission(AccountingPermissions.ReportsRead);
+        acc.MapGet("/vat-closings/{id:guid}", async (Guid id, IQueryHandler<GetVatClosingQuery, VatClosingDto> h, CancellationToken ct) =>
+                (await h.Handle(new GetVatClosingQuery(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("GetVatClosing").RequirePermission(AccountingPermissions.ReportsRead);
+        acc.MapPost("/vat-closings", async (CloseVatCommand command, ICommandHandler<CloseVatCommand, VatClosingDto> h, CancellationToken ct) =>
+                (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
+            .WithName("CloseVat").RequirePermission(AccountingPermissions.PeriodsClose);
+        acc.MapPost("/vat-closings/{id:guid}/pay", async (Guid id, PayVatBody body, ICommandHandler<PayVatCommand, VatClosingDto> h, CancellationToken ct) =>
+                (await h.Handle(new PayVatCommand(id, body.PostingDate, body.BankAccountCode, body.Reference), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("PayVat").RequirePermission(InvoicingPermissions.PaymentsCreate);
+        acc.MapPost("/vat-closings/{id:guid}/cancel", async (Guid id, ReasonBody body, ICommandHandler<CancelVatClosingCommand, VatClosingDto> h, CancellationToken ct) =>
+                (await h.Handle(new CancelVatClosingCommand(id, body.Reason ?? string.Empty), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("CancelVatClosing").RequirePermission(AccountingPermissions.PeriodsClose);
         acc.MapPost("/opening-balances", async (PostOpeningBalancesCommand command, ICommandHandler<PostOpeningBalancesCommand, JournalEntryDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("PostOpeningBalances").RequirePermission(AccountingPermissions.PeriodsClose);
@@ -318,5 +337,9 @@ public sealed record CreateRecurringBody(Guid CompanyId, Gebeta.Accounting.Domai
 {
     public RecurringInput ToInput() => new(Name, Calendar, Frequency, DayOfMonth, StartDate, EndDate, PartyId, CustomerWithholds, DueDays, Remark, JournalLines, InvoiceLines);
 }
+
+public sealed record PayVatBody(DateOnly PostingDate, string? BankAccountCode, string? Reference);
+
+public sealed record ReasonBody(string? Reason);
 
 public sealed record BudgetLinesBody(IReadOnlyList<BudgetLineInput>? Lines);

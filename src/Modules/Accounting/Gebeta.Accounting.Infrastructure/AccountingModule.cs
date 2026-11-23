@@ -61,6 +61,14 @@ public sealed class AccountingModule : IErpModule
         services.AddSingleton(accountingOptions);
         services.AddScoped<Gebeta.Accounting.Domain.Invoicing.IInvoiceRepository, InvoiceRepository>();
         services.AddScoped<InvoicingHandler>();
+        services.AddScoped<Gebeta.Accounting.Domain.Invoicing.IVatClosingRepository, VatClosingRepository>();
+        services.AddScoped<VatClosingHandler>();
+        services.AddScoped<IQueryHandler<PreviewVatClosingQuery, VatClosingDto>>(sp => sp.GetRequiredService<VatClosingHandler>());
+        services.AddScoped<ICommandHandler<CloseVatCommand, VatClosingDto>>(sp => sp.GetRequiredService<VatClosingHandler>());
+        services.AddScoped<ICommandHandler<PayVatCommand, VatClosingDto>>(sp => sp.GetRequiredService<VatClosingHandler>());
+        services.AddScoped<ICommandHandler<CancelVatClosingCommand, VatClosingDto>>(sp => sp.GetRequiredService<VatClosingHandler>());
+        services.AddScoped<IQueryHandler<ListVatClosingsQuery, IReadOnlyList<VatClosingDto>>>(sp => sp.GetRequiredService<VatClosingHandler>());
+        services.AddScoped<IQueryHandler<GetVatClosingQuery, VatClosingDto>>(sp => sp.GetRequiredService<VatClosingHandler>());
         services.AddScoped<Gebeta.Accounting.Domain.Budgets.IBudgetRepository, BudgetRepository>();
         services.AddScoped<BudgetHandler>();
         services.AddScoped<ICommandHandler<CreateBudgetCommand, BudgetDto>>(sp => sp.GetRequiredService<BudgetHandler>());

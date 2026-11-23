@@ -49,7 +49,7 @@ Management.
 
 ## Phase 4: Accounting
 
-Chart of accounts, GL, payment ledger, journals, payments, invoices, tax, VAT closing, banking,
+Chart of accounts, GL, payment ledger, journals, payments, invoices, tax, VAT closing (built, step 79), banking,
 budgets, period closing, revaluation, financial reports.
 
 **Cut-over per company** at a fiscal period boundary: opening balances migrated, previous

@@ -76,6 +76,22 @@
 > bank transfer file per bank (waits for the bank formats, `docs/ethiopia.md` §5); paying part of an invoice in a
 > run (use the invoice list's "Pay in one payment"); payment terms or discounts for early payment.
 >
+> **VAT closing** (step 79, the custom `vat_closing`): `GET /vat-closings/preview?companyId&date`, `POST /vat-closings`
+> (`companyId, date`), `POST /vat-closings/{id}/pay` (`postingDate, bankAccountCode?, reference?`), `POST
+> /vat-closings/{id}/cancel` (`reason`), `GET /vat-closings?companyId`. One per month (the Ethiopian month for companies
+> on the Ethiopian fiscal year), in order, once the month has ended and has no draft invoices. Figures come from the
+> ledger: output VAT is what was credited to 2300 in the month, input VAT what was debited to 1250 (so VAT paid at
+> customs on imports and posted to 1250 counts), leaving out earlier VAT closings and payments; the credit brought
+> forward is 1250's balance the day before the month. Payable = output − input − credit brought forward, due by the end
+> of the next month; a negative result is the credit carried forward (refunds are not handled). The closing journal
+> (source `VatClosing`, dated the month's last day) debits 2300 and credits 1250 by what is set off, so afterwards 2300
+> holds what is owed and 1250 the credit. The invoice figures (the VAT report) are kept beside the ledger figures.
+> **VAT lock:** after closing, no ledger row on 1250 or 2300 may be dated in or before the month (checked where ledger
+> rows are saved, like the period lock), except the closing's own journals. Paying posts 2300 to the bank, dated after the
+> month, with the MoR receipt as reference. Only the latest closing can be cancelled (later months start from its
+> credit); cancelling reverses its journals, and the generic journal cancel refuses them. Permissions: preview and list
+> `accounting.reports.read`, close and cancel `accounting.periods.close`, pay `accounting.payments.create`.
+>
 > **Month close and reports** (step 18): `POST /api/accounting/periods/close` closes the month containing a date:
 > one of the 12 Ethiopian fiscal periods for companies on the Ethiopian fiscal year (Nehase takes Pagume), else the
 > calendar month. Months close in order, only with no draft journals or invoices left in them, and the closing

@@ -49,7 +49,7 @@ Source: `customized_forcommon` (and `cash_management`) on the Sugar bench, Novem
 ### → Accounting
 | Doctype | Status |
 |---|---|
-| vat_closing | ☐ |
+| vat_closing | ☑ Accounting: monthly VAT closing with credit carried forward, payment to the MoR and the VAT lock (step 79) |
 | bank_reconciliation_reversal_log | ☐ |
 | cif_value_accounts | ☐ |
 | lc_master, lc_journal_entry_table, lc_payment_entry_table, lc_purchase_invoice_table, lc_purchase_order_table, lc_purchase_receipt_table | ☐ |

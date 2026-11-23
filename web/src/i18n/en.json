@@ -72,7 +72,8 @@
     "piecework": "Piece work",
     "pieceRates": "Piece rates",
     "downtime": "Downtime",
-    "paymentProposal": "Payments due"
+    "paymentProposal": "Payments due",
+    "vatClosing": "VAT closing"
   },
   "common": {
     "company": "Company",
@@ -609,7 +610,8 @@
     "piecework": "Pay per unit completed on job cards",
     "pieceRates": "Birr per unit of each operation",
     "downtime": "Breakdowns, MTTR, MTBF and availability per machine",
-    "paymentProposal": "Suggested supplier payments by due date"
+    "paymentProposal": "Suggested supplier payments by due date",
+    "vatClosing": "Monthly VAT return: payable or credit carried forward"
   },
   "ui": {
     "search": "Search",
@@ -1700,5 +1702,44 @@
     "nothingDue": "No supplier invoice is open and due by this date.",
     "paid": "{{count}} payments made, {{amount}} in all: {{numbers}}.",
     "hint": "Amounts are after withholding: the withheld tax goes to the Ministry of Revenue, not to the supplier. Bank transfer files per bank are not made yet."
+  },
+  "vatClose": {
+    "closeMonth": "Close a VAT month",
+    "closeHint": "Output VAT less input VAT less the credit brought forward. The month must have ended, with no draft invoices; months close in order. Afterwards nothing more can be posted to the VAT accounts in or before the month.",
+    "monthOf": "A date in the month",
+    "output": "Output VAT",
+    "input": "Input VAT",
+    "broughtForward": "Credit brought forward",
+    "payable": "Payable",
+    "carried": "Credit carried forward",
+    "payableBy": "Payable to the Ministry of Revenue by {{date}}",
+    "byJournal": "Includes {{amount}} posted by journal (e.g. VAT paid at customs)",
+    "due": "Due",
+    "journals": "Journals",
+    "history": "VAT months",
+    "none": "No VAT month is closed yet.",
+    "lastClosed": "Last closed",
+    "owed": "Owed to the Ministry",
+    "credit": "Credit carried",
+    "nextDue": "Earliest due",
+    "lockedShort": "VAT closed to {{label}}",
+    "lockedUntil": "VAT is closed up to {{label}} ({{date}}): invoices and journals touching VAT must be dated after it.",
+    "statusClosed": "Closed, not paid",
+    "statusPaid": "Paid",
+    "statusCancelled": "Cancelled",
+    "statusPreview": "Preview",
+    "pay": "Record payment",
+    "payTitle": "Pay VAT for {{label}}",
+    "payAmount": "{{amount}} to the Ministry of Revenue, due by {{due}}.",
+    "reference": "Receipt or transfer reference",
+    "referenceHint": "MoR receipt number",
+    "cancel": "Cancel",
+    "cancelTitle": "Cancel the VAT closing of {{label}}",
+    "cancelHint": "Reverses the closing journal (and the payment, if recorded), so the month can be corrected and closed again. Only the latest month can be cancelled. If the return was already filed, file an amended return too.",
+    "closedPayable": "VAT for {{label}} closed: {{amount}} payable by {{due}}.",
+    "closedCredit": "VAT for {{label}} closed: {{amount}} credit carried forward.",
+    "paidNotice": "VAT for {{label}} paid: {{amount}} ({{number}}).",
+    "cancelledNotice": "VAT closing of {{label}} cancelled.",
+    "hint": "Figures come from the ledger (VAT payable 2300, input VAT 1250), so VAT paid at customs on imports counts when posted to input VAT. Pay the VAT here, not by a separate journal, so the next month's output VAT stays right. Credit is carried forward; refunds are not handled."
   }
 }

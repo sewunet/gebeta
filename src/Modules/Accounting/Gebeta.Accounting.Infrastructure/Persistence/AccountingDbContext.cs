@@ -43,7 +43,40 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             }
         }
 
+        await CheckVatLockAsync(cancellationToken).ConfigureAwait(false);
         return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The VAT lock: once a month's VAT is closed (and the return filed), nothing more may be posted to input VAT or VAT payable in or before that
+    /// month, except by the VAT closing itself (its journal, its payment, their reversals).
+    /// </summary>
+    private async Task CheckVatLockAsync(CancellationToken cancellationToken)
+    {
+        var vatClosingJournals = ChangeTracker.Entries<JournalEntry>().Where(e => e.Entity.Source == JournalSource.VatClosing).Select(e => e.Entity.Id).ToHashSet();
+        var added = ChangeTracker.Entries<GlEntry>().Where(e => e.State == EntityState.Added && !vatClosingJournals.Contains(e.Entity.VoucherId))
+            .Select(e => e.Entity).GroupBy(g => g.CompanyId).ToList();
+        foreach (var company in added)
+        {
+            var closed = await Set<Gebeta.Accounting.Domain.Invoicing.VatClosing>().AsNoTracking()
+                .Where(v => v.CompanyId == company.Key && v.Status != Gebeta.Accounting.Domain.Invoicing.VatClosingStatus.Cancelled)
+                .OrderByDescending(v => v.End).Select(v => new { v.End, v.Label }).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+            if (closed is null || company.Min(g => g.PostingDate) > closed.End)
+            {
+                continue;
+            }
+
+            var vatAccounts = await Accounts.AsNoTracking()
+                .Where(a => a.CompanyId == company.Key && (a.Code == Gebeta.Accounting.Domain.Invoicing.Invoice.InputVatAccount
+                    || a.Code == Gebeta.Accounting.Domain.Invoicing.Invoice.OutputVatAccount))
+                .Select(a => a.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+            if (company.FirstOrDefault(g => g.PostingDate <= closed.End && vatAccounts.Contains(g.AccountId)) is { } locked)
+            {
+                throw new Gebeta.SharedKernel.DomainException("accounting.vat_closed",
+                    $"VAT is closed up to {closed.End:yyyy-MM-dd} ({closed.Label}); {locked.VoucherNumber} would change VAT on {locked.PostingDate:yyyy-MM-dd}. "
+                    + "Date it after the VAT month, or cancel the VAT closing first.");
+            }
+        }
     }
 
     internal static void Configure(DbContextOptionsBuilder options, string connectionString) =>
@@ -155,9 +188,10 @@ internal sealed class JournalRepository(AccountingDbContext db) : IJournalReposi
         .Select(x => (x.AccountId, x.Debit, x.Credit)).ToList();
 
     public async Task<IReadOnlyList<(Guid AccountId, decimal Debit, decimal Credit)>> TotalsBetweenAsync(Guid companyId, DateOnly from, DateOnly to,
-        CancellationToken cancellationToken, bool excludeYearEnd = false, (Guid Id, bool IncludeUnassigned)? costCenter = null) =>
+        CancellationToken cancellationToken, bool excludeYearEnd = false, (Guid Id, bool IncludeUnassigned)? costCenter = null, JournalSource? excludeSource = null) =>
         (await Filtered(db.GlEntries.AsNoTracking().Where(g => g.CompanyId == companyId && g.PostingDate >= from && g.PostingDate <= to), costCenter)
             .Where(g => !excludeYearEnd || !db.Journals.Any(j => j.Id == g.VoucherId && j.Source == JournalSource.YearEnd))
+            .Where(g => excludeSource == null || !db.Journals.Any(j => j.Id == g.VoucherId && j.Source == excludeSource))
             .GroupBy(g => g.AccountId)
             .Select(g => new { AccountId = g.Key, Debit = g.Sum(x => x.Debit), Credit = g.Sum(x => x.Credit) })
             .ToListAsync(cancellationToken).ConfigureAwait(false))
@@ -217,6 +251,51 @@ internal sealed class PeriodClosingRepository(AccountingDbContext db) : IPeriodC
             .OrderByDescending(p => p.End).ThenByDescending(p => p.ClosedAt).ToListAsync(cancellationToken).ConfigureAwait(false);
 
     public void Add(PeriodClosing closing) => db.Set<PeriodClosing>().Add(closing);
+}
+
+internal sealed class VatClosingConfiguration : IEntityTypeConfiguration<Gebeta.Accounting.Domain.Invoicing.VatClosing>
+{
+    public void Configure(EntityTypeBuilder<Gebeta.Accounting.Domain.Invoicing.VatClosing> builder)
+    {
+        builder.ToTable("vat_closing");
+        builder.HasKey(v => v.Id);
+        builder.Property(v => v.Id).ValueGeneratedNever();
+        builder.HasIndex(v => new { v.CompanyId, v.End });
+        builder.HasIndex(v => new { v.CompanyId, v.Start }).IsUnique().HasFilter("status <> 'Cancelled'"); // one closing per month, even when two close at once
+        builder.Property(v => v.Label).HasMaxLength(40).IsRequired();
+        builder.Property(v => v.Status).HasConversion<string>().HasMaxLength(20);
+        foreach (var amount in new[] { "OutputVat", "InputVat", "CreditBroughtForward", "Offset", "Payable", "CreditCarriedForward", "InvoiceOutputVat", "InvoiceInputVat" })
+        {
+            builder.Property(amount).HasPrecision(21, 2);
+        }
+
+        builder.Property(v => v.JournalNumber).HasMaxLength(60);
+        builder.Property(v => v.PaymentJournalNumber).HasMaxLength(60);
+        builder.Property(v => v.BankAccountCode).HasMaxLength(20);
+        builder.Property(v => v.PaymentReference).HasMaxLength(140);
+        builder.Property(v => v.CancelReason).HasMaxLength(300);
+        builder.Property(v => v.CreatedBy).HasMaxLength(140);
+        builder.Property(v => v.ModifiedBy).HasMaxLength(140);
+        builder.Property<uint>("Version").IsRowVersion();
+        builder.Ignore(v => v.DomainEvents);
+    }
+}
+
+internal sealed class VatClosingRepository(AccountingDbContext db) : Gebeta.Accounting.Domain.Invoicing.IVatClosingRepository
+{
+    public Task<Gebeta.Accounting.Domain.Invoicing.VatClosing?> GetAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Set<Gebeta.Accounting.Domain.Invoicing.VatClosing>().FirstOrDefaultAsync(v => v.Id == id, cancellationToken);
+
+    public Task<Gebeta.Accounting.Domain.Invoicing.VatClosing?> LatestActiveAsync(Guid companyId, CancellationToken cancellationToken) =>
+        db.Set<Gebeta.Accounting.Domain.Invoicing.VatClosing>()
+            .Where(v => v.CompanyId == companyId && v.Status != Gebeta.Accounting.Domain.Invoicing.VatClosingStatus.Cancelled)
+            .OrderByDescending(v => v.End).FirstOrDefaultAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Gebeta.Accounting.Domain.Invoicing.VatClosing>> ListAsync(Guid companyId, CancellationToken cancellationToken) =>
+        await db.Set<Gebeta.Accounting.Domain.Invoicing.VatClosing>().AsNoTracking().Where(v => v.CompanyId == companyId)
+            .OrderByDescending(v => v.End).ThenByDescending(v => v.CreatedAt).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public void Add(Gebeta.Accounting.Domain.Invoicing.VatClosing closing) => db.Set<Gebeta.Accounting.Domain.Invoicing.VatClosing>().Add(closing);
 }
 
 internal sealed class AccountingNumbers(AccountingDbContext db, DocumentNumbering numbering) : ModuleDocumentNumbers(db, numbering), IAccountingNumbers;

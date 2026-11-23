@@ -148,6 +148,9 @@ public enum JournalSource
 
     /// <summary>Production: operating cost absorbed into work in progress, or a work order's variance, requested by Manufacturing.</summary>
     Manufacturing,
+
+    /// <summary>A month's VAT closing (output VAT set off against input VAT) or its payment to the Ministry of Revenue; the source is the VAT closing.</summary>
+    VatClosing,
 }
 
 /// <summary>
@@ -294,8 +297,9 @@ public interface IJournalRepository
     /// <summary>Debit and credit totals per account posted from <paramref name="from"/> to <paramref name="to"/>.</summary>
     /// <param name="excludeYearEnd">Leave out year-end closing journals (profit and loss shows the year's result, not its closing).</param>
     /// <param name="costCenter">Only rows of this cost centre; with <c>IncludeUnassigned</c> (the Main cost centre) also the rows that name none.</param>
+    /// <param name="excludeSource">Leave out journals of this source too (e.g. VAT closings and payments when working out a month's VAT).</param>
     Task<IReadOnlyList<(Guid AccountId, decimal Debit, decimal Credit)>> TotalsBetweenAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken,
-        bool excludeYearEnd = false, (Guid Id, bool IncludeUnassigned)? costCenter = null);
+        bool excludeYearEnd = false, (Guid Id, bool IncludeUnassigned)? costCenter = null, JournalSource? excludeSource = null);
 
     /// <summary>The submitted journal of a source type posted on a date, if any (e.g. the year-end closing of a fiscal year).</summary>
     Task<JournalEntry?> FindSubmittedAsync(Guid companyId, JournalSource source, DateOnly postingDate, CancellationToken cancellationToken);

@@ -8,7 +8,7 @@ import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { can, type StockEntryDto } from "../../lib/types";
 import { DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, statusTone } from "../../ui/fiori";
 import { currentMonth, monthRange } from "../payroll/month";
-import { useItems, useParties, usePurchaseOrder, useSalesOrder, useWarehouses } from "../../lib/queries";
+import { useItems, useMaterialRequest, useParties, usePurchaseOrder, useSalesOrder, useWarehouses } from "../../lib/queries";
 import { historySection } from "../../app/history";
 import { attachmentsSection } from "../../app/attachments";
 import { relatedSection } from "../../app/related";
@@ -91,7 +91,8 @@ export function StockEntryCreate() {
   const { company } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { purpose, po, so } = useSearch({ from: "/stock/entries/new" });
+  const { purpose, po, so, mr } = useSearch({ from: "/stock/entries/new" });
+  const request = useMaterialRequest(mr);
   const order = usePurchaseOrder(po);
   const salesOrder = useSalesOrder(so);
   const items = useItems();
@@ -123,6 +124,14 @@ export function StockEntryCreate() {
       itemId: l.itemId, qty: String(l.qty - l.deliveredQty), rate: "", source: l.warehouseId ?? first, target: "",
     })));
   }, [salesOrder.data, purpose, first]);
+  useEffect(() => {
+    // Issuing or moving against an approved material request: what is still left of it, from and to its warehouses.
+    if (!request.data || request.data.type !== purpose) return;
+    const r = request.data;
+    setLines(r.lines.filter((l) => l.remainingQty > 0).map((l) => ({
+      itemId: l.itemId, qty: String(l.remainingQty), rate: "", source: purpose === "Transfer" ? r.sourceWarehouseId ?? first : r.warehouseId, target: purpose === "Transfer" ? r.warehouseId : "",
+    })));
+  }, [request.data, purpose, first]);
   const reference = order.data?.number ?? salesOrder.data?.number;
   const create = useMutation({
     mutationFn: async ({ body, submit }: { body: object; submit: boolean }) => {
@@ -144,7 +153,7 @@ export function StockEntryCreate() {
       submit,
       body: {
         companyId: company.id, purpose, postingDate: f.get("postingDate"), remark: f.get("remark") || null, counterAccountCode: f.get("counterAccountCode") || null,
-        partyId: partyId || null, reference: f.get("reference") || null,
+        partyId: partyId || null, reference: f.get("reference") || null, materialRequestId: request.data?.type === purpose ? request.data.id : null,
         lines: shown.filter((l) => l.itemId && (counting ? l.qty !== "" : Number(l.qty) > 0)).map((l) => ({
           itemId: l.itemId, qty: Number(l.qty), rate: purpose === "Receipt" ? Number(l.rate || 0) : counting && l.rate !== "" ? Number(l.rate) : null,
           sourceWarehouseId: hasFrom ? l.source : null, targetWarehouseId: hasTo ? l.target : null,
@@ -171,6 +180,7 @@ export function StockEntryCreate() {
     >
       {!warehouses.data?.length && !warehouses.isPending && <MessageStrip tone="critical">{t("stock.noWarehouses")}</MessageStrip>}
       {order.data && <MessageStrip tone="information">{t("buy.receivingAgainst", { number: order.data.number, supplier: order.data.supplierName })}</MessageStrip>}
+      {request.data && <MessageStrip tone="information">{t("mr.fulfilling", { number: request.data.number, department: request.data.department })}</MessageStrip>}
       {salesOrder.data && <MessageStrip tone="information">{t("sell.deliveringAgainst", { number: salesOrder.data.number, customer: salesOrder.data.customerName })}</MessageStrip>}
       <form id="stock-entry" onSubmit={save(true)}>
         <section className="object-section">
@@ -285,6 +295,8 @@ export function StockEntryDetail() {
             { label: t("attendance.date"), value: formatDate(e.postingDate, me.calendar, am) },
             { label: t(e.purpose === "Receipt" ? "inv.supplier" : "inv.customer"), value: e.partyName, hidden: !e.partyName },
             { label: t("inv.reference"), value: e.reference, hidden: !e.reference },
+            { label: t("mr.request"), value: e.materialRequestId ? <Link to="/stock/material-requests/$id" params={{ id: e.materialRequestId }}>{e.materialRequestNumber}</Link> : null,
+              hidden: !e.materialRequestId },
             { label: t("stock.counterAccount"), value: <span className="mono">{e.counterAccountCode}</span>, hidden: e.purpose === "Transfer" },
             { label: t("acc.remark"), value: e.remark },
           ]} />

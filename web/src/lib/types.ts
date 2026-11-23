@@ -229,6 +229,14 @@ export type ProposedInvoiceDto = { invoiceId: string; number?: string; supplierI
 export type ProposedSupplierDto = { partyId: string; partyName: string; partyTin?: string; total: number; invoices: ProposedInvoiceDto[] };
 export type PaymentProposalDto = { dueBy: string; suppliers: ProposedSupplierDto[]; total: number };
 export type PaymentRunDto = { payments: PaymentDto[]; total: number };
+export type MaterialRequestDto = {
+  id: string; number?: string; companyId: string; type: "Purchase" | "Issue" | "Transfer"; date: string; requiredBy: string; department: string; warehouseId: string;
+  warehouseCode?: string; sourceWarehouseId?: string; sourceWarehouseCode?: string; remark?: string; status: string; approval: "Pending" | "Approved" | "Rejected";
+  approvedBy?: string; approvedAt?: string; rejectReason?: string; isStopped: boolean; stopReason?: string;
+  state: "Draft" | "AwaitingApproval" | "Rejected" | "ToFulfil" | "PartlyFulfilled" | "Fulfilled" | "Stopped" | "Cancelled";
+  lines: { itemId: string; itemCode: string; itemName: string; uom: string; qty: number; fulfilledQty: number; remainingQty: number }[];
+  percentFulfilled: number; createdBy?: string; fulfilments: { id?: string; number?: string; kind: string; date: string }[];
+};
 export type VatClosingDto = {
   id?: string; companyId: string; label: string; start: string; end: string; dueDate: string; outputVat: number; inputVat: number; creditBroughtForward: number;
   offset: number; payable: number; creditCarriedForward: number; invoiceOutputVat: number; invoiceInputVat: number; status: "Preview" | "Closed" | "Paid" | "Cancelled";
@@ -301,6 +309,7 @@ export type StockEntryLineDto = {
 export type StockEntryDto = {
   id: string; number?: string; companyId: string; purpose: "Receipt" | "Issue" | "Transfer" | "Reconciliation"; postingDate: string; status: string; counterAccountCode: string;
   remark?: string; lines: StockEntryLineDto[]; totalValue: number; partyId?: string; partyName?: string; reference?: string;
+  materialRequestId?: string; materialRequestNumber?: string;
 };
 export type LandedCostDto = {
   id: string; number?: string; companyId: string; receiptId: string; receiptNumber: string; postingDate: string; status: string; remark?: string; totalCharges: number;
@@ -318,7 +327,7 @@ export type PurchaseOrderDto = {
   id: string; number?: string; companyId: string; supplierId: string; supplierName: string; orderDate: string; requiredBy: string; status: string;
   state: "Draft" | "ToReceiveAndBill" | "ToReceive" | "ToBill" | "Completed" | "Closed" | "Cancelled";
   lines: PurchaseOrderLineDto[]; netTotal: number; percentReceived: number; percentBilled: number; remark?: string;
-  agreementId?: string; agreementNumber?: string; billedBeyondReceived?: boolean;
+  agreementId?: string; agreementNumber?: string; billedBeyondReceived?: boolean; materialRequestNumber?: string;
 };
 export type AgreementLineDto = { itemId: string; itemCode: string; itemName: string; uom: string; rate: number; plannedQty?: number; calledQty: number; calledAmount: number; remainingQty?: number };
 export type BlanketAgreementDto = {

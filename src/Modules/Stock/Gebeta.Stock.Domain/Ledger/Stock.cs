@@ -116,6 +116,9 @@ public sealed class StockEntry : DocumentBase
     /// <summary>The other side of the value journal for receipts and issues (default 5100 Stock Adjustment).</summary>
     public string CounterAccountCode { get; private set; }
 
+    /// <summary>The material request this issue or transfer fulfils, if any.</summary>
+    public Guid? MaterialRequestId { get; private set; }
+
     public IReadOnlyList<StockEntryLine> Lines => _lines;
     public decimal TotalValue => _lines.Sum(l => l.Value);
 
@@ -182,6 +185,18 @@ public sealed class StockEntry : DocumentBase
             PartyId = party?.Id, PartyName = party?.Name,
             Reference = string.IsNullOrWhiteSpace(reference) ? null : reference.Trim(),
         };
+    }
+
+    /// <summary>Names the material request this draft issue or transfer fulfils.</summary>
+    public void FulfilRequest(Guid requestId)
+    {
+        EnsureDraft();
+        if (Purpose is not (StockEntryPurpose.Issue or StockEntryPurpose.Transfer))
+        {
+            throw new DomainException("stock.entry_request", "Only an issue or a transfer fulfils a material request.");
+        }
+
+        MaterialRequestId = requestId;
     }
 
     internal void SetLineValues(IReadOnlyList<decimal> values) => _lines = _lines.Select((l, i) => l with { Value = values[i] }).ToList();
@@ -499,6 +514,10 @@ public interface IStockRepository
 
     Task<StockEntry?> GetEntryAsync(Guid id, CancellationToken cancellationToken);
     Task<IReadOnlyList<StockEntry>> ListEntriesAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
+
+    /// <summary>Submitted stock entries naming any of the material requests, in posting order.</summary>
+    Task<IReadOnlyList<StockEntry>> EntriesForRequestsAsync(IReadOnlyCollection<Guid> requestIds, CancellationToken cancellationToken);
+
     void Add(StockEntry entry);
 
     /// <summary>Removes a draft that was never submitted (one made for production that Stock then refused).</summary>

@@ -44,7 +44,16 @@ public sealed class StockModule : IErpModule
         context.Capabilities.Provide<Gebeta.Buying.Contracts.IPurchaseReceiptLookup, StockPurchaseReceipts>()
             .Provide<Gebeta.Selling.Contracts.ISalesDeliveryLookup, StockSalesDeliveries>()
             .Provide<Gebeta.Manufacturing.Contracts.IItemCostLookup, Persistence.StockItemCosts>()
-            .Provide<Gebeta.Manufacturing.Contracts.IProductionStock, Persistence.StockProductionMovements>();
+            .Provide<Gebeta.Manufacturing.Contracts.IProductionStock, Persistence.StockProductionMovements>()
+            .Provide<Gebeta.Buying.Contracts.IMaterialRequestLookup, Persistence.StockMaterialRequests>()
+            .UseWithFallback<Gebeta.Buying.Contracts.IMaterialRequestOrders, Persistence.NoRequestOrders>();
+        services.AddScoped<Gebeta.Stock.Domain.Requests.IMaterialRequestRepository, Persistence.MaterialRequestRepository>();
+        services.AddScoped<IRequestPurchaseOrders, Persistence.RequestPurchaseOrdersFromBuying>();
+        services.AddScoped<MaterialRequestHandler>();
+        services.AddScoped<ICommandHandler<CreateMaterialRequestCommand, MaterialRequestDto>>(sp => sp.GetRequiredService<MaterialRequestHandler>());
+        services.AddScoped<ICommandHandler<MaterialRequestActionCommand, MaterialRequestDto>>(sp => sp.GetRequiredService<MaterialRequestHandler>());
+        services.AddScoped<IQueryHandler<GetMaterialRequestQuery, MaterialRequestDto>>(sp => sp.GetRequiredService<MaterialRequestHandler>());
+        services.AddScoped<IQueryHandler<ListMaterialRequestsQuery, IReadOnlyList<MaterialRequestDto>>>(sp => sp.GetRequiredService<MaterialRequestHandler>());
 
         services.AddScoped<StockReposter>();
         services.AddScoped<LandedCostHandler>();

@@ -2,6 +2,7 @@ using Gebeta.Modularity;
 using Gebeta.Persistence;
 using Gebeta.Stock.Application;
 using Gebeta.Stock.Domain.Ledger;
+using Gebeta.Stock.Domain.Requests;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -123,6 +124,7 @@ internal sealed class StockEntryConfiguration : IEntityTypeConfiguration<StockEn
         builder.Property(e => e.PartyName).HasMaxLength(140);
         builder.Property(e => e.Reference).HasMaxLength(60);
         builder.HasIndex(e => e.PartyId).HasFilter("party_id IS NOT NULL");
+        builder.HasIndex(e => e.MaterialRequestId).HasFilter("material_request_id IS NOT NULL");
         builder.Property<List<StockEntryLine>>("_lines").HasColumnName("lines").IsJsonList();
         builder.Ignore(e => e.Lines);
         builder.Ignore(e => e.TotalValue);
@@ -261,6 +263,14 @@ internal sealed class StockRepository(StockDbContext db) : IStockRepository
     public async Task<IReadOnlyList<StockEntry>> ListEntriesAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
         await db.Entries.AsNoTracking().Where(e => e.CompanyId == companyId && e.PostingDate >= from && e.PostingDate <= to)
             .OrderBy(e => e.PostingDate).ThenBy(e => e.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<StockEntry>> EntriesForRequestsAsync(IReadOnlyCollection<Guid> requestIds, CancellationToken cancellationToken)
+    {
+        var ids = requestIds.ToList();
+        return await db.Entries.AsNoTracking()
+            .Where(e => e.MaterialRequestId != null && ids.Contains(e.MaterialRequestId.Value) && e.DocStatus == Gebeta.SharedKernel.DocStatus.Submitted)
+            .OrderBy(e => e.PostingDate).ThenBy(e => e.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
 
     public void Add(StockEntry entry) => db.Entries.Add(entry);
 
@@ -425,4 +435,89 @@ internal sealed class StockProductionMovements(
 
         return (new Gebeta.Manufacturing.Contracts.ProductionStockMovement(posted.Value.Id, posted.Value.Number!, posted.Value.Lines.Sum(l => l.Value)), null);
     }
+}
+
+internal sealed class MaterialRequestConfiguration : IEntityTypeConfiguration<MaterialRequest>
+{
+    public void Configure(EntityTypeBuilder<MaterialRequest> builder)
+    {
+        builder.ToTable("material_request");
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.Id).ValueGeneratedNever();
+        builder.Property(r => r.Name).HasMaxLength(60);
+        builder.HasIndex(r => new { r.CompanyId, r.Name }).IsUnique();
+        builder.HasIndex(r => new { r.CompanyId, r.PostingDate });
+        builder.Property(r => r.Type).HasConversion<string>().HasMaxLength(20);
+        builder.Property(r => r.DocStatus).HasConversion<string>().HasMaxLength(20);
+        builder.Property(r => r.Approval).HasConversion<string>().HasMaxLength(20);
+        builder.Property(r => r.Department).HasMaxLength(140).IsRequired();
+        builder.Property(r => r.Remark).HasMaxLength(300);
+        builder.Property(r => r.ApprovedBy).HasMaxLength(140);
+        builder.Property(r => r.RejectReason).HasMaxLength(300);
+        builder.Property(r => r.StopReason).HasMaxLength(300);
+        builder.Property<List<MaterialRequestLine>>("_lines").HasColumnName("lines").IsJsonList();
+        builder.Ignore(r => r.Lines);
+        builder.Ignore(r => r.IsOpen);
+        builder.Ignore(r => r.DocumentType);
+        builder.Property(r => r.CreatedBy).HasMaxLength(140);
+        builder.Property(r => r.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(r => r.DomainEvents);
+    }
+}
+
+internal sealed class MaterialRequestRepository(StockDbContext db) : IMaterialRequestRepository
+{
+    public Task<MaterialRequest?> GetAsync(Guid id, CancellationToken cancellationToken) => db.Set<MaterialRequest>().FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
+
+    public Task<MaterialRequest?> LockAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Set<MaterialRequest>().FromSqlInterpolated($"SELECT * FROM stock.material_request WHERE id = {id} FOR UPDATE").FirstOrDefaultAsync(cancellationToken);
+
+    public Task<MaterialRequest?> FindAsync(Guid companyId, string number, CancellationToken cancellationToken) =>
+        db.Set<MaterialRequest>().AsNoTracking().FirstOrDefaultAsync(r => r.CompanyId == companyId && r.Name == number, cancellationToken);
+
+    public async Task<IReadOnlyList<MaterialRequest>> ListAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        await db.Set<MaterialRequest>().AsNoTracking().Where(r => r.CompanyId == companyId && r.PostingDate >= from && r.PostingDate <= to)
+            .OrderByDescending(r => r.PostingDate).ThenByDescending(r => r.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<Guid, decimal>>> FulfilledByEntriesAsync(IReadOnlyCollection<Guid> requestIds, Guid? exceptEntryId,
+        CancellationToken cancellationToken)
+    {
+        var ids = requestIds.ToList();
+        var entries = await db.Entries.AsNoTracking()
+            .Where(e => e.MaterialRequestId != null && ids.Contains(e.MaterialRequestId.Value) && e.DocStatus == Gebeta.SharedKernel.DocStatus.Submitted
+                && (exceptEntryId == null || e.Id != exceptEntryId))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return entries.GroupBy(e => e.MaterialRequestId!.Value).ToDictionary(g => g.Key,
+            g => (IReadOnlyDictionary<Guid, decimal>)g.SelectMany(e => e.Lines).GroupBy(l => l.ItemId).ToDictionary(x => x.Key, x => x.Sum(l => l.Qty)));
+    }
+
+    public void Add(MaterialRequest request) => db.Set<MaterialRequest>().Add(request);
+}
+
+/// <summary>Material requests for Buying: a purchase order may name an approved, open purchase request.</summary>
+internal sealed class StockMaterialRequests(StockDbContext db) : Gebeta.Buying.Contracts.IMaterialRequestLookup
+{
+    public async Task<Gebeta.Buying.Contracts.MaterialRequestInfo?> FindAsync(Guid companyId, string number, CancellationToken cancellationToken)
+    {
+        var r = await db.Set<MaterialRequest>().AsNoTracking().FirstOrDefaultAsync(x => x.CompanyId == companyId && x.Name == number.Trim(), cancellationToken).ConfigureAwait(false);
+        return r is null
+            ? null
+            : new Gebeta.Buying.Contracts.MaterialRequestInfo(r.Id, r.Name!, r.CompanyId, r.Type.ToString(), r.Type == MaterialRequestType.Purchase && r.IsOpen, r.Department,
+                r.Lines.Select(l => new Gebeta.Buying.Contracts.MaterialRequestLine(l.ItemId, l.ItemCode, l.Qty)).ToList());
+    }
+}
+
+/// <summary>Purchase orders raised against material requests, from Buying (none when Buying is not installed).</summary>
+internal sealed class RequestPurchaseOrdersFromBuying([Microsoft.Extensions.DependencyInjection.FromKeyedServices(StockModule.Id)] Gebeta.Buying.Contracts.IMaterialRequestOrders orders)
+    : IRequestPurchaseOrders
+{
+    public async Task<IReadOnlyList<RequestPurchaseOrder>> ForRequestsAsync(Guid companyId, IReadOnlyCollection<string> requestNumbers, CancellationToken cancellationToken) =>
+        (await orders.OrdersAsync(companyId, requestNumbers, cancellationToken).ConfigureAwait(false))
+        .Select(o => new RequestPurchaseOrder(o.OrderId, o.OrderNumber, o.OrderDate, o.RequestNumber, o.Lines.Select(l => (l.ItemId, l.Qty)).ToList())).ToList();
+}
+
+internal sealed class NoRequestOrders : Gebeta.Buying.Contracts.IMaterialRequestOrders
+{
+    public Task<IReadOnlyList<Gebeta.Buying.Contracts.RequestOrder>> OrdersAsync(Guid companyId, IReadOnlyCollection<string> requestNumbers, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Gebeta.Buying.Contracts.RequestOrder>>([]);
 }

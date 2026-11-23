@@ -5,7 +5,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useSession } from "../app/context";
 import { api } from "./api";
-import { can, type BankAccountDto, type BlanketAgreementDto, type CashierDto, type CostCenterDto, type ItemDto, type PartyDto, type PurchaseOrderDto, type RoleDto, type SalaryStructureDto, type SalesOrderDto, type UserDto, type WarehouseDto } from "./types";
+import { can, type BankAccountDto, type BlanketAgreementDto, type CashierDto, type CostCenterDto, type ItemDto, type MaterialRequestDto, type PartyDto, type PurchaseOrderDto, type RoleDto, type SalaryStructureDto, type SalesOrderDto, type UserDto, type WarehouseDto } from "./types";
 
 /** Customers and suppliers of the selected company (kept in Core). */
 export function useParties() {
@@ -92,4 +92,13 @@ export const seesAllCompanies = (role: RoleDto | undefined) => !!role?.permissio
 /** How many unread notifications the signed-in user has, for the bell; looked at again every minute. */
 export function useUnreadNotifications() {
   return useQuery({ queryKey: ["notifications", "unread"], queryFn: () => api<{ count: number }>("/api/notifications/unread-count"), refetchInterval: 60_000 });
+}
+
+/** A material request (store or purchase requisition), for the documents that fulfil it. */
+export function useMaterialRequest(id?: string) {
+  return useQuery({
+    queryKey: ["material-request", id],
+    queryFn: () => api<MaterialRequestDto>(`/api/stock/material-requests/${id}`),
+    enabled: !!id,
+  });
 }

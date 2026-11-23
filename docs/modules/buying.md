@@ -4,6 +4,10 @@
 > (quantity, rate, suggested warehouse), a required-by date, submit, close or reopen (nothing more expected), and
 > cancel (only before anything is received or billed). Each order shows, per line and in total, what has been
 > received and billed, and its state: draft, to receive and bill, to receive, to bill, completed, closed, cancelled.
+>
+> **Orders for material requests** (step 80): an order may name a purchase request (`materialRequestNumber`); Stock
+> answers whether it is approved and open (`IMaterialRequestLookup`), and Buying tells Stock what submitted orders
+> ordered against each request (`IMaterialRequestOrders`). Without Stock, an order cannot name a request.
 
 ## Fulfilment without reaching into other modules
 
@@ -77,5 +81,5 @@ Scheduled releases (delivery dates and quantities within an agreement), price br
 of an agreement, an expiry warning, agreement terms and a tender that issues one (Phase 5), and the selling-side mirror.
 Also:
 
-Material requests, supplier quotations, approval rules, over-receipt tolerance, returns to supplier against an order,
+Supplier quotations, approval rules, over-receipt tolerance, returns to supplier against an order,
 price lists, and the matching mirror on the selling side (sales orders, deliveries, sales invoices).

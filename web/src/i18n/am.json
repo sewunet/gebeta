@@ -73,7 +73,8 @@
     "pieceRates": "የምርት ክፍያ ተመኖች",
     "downtime": "የማቆሚያ ጊዜ",
     "paymentProposal": "የሚከፈሉ ክፍያዎች",
-    "vatClosing": "የተ.እ.ታ መዝጊያ"
+    "vatClosing": "የተ.እ.ታ መዝጊያ",
+    "materialRequests": "የዕቃ ጥያቄዎች"
   },
   "common": {
     "company": "ኩባንያ",
@@ -611,7 +612,8 @@
     "pieceRates": "ለእያንዳንዱ ሥራ በአንድ መለኪያ ብር",
     "downtime": "ብልሽቶች፣ የጥገና ጊዜና ዝግጁነት በማሽን",
     "paymentProposal": "በመክፈያ ቀን የሚጠቆሙ የአቅራቢ ክፍያዎች",
-    "vatClosing": "ወርሃዊ የተ.እ.ታ ሪፖርት፦ የሚከፈል ወይም ወደሚቀጥለው ወር የሚተላለፍ ተቀናሽ"
+    "vatClosing": "ወርሃዊ የተ.እ.ታ ሪፖርት፦ የሚከፈል ወይም ወደሚቀጥለው ወር የሚተላለፍ ተቀናሽ",
+    "materialRequests": "የመጋዘንና የግዢ ጥያቄዎች ከማጽደቅ ጋር"
   },
   "ui": {
     "search": "ፈልግ",
@@ -1430,55 +1432,68 @@
     }
   },
   "mr": {
-    "open": "ክፍት ጥያቄዎች",
-    "all": "ሁሉም ጥያቄዎች",
-    "show": "አሳይ",
-    "none": "የጥገና ጥያቄ የለም።",
-    "raise": "ጥያቄ አቅርብ",
-    "departments": "ክፍሎች",
-    "equipment": "ማሽን ወይም መሣሪያ",
-    "equipmentHint": "ለምሳሌ የወፍጮ 3 ማርሽ ሳጥን (ወይም የሥራ ጣቢያውን ይምረጡ)",
-    "priority": "ቅድሚያ",
-    "downtime": "የቆመበት ጊዜ",
-    "stillDown": "አሁንም ቆሟል",
-    "type": {
-      "Breakdown": "ብልሽት",
-      "Preventive": "መከላከያ",
-      "Overhaul": "ከወቅት ውጪ ጠቅላላ ጥገና",
-      "Improvement": "ማሻሻያ"
+    "searchHint": "ቁጥር፣ ክፍል ወይም ዕቃ",
+    "type": "ዓይነት",
+    "department": "ክፍል",
+    "departmentHint": "ለምሳሌ ጥገና",
+    "fulfilled": "የተፈጸመ",
+    "store": "መጋዘን",
+    "purpose": "ዓላማ",
+    "requestedBy": "የጠየቀው",
+    "approvedBy": "ያጸደቀው",
+    "approve": "አጽድቅ",
+    "reject": "ውድቅ አድርግ",
+    "stop": "ቀሪውን አቁም",
+    "sendForApproval": "ለማጽደቅ ላክ",
+    "requested": "የተጠየቀ",
+    "left": "ቀሪ",
+    "fulfilments": "የተፈጸመበት",
+    "request": "የዕቃ ጥያቄ",
+    "fromReorder": "ከእንደገና ማዘዣ ዝርዝር የተሞላ፦ ከደረጃቸው በታች ያሉ ዕቃዎች፣ በመጀመሪያው የተመረጠ መጋዘን።",
+    "fromReorderButton": "የዕቃ ጥያቄ",
+    "awaitingHint": "ማጽደቅ እየጠበቀ ነው። እስኪጸድቅ ድረስ ምንም ወጪ፣ ዝውውር ወይም ግዢ ሊደረግበት አይችልም።",
+    "rejectedBy": "በ{{by}} ውድቅ ተደርጓል፦ {{reason}}",
+    "stoppedHint": "ቀሪው ከእንግዲህ አያስፈልግም ({{reason}})፤ ተጨማሪ አይፈጸምበትም።",
+    "purchaseHint": "ትዕዛዞች ከተጠየቀው በላይ ሊሆኑ ይችላሉ (የማሸጊያ መጠን፣ ዝቅተኛ ትዕዛዝ)፤ የሚቆጠሩት የጸደቁ ትዕዛዞች ብቻ ናቸው።",
+    "rejectHint": "ጠያቂው ምክንያቱን ያያል።",
+    "stopHint": "ቀሪውን ይዘጋል፦ ከጥያቄው ላይ ተጨማሪ ወጪ፣ ዝውውር ወይም ግዢ አይደረግም።",
+    "fulfilling": "{{number}}ን ለ{{department}} በመፈጸም ላይ፤ መጋዘኑ ከቀሪው በላይ መስጠት አይችልም።",
+    "ordering": "ለ{{number}} ({{department}}) በማዘዝ ላይ።",
+    "new": {
+      "Issue": "አዲስ የመጋዘን ወጪ ጥያቄ",
+      "Purchase": "አዲስ የግዢ ጥያቄ",
+      "Transfer": "አዲስ የዝውውር ጥያቄ"
     },
-    "priorityKind": {
-      "Low": "ዝቅተኛ",
-      "Normal": "መደበኛ",
-      "High": "ከፍተኛ",
-      "Urgent": "አስቸኳይ"
+    "types": {
+      "Issue": "ከመጋዘን ወጪ",
+      "Purchase": "ግዢ",
+      "Transfer": "ዝውውር"
     },
-    "status": {
-      "Open": "ክፍት",
-      "InProgress": "በሂደት ላይ",
-      "Completed": "የተጠናቀቀ",
+    "fulfil": {
+      "Issue": "ወጪ አድርግ",
+      "Purchase": "የግዢ ትዕዛዝ ፍጠር",
+      "Transfer": "አዛውር"
+    },
+    "done": {
+      "Issue": "ወጪ የሆነ",
+      "Purchase": "የታዘዘ",
+      "Transfer": "የተዛወረ"
+    },
+    "kinds": {
+      "PurchaseOrder": "የግዢ ትዕዛዝ",
+      "StockIssue": "የዕቃ ወጪ",
+      "StockTransfer": "የዕቃ ዝውውር"
+    },
+    "states": {
+      "Draft": "ረቂቅ",
+      "AwaitingApproval": "ማጽደቅ በመጠበቅ ላይ",
+      "Rejected": "ውድቅ የተደረገ",
+      "ToFulfil": "የሚፈጸም",
+      "PartlyFulfilled": "በከፊል የተፈጸመ",
+      "Fulfilled": "የተፈጸመ",
+      "Stopped": "የቆመ",
       "Cancelled": "የተሰረዘ"
-    },
-    "department": "የጥገና ክፍል",
-    "departmentNameHint": "ለምሳሌ የሜካኒካል ወርክሾፕ",
-    "description": "ምን ተበላሸ፣ ወይም ምን መሠራት አለበት",
-    "machineStopped": "ማሽኑ ቆሟል",
-    "downFrom": "የቆመበት",
-    "runningAgain": "እንደገና የሠራበት",
-    "logHours": "ሰዓት መዝግብ",
-    "technician": "ቴክኒሻን",
-    "technicians": "ቴክኒሻኖች",
-    "hours": "ሰዓቶች",
-    "useParts": "መለዋወጫ ተጠቀም",
-    "part": "መለዋወጫ",
-    "parts": "መለዋወጫዎች",
-    "partsHint": "ከመጋዘኑ በክምችት ዋጋው ወደ 6500 ጥገናና እድሳት ይወጣል።",
-    "partsNoStock": "ክምችት አልተጫነም፤ መጠኑ በጥያቄው ላይ ብቻ ይመዘገባል።",
-    "completionNote": "የተሠራው",
-    "labourHours": "የቴክኒሻን ሰዓቶች",
-    "partsValue": "መለዋወጫዎች",
-    "requestedBy": "ያቀረበው",
-    "stockEntry": "የክምችት ምዝገባ"
+    }
   },
   "bp": {
     "none": "እስካሁን የኋላ ክፍያ የለም።",

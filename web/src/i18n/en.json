@@ -73,7 +73,8 @@
     "pieceRates": "Piece rates",
     "downtime": "Downtime",
     "paymentProposal": "Payments due",
-    "vatClosing": "VAT closing"
+    "vatClosing": "VAT closing",
+    "materialRequests": "Material requests"
   },
   "common": {
     "company": "Company",
@@ -611,7 +612,8 @@
     "pieceRates": "Birr per unit of each operation",
     "downtime": "Breakdowns, MTTR, MTBF and availability per machine",
     "paymentProposal": "Suggested supplier payments by due date",
-    "vatClosing": "Monthly VAT return: payable or credit carried forward"
+    "vatClosing": "Monthly VAT return: payable or credit carried forward",
+    "materialRequests": "Store and purchase requisitions with approval"
   },
   "ui": {
     "search": "Search",
@@ -1430,55 +1432,68 @@
     }
   },
   "mr": {
-    "open": "Open requests",
-    "all": "All requests",
-    "show": "Show",
-    "none": "No maintenance requests.",
-    "raise": "Raise a request",
-    "departments": "Departments",
-    "equipment": "Machine or equipment",
-    "equipmentHint": "e.g. Mill 3 gearbox (or choose the workstation)",
-    "priority": "Priority",
-    "downtime": "Downtime",
-    "stillDown": "Still down",
-    "type": {
-      "Breakdown": "Breakdown",
-      "Preventive": "Preventive",
-      "Overhaul": "Off-crop overhaul",
-      "Improvement": "Improvement"
+    "searchHint": "Number, department or item",
+    "type": "Type",
+    "department": "Department",
+    "departmentHint": "e.g. Maintenance",
+    "fulfilled": "Fulfilled",
+    "store": "Store",
+    "purpose": "Purpose",
+    "requestedBy": "Requested by",
+    "approvedBy": "Approved by",
+    "approve": "Approve",
+    "reject": "Reject",
+    "stop": "Stop the rest",
+    "sendForApproval": "Send for approval",
+    "requested": "Requested",
+    "left": "Left",
+    "fulfilments": "Fulfilled by",
+    "request": "Material request",
+    "fromReorder": "Filled from the reorder list: the items below their level, in the first warehouse chosen.",
+    "fromReorderButton": "Material request",
+    "awaitingHint": "Waiting for approval. Nothing can be issued, moved or ordered against it until it is approved.",
+    "rejectedBy": "Rejected by {{by}}: {{reason}}",
+    "stoppedHint": "The rest is no longer needed ({{reason}}); nothing more is fulfilled against it.",
+    "purchaseHint": "Orders may be for more than requested (pack sizes, minimum order); only submitted orders count.",
+    "rejectHint": "The requester sees the reason.",
+    "stopHint": "Closes what is left: nothing more is issued, moved or ordered against the request.",
+    "fulfilling": "Fulfilling {{number}} for {{department}}; the store cannot hand out more than is left of it.",
+    "ordering": "Ordering for {{number}} ({{department}}).",
+    "new": {
+      "Issue": "New store requisition",
+      "Purchase": "New purchase request",
+      "Transfer": "New transfer request"
     },
-    "priorityKind": {
-      "Low": "Low",
-      "Normal": "Normal",
-      "High": "High",
-      "Urgent": "Urgent"
+    "types": {
+      "Issue": "Issue from store",
+      "Purchase": "Purchase",
+      "Transfer": "Transfer"
     },
-    "status": {
-      "Open": "Open",
-      "InProgress": "In progress",
-      "Completed": "Completed",
+    "fulfil": {
+      "Issue": "Issue",
+      "Purchase": "Create purchase order",
+      "Transfer": "Transfer"
+    },
+    "done": {
+      "Issue": "Issued",
+      "Purchase": "Ordered",
+      "Transfer": "Moved"
+    },
+    "kinds": {
+      "PurchaseOrder": "Purchase order",
+      "StockIssue": "Stock issue",
+      "StockTransfer": "Stock transfer"
+    },
+    "states": {
+      "Draft": "Draft",
+      "AwaitingApproval": "Awaiting approval",
+      "Rejected": "Rejected",
+      "ToFulfil": "To fulfil",
+      "PartlyFulfilled": "Partly fulfilled",
+      "Fulfilled": "Fulfilled",
+      "Stopped": "Stopped",
       "Cancelled": "Cancelled"
-    },
-    "department": "Maintenance department",
-    "departmentNameHint": "e.g. Mechanical workshop",
-    "description": "What is wrong, or what is to be done",
-    "machineStopped": "The machine is stopped",
-    "downFrom": "Stopped at",
-    "runningAgain": "Running again at",
-    "logHours": "Log hours",
-    "technician": "Technician",
-    "technicians": "Technicians",
-    "hours": "Hours",
-    "useParts": "Use spare parts",
-    "part": "Spare part",
-    "parts": "Spare parts",
-    "partsHint": "Issued from the store at its stock value to 6500 Repairs and Maintenance.",
-    "partsNoStock": "Stock is not installed: the quantity is recorded on the request only.",
-    "completionNote": "What was done",
-    "labourHours": "Technician hours",
-    "partsValue": "Spare parts",
-    "requestedBy": "Raised by",
-    "stockEntry": "Stock entry"
+    }
   },
   "bp": {
     "none": "No back payments yet.",

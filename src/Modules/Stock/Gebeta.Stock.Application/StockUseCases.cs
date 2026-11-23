@@ -2,6 +2,7 @@ using Gebeta.Application;
 using Gebeta.SharedKernel;
 using Gebeta.Stock.Contracts;
 using Gebeta.Stock.Domain.Ledger;
+using Gebeta.Stock.Domain.Requests;
 
 namespace Gebeta.Stock.Application;
 
@@ -21,7 +22,7 @@ public sealed record StockEntryLineInput(Guid ItemId, decimal Qty, decimal? Rate
 
 /// <param name="PartyId">Supplier (goods received) or customer (goods delivered); sets the counter account default to 2150 or 5000.</param>
 public sealed record CreateStockEntryCommand(Guid CompanyId, StockEntryPurpose Purpose, DateOnly PostingDate, IReadOnlyList<StockEntryLineInput> Lines,
-    string? CounterAccountCode, string? Remark, Guid? PartyId = null, string? Reference = null) : ICommand<StockEntryDto>;
+    string? CounterAccountCode, string? Remark, Guid? PartyId = null, string? Reference = null, Guid? MaterialRequestId = null) : ICommand<StockEntryDto>;
 
 public sealed record SubmitStockEntryCommand(Guid Id) : ICommand<StockEntryDto>;
 
@@ -44,7 +45,8 @@ public sealed class StockHandler(
     IStockNumbers numbers,
     IStockUnitOfWork unitOfWork,
     StockReposter reposter,
-    TimeProvider clock)
+    TimeProvider clock,
+    IMaterialRequestRepository requests)
     : IQueryHandler<ListWarehousesQuery, IReadOnlyList<WarehouseDto>>,
       ICommandHandler<CreateWarehouseCommand, WarehouseDto>,
       IQueryHandler<GetItemStockSettingQuery, ItemStockSettingDto>,
@@ -201,6 +203,25 @@ public sealed class StockHandler(
             return Error.Validation(ex.Message);
         }
 
+        if (command.MaterialRequestId is { } requestId)
+        {
+            // An early answer; submitting checks the quantities again under a lock on the request.
+            var request = await requests.GetAsync(requestId, cancellationToken).ConfigureAwait(false);
+            if (request is null || request.CompanyId != command.CompanyId)
+            {
+                return Error.NotFound("Material request", requestId);
+            }
+
+            var fulfilled = (await requests.FulfilledByEntriesAsync([requestId], null, cancellationToken).ConfigureAwait(false)).GetValueOrDefault(requestId)
+                ?? new Dictionary<Guid, decimal>();
+            if ((RequestRefusal(request, entry) ?? request.CheckFulfilment(entry.Lines.Select(l => (l.ItemId, l.ItemCode, l.Qty)).ToList(), fulfilled)) is { } refusal)
+            {
+                return Error.Validation(refusal);
+            }
+
+            entry.FulfilRequest(request.Id);
+        }
+
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         entry.AssignName(await numbers.NextAsync(command.CompanyId, entry.DocumentType, DefaultPattern, command.PostingDate, cancellationToken).ConfigureAwait(false));
         entry.CreatedAt = clock.GetUtcNow();
@@ -208,7 +229,7 @@ public sealed class StockHandler(
         stock.Add(entry);
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(entry, warehouses);
+        return ToDto(entry, warehouses, await RequestNumberAsync(entry, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>
@@ -227,6 +248,23 @@ public sealed class StockHandler(
         var warehouses = (await stock.ListWarehousesAsync(entry.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(w => w.Id);
         var pairs = Pairs(entry);
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        if (entry.MaterialRequestId is { } requestId)
+        {
+            // Under the request's row lock: two issues against one request cannot together hand out more than was asked.
+            var request = await requests.LockAsync(requestId, cancellationToken).ConfigureAwait(false);
+            var before = (await requests.FulfilledByEntriesAsync([requestId], entry.Id, cancellationToken).ConfigureAwait(false)).GetValueOrDefault(requestId)
+                ?? new Dictionary<Guid, decimal>();
+            if (request is null)
+            {
+                return Error.NotFound("Material request", requestId);
+            }
+
+            if ((RequestRefusal(request, entry) ?? request.CheckFulfilment(entry.Lines.Select(l => (l.ItemId, l.ItemCode, l.Qty)).ToList(), before)) is { } refusal)
+            {
+                return Error.Validation(refusal);
+            }
+        }
+
         await stock.LockAsync(pairs, cancellationToken).ConfigureAwait(false);
         var settings = await stock.SettingsAsync(entry.CompanyId, cancellationToken).ConfigureAwait(false);
         var positions = new Dictionary<(Guid, Guid), StockPosition>();
@@ -279,7 +317,7 @@ public sealed class StockHandler(
 
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(entry, warehouses);
+        return ToDto(entry, warehouses, await RequestNumberAsync(entry, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>
@@ -343,7 +381,7 @@ public sealed class StockHandler(
 
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(entry, warehouses);
+        return ToDto(entry, warehouses, await RequestNumberAsync(entry, cancellationToken).ConfigureAwait(false));
     }
 
     private static (DateOnly Date, long Sequence) Key(long sequence, DateOnly date) => (date, sequence);
@@ -367,7 +405,8 @@ public sealed class StockHandler(
             return Error.NotFound("Stock entry", query.Id);
         }
 
-        return ToDto(entry, (await stock.ListWarehousesAsync(entry.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(w => w.Id));
+        return ToDto(entry, (await stock.ListWarehousesAsync(entry.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(w => w.Id),
+            await RequestNumberAsync(entry, cancellationToken).ConfigureAwait(false));
     }
 
     public async Task<Result<IReadOnlyList<StockEntryDto>>> Handle(ListStockEntriesQuery query, CancellationToken cancellationToken)
@@ -438,10 +477,19 @@ public sealed class StockHandler(
 
     private static WarehouseDto ToDto(Warehouse w) => new(w.Id, w.CompanyId, w.Code, w.Name, w.StockAccountCode);
 
-    private static StockEntryDto ToDto(StockEntry e, IReadOnlyDictionary<Guid, Warehouse> warehouses) => new(e.Id, e.Name, e.CompanyId, e.Purpose.ToString(), e.PostingDate,
+    /// <summary>Why the entry cannot fulfil the request: an issue for an issue request, a transfer for a transfer request.</summary>
+    private static string? RequestRefusal(MaterialRequest request, StockEntry entry) =>
+        (request.Type, entry.Purpose) is (MaterialRequestType.Issue, StockEntryPurpose.Issue) or (MaterialRequestType.Transfer, StockEntryPurpose.Transfer)
+            ? null
+            : $"{request.Name} is a {request.Type.ToString().ToLowerInvariant()} request; a stock {entry.Purpose.ToString().ToLowerInvariant()} cannot fulfil it.";
+
+    private async Task<string?> RequestNumberAsync(StockEntry entry, CancellationToken cancellationToken) =>
+        entry.MaterialRequestId is { } id ? (await requests.GetAsync(id, cancellationToken).ConfigureAwait(false))?.Name : null;
+
+    private static StockEntryDto ToDto(StockEntry e, IReadOnlyDictionary<Guid, Warehouse> warehouses, string? requestNumber = null) => new(e.Id, e.Name, e.CompanyId, e.Purpose.ToString(), e.PostingDate,
         e.DocStatus.ToString(), e.CounterAccountCode, e.Remark,
         e.Lines.Select(l => new StockEntryLineDto(l.ItemId, l.ItemCode, l.ItemName, l.Uom, l.Qty, l.Rate, l.SourceWarehouseId,
             l.SourceWarehouseId is { } s ? warehouses.GetValueOrDefault(s)?.Code : null, l.TargetWarehouseId,
             l.TargetWarehouseId is { } t ? warehouses.GetValueOrDefault(t)?.Code : null, l.Value)).ToList(),
-        e.TotalValue, e.PartyId, e.PartyName, e.Reference);
+        e.TotalValue, e.PartyId, e.PartyName, e.Reference, e.MaterialRequestId, requestNumber);
 }

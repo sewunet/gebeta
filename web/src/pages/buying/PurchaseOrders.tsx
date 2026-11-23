@@ -8,7 +8,7 @@ import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { can, type PurchaseOrderDto } from "../../lib/types";
 import { DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, type Tone } from "../../ui/fiori";
 import { currentMonth, monthRange } from "../payroll/month";
-import { useBlanketAgreement, useItems, useParties, usePurchaseOrder, useWarehouses } from "../../lib/queries";
+import { useBlanketAgreement, useItems, useMaterialRequest, useParties, usePurchaseOrder, useWarehouses } from "../../lib/queries";
 import { historySection } from "../../app/history";
 import { attachmentsSection } from "../../app/attachments";
 import { relatedSection } from "../../app/related";
@@ -90,7 +90,8 @@ export function PurchaseOrderCreate() {
   const parties = useParties();
   const items = useItems();
   const warehouses = useWarehouses();
-  const { agreement: agreementId, reorder, copy } = useSearch({ from: "/buying/orders/new" });
+  const { agreement: agreementId, reorder, copy, mr } = useSearch({ from: "/buying/orders/new" });
+  const request = useMaterialRequest(mr);
   // Copying an order: same supplier, items, quantities, rates and warehouses; dated today, and not as a call-off of the agreement the original drew on.
   const source = usePurchaseOrder(copy);
   const agreement = useBlanketAgreement(agreementId);
@@ -106,6 +107,11 @@ export function PurchaseOrderCreate() {
     if (agreement.data) setLines(agreement.data.lines.map((l) => ({ itemId: l.itemId, qty: "", rate: String(l.rate), warehouseId: "" })));
   }, [agreedId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
+    // Ordering for an approved purchase request: what is still to order, into its warehouse; the buyer picks the supplier and enters the rates.
+    const r = request.data;
+    if (r?.type === "Purchase") setLines(r.lines.filter((l) => l.remainingQty > 0).map((l) => ({ itemId: l.itemId, qty: String(l.remainingQty), rate: "", warehouseId: r.warehouseId })));
+  }, [request.data]);
+  useEffect(() => {
     if (source.data) setLines(source.data.lines.map((l) => ({ itemId: l.itemId, qty: String(l.qty), rate: String(l.rate), warehouseId: l.warehouseId ?? "" })));
   }, [source.data]);
   const create = useMutation({
@@ -120,6 +126,7 @@ export function PurchaseOrderCreate() {
     const f = new FormData(e.currentTarget);
     create.mutate({
       companyId: company.id, supplierId: f.get("supplierId"), orderDate: f.get("orderDate"), requiredBy: f.get("requiredBy") || null, remark: f.get("remark") || null, agreementId: agreementId ?? null,
+      materialRequestNumber: request.data?.type === "Purchase" ? request.data.number : null,
       lines: lines.filter((l) => l.itemId && Number(l.qty) > 0).map((l) => ({ itemId: l.itemId, qty: Number(l.qty), rate: Number(l.rate || 0), warehouseId: l.warehouseId || null })),
     });
   };
@@ -154,6 +161,7 @@ export function PurchaseOrderCreate() {
           <h2>{t("ui.lines")}</h2>
           {source.data && !agreement.data && <MessageStrip tone="information">{t("copy.from", { number: source.data.number ?? "" })}</MessageStrip>}
           {reorder && !agreement.data && <MessageStrip tone="information">{t("stock.reorder.fromReorder")}</MessageStrip>}
+          {request.data && <MessageStrip tone="information">{t("mr.ordering", { number: request.data.number, department: request.data.department })}</MessageStrip>}
           {agreement.data && <MessageStrip tone="information">{t("buy.agr.agreement")} {agreement.data.number}: {t("buy.agr.orderHint")}</MessageStrip>}
           <table className="table edit-table">
             <thead><tr><th>{t("nav.items")}</th><th className="num">{t("stock.qty")}</th><th className="num">{t("inv.rate")}</th><th>{t("stock.to")}</th><th className="num">{t("cash.amount")}</th><th /></tr></thead>
@@ -251,6 +259,7 @@ export function PurchaseOrderDetail() {
             { label: t("inv.supplier"), value: o.supplierName },
             { label: t("attendance.date"), value: formatDate(o.orderDate, me.calendar, am) },
             { label: t("buy.requiredBy"), value: formatDate(o.requiredBy, me.calendar, am) },
+            { label: t("mr.request"), value: o.materialRequestNumber, hidden: !o.materialRequestNumber },
             { label: t("buy.agr.agreement"), value: o.agreementId ? <Link to="/buying/agreements/$id" params={{ id: o.agreementId }}>{o.agreementNumber}</Link> : null, hidden: !o.agreementId },
             { label: t("acc.remark"), value: o.remark },
           ]} />

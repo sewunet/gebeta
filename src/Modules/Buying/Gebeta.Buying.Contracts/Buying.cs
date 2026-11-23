@@ -19,7 +19,7 @@ public sealed record PurchaseOrderLineDto(Guid ItemId, string ItemCode, string I
 /// <param name="State">Draft, ToReceiveAndBill, ToReceive, ToBill, Completed, Closed or Cancelled.</param>
 public sealed record PurchaseOrderDto(Guid Id, string? Number, Guid CompanyId, Guid SupplierId, string SupplierName, DateOnly OrderDate, DateOnly RequiredBy, string Status,
     string State, IReadOnlyList<PurchaseOrderLineDto> Lines, decimal NetTotal, decimal PercentReceived, decimal PercentBilled, string? Remark,
-    Guid? AgreementId = null, string? AgreementNumber = null, bool BilledBeyondReceived = false);
+    Guid? AgreementId = null, string? AgreementNumber = null, bool BilledBeyondReceived = false, string? MaterialRequestNumber = null);
 
 public sealed record AgreementLineDto(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Rate, decimal? PlannedQty, decimal CalledQty, decimal CalledAmount,
     decimal? RemainingQty);
@@ -70,4 +70,29 @@ public sealed record PurchaseOrderMatch(Guid OrderId, string Number, Guid Suppli
 public interface IPurchaseOrderLookup
 {
     Task<PurchaseOrderMatch?> FindAsync(Guid companyId, string orderNumber, CancellationToken cancellationToken);
+}
+
+/// <summary>A line of an approved purchase request (material request of type Purchase).</summary>
+public sealed record MaterialRequestLine(Guid ItemId, string ItemCode, decimal Qty);
+
+/// <summary>A material request a purchase order may be raised against.</summary>
+/// <param name="IsOpenForOrdering">A purchase request, approved, neither stopped nor cancelled.</param>
+public sealed record MaterialRequestInfo(Guid Id, string Number, Guid CompanyId, string Type, bool IsOpenForOrdering, string Department, IReadOnlyList<MaterialRequestLine> Lines);
+
+/// <summary>Material requests (store and purchase requisitions), by number. Provided by Stock; without Stock, orders cannot name one.</summary>
+public interface IMaterialRequestLookup
+{
+    Task<MaterialRequestInfo?> FindAsync(Guid companyId, string number, CancellationToken cancellationToken);
+}
+
+/// <summary>A submitted purchase order raised against a material request, with what it orders.</summary>
+public sealed record RequestOrder(Guid OrderId, string? OrderNumber, DateOnly OrderDate, string RequestNumber, IReadOnlyList<OrderedItemQty> Lines);
+
+/// <summary>
+/// Purchase orders raised against material requests, by request number (submitted, not cancelled). Provided by Buying; without Buying, nothing is
+/// ordered against a request.
+/// </summary>
+public interface IMaterialRequestOrders
+{
+    Task<IReadOnlyList<RequestOrder>> OrdersAsync(Guid companyId, IReadOnlyCollection<string> requestNumbers, CancellationToken cancellationToken);
 }

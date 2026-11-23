@@ -22,8 +22,14 @@ public interface IOrderFulfilment
 
 public sealed record PurchaseOrderLineInput(Guid ItemId, decimal Qty, decimal Rate, Guid? WarehouseId);
 
+/// <summary>Material requests a purchase order may name (from Stock, when installed; otherwise none are found).</summary>
+public interface IMaterialRequests
+{
+    Task<MaterialRequestInfo?> FindAsync(Guid companyId, string number, CancellationToken cancellationToken);
+}
+
 public sealed record CreatePurchaseOrderCommand(Guid CompanyId, Guid SupplierId, DateOnly OrderDate, DateOnly? RequiredBy, IReadOnlyList<PurchaseOrderLineInput> Lines, string? Remark,
-    Guid? AgreementId = null)
+    Guid? AgreementId = null, string? MaterialRequestNumber = null)
     : ICommand<PurchaseOrderDto>;
 
 public enum PurchaseOrderAction
@@ -51,6 +57,7 @@ public sealed class PurchaseOrderHandler(
     IBuyingNumbers numbers,
     IBuyingUnitOfWork unitOfWork,
     TimeProvider clock,
+    IMaterialRequests requests,
     INotifier? notifier = null)
     : ICommandHandler<CreatePurchaseOrderCommand, PurchaseOrderDto>,
       ICommandHandler<PurchaseOrderActionCommand, PurchaseOrderDto>,
@@ -89,7 +96,7 @@ public sealed class PurchaseOrderHandler(
         try
         {
             order = PurchaseOrder.Create(command.CompanyId, supplier.Id, supplier.Name, command.OrderDate, command.RequiredBy ?? command.OrderDate, lines, command.Remark,
-                command.AgreementId);
+                command.AgreementId, command.MaterialRequestNumber);
         }
         catch (DomainException ex)
         {
@@ -108,6 +115,26 @@ public sealed class PurchaseOrderHandler(
             if (await CheckCallOffAsync(agreement, order, cancellationToken).ConfigureAwait(false) is { } refusal)
             {
                 return Error.Validation(refusal);
+            }
+        }
+
+        if (order.MaterialRequestNumber is { } requestNumber)
+        {
+            // Ordering more than requested is allowed (pack sizes, minimum order quantities); items not requested are not.
+            var request = await requests.FindAsync(command.CompanyId, requestNumber, cancellationToken).ConfigureAwait(false);
+            if (request is null)
+            {
+                return Error.Validation($"Material request {requestNumber} was not found.");
+            }
+
+            if (!request.IsOpenForOrdering)
+            {
+                return Error.Validation($"{request.Number} is not an approved purchase request still open; it cannot be ordered against.");
+            }
+
+            if (order.Lines.FirstOrDefault(l => request.Lines.All(r => r.ItemId != l.ItemId)) is { } extra)
+            {
+                return Error.Validation($"{extra.ItemCode} is not on {request.Number}.");
             }
         }
 
@@ -275,7 +302,7 @@ public sealed class PurchaseOrderHandler(
                 o.Lines.Select(l => new PurchaseOrderLineDto(l.ItemId, l.ItemCode, l.ItemName, l.Uom, l.Qty, l.Rate, l.Amount, l.WarehouseId,
                     r.GetValueOrDefault(l.ItemId), b.GetValueOrDefault(l.ItemId))).ToList(),
                 o.NetTotal, o.PercentOf(r), o.PercentOf(b), o.Remark, o.AgreementId, o.AgreementId is { } a ? agreementNumbers.GetValueOrDefault(a) : null,
-                o.Lines.Any(l => goods.Contains(l.ItemId) && b.GetValueOrDefault(l.ItemId) > r.GetValueOrDefault(l.ItemId)));
+                o.Lines.Any(l => goods.Contains(l.ItemId) && b.GetValueOrDefault(l.ItemId) > r.GetValueOrDefault(l.ItemId)), o.MaterialRequestNumber);
         }).ToList();
     }
 }

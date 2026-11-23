@@ -11,9 +11,17 @@ public static class StockPermissions
     public const string LandedCostsRead = "stock.landedcosts.read";
     public const string LandedCostsCreate = "stock.landedcosts.create";
     public const string LandedCostsSubmit = "stock.landedcosts.submit";
+    public const string RequestsRead = "stock.requests.read";
+
+    /// <summary>Write, submit and cancel material requests.</summary>
+    public const string RequestsCreate = "stock.requests.create";
+
+    /// <summary>Approve, reject and stop material requests (the department head or store manager).</summary>
+    public const string RequestsApprove = "stock.requests.approve";
 
     public static IReadOnlyList<string> All { get; } =
-        [WarehousesRead, WarehousesManage, EntriesRead, EntriesCreate, EntriesSubmit, ReportsRead, LandedCostsRead, LandedCostsCreate, LandedCostsSubmit];
+        [WarehousesRead, WarehousesManage, EntriesRead, EntriesCreate, EntriesSubmit, ReportsRead, LandedCostsRead, LandedCostsCreate, LandedCostsSubmit,
+            RequestsRead, RequestsCreate, RequestsApprove];
 }
 
 public sealed record WarehouseDto(Guid Id, Guid CompanyId, string Code, string Name, string StockAccountCode);
@@ -22,7 +30,22 @@ public sealed record StockEntryLineDto(Guid ItemId, string ItemCode, string Item
     Guid? TargetWarehouseId, string? TargetWarehouse, decimal Value);
 
 public sealed record StockEntryDto(Guid Id, string? Number, Guid CompanyId, string Purpose, DateOnly PostingDate, string Status, string CounterAccountCode, string? Remark,
-    IReadOnlyList<StockEntryLineDto> Lines, decimal TotalValue, Guid? PartyId = null, string? PartyName = null, string? Reference = null);
+    IReadOnlyList<StockEntryLineDto> Lines, decimal TotalValue, Guid? PartyId = null, string? PartyName = null, string? Reference = null,
+    Guid? MaterialRequestId = null, string? MaterialRequestNumber = null);
+
+/// <param name="FulfilledQty">Issued or moved by submitted stock entries, or ordered by submitted purchase orders (purchase requests).</param>
+public sealed record MaterialRequestLineDto(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal FulfilledQty, decimal RemainingQty);
+
+/// <summary>A document that fulfils a material request: a stock entry or a purchase order.</summary>
+public sealed record MaterialRequestFulfilmentDto(Guid? Id, string? Number, string Kind, DateOnly Date);
+
+/// <param name="Type">Purchase, Issue or Transfer.</param>
+/// <param name="Approval">Pending, Approved or Rejected.</param>
+/// <param name="State">Draft, AwaitingApproval, Rejected, ToFulfil, PartlyFulfilled, Fulfilled, Stopped or Cancelled.</param>
+public sealed record MaterialRequestDto(Guid Id, string? Number, Guid CompanyId, string Type, DateOnly Date, DateOnly RequiredBy, string Department, Guid WarehouseId,
+    string? WarehouseCode, Guid? SourceWarehouseId, string? SourceWarehouseCode, string? Remark, string Status, string Approval, string? ApprovedBy,
+    DateTimeOffset? ApprovedAt, string? RejectReason, bool IsStopped, string? StopReason, string State, IReadOnlyList<MaterialRequestLineDto> Lines,
+    decimal PercentFulfilled, string? CreatedBy, IReadOnlyList<MaterialRequestFulfilmentDto> Fulfilments);
 
 public sealed record StockBalanceRow(Guid ItemId, string ItemCode, string ItemName, string Uom, Guid WarehouseId, string Warehouse, decimal Qty, decimal Rate, decimal Value,
     string Method);

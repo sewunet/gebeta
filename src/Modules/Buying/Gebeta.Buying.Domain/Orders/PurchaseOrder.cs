@@ -49,11 +49,14 @@ public sealed class PurchaseOrder : DocumentBase
     /// <summary>The framework agreement this order calls off against, if any.</summary>
     public Guid? AgreementId { get; private set; }
 
+    /// <summary>The material request (purchase requisition) this order buys for, by its number.</summary>
+    public string? MaterialRequestNumber { get; private set; }
+
     public IReadOnlyList<PurchaseOrderLine> Lines => _lines;
     public decimal NetTotal => _lines.Sum(l => l.Amount);
 
     public static PurchaseOrder Create(Guid companyId, Guid supplierId, string supplierName, DateOnly orderDate, DateOnly requiredBy, IReadOnlyList<PurchaseOrderLine> lines,
-        string? remark, Guid? agreementId = null)
+        string? remark, Guid? agreementId = null, string? materialRequestNumber = null)
     {
         ArgumentNullException.ThrowIfNull(lines);
         if (lines.Count == 0 || lines.Any(l => l.Qty <= 0m || l.Rate < 0m))
@@ -75,6 +78,7 @@ public sealed class PurchaseOrder : DocumentBase
         {
             SupplierId = supplierId, SupplierName = supplierName, RequiredBy = requiredBy, _lines = lines.ToList(),
             Remark = string.IsNullOrWhiteSpace(remark) ? null : remark.Trim(), AgreementId = agreementId,
+            MaterialRequestNumber = string.IsNullOrWhiteSpace(materialRequestNumber) ? null : materialRequestNumber.Trim(),
         };
     }
 

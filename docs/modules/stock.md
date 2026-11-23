@@ -42,6 +42,20 @@
 > report `/api/stock/reports/reorder` of what is at or below them, a purchase order prefilled from that list, and the
 > alert condition `stock.below-reorder-level`. Details and limits: docs/requirements/competitive-features.md #6.
 >
+> **Material requests** (step 80, `MR-<FY>-#####`, `/api/stock/material-requests`): a department asks for items to be
+> issued from a store (store requisition), moved between warehouses, or bought (purchase requisition). Draft → submitted
+> (awaiting approval) → approved or rejected with a reason by `stock.requests.approve` (department head or store manager);
+> writing, submitting and cancelling need `stock.requests.create`. Only an approved request is fulfilled: an issue or
+> transfer naming it (`materialRequestId` on the stock entry) must match its type and items, and cannot move more than is
+> left; the check runs when the draft is made and again on submit under a row lock on the request, so two issues at
+> once cannot hand out more than was approved. A purchase request is fulfilled by purchase orders naming it
+> (`materialRequestNumber`); Buying checks the request is approved and open and that every item is on it, and allows
+> ordering more than requested (pack sizes, minimum order). Fulfilled quantities are worked out from submitted entries
+> and orders, so cancelling one gives the quantity back. Stop closes what is left; a request with anything fulfilled
+> cannot be cancelled. The reorder list opens a purchase request filled with the items below their level. Not yet:
+> approval by amount or by a chain of approvers (needs the workflow engine), notifying the approver, a request per cost
+> centre or work order, and requests made automatically from reorder levels.
+>
 > Not yet: batches and serial numbers, units of measure conversions, automatic matching of invoices to goods received.
 
 ## Scope

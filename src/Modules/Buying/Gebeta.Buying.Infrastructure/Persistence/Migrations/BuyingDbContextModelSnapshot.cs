@@ -156,6 +156,11 @@ namespace Gebeta.Buying.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_closed");
 
+                    b.Property<string>("MaterialRequestNumber")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("material_request_number");
+
                     b.Property<DateTimeOffset?>("ModifiedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("modified_at");
@@ -206,6 +211,10 @@ namespace Gebeta.Buying.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("SupplierId")
                         .HasDatabaseName("ix_purchase_order_supplier_id");
+
+                    b.HasIndex("CompanyId", "MaterialRequestNumber")
+                        .HasDatabaseName("ix_purchase_order_company_id_material_request_number")
+                        .HasFilter("material_request_number IS NOT NULL");
 
                     b.HasIndex("CompanyId", "Name")
                         .IsUnique()

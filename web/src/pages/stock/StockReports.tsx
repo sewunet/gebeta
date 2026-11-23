@@ -149,6 +149,8 @@ export function StockReorder() {
   const key = (r: { itemId: string; warehouseId: string }) => `${r.itemId}~${r.warehouseId}`;
   const chosen = rows.filter((r) => picked.has(key(r)));
   const canOrder = modules.some((m) => m.id === "buying") && can(me, "buying.orders.create");
+  const canRequest = can(me, "stock.requests.create");
+  const canPick = canOrder || canRequest;
   const toggle = (k: string) => setPicked((p) => { const n = new Set(p); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const order = () => void navigate({ to: "/buying/orders/new", search: { reorder: chosen.map((r) => `${r.itemId}~${r.suggestedQty}~${r.warehouseId}`).join(",") } });
 
@@ -167,24 +169,26 @@ export function StockReorder() {
       }
     >
       <section className="table-card">
-        {canOrder && rows.length > 0 && (
+        {canPick && rows.length > 0 && (
           <div className="table-toolbar">
             <span className="muted">{t("stock.reorder.selected", { count: chosen.length })}</span>
-            <button onClick={order} disabled={chosen.length === 0}>{t("stock.reorder.createOrder")}</button>
+            {canOrder && <button onClick={order} disabled={chosen.length === 0}>{t("stock.reorder.createOrder")}</button>}
+            {canRequest && <button className="secondary" disabled={chosen.length === 0} onClick={() => void navigate({ to: "/stock/material-requests/new",
+              search: { type: "Purchase", reorder: chosen.map((r) => `${r.itemId}~${r.suggestedQty}~${r.warehouseId}`).join(",") } })}>{t("mr.fromReorderButton")}</button>}
           </div>
         )}
         {report.isError && <MessageStrip tone="negative">{report.error.message}</MessageStrip>}
         {rows.length ? (
           <table className="table responsive">
             <thead><tr>
-              {canOrder && <th><input type="checkbox" aria-label={t("ui.all")} checked={chosen.length === rows.length}
+              {canPick && <th><input type="checkbox" aria-label={t("ui.all")} checked={chosen.length === rows.length}
                 onChange={(e) => setPicked(e.target.checked ? new Set(rows.map(key)) : new Set())} /></th>}
               <th>{t("acc.code")}</th><th>{t("fields.name")}</th><th>{t("nav.warehouses")}</th><th className="num">{t("stock.onHand")}</th>
               <th className="num">{t("stock.reorder.level")}</th><th className="num">{t("stock.reorder.shortfall")}</th><th className="num">{t("stock.reorder.suggested")}</th>
             </tr></thead>
             <tbody>{rows.map((r) => (
               <tr key={key(r)}>
-                {canOrder && <td><input type="checkbox" aria-label={r.itemCode} checked={picked.has(key(r))} onChange={() => toggle(key(r))} /></td>}
+                {canPick && <td><input type="checkbox" aria-label={r.itemCode} checked={picked.has(key(r))} onChange={() => toggle(key(r))} /></td>}
                 <td data-label={t("acc.code")}><Link className="mono strong-link" to="/items/$id" params={{ id: r.itemId }}>{r.itemCode}</Link></td>
                 <td data-label={t("fields.name")}>{r.itemName}</td>
                 <td data-label={t("nav.warehouses")} className="mono">{r.warehouse}</td>

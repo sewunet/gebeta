@@ -38,6 +38,32 @@ public static class StockEndpoints
                 (await h.Handle(new SetReorderLevelsCommand(itemId, body.Levels ?? []), ct).ConfigureAwait(false)).ToHttp())
             .WithName("SetReorderLevels").RequirePermission(StockPermissions.WarehousesManage);
 
+        // Material requests: a department asks; an approver approves or rejects; stock entries and purchase orders naming the request fulfil it.
+        st.MapGet("/material-requests", async (Guid companyId, DateOnly from, DateOnly to, bool? openOnly,
+                IQueryHandler<ListMaterialRequestsQuery, IReadOnlyList<MaterialRequestDto>> h, CancellationToken ct) =>
+                (await h.Handle(new ListMaterialRequestsQuery(companyId, from, to, openOnly ?? false), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListMaterialRequests").RequirePermission(StockPermissions.RequestsRead);
+        st.MapGet("/material-requests/{id:guid}", async (Guid id, IQueryHandler<GetMaterialRequestQuery, MaterialRequestDto> h, CancellationToken ct) =>
+                (await h.Handle(new GetMaterialRequestQuery(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("GetMaterialRequest").RequirePermission(StockPermissions.RequestsRead);
+        st.MapPost("/material-requests", async (CreateMaterialRequestCommand command, ICommandHandler<CreateMaterialRequestCommand, MaterialRequestDto> h, CancellationToken ct) =>
+                (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
+            .WithName("CreateMaterialRequest").RequirePermission(StockPermissions.RequestsCreate);
+        foreach (var (route, action, permission) in new[]
+                 {
+                     ("submit", MaterialRequestAction.Submit, StockPermissions.RequestsCreate),
+                     ("cancel", MaterialRequestAction.Cancel, StockPermissions.RequestsCreate),
+                     ("approve", MaterialRequestAction.Approve, StockPermissions.RequestsApprove),
+                     ("reject", MaterialRequestAction.Reject, StockPermissions.RequestsApprove),
+                     ("stop", MaterialRequestAction.Stop, StockPermissions.RequestsApprove),
+                 })
+        {
+            st.MapPost($"/material-requests/{{id:guid}}/{route}", async (Guid id, RequestReasonBody? body, ICommandHandler<MaterialRequestActionCommand, MaterialRequestDto> h,
+                    CancellationToken ct) =>
+                    (await h.Handle(new MaterialRequestActionCommand(id, action, body?.Reason), ct).ConfigureAwait(false)).ToHttp())
+                .WithName($"{action}MaterialRequest").RequirePermission(permission);
+        }
+
         st.MapGet("/entries", async (Guid companyId, DateOnly from, DateOnly to, IQueryHandler<ListStockEntriesQuery, IReadOnlyList<StockEntryDto>> h, CancellationToken ct) =>
                 (await h.Handle(new ListStockEntriesQuery(companyId, from, to), ct).ConfigureAwait(false)).ToHttp())
             .WithName("ListStockEntries").RequirePermission(StockPermissions.EntriesRead);
@@ -86,3 +112,5 @@ public static class StockEndpoints
 public sealed record ValuationBody(ValuationMethod Method);
 
 public sealed record ReorderLevelsBody(IReadOnlyList<ReorderLevelInput>? Levels);
+
+public sealed record RequestReasonBody(string? Reason);

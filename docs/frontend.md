@@ -100,6 +100,9 @@
 > Manufacturing, Job card page (`/manufacturing/job-cards/$id`: time logs with operator, Addis Ababa times and units, Log
 > time, Complete, history; job-card numbers link to it); Payroll run reopens the month's run (`GET /api/payroll/runs`)
 > and lists recent runs, and a second run for the same month is refused (409);
+> Stock, Material requests (`/stock/material-requests`: list by state; new store, transfer or purchase request; object
+> page with Send for approval, Approve, Reject, Stop the rest, and Issue / Transfer / Create purchase order opening a
+> prefilled stock entry or order; the reorder list opens a purchase request) (step 80);
 > Accounting, VAT closing (`/accounting/vat-closing`: VAT months with output, input, credit brought and carried
 > forward, payable and due date; Close a VAT month with a preview, Record payment with the MoR receipt, Cancel the
 > latest) (step 79);

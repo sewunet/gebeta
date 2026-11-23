@@ -58,7 +58,7 @@ Source: `customized_forcommon` (and `cash_management`) on the Sugar bench, Novem
 ### → Stock / Buying
 | Doctype | Status |
 |---|---|
-| material_request_type | ☐ |
+| material_request_type | ☑ Stock: material requests of type issue, transfer or purchase, with approval (step 80) |
 | material_receipt_for_transfer, material_receipt_for_transfer_items | ☐ |
 | transport_order, transport_order_item, transport_order_warehouse_change, warehouse_distance | ☐ |
 | item_specification_template, item_specification_template_criteria, item_status | ☐ |

@@ -47,8 +47,11 @@ public sealed class BuyingModule : IErpModule
         context.Capabilities
             .UseWithFallback<IPurchaseReceiptLookup, NoReceipts>()
             .UseWithFallback<IPurchaseBillingLookup, NoBilling>()
+            .UseWithFallback<IMaterialRequestLookup, NoMaterialRequests>()
+            .Provide<IMaterialRequestOrders, Persistence.PurchaseOrdersForRequests>()
             .Provide<IPurchaseOrderLookup, Persistence.PurchaseOrderLookup>();
         services.AddScoped<IOrderFulfilment, OrderFulfilment>();
+        services.AddScoped<IMaterialRequests, Persistence.MaterialRequestsFromStock>();
 
         services.AddScoped<PurchaseOrderHandler>();
         services.AddScoped<ICommandHandler<CreatePurchaseOrderCommand, PurchaseOrderDto>>(sp => sp.GetRequiredService<PurchaseOrderHandler>());

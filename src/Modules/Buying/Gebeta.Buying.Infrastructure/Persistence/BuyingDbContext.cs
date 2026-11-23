@@ -40,6 +40,8 @@ internal sealed class PurchaseOrderConfiguration : IEntityTypeConfiguration<Purc
         builder.HasIndex(o => new { o.CompanyId, o.PostingDate });
         builder.HasIndex(o => o.SupplierId);
         builder.HasIndex(o => o.AgreementId);
+        builder.Property(o => o.MaterialRequestNumber).HasMaxLength(60);
+        builder.HasIndex(o => new { o.CompanyId, o.MaterialRequestNumber }).HasFilter("material_request_number IS NOT NULL");
         builder.HasOne<BlanketAgreement>().WithMany().HasForeignKey(o => o.AgreementId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(o => o.DocStatus).HasConversion<string>().HasMaxLength(20);
         builder.Property(o => o.SupplierName).HasMaxLength(140).IsRequired();
@@ -138,6 +140,31 @@ internal sealed class OrderFulfilment(
 }
 
 /// <summary>Without Stock: no goods received are known.</summary>
+internal sealed class MaterialRequestsFromStock([FromKeyedServices(BuyingModule.Id)] IMaterialRequestLookup lookup) : IMaterialRequests
+{
+    public Task<MaterialRequestInfo?> FindAsync(Guid companyId, string number, CancellationToken cancellationToken) => lookup.FindAsync(companyId, number, cancellationToken);
+}
+
+/// <summary>Without Stock there are no material requests to order against.</summary>
+internal sealed class NoMaterialRequests : IMaterialRequestLookup
+{
+    public Task<MaterialRequestInfo?> FindAsync(Guid companyId, string number, CancellationToken cancellationToken) => Task.FromResult<MaterialRequestInfo?>(null);
+}
+
+/// <summary>Quantities ordered against material requests: submitted purchase orders naming the request (for Stock).</summary>
+internal sealed class PurchaseOrdersForRequests(BuyingDbContext db) : IMaterialRequestOrders
+{
+    public async Task<IReadOnlyList<RequestOrder>> OrdersAsync(Guid companyId, IReadOnlyCollection<string> requestNumbers, CancellationToken cancellationToken)
+    {
+        var numbers = requestNumbers.ToList();
+        var orders = await db.Set<PurchaseOrder>().AsNoTracking()
+            .Where(o => o.CompanyId == companyId && o.DocStatus == Gebeta.SharedKernel.DocStatus.Submitted && o.MaterialRequestNumber != null && numbers.Contains(o.MaterialRequestNumber))
+            .OrderBy(o => o.PostingDate).ThenBy(o => o.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return orders.Select(o => new RequestOrder(o.Id, o.Name, o.PostingDate, o.MaterialRequestNumber!,
+            o.Lines.GroupBy(l => l.ItemId).Select(x => new OrderedItemQty(x.Key, x.Sum(l => l.Qty))).ToList())).ToList();
+    }
+}
+
 internal sealed class NoReceipts : IPurchaseReceiptLookup
 {
     public Task<IReadOnlyDictionary<string, IReadOnlyList<OrderedItemQty>>> ReceivedAsync(Guid companyId, IReadOnlyCollection<string> orderNumbers, CancellationToken cancellationToken) =>

@@ -33,6 +33,7 @@ public sealed class AssetsModule : IErpModule
 
         services.AddDbContext<AssetsDbContext>(options => AssetsDbContext.Configure(options, connectionString));
         services.AddScoped<IChangeHistory, Gebeta.Persistence.ModuleChangeHistory<AssetsDbContext>>(); // this module's records in /api/history
+        services.AddScoped<IRecordPermissions, AssetsRecordPermissions>(); // which permission guards an asset, for its attachments
         services.AddScoped<IAssetsUnitOfWork>(sp => sp.GetRequiredService<AssetsDbContext>());
         services.AddScoped<IAssetRepository, AssetRepository>();
         services.AddScoped<IAssetsNumbers, AssetsNumbers>();

@@ -25,7 +25,7 @@ public class MaterialRequestTests(GebetaApiFactory factory)
             companyId = id, type = "Issue", date = "2026-11-16", requiredBy = "2026-11-18", department = "Maintenance", warehouseId = store,
             lines = new object[] { new { itemId = bearings, qty = 10m }, new { itemId = grease, qty = 4m } }, remark = "Mill 2 overhaul",
         });
-        Assert.Equal(("MR-2019-00001", "Draft"), (request.Number, request.State));
+        Assert.Equal(("MRQ-2019-00001", "Draft"), (request.Number, request.State));
 
         // A draft or unapproved request cannot be issued against.
         Assert.Equal(HttpStatusCode.BadRequest, (await Issue(admin, id, request.Id, store, (bearings, 1m))).StatusCode);
@@ -66,7 +66,7 @@ public class MaterialRequestTests(GebetaApiFactory factory)
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsync(U($"/api/stock/material-requests/{request.Id}/cancel"), null, Ct)).StatusCode); // fulfilled in part
 
         var entry = await admin.GetFromJsonAsync<StockEntryDto>(U($"/api/stock/entries/{issued.Id}"), Ct);
-        Assert.Equal("MR-2019-00001", entry!.MaterialRequestNumber);
+        Assert.Equal("MRQ-2019-00001", entry!.MaterialRequestNumber);
 
         // Rejecting needs a reason; a rejected request cannot be fulfilled.
         var other = await Create(admin, new

@@ -196,6 +196,7 @@ export function AssetDetail() {
   const { id } = useParams({ from: "/assets/$id" });
   const [disposing, setDisposing] = useState(false);
   const [method, setMethod] = useState("Sale");
+  const [wholeSchedule, setWholeSchedule] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const asset = useQuery({ queryKey: ["asset", id], queryFn: () => api<AssetDto>(`/api/assets/assets/${id}`) });
   const done = (a: AssetDto) => { queryClient.setQueryData(["asset", id], a); void queryClient.invalidateQueries({ queryKey: ["assets"] }); setDisposing(false); setNotice(t(`assets.states.${a.state}`)); };
@@ -215,6 +216,7 @@ export function AssetDetail() {
   };
   const posted = a.schedule?.filter((r) => r.posted) ?? [];
   const toCome = a.schedule?.filter((r) => !r.posted) ?? [];
+  const shownToCome = wholeSchedule ? toCome : toCome.slice(0, 12);
 
   return (
     <>
@@ -247,13 +249,19 @@ export function AssetDetail() {
             <table className="table">
               <thead><tr><th>{t("fields.period")}</th><th className="num">{t("assets.charge")}</th><th className="num">{t("assets.accumulated")}</th>
                 <th className="num">{t("assets.bookValue")}</th><th>{t("fields.status")}</th></tr></thead>
-              <tbody>{[...posted, ...toCome].map((r) => (
+              <tbody>{[...posted, ...shownToCome].map((r) => (
                 <tr key={r.end} className={r.posted ? "" : "muted"}>
                   <td>{r.label}</td><td className="num">{formatMoney(r.amount)}</td><td className="num">{formatMoney(r.accumulatedAfter)}</td>
                   <td className="num">{formatMoney(r.bookValueAfter)}</td>
                   <td>{r.posted ? <ObjectStatus tone="positive">{t("assets.posted")}</ObjectStatus> : t("assets.toCome")}</td>
                 </tr>
               ))}</tbody>
+              {toCome.length > 12 && <tfoot><tr><td colSpan={5}>
+                <button type="button" className="secondary" onClick={() => setWholeSchedule((w) => !w)}>
+                  {wholeSchedule ? t("assets.showNext") : t("assets.showAll", { count: toCome.length })}
+                </button>
+                {!wholeSchedule && <span className="muted small"> {t("assets.endsAt", { label: toCome[toCome.length - 1]!.label, book: formatMoney(toCome[toCome.length - 1]!.bookValueAfter) })}</span>}
+              </td></tr></tfoot>}
             </table>
           ) : <div className="empty">{t("assets.noSchedule")}</div> },
           { id: "general", title: t("ui.general"), content: (

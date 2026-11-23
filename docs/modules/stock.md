@@ -42,7 +42,7 @@
 > report `/api/stock/reports/reorder` of what is at or below them, a purchase order prefilled from that list, and the
 > alert condition `stock.below-reorder-level`. Details and limits: docs/requirements/competitive-features.md #6.
 >
-> **Material requests** (step 80, `MR-<FY>-#####`, `/api/stock/material-requests`): a department asks for items to be
+> **Material requests** (step 80, `MRQ-<FY>-#####` (maintenance requests are `MR-`), `/api/stock/material-requests`): a department asks for items to be
 > issued from a store (store requisition), moved between warehouses, or bought (purchase requisition). Draft → submitted
 > (awaiting approval) → approved or rejected with a reason by `stock.requests.approve` (department head or store manager);
 > writing, submitting and cancelling need `stock.requests.create`. Only an approved request is fulfilled: an issue or

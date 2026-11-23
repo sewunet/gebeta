@@ -677,7 +677,7 @@ internal static class DemoScript
         }, approve: false); // awaiting approval
 
         // ── VAT: Hamle to Tikimt 2019 closed, the first three paid; Tikimt's due by the end of Hidar ─────────────────────────────────────────────
-        Step("VAT closing Hamle–Tikimt 2019; Hamle–Meskerem paid to the Ministry of Revenue");
+        Step("VAT closing Hamle–Tikimt 2019; a month with VAT to pay is paid to the Ministry of Revenue");
         var vatPaid = new Dictionary<string, (string Date, string Receipt)>
         {
             ["2026-07-20"] = ("2026-08-28", "MoR receipt 0012451"), ["2026-08-20"] = ("2026-10-05", "MoR receipt 0013108"), ["2026-09-20"] = ("2026-11-06", "MoR receipt 0013977"),

@@ -92,18 +92,22 @@ export function VatClosing() {
           { label: t("vatClose.credit"), value: latest ? formatMoney(latest.creditCarriedForward) : "—" },
           { label: t("vatClose.nextDue"), value: unpaid.length ? date(unpaid[unpaid.length - 1]!.dueDate) : "—" },
         ]}
-        actions={manage && <button onClick={() => setDialog("close")}>{t("vatClose.closeMonth")}</button>}
+        actions={manage && <>
+          <button onClick={() => setDialog("close")}>{t("vatClose.closeMonth")}</button>
+          {latest && <button className="secondary" onClick={() => open("cancel", latest)}>{t("vatClose.cancelTitle", { label: latest.label })}</button>}
+        </>}
         messages={<>
           {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
           {latest && <MessageStrip tone="information">{t("vatClose.lockedUntil", { label: latest.label, date: date(latest.end) })}</MessageStrip>}
         </>}
         sections={[
           { id: "history", title: t("vatClose.history"), content: closings.data?.length ? (
-            <table className="table">
+            <div className="table-scroll"><table className="table">
               <thead><tr>
                 <th>{t("fields.period")}</th><th className="num">{t("vatClose.output")}</th><th className="num">{t("vatClose.input")}</th>
-                <th className="num">{t("vatClose.broughtForward")}</th><th className="num">{t("vatClose.payable")}</th><th className="num">{t("vatClose.carried")}</th>
-                <th>{t("vatClose.due")}</th><th>{t("vatClose.journals")}</th><th>{t("fields.status")}</th><th />
+                <th className="num" title={t("vatClose.broughtForward")}>{t("vatClose.broughtShort")}</th><th className="num">{t("vatClose.payable")}</th>
+                <th className="num" title={t("vatClose.carried")}>{t("vatClose.carriedShort")}</th>
+                <th>{t("vatClose.journals")}</th><th>{t("fields.status")}</th>
               </tr></thead>
               <tbody>
                 {closings.data.map((c) => (
@@ -113,25 +117,21 @@ export function VatClosing() {
                     <td className="num" title={c.inputVat !== c.invoiceInputVat ? t("vatClose.byJournal", { amount: formatMoney(c.inputVat - c.invoiceInputVat) }) : undefined}>
                       {formatMoney(c.inputVat)}</td>
                     <td className="num">{formatMoney(c.creditBroughtForward)}</td>
-                    <td className="num strong">{formatMoney(c.payable)}</td>
+                    <td className="num strong">{formatMoney(c.payable)}{c.payable > 0 && <div className="muted small">{t("vatClose.dueOn", { date: date(c.dueDate) })}</div>}
+                      {canPay && c.status === "Closed" && c.payable > 0 && <button className="link-button small" onClick={() => open("pay", c)}>{t("vatClose.pay")}</button>}</td>
                     <td className="num">{formatMoney(c.creditCarriedForward)}</td>
-                    <td>{c.payable > 0 ? date(c.dueDate) : "—"}</td>
                     <td>
                       {c.journalId && <Link to="/accounting/journals/$id" params={{ id: c.journalId }}>{c.journalNumber}</Link>}
                       {c.paymentJournalId && <> · <Link to="/accounting/journals/$id" params={{ id: c.paymentJournalId }}>{c.paymentJournalNumber}</Link></>}
                     </td>
-                    <td><ObjectStatus tone={tone(c.status)}>
-                      {t(`vatClose.status${c.status}`)}{c.status === "Paid" && c.paidOn ? ` · ${date(c.paidOn)}${c.paymentReference ? ` · ${c.paymentReference}` : ""}` : ""}
+                    <td><ObjectStatus tone={c.status === "Closed" && c.payable === 0 ? "positive" : tone(c.status)}>
+                      {c.status === "Closed" && c.payable === 0 ? t("vatClose.statusCredit") : t(`vatClose.status${c.status}`)}{c.status === "Paid" && c.paidOn ? ` · ${date(c.paidOn)}${c.paymentReference ? ` · ${c.paymentReference}` : ""}` : ""}
                       {c.status === "Cancelled" && c.cancelReason ? ` · ${c.cancelReason}` : ""}
                     </ObjectStatus></td>
-                    <td><div className="actions">
-                      {canPay && c.status === "Closed" && c.payable > 0 && <button className="secondary" onClick={() => open("pay", c)}>{t("vatClose.pay")}</button>}
-                      {manage && c.id === latest?.id && <button className="secondary" onClick={() => open("cancel", c)}>{t("vatClose.cancel")}</button>}</div>
-                    </td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           ) : <div className="empty">{closings.isPending ? t("common.loading") : t("vatClose.none")}</div> },
           { id: "how", title: t("vatClose.how"), content: <p className="muted small">{t("vatClose.hint")}</p> },
         ]}

@@ -58,7 +58,8 @@ public sealed class MaterialRequestHandler(
       IQueryHandler<GetMaterialRequestQuery, MaterialRequestDto>,
       IQueryHandler<ListMaterialRequestsQuery, IReadOnlyList<MaterialRequestDto>>
 {
-    public const string DefaultPattern = "MR-.FY.-.#####";
+    /// <summary>MRQ, not MR: maintenance requests (Manufacturing) already number MR-.</summary>
+    public const string DefaultPattern = "MRQ-.FY.-.#####";
 
     public async Task<Result<MaterialRequestDto>> Handle(CreateMaterialRequestCommand command, CancellationToken cancellationToken)
     {

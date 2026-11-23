@@ -145,6 +145,15 @@ internal sealed class AssetRepository(AssetsDbContext db) : IAssetRepository
     public void Add(DepreciationRun run) => db.Runs.Add(run);
 }
 
+/// <summary>Which permissions guard an asset, for its attachments (/api/attachments).</summary>
+internal sealed class AssetsRecordPermissions(AssetsDbContext db) : Gebeta.Application.IRecordPermissions
+{
+    public async Task<Gebeta.Application.RecordPermissions?> ForAsync(Guid companyId, Guid recordId, CancellationToken cancellationToken) =>
+        await db.Assets.AsNoTracking().AnyAsync(a => a.Id == recordId && a.CompanyId == companyId, cancellationToken).ConfigureAwait(false)
+            ? new Gebeta.Application.RecordPermissions(Gebeta.Assets.Contracts.AssetsPermissions.Read, Gebeta.Assets.Contracts.AssetsPermissions.Manage)
+            : null;
+}
+
 internal sealed class AssetsNumbers(AssetsDbContext db, DocumentNumbering numbering) : ModuleDocumentNumbers(db, numbering), IAssetsNumbers;
 
 internal sealed class AssetsMigrator(AssetsDbContext db) : IModuleMigrator

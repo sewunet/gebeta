@@ -110,6 +110,9 @@ public class AssetsApiTests(GebetaApiFactory factory)
             companyId = id, description = "Perkins 250 kVA generator", categoryId = vehicles.Id, availableForUse = "2023-07-08", cost = 120_000m, residualValue = 0m,
             openingAccumulatedDepreciation = 50_000m, purchaseReference = "OLD-FA-0042",
         });
+        // Attachments (invoices, title deeds, photos) can be kept on an asset.
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync(U($"/api/attachments?companyId={id}&entityId={truck.Id}"), Ct)).StatusCode);
+
         var engine = await OkAsync<AssetDto>(await admin.PostAsJsonAsync(U("/api/assets/assets"), new
         {
             companyId = id, description = "Spare engine", categoryId = vehicles.Id, availableForUse = "2026-07-08", cost = 10_000m, residualValue = 0m,

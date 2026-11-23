@@ -67,6 +67,12 @@ public sealed class MessagingTests : IAsyncLifetime
         }
 
         await _host.StartAsync(Ct);
+
+        // Wait for the whole topology, not just the queue: the queue is declared before its bindings, and a raw publish in between is unroutable
+        // and silently dropped (it made the dead-letter test flaky, as its routing key is bound last). This returns once every binding exists.
+        var rabbit = _host.Services.GetRequiredService<RabbitMqConnection>();
+        await using var channel = await (await rabbit.GetAsync(Ct)).CreateChannelAsync(cancellationToken: Ct);
+        await rabbit.EnsureTopologyAsync(channel, Ct);
         await WaitForQueueAsync("gebeta.sample");
     }
 

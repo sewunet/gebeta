@@ -100,6 +100,9 @@
 > Manufacturing, Job card page (`/manufacturing/job-cards/$id`: time logs with operator, Addis Ababa times and units, Log
 > time, Complete, history; job-card numbers link to it); Payroll run reopens the month's run (`GET /api/payroll/runs`)
 > and lists recent runs, and a second run for the same month is refused (409);
+> Accounting, Fixed assets (`/assets`: register with totals; new asset; asset page with the schedule posted and to
+> come, Put in use, Dispose of), Depreciation (`/assets/depreciation`: preview a month, post it, cancel the latest),
+> Asset categories (`/assets/categories`) (step 81);
 > Stock, Material requests (`/stock/material-requests`: list by state; new store, transfer or purchase request; object
 > page with Send for approval, Approve, Reject, Stop the rest, and Issue / Transfer / Create purchase order opening a
 > prefilled stock entry or order; the reorder list opens a purchase request) (step 80);

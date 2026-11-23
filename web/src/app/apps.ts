@@ -41,6 +41,9 @@ export const APPS: AppEntry[] = [
   { id: "accounts", group: "accounting", path: "/accounting/accounts", title: "nav.accounts", subtitle: "tiles.accounts", permission: "accounting.accounts.read", module: "accounting" },
   { id: "payment-proposal", group: "accounting", path: "/accounting/payment-proposal", title: "nav.paymentProposal", subtitle: "tiles.paymentProposal", permission: "accounting.payments.create", module: "accounting" },
   { id: "vat-closing", group: "accounting", path: "/accounting/vat-closing", title: "nav.vatClosing", subtitle: "tiles.vatClosing", permission: "accounting.reports.read", module: "accounting" },
+  { id: "assets", group: "accounting", path: "/assets", title: "nav.assets", subtitle: "tiles.assets", permission: "assets.assets.read", module: "assets" },
+  { id: "depreciation", group: "accounting", path: "/assets/depreciation", title: "nav.depreciation", subtitle: "tiles.depreciation", permission: "assets.assets.read", module: "assets" },
+  { id: "asset-categories", group: "accounting", path: "/assets/categories", title: "nav.assetCategories", subtitle: "tiles.assetCategories", permission: "assets.assets.read", module: "assets" },
   { id: "periods", group: "accounting", path: "/accounting/periods", title: "nav.periods", subtitle: "tiles.periods", permission: "accounting.reports.read", module: "accounting" },
 
   { id: "cashiers", group: "cash", path: "/cash/cashiers", title: "nav.cashiers", subtitle: "tiles.cashiers", permission: "cash.cashiers.read", module: "cash" },

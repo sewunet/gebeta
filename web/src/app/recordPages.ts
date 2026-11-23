@@ -8,6 +8,8 @@ export const RECORD_PAGE: Record<string, string> = {
   JournalEntry: "/accounting/journals/$id",
   RecurringDocument: "/accounting/recurring/$id",
   Budget: "/accounting/budgets/$id",
+  Asset: "/assets/$id",
+  MaterialRequest: "/stock/material-requests/$id",
   Bom: "/manufacturing/boms/$id",
   WorkOrder: "/manufacturing/work-orders/$id",
   JobCard: "/manufacturing/job-cards/$id",

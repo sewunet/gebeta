@@ -237,6 +237,27 @@ export type MaterialRequestDto = {
   lines: { itemId: string; itemCode: string; itemName: string; uom: string; qty: number; fulfilledQty: number; remainingQty: number }[];
   percentFulfilled: number; createdBy?: string; fulfilments: { id?: string; number?: string; kind: string; date: string }[];
 };
+export type AssetCategoryDto = {
+  id: string; companyId: string; code: string; name: string; method: "StraightLine" | "DecliningBalance"; usefulLifeMonths: number; decliningRatePercent?: number;
+  taxClass: string; assetAccountCode: string; accumulatedDepreciationAccountCode: string; depreciationExpenseAccountCode: string;
+};
+export type DepreciationScheduleRow = { label: string; end: string; amount: number; accumulatedAfter: number; bookValueAfter: number; posted: boolean };
+export type AssetDto = {
+  id: string; number?: string; companyId: string; description: string; categoryId: string; categoryName: string; availableForUse: string; tagNumber?: string;
+  location?: string; custodian?: string; parentAssetId?: string; parentAssetNumber?: string; purchaseReference?: string; cost: number; residualValue: number;
+  method: "StraightLine" | "DecliningBalance"; usefulLifeMonths: number; decliningRatePercent?: number; depreciationStart: string; openingAccumulatedDepreciation: number;
+  accumulatedDepreciation: number; bookValue: number; depreciatedUpTo?: string; status: string; state: "Draft" | "InUse" | "FullyDepreciated" | "Disposed" | "Cancelled";
+  disposedOn?: string; disposalMethod?: string; disposalProceeds?: number; disposalReason?: string; schedule?: DepreciationScheduleRow[];
+};
+export type DepreciationRunDto = {
+  id?: string; number?: string; companyId: string; label: string; start: string; end: string; status: "Posted" | "Cancelled" | "Preview"; total: number;
+  lines: { assetId: string; assetNumber: string; description: string; amount: number; expenseAccountCode: string; accumulatedAccountCode: string }[];
+  cancelReason?: string; postedAt?: string; postedBy?: string;
+};
+export type AssetRegisterDto = {
+  asOf: string; rows: { categoryId: string; categoryName: string; taxClass: string; count: number; cost: number; accumulatedDepreciation: number; bookValue: number }[];
+  cost: number; accumulatedDepreciation: number; bookValue: number;
+};
 export type VatClosingDto = {
   id?: string; companyId: string; label: string; start: string; end: string; dueDate: string; outputVat: number; inputVat: number; creditBroughtForward: number;
   offset: number; payable: number; creditCarriedForward: number; invoiceOutputVat: number; invoiceInputVat: number; status: "Preview" | "Closed" | "Paid" | "Cancelled";

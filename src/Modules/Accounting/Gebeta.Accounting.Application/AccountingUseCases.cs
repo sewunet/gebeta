@@ -236,6 +236,27 @@ public sealed class ManufacturingJournalRequestedConsumer(ModuleJournalPoster po
     }
 }
 
+/// <summary>A month's depreciation or an asset disposal from Assets.</summary>
+public sealed class AssetJournalRequestedConsumer(ModuleJournalPoster poster) : IIntegrationEventConsumer<Gebeta.Assets.Contracts.AssetJournalRequested>
+{
+    public Task HandleAsync(Gebeta.Assets.Contracts.AssetJournalRequested request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return poster.PostAsync(request.CompanyId, request.SourceId, request.SourceNumber, JournalSource.Assets, request.PostingDate, request.Remark,
+            request.Lines.Select(l => new ModuleJournalPoster.Line(l.AccountCode, l.Debit, l.Credit, null)).ToList(), "assets", cancellationToken);
+    }
+}
+
+/// <summary>A cancelled depreciation run reverses its journal.</summary>
+public sealed class AssetJournalCancelledConsumer(ModuleJournalPoster poster) : IIntegrationEventConsumer<Gebeta.Assets.Contracts.AssetJournalCancelled>
+{
+    public Task HandleAsync(Gebeta.Assets.Contracts.AssetJournalCancelled cancelled, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(cancelled);
+        return poster.ReverseAsync(cancelled.SourceId, cancellationToken);
+    }
+}
+
 /// <summary>A cancelled stock entry reverses its value journal (events from before step 30; cancelling now sends an adjustment).</summary>
 public sealed class StockEntryCancelledConsumer(ModuleJournalPoster poster) : IIntegrationEventConsumer<Gebeta.Stock.Contracts.StockEntryCancelled>
 {

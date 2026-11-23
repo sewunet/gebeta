@@ -65,7 +65,7 @@ receipts, landed costs (built, step 59), framework agreements with suppliers (bu
 ## Phase 6: Manufacturing, Assets, Projects
 
 BOM and workstations with cost components (built, step 70), work orders and job cards with parallel workstations (built, step 71), production through Stock and the general ledger (built, step 72), maintenance requests (built, step 73);
-assets (borrowing, disposal, sub-assets); project advances and contracts; property sales
+assets: register, monthly depreciation by Ethiopian month and disposal with sub-assets (built, step 81), borrowing still to come; project advances and contracts; property sales
 agreements.
 
 ## Phase 7: switch off ERPNext

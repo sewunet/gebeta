@@ -148,6 +148,8 @@ internal static class CoreSeed
              CorePermissions.CreditControl]),
         ("Purchaser", "Raises and follows purchase orders to suppliers.",
             ["buying.*", "stock.warehouses.read", CorePermissions.CompaniesRead, CorePermissions.ItemsRead, CorePermissions.PartiesRead, CorePermissions.PartiesManage, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
+        ("Asset Accountant", "Keeps the fixed asset register, posts monthly depreciation and disposes of assets.",
+            ["assets.*", "accounting.accounts.read", "accounting.reports.read", CorePermissions.CompaniesRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
         ("Production Officer", "Keeps workstations and bills of materials, and plans production.",
             ["manufacturing.*", "stock.warehouses.read", "stock.reports.read", CorePermissions.CompaniesRead, CorePermissions.ItemsRead, CorePermissions.ItemsManage,
              CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),

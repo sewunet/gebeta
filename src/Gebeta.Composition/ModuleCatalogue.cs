@@ -16,5 +16,6 @@ public static class ModuleCatalogue
         new Gebeta.Buying.Infrastructure.BuyingModule(),
         new Gebeta.Selling.Infrastructure.SellingModule(),
         new Gebeta.Manufacturing.Infrastructure.ManufacturingModule(),
+        new Gebeta.Assets.Infrastructure.AssetsModule(),
     ];
 }

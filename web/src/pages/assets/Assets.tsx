@@ -1,0 +1,471 @@
+import { useMemo, useState, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { useTranslation } from "react-i18next";
+import { useSession } from "../../app/context";
+import { api, post, put } from "../../lib/api";
+import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
+import { can, type AssetCategoryDto, type AssetDto, type AssetRegisterDto, type DepreciationRunDto } from "../../lib/types";
+import { Dialog, DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, type Tone } from "../../ui/fiori";
+import { historySection } from "../../app/history";
+import { attachmentsSection } from "../../app/attachments";
+
+const TONE: Record<AssetDto["state"], Tone> = { Draft: "critical", InUse: "information", FullyDepreciated: "positive", Disposed: "neutral", Cancelled: "negative" };
+const METHODS = ["StraightLine", "DecliningBalance"] as const;
+const TAX_CLASSES = ["BuildingsAndStructures", "Intangible", "ComputersAndSoftware", "OtherBusinessAssets", "NotDepreciable"] as const;
+
+function useCategories() {
+  const { company } = useSession();
+  return useQuery({
+    queryKey: ["asset-categories", company?.id],
+    queryFn: () => api<AssetCategoryDto[]>(`/api/assets/categories?companyId=${company!.id}`),
+    enabled: !!company,
+  });
+}
+
+function useAssets() {
+  const { company } = useSession();
+  return useQuery({
+    queryKey: ["assets", company?.id],
+    queryFn: () => api<AssetDto[]>(`/api/assets/assets?companyId=${company!.id}`),
+    enabled: !!company,
+  });
+}
+
+/** The asset register: every asset with its cost, depreciation and book value, and the totals by category. */
+export function AssetList() {
+  const { t, i18n } = useTranslation();
+  const { me, company } = useSession();
+  const navigate = useNavigate();
+  const [state, setState] = useState("held");
+  const [search, setSearch] = useState("");
+  const assets = useAssets();
+  const register = useQuery({
+    queryKey: ["assets", "register", company?.id],
+    queryFn: () => api<AssetRegisterDto>(`/api/assets/register?companyId=${company!.id}`),
+    enabled: !!company,
+  });
+  const rows = useMemo(() => (assets.data ?? []).filter((a) => (!state || a.state === state || (state === "held" && ["Draft", "InUse", "FullyDepreciated"].includes(a.state)))
+    && (!search.trim() || [a.number, a.description, a.tagNumber, a.location, a.custodian, a.categoryName].some((v) => v?.toLowerCase().includes(search.trim().toLowerCase())))),
+  [assets.data, state, search]);
+  if (!company) return <p>{t("common.noCompany")}</p>;
+  const am = i18n.language === "am";
+
+  return (
+    <ListReport
+      title={t("nav.assets")}
+      filters={
+        <FilterBar>
+          <FilterField label={t("ui.search")}><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("assets.searchHint")} /></FilterField>
+          <FilterField label={t("fields.status")}>
+            <select value={state} onChange={(e) => setState(e.target.value)}>
+              <option value="">{t("ui.all")}</option><option value="held">{t("assets.held")}</option>
+              {(Object.keys(TONE) as AssetDto["state"][]).map((s) => <option key={s} value={s}>{t(`assets.states.${s}`)}</option>)}
+            </select>
+          </FilterField>
+        </FilterBar>
+      }
+      messages={register.data && register.data.rows.length > 0 && (
+        <MessageStrip tone="information">{t("assets.registerTotals", { cost: formatMoney(register.data.cost), depreciation: formatMoney(register.data.accumulatedDepreciation),
+          book: formatMoney(register.data.bookValue) })}</MessageStrip>
+      )}
+      tableTitle={t("nav.assets")}
+      count={rows.length}
+      toolbar={can(me, "assets.assets.manage") && <button onClick={() => void navigate({ to: "/assets/new" })}>{t("ui.create")}</button>}
+    >
+      {rows.length ? (
+        <table className="table responsive">
+          <thead><tr><th>{t("fields.number")}</th><th>{t("assets.description")}</th><th>{t("assets.category")}</th><th>{t("assets.availableForUse")}</th>
+            <th className="num">{t("assets.cost")}</th><th className="num">{t("assets.accumulated")}</th><th className="num">{t("assets.bookValue")}</th><th>{t("fields.status")}</th></tr></thead>
+          <tbody>{rows.map((a) => (
+            <tr key={a.id} className="navigable" onClick={() => void navigate({ to: "/assets/$id", params: { id: a.id } })}>
+              <td data-label={t("fields.number")}><span className="mono strong-link">{a.number}</span>{a.tagNumber && <div className="muted small">{a.tagNumber}</div>}</td>
+              <td data-label={t("assets.description")}>{a.description}{a.location && <div className="muted small">{a.location}</div>}</td>
+              <td data-label={t("assets.category")}>{a.categoryName}</td>
+              <td data-label={t("assets.availableForUse")}>{formatDate(a.availableForUse, me.calendar, am)}</td>
+              <td data-label={t("assets.cost")} className="num">{formatMoney(a.cost)}</td>
+              <td data-label={t("assets.accumulated")} className="num">{formatMoney(a.accumulatedDepreciation)}</td>
+              <td data-label={t("assets.bookValue")} className="num strong">{formatMoney(a.bookValue)}</td>
+              <td data-label={t("fields.status")}><ObjectStatus tone={TONE[a.state]}>{t(`assets.states.${a.state}`)}</ObjectStatus></td>
+            </tr>
+          ))}</tbody>
+        </table>
+      ) : <div className="empty">{assets.isPending ? t("common.loading") : t("common.empty")}</div>}
+    </ListReport>
+  );
+}
+
+/** A new asset; at cut-over, enter the depreciation already charged in the old system. */
+export function AssetCreate() {
+  const { t } = useTranslation();
+  const { company } = useSession();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const categories = useCategories();
+  const assets = useAssets();
+  const [categoryId, setCategoryId] = useState("");
+  const category = categories.data?.find((c) => c.id === categoryId);
+  const create = useMutation({
+    mutationFn: async ({ body, submit }: { body: object; submit: boolean }) => {
+      const draft = await post<AssetDto>("/api/assets/assets", body);
+      return submit ? post<AssetDto>(`/api/assets/assets/${draft.id}/submit`) : draft;
+    },
+    onSuccess: (a) => { void queryClient.invalidateQueries({ queryKey: ["assets"] }); void navigate({ to: "/assets/$id", params: { id: a.id } }); },
+  });
+  if (!company) return <p>{t("common.noCompany")}</p>;
+  const save = (submit: boolean) => (e?: FormEvent<HTMLFormElement>) => {
+    e?.preventDefault();
+    const form = document.getElementById("asset-create") as HTMLFormElement;
+    if (!form.reportValidity()) return;
+    const f = Object.fromEntries(new FormData(form)) as Record<string, string>;
+    const n = (v?: string) => (v ? Number(v) : null);
+    create.mutate({
+      submit,
+      body: {
+        companyId: company.id, description: f.description, categoryId, availableForUse: f.availableForUse, cost: Number(f.cost), residualValue: Number(f.residualValue || 0),
+        method: f.method || null, usefulLifeMonths: n(f.usefulLifeMonths), decliningRatePercent: n(f.decliningRatePercent), depreciationStart: f.depreciationStart || null,
+        openingAccumulatedDepreciation: Number(f.openingAccumulatedDepreciation || 0), tagNumber: f.tagNumber || null, location: f.location || null,
+        custodian: f.custodian || null, parentAssetId: f.parentAssetId || null, purchaseReference: f.purchaseReference || null,
+      },
+    });
+  };
+
+  return (
+    <DynamicPage
+      title={t("assets.new")}
+      breadcrumb={<Link to="/assets">{t("nav.assets")}</Link>}
+      footer={<>
+        {create.isError && <span className="error">{create.error.message}</span>}
+        <button onClick={() => save(true)()} disabled={create.isPending}>{t("assets.putInUse")}</button>
+        <button className="secondary" onClick={() => save(false)()} disabled={create.isPending}>{t("inv.saveDraft")}</button>
+        <button className="secondary" onClick={() => void navigate({ to: "/assets" })}>{t("common.cancel")}</button>
+      </>}
+    >
+      {categories.data?.length === 0 && <MessageStrip tone="critical">{t("assets.noCategories")} <Link to="/assets/categories">{t("nav.assetCategories")}</Link></MessageStrip>}
+      <MessageStrip tone="information">{t("assets.purchaseHint")}</MessageStrip>
+      <form id="asset-create" onSubmit={save(true)}>
+        <section className="object-section">
+          <h2>{t("ui.general")}</h2>
+          <div className="form-columns">
+            <label>{t("assets.description")}<span className="required" aria-hidden>*</span><input name="description" required /></label>
+            <label>{t("assets.category")}<span className="required" aria-hidden>*</span>
+              <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} required>
+                <option value="">—</option>{categories.data?.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}
+              </select>
+            </label>
+            <label>{t("assets.tagNumber")}<input name="tagNumber" /></label>
+            <label>{t("assets.location")}<input name="location" /></label>
+            <label>{t("assets.custodian")}<input name="custodian" /></label>
+            <label>{t("assets.parent")}
+              <select name="parentAssetId" defaultValue="">
+                <option value="">—</option>
+                {assets.data?.filter((a) => a.state !== "Cancelled" && a.state !== "Disposed").map((a) => <option key={a.id} value={a.id}>{a.number} · {a.description}</option>)}
+              </select>
+            </label>
+            <label>{t("assets.purchaseReference")}<input name="purchaseReference" placeholder="PINV / GRN" /></label>
+          </div>
+        </section>
+        <section className="object-section">
+          <h2>{t("assets.depreciation")}</h2>
+          <div className="form-columns">
+            <label>{t("assets.availableForUse")}<span className="required" aria-hidden>*</span><input type="date" name="availableForUse" defaultValue={todayIso()} required /></label>
+            <label>{t("assets.cost")}<span className="required" aria-hidden>*</span><input type="number" name="cost" step="0.01" min="0.01" required /></label>
+            <label>{t("assets.residualValue")}<input type="number" name="residualValue" step="0.01" min="0" defaultValue="0" /></label>
+            <label>{t("assets.method")}
+              <select name="method" key={category?.id ?? "none"} defaultValue={category?.method ?? ""}>
+                {METHODS.map((m) => <option key={m} value={m}>{t(`assets.methods.${m}`)}</option>)}
+              </select>
+            </label>
+            <label>{t("assets.lifeMonths")}<input type="number" name="usefulLifeMonths" min="1" key={`l${category?.id}`} defaultValue={category?.usefulLifeMonths ?? ""} /></label>
+            <label>{t("assets.ratePercent")}<input type="number" name="decliningRatePercent" step="0.01" min="0" key={`r${category?.id}`} defaultValue={category?.decliningRatePercent ?? ""} /></label>
+            <label>{t("assets.depreciationStart")}<input type="date" name="depreciationStart" /></label>
+            <label>{t("assets.openingAccumulated")}<input type="number" name="openingAccumulatedDepreciation" step="0.01" min="0" defaultValue="0" /></label>
+          </div>
+          <p className="muted small">{t("assets.openingHint")}</p>
+        </section>
+      </form>
+    </DynamicPage>
+  );
+}
+
+/** Object page of an asset: values, the depreciation schedule (posted and to come), and disposal. */
+export function AssetDetail() {
+  const { t, i18n } = useTranslation();
+  const { me } = useSession();
+  const queryClient = useQueryClient();
+  const { id } = useParams({ from: "/assets/$id" });
+  const [disposing, setDisposing] = useState(false);
+  const [method, setMethod] = useState("Sale");
+  const [notice, setNotice] = useState<string | null>(null);
+  const asset = useQuery({ queryKey: ["asset", id], queryFn: () => api<AssetDto>(`/api/assets/assets/${id}`) });
+  const done = (a: AssetDto) => { queryClient.setQueryData(["asset", id], a); void queryClient.invalidateQueries({ queryKey: ["assets"] }); setDisposing(false); setNotice(t(`assets.states.${a.state}`)); };
+  const act = useMutation({ mutationFn: (action: "submit" | "cancel") => post<AssetDto>(`/api/assets/assets/${id}/${action}`), onSuccess: done });
+  const dispose = useMutation({ mutationFn: (body: object) => post<AssetDto>(`/api/assets/assets/${id}/dispose`, body), onSuccess: done });
+  if (asset.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (asset.isError) return <MessageStrip tone="negative">{asset.error.message}</MessageStrip>;
+  const a = asset.data;
+  const am = i18n.language === "am";
+  const date = (iso: string) => formatDate(iso, me.calendar, am);
+  const manage = can(me, "assets.assets.manage");
+  const onDispose = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+    dispose.mutate({ date: f.date, method, proceeds: method === "Sale" ? Number(f.proceeds || 0) : 0, proceedsAccountCode: method === "Sale" ? f.proceedsAccountCode || null : null,
+      reason: f.reason || null });
+  };
+  const posted = a.schedule?.filter((r) => r.posted) ?? [];
+  const toCome = a.schedule?.filter((r) => !r.posted) ?? [];
+
+  return (
+    <>
+      <ObjectPage
+        breadcrumb={<Link to="/assets">{t("nav.assets")}</Link>}
+        title={a.number ?? t("status.Draft")}
+        subtitle={`${a.description} · ${a.categoryName}`}
+        status={<ObjectStatus tone={TONE[a.state]}>{t(`assets.states.${a.state}`)}</ObjectStatus>}
+        kpis={[
+          { label: t("assets.cost"), value: formatMoney(a.cost) },
+          { label: t("assets.accumulated"), value: formatMoney(a.accumulatedDepreciation) },
+          { label: t("assets.bookValue"), value: formatMoney(a.bookValue), tone: a.state === "Disposed" ? undefined : "positive" },
+          { label: t("assets.depreciatedUpTo"), value: a.depreciatedUpTo ? date(a.depreciatedUpTo) : "—" },
+        ]}
+        actions={<>
+          {a.status === "Draft" && manage && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("assets.putInUse")}</button>}
+          {(a.state === "InUse" || a.state === "FullyDepreciated") && can(me, "assets.depreciation.post") &&
+            <button className="secondary" onClick={() => setDisposing(true)}>{t("assets.dispose")}</button>}
+          {a.status === "Submitted" && a.state !== "Disposed" && a.accumulatedDepreciation === a.openingAccumulatedDepreciation && manage &&
+            <button className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
+        </>}
+        messages={<>
+          {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
+          {act.isError && <MessageStrip tone="negative">{act.error.message}</MessageStrip>}
+          {a.state === "Disposed" && <MessageStrip tone="information">{t("assets.disposedOn", { date: date(a.disposedOn!), method: t(`assets.disposalMethods.${a.disposalMethod}`),
+            proceeds: formatMoney(a.disposalProceeds ?? 0) })}{a.disposalReason ? ` · ${a.disposalReason}` : ""}</MessageStrip>}
+        </>}
+        sections={[
+          { id: "schedule", title: t("assets.schedule"), content: a.schedule?.length ? (
+            <table className="table">
+              <thead><tr><th>{t("fields.period")}</th><th className="num">{t("assets.charge")}</th><th className="num">{t("assets.accumulated")}</th>
+                <th className="num">{t("assets.bookValue")}</th><th>{t("fields.status")}</th></tr></thead>
+              <tbody>{[...posted, ...toCome].map((r) => (
+                <tr key={r.end} className={r.posted ? "" : "muted"}>
+                  <td>{r.label}</td><td className="num">{formatMoney(r.amount)}</td><td className="num">{formatMoney(r.accumulatedAfter)}</td>
+                  <td className="num">{formatMoney(r.bookValueAfter)}</td>
+                  <td>{r.posted ? <ObjectStatus tone="positive">{t("assets.posted")}</ObjectStatus> : t("assets.toCome")}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          ) : <div className="empty">{t("assets.noSchedule")}</div> },
+          { id: "general", title: t("ui.general"), content: (
+            <Fields items={[
+              { label: t("assets.category"), value: a.categoryName },
+              { label: t("assets.tagNumber"), value: a.tagNumber, hidden: !a.tagNumber },
+              { label: t("assets.location"), value: a.location, hidden: !a.location },
+              { label: t("assets.custodian"), value: a.custodian, hidden: !a.custodian },
+              { label: t("assets.parent"), value: a.parentAssetId ? <Link to="/assets/$id" params={{ id: a.parentAssetId }}>{a.parentAssetNumber}</Link> : null, hidden: !a.parentAssetId },
+              { label: t("assets.purchaseReference"), value: a.purchaseReference, hidden: !a.purchaseReference },
+              { label: t("assets.availableForUse"), value: date(a.availableForUse) },
+              { label: t("assets.method"), value: `${t(`assets.methods.${a.method}`)}${a.method === "StraightLine" ? ` · ${a.usefulLifeMonths} ${t("assets.months")}` : ` · ${a.decliningRatePercent}%`}` },
+              { label: t("assets.depreciationStart"), value: date(a.depreciationStart) },
+              { label: t("assets.residualValue"), value: formatMoney(a.residualValue) },
+              { label: t("assets.openingAccumulated"), value: formatMoney(a.openingAccumulatedDepreciation), hidden: a.openingAccumulatedDepreciation === 0 },
+            ]} />
+          ) },
+          ...attachmentsSection(t, me, id),
+          ...historySection(t, me, id, "Asset"),
+        ]}
+      />
+
+      <Dialog open={disposing} title={t("assets.dispose")} onClose={() => setDisposing(false)}
+        footer={<><button type="submit" form="dispose" disabled={dispose.isPending}>{t("assets.dispose")}</button>
+          <button className="secondary" onClick={() => setDisposing(false)}>{t("common.cancel")}</button></>}>
+        <form id="dispose" className="dialog-form" onSubmit={onDispose}>
+          <p className="muted small">{t("assets.disposeHint", { book: formatMoney(a.bookValue) })}</p>
+          <label>{t("attendance.date")}<input type="date" name="date" defaultValue={todayIso()} required /></label>
+          <label>{t("assets.disposalMethod")}
+            <select value={method} onChange={(e) => setMethod(e.target.value)}>
+              {(["Sale", "Scrap", "Donation", "WriteOff"] as const).map((m) => <option key={m} value={m}>{t(`assets.disposalMethods.${m}`)}</option>)}
+            </select>
+          </label>
+          {method === "Sale" && <>
+            <label>{t("assets.proceeds")}<input type="number" name="proceeds" step="0.01" min="0" required /></label>
+            <label>{t("assets.proceedsAccount")}<input name="proceedsAccountCode" defaultValue="1120" required /></label>
+          </>}
+          <label>{t("periods.reason")}<input name="reason" /></label>
+          {dispose.isError && <MessageStrip tone="negative">{dispose.error.message}</MessageStrip>}
+        </form>
+      </Dialog>
+    </>
+  );
+}
+
+/** Asset categories: their accounts, default depreciation and income tax class. */
+export function AssetCategories() {
+  const { t } = useTranslation();
+  const { me, company } = useSession();
+  const queryClient = useQueryClient();
+  const categories = useCategories();
+  const [editing, setEditing] = useState<AssetCategoryDto | "new" | null>(null);
+  const [method, setMethod] = useState<string>("StraightLine");
+  const save = useMutation({
+    mutationFn: (category: object) => editing && editing !== "new"
+      ? put<AssetCategoryDto>(`/api/assets/categories/${editing.id}`, category)
+      : post<AssetCategoryDto>("/api/assets/categories", { companyId: company!.id, category }),
+    onSuccess: () => { setEditing(null); void queryClient.invalidateQueries({ queryKey: ["asset-categories"] }); },
+  });
+  if (!company) return <p>{t("common.noCompany")}</p>;
+  const open = (c: AssetCategoryDto | "new") => { setMethod(c === "new" ? "StraightLine" : c.method); setEditing(c); };
+  const current = editing && editing !== "new" ? editing : null;
+  const onSubmit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+    save.mutate({
+      code: f.code, name: f.name, method, usefulLifeMonths: Number(f.usefulLifeMonths || 0), decliningRatePercent: f.decliningRatePercent ? Number(f.decliningRatePercent) : null,
+      taxClass: f.taxClass, assetAccountCode: f.assetAccountCode || null, accumulatedDepreciationAccountCode: f.accumulatedDepreciationAccountCode || null,
+      depreciationExpenseAccountCode: f.depreciationExpenseAccountCode || null,
+    });
+  };
+
+  return (
+    <ListReport
+      title={t("nav.assetCategories")}
+      tableTitle={t("nav.assetCategories")}
+      count={categories.data?.length}
+      toolbar={can(me, "assets.assets.manage") && <button onClick={() => open("new")}>{t("ui.create")}</button>}
+      messages={<MessageStrip tone="information">{t("assets.taxHint")}</MessageStrip>}
+    >
+      {categories.data?.length ? (
+        <table className="table responsive">
+          <thead><tr><th>{t("acc.code")}</th><th>{t("fields.name")}</th><th>{t("assets.method")}</th><th>{t("assets.taxClass")}</th><th>{t("assets.accounts")}</th></tr></thead>
+          <tbody>{categories.data.map((c) => (
+            <tr key={c.id} className={can(me, "assets.assets.manage") ? "navigable" : ""} onClick={() => can(me, "assets.assets.manage") && open(c)}>
+              <td className="mono">{c.code}</td><td>{c.name}</td>
+              <td>{t(`assets.methods.${c.method}`)} · {c.method === "StraightLine" ? `${c.usefulLifeMonths} ${t("assets.months")}` : `${c.decliningRatePercent}%`}</td>
+              <td>{t(`assets.taxClasses.${c.taxClass}`)}</td>
+              <td className="mono small">{c.assetAccountCode} · {c.accumulatedDepreciationAccountCode} · {c.depreciationExpenseAccountCode}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      ) : <div className="empty">{categories.isPending ? t("common.loading") : t("assets.noCategories")}</div>}
+
+      <Dialog open={editing !== null} title={current ? current.name : t("assets.newCategory")} onClose={() => setEditing(null)}
+        footer={<><button type="submit" form="category" disabled={save.isPending}>{t("common.save")}</button>
+          <button className="secondary" onClick={() => setEditing(null)}>{t("common.cancel")}</button></>}>
+        <form id="category" className="dialog-form" onSubmit={onSubmit} key={current?.id ?? "new"}>
+          <label>{t("acc.code")}<input name="code" defaultValue={current?.code} required /></label>
+          <label>{t("fields.name")}<input name="name" defaultValue={current?.name} required /></label>
+          <label>{t("assets.method")}
+            <select value={method} onChange={(e) => setMethod(e.target.value)}>{METHODS.map((m) => <option key={m} value={m}>{t(`assets.methods.${m}`)}</option>)}</select>
+          </label>
+          {method === "StraightLine"
+            ? <label>{t("assets.lifeMonths")}<input type="number" name="usefulLifeMonths" min="1" defaultValue={current?.usefulLifeMonths ?? 60} required /></label>
+            : <label>{t("assets.ratePercent")}<input type="number" name="decliningRatePercent" step="0.01" min="0.01" max="100" defaultValue={current?.decliningRatePercent ?? 20} required /></label>}
+          <label>{t("assets.taxClass")}
+            <select name="taxClass" defaultValue={current?.taxClass ?? "OtherBusinessAssets"}>{TAX_CLASSES.map((c) => <option key={c} value={c}>{t(`assets.taxClasses.${c}`)}</option>)}</select>
+          </label>
+          <label>{t("assets.assetAccount")}<input name="assetAccountCode" defaultValue={current?.assetAccountCode ?? "1500"} /></label>
+          <label>{t("assets.accumulatedAccount")}<input name="accumulatedDepreciationAccountCode" defaultValue={current?.accumulatedDepreciationAccountCode ?? "1590"} /></label>
+          <label>{t("assets.expenseAccount")}<input name="depreciationExpenseAccountCode" defaultValue={current?.depreciationExpenseAccountCode ?? "6600"} /></label>
+          {save.isError && <MessageStrip tone="negative">{save.error.message}</MessageStrip>}
+        </form>
+      </Dialog>
+    </ListReport>
+  );
+}
+
+/** Monthly depreciation: preview a month, post it (months in order), and cancel the latest. */
+export function Depreciation() {
+  const { t, i18n } = useTranslation();
+  const { me, company } = useSession();
+  const queryClient = useQueryClient();
+  const [month, setMonth] = useState(todayIso());
+  const [cancelling, setCancelling] = useState<DepreciationRunDto | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const runs = useQuery({
+    queryKey: ["depreciation", company?.id],
+    queryFn: () => api<DepreciationRunDto[]>(`/api/assets/depreciation?companyId=${company!.id}`),
+    enabled: !!company,
+  });
+  const preview = useQuery({
+    queryKey: ["depreciation", "preview", company?.id, month],
+    queryFn: () => api<DepreciationRunDto>(`/api/assets/depreciation/preview?companyId=${company!.id}&date=${month}`),
+    enabled: !!company && !!month,
+  });
+  const refresh = () => { for (const k of ["depreciation", "assets", "asset", "trial-balance", "journals"]) void queryClient.invalidateQueries({ queryKey: [k] }); };
+  const postRun = useMutation({
+    mutationFn: () => post<DepreciationRunDto>("/api/assets/depreciation", { companyId: company!.id, date: month }),
+    onSuccess: (r) => { setNotice(t("assets.runPosted", { label: r.label, total: formatMoney(r.total), number: r.number })); refresh(); },
+  });
+  const cancel = useMutation({
+    mutationFn: (reason: string) => post<DepreciationRunDto>(`/api/assets/depreciation/${cancelling!.id}/cancel`, { reason }),
+    onSuccess: (r) => { setCancelling(null); setNotice(t("assets.runCancelled", { label: r.label })); refresh(); },
+  });
+  if (!company) return <p>{t("common.noCompany")}</p>;
+  const am = i18n.language === "am";
+  const latest = runs.data?.find((r) => r.status === "Posted");
+  const canPost = can(me, "assets.depreciation.post");
+  const p = preview.data;
+
+  return (
+    <DynamicPage
+      title={t("nav.depreciation")}
+      subtitle={company.name}
+      header={
+        <FilterBar>
+          <FilterField label={t("assets.monthOf")}><input type="date" value={month} onChange={(e) => setMonth(e.target.value)} /></FilterField>
+        </FilterBar>
+      }
+    >
+      {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
+      {postRun.isError && <MessageStrip tone="negative">{postRun.error.message}</MessageStrip>}
+      {latest && <MessageStrip tone="information">{t("assets.postedUpTo", { label: latest.label })}</MessageStrip>}
+      <section className="table-card">
+        <div className="table-toolbar">
+          <strong>{p ? t("assets.previewTitle", { label: p.label }) : t("common.loading")}</strong>
+          <span className="muted">{p && t("assets.previewTotal", { count: p.lines.length, total: formatMoney(p.total) })}</span>
+          {canPost && <button onClick={() => postRun.mutate()} disabled={postRun.isPending || !p?.lines.length}>{t("assets.post")}</button>}
+        </div>
+        {p?.lines.length ? (
+          <table className="table responsive">
+            <thead><tr><th>{t("fields.number")}</th><th>{t("assets.description")}</th><th>{t("assets.accounts")}</th><th className="num">{t("assets.charge")}</th></tr></thead>
+            <tbody>{p.lines.map((l) => (
+              <tr key={l.assetId}>
+                <td><Link to="/assets/$id" params={{ id: l.assetId }} className="mono">{l.assetNumber}</Link></td><td>{l.description}</td>
+                <td className="mono small">{l.expenseAccountCode} / {l.accumulatedAccountCode}</td><td className="num">{formatMoney(l.amount)}</td>
+              </tr>
+            ))}</tbody>
+            <tfoot><tr><td colSpan={3}>{t("common.total")}</td><td className="num strong">{formatMoney(p.total)}</td></tr></tfoot>
+          </table>
+        ) : <div className="empty">{preview.isPending ? t("common.loading") : t("assets.nothingDue")}</div>}
+      </section>
+
+      <section className="table-card">
+        <div className="table-toolbar"><strong>{t("assets.runs")}</strong></div>
+        {runs.data?.length ? (
+          <table className="table responsive">
+            <thead><tr><th>{t("fields.number")}</th><th>{t("fields.period")}</th><th className="num">{t("assets.assetsCount")}</th><th className="num">{t("common.total")}</th>
+              <th>{t("assets.postedBy")}</th><th>{t("fields.status")}</th><th /></tr></thead>
+            <tbody>{runs.data.map((r) => (
+              <tr key={r.id} className={r.status === "Cancelled" ? "muted" : ""}>
+                <td className="mono">{r.number}</td><td>{r.label}</td><td className="num">{r.lines.length}</td><td className="num">{formatMoney(r.total)}</td>
+                <td>{r.postedBy} · {r.postedAt && formatDate(r.postedAt.slice(0, 10), me.calendar, am)}</td>
+                <td><ObjectStatus tone={r.status === "Posted" ? "positive" : "negative"}>{t(`assets.runStates.${r.status}`)}{r.cancelReason ? ` · ${r.cancelReason}` : ""}</ObjectStatus></td>
+                <td>{canPost && r.id === latest?.id && <button className="secondary" onClick={() => setCancelling(r)}>{t("common.cancel")}</button>}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        ) : <div className="empty">{t("common.empty")}</div>}
+      </section>
+      <p className="muted small">{t("assets.runHint")}</p>
+
+      <Dialog open={!!cancelling} title={cancelling ? t("assets.cancelRun", { label: cancelling.label }) : ""} onClose={() => setCancelling(null)}
+        footer={<><button type="submit" form="cancel-run" disabled={cancel.isPending}>{t("common.cancel")}</button>
+          <button className="secondary" onClick={() => setCancelling(null)}>{t("common.close")}</button></>}>
+        <form id="cancel-run" className="dialog-form" onSubmit={(e) => { e.preventDefault(); cancel.mutate(String(new FormData(e.currentTarget).get("reason") ?? "")); }}>
+          <label>{t("periods.reason")}<input name="reason" required /></label>
+          {cancel.isError && <MessageStrip tone="negative">{cancel.error.message}</MessageStrip>}
+        </form>
+      </Dialog>
+    </DynamicPage>
+  );
+}

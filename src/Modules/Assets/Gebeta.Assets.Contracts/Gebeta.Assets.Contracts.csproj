@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Gebeta.Assets.Contracts</RootNamespace>
+    <Description>Assets' public contract: DTOs, permission names and the journals it asks Accounting to post. No dependencies.</Description>
+  </PropertyGroup>
+</Project>

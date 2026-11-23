@@ -77,7 +77,8 @@ Source: `customized_forcommon` (and `cash_management`) on the Sugar bench, Novem
 ### → Assets
 | Doctype | Status |
 |---|---|
-| asset_borrowing, asset_disposal, disposal_method, sub_asset | ☐ |
+| asset_disposal, disposal_method, sub_asset | ☑ Assets: register with parent assets, disposal by sale, scrap, donation or write-off with the gain or loss (step 81) |
+| asset_borrowing | ☐ |
 | collateral_type | ☐ |
 
 ### → Projects

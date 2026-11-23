@@ -1,0 +1,50 @@
+namespace Gebeta.Assets.Contracts;
+
+public static class AssetsPermissions
+{
+    public const string Read = "assets.assets.read";
+
+    /// <summary>Keep categories, register, submit and cancel assets.</summary>
+    public const string Manage = "assets.assets.manage";
+
+    /// <summary>Post and cancel depreciation runs, and dispose of assets (both post to the general ledger).</summary>
+    public const string Post = "assets.depreciation.post";
+
+    public static IReadOnlyList<string> All { get; } = [Read, Manage, Post];
+}
+
+/// <param name="Method">StraightLine or DecliningBalance.</param>
+/// <param name="TaxClass">BuildingsAndStructures, Intangible, ComputersAndSoftware, OtherBusinessAssets or NotDepreciable.</param>
+public sealed record AssetCategoryDto(Guid Id, Guid CompanyId, string Code, string Name, string Method, int UsefulLifeMonths, decimal? DecliningRatePercent, string TaxClass,
+    string AssetAccountCode, string AccumulatedDepreciationAccountCode, string DepreciationExpenseAccountCode);
+
+/// <summary>A month of an asset's depreciation, posted or still to come.</summary>
+public sealed record DepreciationScheduleRow(string Label, DateOnly End, decimal Amount, decimal AccumulatedAfter, decimal BookValueAfter, bool Posted);
+
+/// <param name="State">Draft, InUse, FullyDepreciated, Disposed or Cancelled.</param>
+/// <param name="Schedule">Posted months (from the runs) followed by the months to come; only on a single asset.</param>
+public sealed record AssetDto(Guid Id, string? Number, Guid CompanyId, string Description, Guid CategoryId, string CategoryName, DateOnly AvailableForUse, string? TagNumber,
+    string? Location, string? Custodian, Guid? ParentAssetId, string? ParentAssetNumber, string? PurchaseReference, decimal Cost, decimal ResidualValue, string Method,
+    int UsefulLifeMonths, decimal? DecliningRatePercent, DateOnly DepreciationStart, decimal OpeningAccumulatedDepreciation, decimal AccumulatedDepreciation,
+    decimal BookValue, DateOnly? DepreciatedUpTo, string Status, string State, DateOnly? DisposedOn, string? DisposalMethod, decimal? DisposalProceeds,
+    string? DisposalReason, IReadOnlyList<DepreciationScheduleRow>? Schedule = null);
+
+public sealed record DepreciationLineDto(Guid AssetId, string AssetNumber, string Description, decimal Amount, string ExpenseAccountCode, string AccumulatedAccountCode);
+
+/// <param name="Status">Posted, Cancelled or Preview.</param>
+public sealed record DepreciationRunDto(Guid? Id, string? Number, Guid CompanyId, string Label, DateOnly Start, DateOnly End, string Status, decimal Total,
+    IReadOnlyList<DepreciationLineDto> Lines, string? CancelReason, DateTimeOffset? PostedAt, string? PostedBy);
+
+/// <summary>The register by category: cost, accumulated depreciation and book value of the assets in use on a date.</summary>
+public sealed record AssetRegisterRow(Guid CategoryId, string CategoryName, string TaxClass, int Count, decimal Cost, decimal AccumulatedDepreciation, decimal BookValue);
+
+public sealed record AssetRegisterDto(DateOnly AsOf, IReadOnlyList<AssetRegisterRow> Rows, decimal Cost, decimal AccumulatedDepreciation, decimal BookValue);
+
+public sealed record AssetJournalLine(string AccountCode, decimal Debit, decimal Credit);
+
+/// <summary>A depreciation run or an asset disposal to post in the general ledger. Accounting posts it when installed (once per source).</summary>
+public sealed record AssetJournalRequested(Guid SourceId, string SourceNumber, Guid CompanyId, DateOnly PostingDate, string Remark, IReadOnlyList<AssetJournalLine> Lines,
+    DateTimeOffset OccurredAt);
+
+/// <summary>A depreciation run was cancelled: Accounting reverses its journal.</summary>
+public sealed record AssetJournalCancelled(Guid SourceId, DateTimeOffset OccurredAt);

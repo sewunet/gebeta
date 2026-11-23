@@ -85,6 +85,7 @@ public static class EthiopianChartOfAccounts
         new("1350", "Work in Progress", RootType.Asset, false, "1000"),
         new(EmployeeAdvances, "Employee Advances", RootType.Asset, false, "1000"),
         new("1500", "Property, Plant and Equipment", RootType.Asset, false, "1000"),
+        new("1590", "Accumulated Depreciation", RootType.Asset, false, "1000"),
         new("2000", "Liabilities", RootType.Liability, true, null),
         new("2100", "Accounts Payable", RootType.Liability, false, "2000"),
         new(StockReceivedNotBilled, "Stock Received But Not Billed", RootType.Liability, false, "2000"),
@@ -103,6 +104,7 @@ public static class EthiopianChartOfAccounts
         new("4100", "Sales", RootType.Income, false, "4000"),
         new("4200", "Other Income", RootType.Income, false, "4000"),
         new(InterestIncome, "Interest Income", RootType.Income, false, "4000"),
+        new("4250", "Gain on Disposal of Assets", RootType.Income, false, "4000"),
         new("5000", "Cost of Sales", RootType.Expense, false, null),
         new("5100", "Stock Adjustment", RootType.Expense, false, null),
         new("5200", "Manufacturing Overhead Absorbed", RootType.Expense, false, null),
@@ -115,7 +117,9 @@ public static class EthiopianChartOfAccounts
         new("6300", "Utilities", RootType.Expense, false, "6000"),
         new("6500", "Repairs and Maintenance", RootType.Expense, false, "6000"),
         new(BankCharges, "Bank Charges", RootType.Expense, false, "6000"),
+        new("6600", "Depreciation", RootType.Expense, false, "6000"),
         new("6900", "Other Expenses", RootType.Expense, false, "6000"),
+        new("6950", "Loss on Disposal of Assets", RootType.Expense, false, "6000"),
     ];
 }
 
@@ -151,6 +155,9 @@ public enum JournalSource
 
     /// <summary>A month's VAT closing (output VAT set off against input VAT) or its payment to the Ministry of Revenue; the source is the VAT closing.</summary>
     VatClosing,
+
+    /// <summary>A month's depreciation or an asset disposal, requested by Assets.</summary>
+    Assets,
 }
 
 /// <summary>

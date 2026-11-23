@@ -74,7 +74,10 @@
     "downtime": "የማቆሚያ ጊዜ",
     "paymentProposal": "የሚከፈሉ ክፍያዎች",
     "vatClosing": "የተ.እ.ታ መዝጊያ",
-    "materialRequests": "የዕቃ ጥያቄዎች"
+    "materialRequests": "የዕቃ ጥያቄዎች",
+    "assets": "ቋሚ ንብረቶች",
+    "depreciation": "የእርጅና ቅናሽ",
+    "assetCategories": "የንብረት ምድቦች"
   },
   "common": {
     "company": "ኩባንያ",
@@ -613,7 +616,10 @@
     "downtime": "ብልሽቶች፣ የጥገና ጊዜና ዝግጁነት በማሽን",
     "paymentProposal": "በመክፈያ ቀን የሚጠቆሙ የአቅራቢ ክፍያዎች",
     "vatClosing": "ወርሃዊ የተ.እ.ታ ሪፖርት፦ የሚከፈል ወይም ወደሚቀጥለው ወር የሚተላለፍ ተቀናሽ",
-    "materialRequests": "የመጋዘንና የግዢ ጥያቄዎች ከማጽደቅ ጋር"
+    "materialRequests": "የመጋዘንና የግዢ ጥያቄዎች ከማጽደቅ ጋር",
+    "assets": "የንብረት መዝገብ፦ ዋጋ፣ የእርጅና ቅናሽና የመዝገብ ዋጋ",
+    "depreciation": "የየወሩን የእርጅና ቅናሽ በሂሳብ መዝገብ መመዝገብ",
+    "assetCategories": "ለእያንዳንዱ የንብረት ዓይነት ሂሳቦች፣ የአገልግሎት ዘመንና የግብር ምድብ"
   },
   "ui": {
     "search": "ፈልግ",
@@ -1756,5 +1762,95 @@
     "paidNotice": "የ{{label}} ተ.እ.ታ ተከፍሏል፦ {{amount}} ({{number}})።",
     "cancelledNotice": "የ{{label}} ተ.እ.ታ መዝጊያ ተሰርዟል።",
     "hint": "አሃዞቹ ከሂሳብ መዝገቡ (የሚከፈል ተ.እ.ታ 2300፣ የግዢ ተ.እ.ታ 1250) የተወሰዱ ናቸው፤ ስለዚህ በጉምሩክ ለገቢ ዕቃዎች የተከፈለ ተ.እ.ታ በግዢ ተ.እ.ታ ሲመዘገብ ይቆጠራል። የቀጣዩ ወር የሽያጭ ተ.እ.ታ ትክክል እንዲሆን ተ.እ.ታን እዚህ ይክፈሉ እንጂ በተለየ ጆርናል አይደለም። ተቀናሹ ወደሚቀጥለው ወር ይተላለፋል፤ ተመላሽ ገና አልተሰራም።"
+  },
+  "assets": {
+    "searchHint": "ቁጥር፣ መለያ፣ መግለጫ፣ ቦታ",
+    "held": "በእጅ ያሉ",
+    "description": "መግለጫ",
+    "category": "ምድብ",
+    "availableForUse": "ከ... ጀምሮ በአገልግሎት ላይ",
+    "cost": "ዋጋ",
+    "accumulated": "የተጠራቀመ የእርጅና ቅናሽ",
+    "bookValue": "የመዝገብ ዋጋ",
+    "registerTotals": "በእጅ ያሉ ንብረቶች፦ ዋጋ {{cost}}፣ የተጠራቀመ የእርጅና ቅናሽ {{depreciation}}፣ የመዝገብ ዋጋ {{book}}።",
+    "new": "አዲስ ንብረት",
+    "putInUse": "ወደ አገልግሎት አስገባ",
+    "noCategories": "እስካሁን የንብረት ምድብ የለም፤ መጀመሪያ ያክሉ።",
+    "purchaseHint": "ንብረት መመዝገብ ምንም የሂሳብ ምዝገባ አያደርግም፦ ዋጋው በአቅራቢው ደረሰኝ (መስመሩን በ1500 ወይም በምድቡ የንብረት ሂሳብ ይመዝግቡ) ወይም በሽግግር ወቅት በመነሻ ሂሳቦች ይመዘገባል።",
+    "tagNumber": "የመለያ ቁጥር",
+    "location": "ቦታ",
+    "custodian": "ኃላፊ",
+    "parent": "የ... አካል (ዋና ንብረት)",
+    "purchaseReference": "የግዢ ማጣቀሻ",
+    "depreciation": "የእርጅና ቅናሽ",
+    "residualValue": "ቀሪ ዋጋ",
+    "method": "ዘዴ",
+    "lifeMonths": "የአገልግሎት ዘመን (በወር)",
+    "ratePercent": "ዓመታዊ መጠን (%)",
+    "depreciationStart": "የእርጅና ቅናሽ ከ",
+    "openingAccumulated": "ከቀድሞው ሥርዓት የመጣ የእርጅና ቅናሽ",
+    "openingHint": "በሽግግር ወቅት የቀድሞው ሥርዓት ያሰላውን የእርጅና ቅናሽ ያስገቡ፤ ቀሪው በቀሩት የአገልግሎት ወሮች ይከፋፈላል። የእርጅና ቅናሽ የሚጀምረው በተሰጠው ቀን (ወይም በአገልግሎት መጀመሪያ ቀን) ወር ነው።",
+    "depreciatedUpTo": "የእርጅና ቅናሽ እስከ",
+    "dispose": "አስወግድ",
+    "disposedOn": "በ{{date}} ተወግዷል ({{method}})፣ የተገኘ ገቢ {{proceeds}}",
+    "schedule": "የእርጅና ቅናሽ ሠንጠረዥ",
+    "charge": "የእርጅና ቅናሽ",
+    "posted": "ተመዝግቧል",
+    "toCome": "የሚመጣ",
+    "noSchedule": "የሚቀነስ የለም።",
+    "months": "ወራት",
+    "disposeHint": "የመዝገብ ዋጋ {{book}}። መጀመሪያ እስከ ቀዳሚው ወር የእርጅና ቅናሽ ይመዝግቡ። ጆርናሉ ዋጋውንና የተጠራቀመውን የእርጅና ቅናሽ ያጠፋል፤ ከገቢው ጋር ያለው ልዩነት ትርፍ (4250) ወይም ኪሳራ (6950) ነው።",
+    "disposalMethod": "እንዴት",
+    "proceeds": "የተገኘ ገቢ",
+    "proceedsAccount": "የገባበት ሂሳብ",
+    "taxClass": "የገቢ ግብር ምድብ",
+    "accounts": "ሂሳቦች",
+    "newCategory": "አዲስ የንብረት ምድብ",
+    "assetAccount": "የንብረት ሂሳብ",
+    "accumulatedAccount": "የተጠራቀመ የእርጅና ቅናሽ ሂሳብ",
+    "expenseAccount": "የእርጅና ቅናሽ ወጪ ሂሳብ",
+    "taxHint": "የገቢ ግብር የእርጅና ቅናሽ (አዋጅ 979/2008)፦ ሕንፃዎች 5%፣ የማይዳሰሱ ንብረቶች 10% በቀጥታ መስመር፤ ኮምፒውተሮችና ሶፍትዌር 25%፣ ሌሎች የንግድ ንብረቶች 20% በተጠቃለለ ቀሪ ዋጋ። ምድቡ ለግብር የእርጅና ቅናሽ ሪፖርት ይያዛል፤ መጠኖቹ ከግብር አማካሪ ጋር መረጋገጥ አለባቸው።",
+    "monthOf": "በወሩ ውስጥ ያለ ቀን",
+    "previewTitle": "የ{{label}} የእርጅና ቅናሽ",
+    "previewTotal": "{{count}} ንብረቶች፣ {{total}}",
+    "post": "የእርጅና ቅናሽ መዝግብ",
+    "nothingDue": "በዚህ ወር የእርጅና ቅናሽ ያለበት ንብረት የለም።",
+    "runs": "የተመዘገቡ ወራት",
+    "assetsCount": "ንብረቶች",
+    "postedBy": "የመዘገበው",
+    "runPosted": "የ{{label}} የእርጅና ቅናሽ ተመዝግቧል፦ {{total}} ({{number}})።",
+    "runCancelled": "የ{{label}} የእርጅና ቅናሽ ተሰርዟል።",
+    "postedUpTo": "የእርጅና ቅናሽ እስከ {{label}} ተመዝግቧል።",
+    "cancelRun": "የ{{label}} የእርጅና ቅናሽ ሰርዝ",
+    "runHint": "ወሮች በቅደም ተከተል ይመዘገባሉ (በኢትዮጵያ በጀት ዓመት ለሚሠሩ ኩባንያዎች የኢትዮጵያ ወር፤ ጳጉሜ ከነሐሴ ጋር ነው)። እያንዳንዱ ወር አንድ ጆርናል ይመዘግባል፦ የእርጅና ቅናሽ ወጪ በተጠራቀመ የእርጅና ቅናሽ ላይ። መሰረዝ የሚቻለው የመጨረሻውን ወር ብቻ ነው፤ ጆርናሉ ይቀለበሳል። ወሩን ከመዝጋትዎ በፊት የእርጅና ቅናሽ ይመዝግቡ።",
+    "states": {
+      "Draft": "ረቂቅ",
+      "InUse": "በአገልግሎት ላይ",
+      "FullyDepreciated": "ሙሉ በሙሉ የተቀነሰ",
+      "Disposed": "የተወገደ",
+      "Cancelled": "የተሰረዘ"
+    },
+    "methods": {
+      "StraightLine": "ቀጥታ መስመር",
+      "DecliningBalance": "እየቀነሰ የሚሄድ ቀሪ ዋጋ"
+    },
+    "taxClasses": {
+      "BuildingsAndStructures": "ሕንፃዎችና መዋቅሮች (5%)",
+      "Intangible": "የማይዳሰሱ ንብረቶች (10%)",
+      "ComputersAndSoftware": "ኮምፒውተሮችና ሶፍትዌር (25%)",
+      "OtherBusinessAssets": "ሌሎች የንግድ ንብረቶች (20%)",
+      "NotDepreciable": "የማይቀነስ (መሬት)"
+    },
+    "disposalMethods": {
+      "Sale": "ሽያጭ",
+      "Scrap": "ቁርጥራጭ",
+      "Donation": "ስጦታ",
+      "WriteOff": "ከመዝገብ የተሰረዘ"
+    },
+    "runStates": {
+      "Posted": "ተመዝግቧል",
+      "Cancelled": "ተሰርዟል",
+      "Preview": "ቅድመ እይታ"
+    }
   }
 }

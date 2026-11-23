@@ -74,7 +74,10 @@
     "downtime": "Downtime",
     "paymentProposal": "Payments due",
     "vatClosing": "VAT closing",
-    "materialRequests": "Material requests"
+    "materialRequests": "Material requests",
+    "assets": "Fixed assets",
+    "depreciation": "Depreciation",
+    "assetCategories": "Asset categories"
   },
   "common": {
     "company": "Company",
@@ -613,7 +616,10 @@
     "downtime": "Breakdowns, MTTR, MTBF and availability per machine",
     "paymentProposal": "Suggested supplier payments by due date",
     "vatClosing": "Monthly VAT return: payable or credit carried forward",
-    "materialRequests": "Store and purchase requisitions with approval"
+    "materialRequests": "Store and purchase requisitions with approval",
+    "assets": "Asset register: cost, depreciation and book value",
+    "depreciation": "Post each month's depreciation to the ledger",
+    "assetCategories": "Accounts, useful life and tax class per kind of asset"
   },
   "ui": {
     "search": "Search",
@@ -1756,5 +1762,95 @@
     "paidNotice": "VAT for {{label}} paid: {{amount}} ({{number}}).",
     "cancelledNotice": "VAT closing of {{label}} cancelled.",
     "hint": "Figures come from the ledger (VAT payable 2300, input VAT 1250), so VAT paid at customs on imports counts when posted to input VAT. Pay the VAT here, not by a separate journal, so the next month's output VAT stays right. Credit is carried forward; refunds are not handled."
+  },
+  "assets": {
+    "searchHint": "Number, tag, description, location",
+    "held": "Held",
+    "description": "Description",
+    "category": "Category",
+    "availableForUse": "In use from",
+    "cost": "Cost",
+    "accumulated": "Accumulated depreciation",
+    "bookValue": "Book value",
+    "registerTotals": "Assets held: cost {{cost}}, accumulated depreciation {{depreciation}}, book value {{book}}.",
+    "new": "New asset",
+    "putInUse": "Put in use",
+    "noCategories": "No asset category yet; add one first.",
+    "purchaseHint": "Registering an asset posts nothing: its cost reaches the asset account through the supplier's invoice (post the line to 1500 or the category's asset account), or through the opening balances at cut-over.",
+    "tagNumber": "Tag number",
+    "location": "Location",
+    "custodian": "Custodian",
+    "parent": "Part of (parent asset)",
+    "purchaseReference": "Purchase reference",
+    "depreciation": "Depreciation",
+    "residualValue": "Residual value",
+    "method": "Method",
+    "lifeMonths": "Useful life (months)",
+    "ratePercent": "Yearly rate (%)",
+    "depreciationStart": "Depreciation from",
+    "openingAccumulated": "Depreciation brought in",
+    "openingHint": "At cut-over, enter the depreciation the old system charged; the rest is spread over the months left of the life. Depreciation starts in the month of the date given (or the in-use date).",
+    "depreciatedUpTo": "Depreciated up to",
+    "dispose": "Dispose of",
+    "disposedOn": "Disposed of on {{date}} ({{method}}), proceeds {{proceeds}}",
+    "schedule": "Depreciation schedule",
+    "charge": "Depreciation",
+    "posted": "Posted",
+    "toCome": "To come",
+    "noSchedule": "Nothing to depreciate.",
+    "months": "months",
+    "disposeHint": "Book value {{book}}. Post depreciation up to the month before first. The journal clears the cost and the accumulated depreciation; the difference from the proceeds is a gain (4250) or a loss (6950).",
+    "disposalMethod": "How",
+    "proceeds": "Proceeds",
+    "proceedsAccount": "Received in (account)",
+    "taxClass": "Income tax class",
+    "accounts": "Accounts",
+    "newCategory": "New asset category",
+    "assetAccount": "Asset account",
+    "accumulatedAccount": "Accumulated depreciation account",
+    "expenseAccount": "Depreciation expense account",
+    "taxHint": "Income tax depreciation (Proclamation 979/2016): buildings 5%, intangibles 10% straight line; computers and software 25%, other business assets 20% on the pooled written-down value. The class is kept for the tax depreciation report; rates to be verified with a tax adviser.",
+    "monthOf": "A date in the month",
+    "previewTitle": "Depreciation for {{label}}",
+    "previewTotal": "{{count}} assets, {{total}}",
+    "post": "Post depreciation",
+    "nothingDue": "No asset has depreciation due for this month.",
+    "runs": "Months posted",
+    "assetsCount": "Assets",
+    "postedBy": "Posted by",
+    "runPosted": "Depreciation for {{label}} posted: {{total}} ({{number}}).",
+    "runCancelled": "Depreciation for {{label}} cancelled.",
+    "postedUpTo": "Depreciation is posted up to {{label}}.",
+    "cancelRun": "Cancel depreciation for {{label}}",
+    "runHint": "Months are posted in order (an Ethiopian month for companies on the Ethiopian fiscal year; Pagume goes with Nehase). Each month posts one journal: depreciation expense against accumulated depreciation. Only the latest month can be cancelled; its journal is reversed. Post depreciation before closing the month.",
+    "states": {
+      "Draft": "Draft",
+      "InUse": "In use",
+      "FullyDepreciated": "Fully depreciated",
+      "Disposed": "Disposed of",
+      "Cancelled": "Cancelled"
+    },
+    "methods": {
+      "StraightLine": "Straight line",
+      "DecliningBalance": "Declining balance"
+    },
+    "taxClasses": {
+      "BuildingsAndStructures": "Buildings and structures (5%)",
+      "Intangible": "Intangible assets (10%)",
+      "ComputersAndSoftware": "Computers and software (25%)",
+      "OtherBusinessAssets": "Other business assets (20%)",
+      "NotDepreciable": "Not depreciated (land)"
+    },
+    "disposalMethods": {
+      "Sale": "Sale",
+      "Scrap": "Scrapped",
+      "Donation": "Donated",
+      "WriteOff": "Written off"
+    },
+    "runStates": {
+      "Posted": "Posted",
+      "Cancelled": "Cancelled",
+      "Preview": "Preview"
+    }
   }
 }

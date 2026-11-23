@@ -142,6 +142,8 @@ public sealed class AccountingModule : IErpModule
         services.AddIntegrationEventConsumer<Gebeta.Stock.Contracts.StockEntryCancelled, StockEntryCancelledConsumer, AccountingDbContext>(Id);
         services.AddIntegrationEventConsumer<Gebeta.Stock.Contracts.StockJournalAdjusted, StockJournalAdjustedConsumer, AccountingDbContext>(Id);
         services.AddIntegrationEventConsumer<Gebeta.Manufacturing.Contracts.ManufacturingJournalRequested, ManufacturingJournalRequestedConsumer, AccountingDbContext>(Id);
+        services.AddIntegrationEventConsumer<Gebeta.Assets.Contracts.AssetJournalRequested, AssetJournalRequestedConsumer, AccountingDbContext>(Id);
+        services.AddIntegrationEventConsumer<Gebeta.Assets.Contracts.AssetJournalCancelled, AssetJournalCancelledConsumer, AccountingDbContext>(Id);
 
         services.AddScoped<JournalHandler>();
         services.AddScoped<IQueryHandler<ListAccountsQuery, IReadOnlyList<AccountDto>>>(sp => sp.GetRequiredService<JournalHandler>());

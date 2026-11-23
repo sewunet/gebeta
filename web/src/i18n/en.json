@@ -1761,7 +1761,8 @@
     "closedCredit": "VAT for {{label}} closed: {{amount}} credit carried forward.",
     "paidNotice": "VAT for {{label}} paid: {{amount}} ({{number}}).",
     "cancelledNotice": "VAT closing of {{label}} cancelled.",
-    "hint": "Figures come from the ledger (VAT payable 2300, input VAT 1250), so VAT paid at customs on imports counts when posted to input VAT. Pay the VAT here, not by a separate journal, so the next month's output VAT stays right. Credit is carried forward; refunds are not handled."
+    "hint": "Figures come from the ledger (VAT payable 2300, input VAT 1250), so VAT paid at customs on imports counts when posted to input VAT. Pay the VAT here, not by a separate journal, so the next month's output VAT stays right. Credit is carried forward; refunds are not handled.",
+    "how": "How it works"
   },
   "assets": {
     "searchHint": "Number, tag, description, location",

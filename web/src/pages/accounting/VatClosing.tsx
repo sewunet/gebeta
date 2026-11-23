@@ -133,9 +133,9 @@ export function VatClosing() {
               </tbody>
             </table>
           ) : <div className="empty">{closings.isPending ? t("common.loading") : t("vatClose.none")}</div> },
+          { id: "how", title: t("vatClose.how"), content: <p className="muted small">{t("vatClose.hint")}</p> },
         ]}
       />
-      <p className="muted small">{t("vatClose.hint")}</p>
 
       <Dialog open={dialog === "close"} title={t("vatClose.closeMonth")} onClose={() => setDialog(null)} footer={footer("close-vat", close.isPending || !p, t("periods.close"))}>
         <form id="close-vat" className="dialog-form" onSubmit={(e) => { e.preventDefault(); close.mutate(); }}>
@@ -144,7 +144,7 @@ export function VatClosing() {
           {preview.isError && <MessageStrip tone="negative">{preview.error.message}</MessageStrip>}
           {p && (
             <table className="table inner"><tbody>
-              <tr><td className="strong">{p.label}</td><td className="num muted">{date(p.start)} – {date(p.end)}</td></tr>
+              <tr><td colSpan={2}><span className="strong">{p.label}</span><div className="muted small">{date(p.start)} – {date(p.end)}</div></td></tr>
               <tr><td>{t("vatClose.output")}</td><td className="num">{formatMoney(p.outputVat)}</td></tr>
               <tr><td>{t("vatClose.input")}</td><td className="num">{formatMoney(p.inputVat)}</td></tr>
               {p.inputVat !== p.invoiceInputVat && <tr><td className="muted small" colSpan={2}>{t("vatClose.byJournal", { amount: formatMoney(p.inputVat - p.invoiceInputVat) })}</td></tr>}

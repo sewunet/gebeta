@@ -27,6 +27,16 @@ public static class HrEndpoints
         hr.MapPut("/per-diem-grades/{id:guid}", async (Guid id, GradeInput body, ICommandHandler<UpdateGradeCommand, PerDiemGradeDto> h, CancellationToken ct) =>
                 (await h.Handle(new UpdateGradeCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
             .WithName("UpdatePerDiemGrade").RequirePermission(HrPermissions.GradesManage);
+        hr.MapGet("/expense-categories", async (Guid companyId, IQueryHandler<ListExpenseCategoriesQuery, IReadOnlyList<ExpenseCategoryDto>> h, CancellationToken ct) =>
+                (await h.Handle(new ListExpenseCategoriesQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListExpenseCategories").RequirePermission(HrPermissions.ClaimsRead);
+        hr.MapPost("/expense-categories", async (CreateExpenseCategoryCommand command, ICommandHandler<CreateExpenseCategoryCommand, ExpenseCategoryDto> h, CancellationToken ct) =>
+                (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
+            .WithName("CreateExpenseCategory").RequirePermission(HrPermissions.GradesManage);
+        hr.MapPut("/expense-categories/{id:guid}", async (Guid id, ExpenseCategoryBody body, ICommandHandler<UpdateExpenseCategoryCommand, ExpenseCategoryDto> h,
+                CancellationToken ct) =>
+                (await h.Handle(new UpdateExpenseCategoryCommand(id, body.Name, body.AccountCode, body.IsActive), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateExpenseCategory").RequirePermission(HrPermissions.GradesManage);
         hr.MapGet("/employee-grades", async (Guid companyId, IQueryHandler<ListEmployeeGradesQuery, IReadOnlyList<EmployeeGradeDto>> h, CancellationToken ct) =>
                 (await h.Handle(new ListEmployeeGradesQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
             .WithName("ListEmployeeGrades").RequirePermission(HrPermissions.ClaimsRead);
@@ -53,7 +63,7 @@ public static class HrEndpoints
                 (await h.Handle(new RejectClaimCommand(id, body.Reason ?? string.Empty), ct).ConfigureAwait(false)).ToHttp())
             .WithName("RejectClaim").RequirePermission(HrPermissions.ClaimsApprove);
         hr.MapPost("/claims/{id:guid}/pay", async (Guid id, PayClaimBody body, ICommandHandler<PayClaimCommand, PerDiemClaimDto> h, CancellationToken ct) =>
-                (await h.Handle(new PayClaimCommand(id, body.Date, body.FromAccountCode, body.Reference, body.AdvanceId), ct).ConfigureAwait(false)).ToHttp())
+                (await h.Handle(new PayClaimCommand(id, body.Date, body.FromAccountCode, body.Reference, body.AdvanceId, body.WithSalary), ct).ConfigureAwait(false)).ToHttp())
             .WithName("PayClaim").RequirePermission(HrPermissions.ClaimsPay);
         hr.MapPost("/claims/{id:guid}/cancel", async (Guid id, ICommandHandler<ClaimActionCommand, PerDiemClaimDto> h, CancellationToken ct) =>
                 (await h.Handle(new ClaimActionCommand(id, "cancel"), ct).ConfigureAwait(false)).ToHttp())
@@ -494,7 +504,9 @@ public sealed record EmployeeGradeBody(Guid GradeId);
 
 public sealed record RejectClaimBody(string? Reason);
 
-public sealed record PayClaimBody(DateOnly Date, string? FromAccountCode, string? Reference, Guid? AdvanceId = null);
+public sealed record PayClaimBody(DateOnly Date, string? FromAccountCode, string? Reference, Guid? AdvanceId = null, bool WithSalary = false);
+
+public sealed record ExpenseCategoryBody(string Name, string AccountCode, bool IsActive = true);
 
 public sealed record ReturnCashBody(DateOnly Date, decimal Amount, string? ToAccountCode, string? Reference);
 

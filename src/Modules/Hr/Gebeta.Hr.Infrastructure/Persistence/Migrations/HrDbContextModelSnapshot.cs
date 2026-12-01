@@ -2163,6 +2163,60 @@ namespace Gebeta.Hr.Infrastructure.Persistence.Migrations
                     b.ToTable("employee_per_diem_grade", "hr");
                 });
 
+            modelBuilder.Entity("Gebeta.Hr.Domain.Travel.ExpenseCategory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AccountCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("account_code");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("created_by");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("modified_by");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_expense_category");
+
+                    b.HasIndex("CompanyId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_expense_category_company_id_name");
+
+                    b.ToTable("expense_category", "hr");
+                });
+
             modelBuilder.Entity("Gebeta.Hr.Domain.Travel.PerDiemClaim", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2203,10 +2257,30 @@ namespace Gebeta.Hr.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(140)")
                         .HasColumnName("approved_by");
 
+                    b.Property<string>("Basis")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("basis");
+
                     b.Property<decimal?>("BedLimitPerNight")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("bed_limit_per_night");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<decimal?>("CategoryLimit")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("category_limit");
+
+                    b.Property<string>("CategoryName")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("category_name");
 
                     b.Property<Guid>("CompanyId")
                         .HasColumnType("uuid")
@@ -2229,6 +2303,10 @@ namespace Gebeta.Hr.Infrastructure.Persistence.Migrations
                     b.Property<int>("Days")
                         .HasColumnType("integer")
                         .HasColumnName("days");
+
+                    b.Property<TimeOnly?>("DepartureTime")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("departure_time");
 
                     b.Property<string>("Destination")
                         .HasMaxLength(140)
@@ -2323,6 +2401,10 @@ namespace Gebeta.Hr.Infrastructure.Persistence.Migrations
                         .HasColumnType("date")
                         .HasColumnName("paid_on");
 
+                    b.Property<bool>("PaidWithSalary")
+                        .HasColumnType("boolean")
+                        .HasColumnName("paid_with_salary");
+
                     b.Property<Guid?>("PaymentId")
                         .HasColumnType("uuid")
                         .HasColumnName("payment_id");
@@ -2352,6 +2434,20 @@ namespace Gebeta.Hr.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(300)")
                         .HasColumnName("reject_reason");
 
+                    b.Property<TimeOnly?>("ReturnTime")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("return_time");
+
+                    b.Property<decimal?>("SalaryBase")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("salary_base");
+
+                    b.Property<decimal?>("SalaryPercent")
+                        .HasPrecision(7, 2)
+                        .HasColumnType("numeric(7,2)")
+                        .HasColumnName("salary_percent");
+
                     b.Property<DateOnly?>("ToDate")
                         .HasColumnType("date")
                         .HasColumnName("to_date");
@@ -2366,6 +2462,11 @@ namespace Gebeta.Hr.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
+
+                    b.Property<string>("_lines")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("lines");
 
                     b.HasKey("Id")
                         .HasName("pk_per_diem_claim");
@@ -2389,6 +2490,12 @@ namespace Gebeta.Hr.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<string>("Basis")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("basis");
 
                     b.Property<decimal?>("BedLimitPerNight")
                         .HasPrecision(18, 2)
@@ -2419,6 +2526,10 @@ namespace Gebeta.Hr.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("daily_rate");
 
+                    b.Property<TimeOnly?>("DepartureAfter")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("departure_after");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean")
                         .HasColumnName("is_active");
@@ -2442,6 +2553,25 @@ namespace Gebeta.Hr.Infrastructure.Persistence.Migrations
                         .HasMaxLength(140)
                         .HasColumnType("character varying(140)")
                         .HasColumnName("name");
+
+                    b.Property<TimeOnly?>("ReturnBefore")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("return_before");
+
+                    b.Property<decimal?>("SalaryPercent")
+                        .HasPrecision(7, 2)
+                        .HasColumnType("numeric(7,2)")
+                        .HasColumnName("salary_percent");
+
+                    b.Property<string>("_categoryLimits")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("category_limits");
+
+                    b.Property<string>("_components")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("components");
 
                     b.HasKey("Id")
                         .HasName("pk_per_diem_grade");

@@ -75,8 +75,19 @@ public sealed record LeaveApproved(Guid LeaveId, Guid CompanyId, Guid EmployeeId
 public sealed record MyLeaveDto(IReadOnlyList<LeaveBalanceDto> Balances, IReadOnlyList<LeaveApplicationDto> Applications);
 
 
+/// <param name="TripRule">None, Breakfast or Dinner.</param>
+public sealed record PerDiemComponentDto(string Name, decimal SharePercent, string TripRule);
+
+public sealed record CategoryLimitDto(Guid CategoryId, decimal MonthlyLimit);
+
+/// <param name="Basis">FixedRate or SalaryPercent.</param>
 public sealed record PerDiemGradeDto(Guid Id, Guid CompanyId, string Code, string Name, decimal DailyRate, decimal? BedLimitPerNight, decimal? MonthlyExpenseLimit,
-    bool IsActive);
+    bool IsActive, string Basis, decimal? SalaryPercent, IReadOnlyList<PerDiemComponentDto> Components, TimeOnly? DepartureAfter, TimeOnly? ReturnBefore,
+    IReadOnlyList<CategoryLimitDto> CategoryLimits);
+
+public sealed record ExpenseCategoryDto(Guid Id, Guid CompanyId, string Name, string AccountCode, bool IsActive);
+
+public sealed record PerDiemLineDto(string Name, decimal SharePercent, decimal Rate, int Days, int ProvidedFree, int TripRuleOff, decimal Amount);
 
 public sealed record EmployeeGradeDto(Guid EmployeeId, Guid GradeId, string GradeCode);
 
@@ -87,7 +98,9 @@ public sealed record PerDiemClaimDto(Guid Id, string? Number, Guid CompanyId, st
     string Purpose, string? Destination, DateOnly? FromDate, DateOnly? ToDate, int Days, int Nights, decimal DailyRate, decimal PerDiemAmount, decimal HotelReceipts,
     decimal? BedLimitPerNight, decimal HotelRefund, decimal ExpenseAmount, decimal? MonthlyLimit, decimal? UsedThisMonth, string AccountCode, decimal Total,
     string Status, string State, string? ApprovedBy, DateTimeOffset? ApprovedAt, string? RejectReason, DateOnly? PaidOn, string? PaidFromAccountCode,
-    string? PaymentReference, Guid? AdvanceId = null, string? AdvanceNumber = null, decimal FromAdvance = 0m);
+    string? PaymentReference, Guid? AdvanceId = null, string? AdvanceNumber = null, decimal FromAdvance = 0m, string Basis = "FixedRate", decimal? SalaryBase = null,
+    decimal? SalaryPercent = null, TimeOnly? DepartureTime = null, TimeOnly? ReturnTime = null, IReadOnlyList<PerDiemLineDto>? Lines = null, Guid? CategoryId = null,
+    string? CategoryName = null, decimal? CategoryLimit = null, decimal? UsedInCategory = null, bool PaidWithSalary = false);
 
 public sealed record AdvanceSettlementDto(Guid Id, DateOnly Date, string Kind, decimal Amount, string? Reference, Guid? SourceId, string? AccountCode);
 

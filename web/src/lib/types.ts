@@ -265,7 +265,16 @@ export type AssetDto = {
   accumulatedDepreciation: number; bookValue: number; depreciatedUpTo?: string; status: string; state: "Draft" | "InUse" | "FullyDepreciated" | "Disposed" | "Cancelled";
   disposedOn?: string; disposalMethod?: string; disposalProceeds?: number; disposalReason?: string; schedule?: DepreciationScheduleRow[]; onLoanId?: string;
 };
-export type PerDiemGradeDto = { id: string; companyId: string; code: string; name: string; dailyRate: number; bedLimitPerNight?: number | null; monthlyExpenseLimit?: number | null; isActive: boolean };
+export type TripRule = "None" | "Breakfast" | "Dinner";
+export type PerDiemComponentDto = { name: string; sharePercent: number; tripRule: TripRule };
+export type CategoryLimitDto = { categoryId: string; monthlyLimit: number };
+export type PerDiemGradeDto = {
+  id: string; companyId: string; code: string; name: string; dailyRate: number; bedLimitPerNight?: number | null; monthlyExpenseLimit?: number | null; isActive: boolean;
+  basis: "FixedRate" | "SalaryPercent"; salaryPercent?: number | null; components: PerDiemComponentDto[]; departureAfter?: string | null; returnBefore?: string | null;
+  categoryLimits: CategoryLimitDto[];
+};
+export type ExpenseCategoryDto = { id: string; companyId: string; name: string; accountCode: string; isActive: boolean };
+export type PerDiemLineDto = { name: string; sharePercent: number; rate: number; days: number; providedFree: number; tripRuleOff: number; amount: number };
 export type EmployeeGradeDto = { employeeId: string; gradeId: string; gradeCode: string };
 export type PerDiemClaimDto = {
   id: string; number?: string; companyId: string; kind: "PerDiem" | "Expense"; employeeId: string; employeeName: string; gradeCode: string; date: string; purpose: string;
@@ -273,6 +282,9 @@ export type PerDiemClaimDto = {
   bedLimitPerNight?: number | null; hotelRefund: number; expenseAmount: number; monthlyLimit?: number | null; usedThisMonth?: number | null; accountCode: string; total: number;
   status: string; state: "Draft" | "Pending" | "Approved" | "Rejected" | "Paid" | "Cancelled"; approvedBy?: string; approvedAt?: string; rejectReason?: string;
   paidOn?: string; paidFromAccountCode?: string; paymentReference?: string; advanceId?: string; advanceNumber?: string; fromAdvance?: number;
+  basis?: "FixedRate" | "SalaryPercent"; salaryBase?: number | null; salaryPercent?: number | null; departureTime?: string | null; returnTime?: string | null;
+  lines?: PerDiemLineDto[] | null; categoryId?: string | null; categoryName?: string | null; categoryLimit?: number | null; usedInCategory?: number | null;
+  paidWithSalary?: boolean;
 };
 export type AdvanceSettlementDto = { id: string; date: string; kind: "Claim" | "CashReturned" | "Salary"; amount: number; reference?: string; sourceId?: string; accountCode?: string };
 export type EmployeeAdvanceDto = {

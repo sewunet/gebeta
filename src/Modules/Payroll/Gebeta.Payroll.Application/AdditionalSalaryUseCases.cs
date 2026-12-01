@@ -167,6 +167,32 @@ public sealed class AdditionalSalaryHandler(
 /// Final pay asked for by another module (<see cref="FinalPayRequested"/>): one submitted additional salary per amount, for the employee's slip of that month.
 /// A request that cannot be recorded fails the message, which is retried and then dead-lettered for a person to see.
 /// </summary>
+/// <summary>An amount another module pays with salary (<see cref="SalaryEarningRequested"/>) as a submitted additional salary of the month.</summary>
+public sealed class SalaryEarningRequestedConsumer(IAdditionalSalaryRepository documents, IAdditionalPayRepository entries, IEmployeeDirectory employees,
+    IPayrollNumbers numbers, IPayrollUnitOfWork unitOfWork, TimeProvider clock) : IIntegrationEventConsumer<SalaryEarningRequested>
+{
+    public async Task HandleAsync(SalaryEarningRequested request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var employee = await employees.GetAsync(request.EmployeeId, cancellationToken).ConfigureAwait(false)
+            ?? throw new DomainException("payroll.earning_employee", $"Employee {request.EmployeeId} of {request.SourceNumber} was not found.");
+        if (request.Amount <= 0m)
+        {
+            return;
+        }
+
+        var document = AdditionalSalary.Create(request.CompanyId, request.PayrollDate, request.Component, request.Abbreviation, ComponentType.Earning, request.IsTaxable,
+            [new AdditionalSalaryLine(employee.Id, employee.Number, employee.FullName, request.Amount, request.SourceNumber)], request.Remark ?? request.SourceNumber);
+        document.AssignName(await numbers.NextAsync(request.CompanyId, AdditionalSalary.Source, AdditionalSalaryHandler.DefaultPattern, request.PayrollDate, cancellationToken)
+            .ConfigureAwait(false));
+        document.CreatedAt = clock.GetUtcNow();
+        document.CreatedBy = "hr";
+        documents.Add(document);
+        entries.Add(document.SubmitWithEntries());
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+}
+
 public sealed class FinalPayRequestedConsumer(IAdditionalSalaryRepository documents, IAdditionalPayRepository entries, IEmployeeDirectory employees,
     IPayrollNumbers numbers, IPayrollUnitOfWork unitOfWork, TimeProvider clock) : IIntegrationEventConsumer<FinalPayRequested>
 {

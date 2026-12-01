@@ -16,8 +16,24 @@
 > submit → approve or reject (with a reason) → pay from a cash or bank account: with Accounting installed the payment
 > posts Dr 6700 Travel and Per Diem (per diem) or the claim's expense account (6900 by default) / Cr that account
 > (`HrJournalRequested`); cancelling a paid claim reverses it. Permissions `hr.claims.read|create|approve|pay` and
-> `hr.grades.manage`; the Accountant role reads and pays. Not yet: per diem as a percentage of salary, payment with
-> salary, employees claiming for themselves in self-service, and separate expense categories.
+> `hr.grades.manage`; the Accountant role reads and pays.
+>
+> **Components, trip rules, salary percentage, categories, payment with salary** (step 119, replaces `per_diem_component`,
+> `per_diem_breakdown`, `employee_grade_per_diem_component`, `per_diem_expense_category`, `per_diem_default_account` and
+> `employee_grade_expense_limit`). A grade's daily per diem is a fixed amount or a **percentage of a day's salary** (the
+> monthly base in Payroll ÷ 30 on the trip's first day, through `IPayScale`; refused without a salary); the claim keeps
+> the salary and percentage it used. A grade may split the daily amount into **components** (breakfast, lunch, dinner,
+> incidentals) whose shares add up to 100%: each is paid for the trip's days less the days it was **provided free**
+> (meals by the host, entered on the claim) and less a day its **trip rule** takes off: leaving after the grade's
+> "departure after" time, no Breakfast component on the first day; back before its "return before" time, no Dinner
+> component on the last day. Without components the daily amount is paid whole, as before. **Expense categories**
+> (`/api/hr/expense-categories`: fuel, taxi, stationery) each book to their own account (unless the claim names
+> another), and a grade can limit each per Ethiopian month on top of its overall monthly limit. An approved claim can
+> be **paid with salary** (`pay` with `withSalary`): HR publishes `SalaryEarningRequested` and Payroll adds a submitted,
+> non-taxable additional salary for that payroll month (Per Diem `PD`, or Expense Refund `EXR`; tax **verify**,
+> docs/ethiopia.md); no cash or bank journal is posted, the slip pays it. Such a claim cannot be cancelled in HR (a slip
+> may already have paid it); it is corrected in Payroll. Not yet: employees claiming for themselves in self-service, an
+> advance requested on the claim itself (advances are their own documents), and several receipts on one expense claim.
 >
 > **Employee advances** (step 87, replaces `employee_advance_clearance` and the advance auto-repayment dates):
 > `/api/hr/advances` (`ADV-<FY>-#####`): requested with a purpose, amount and a date to account for it by; submitted,

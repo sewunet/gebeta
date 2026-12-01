@@ -67,6 +67,19 @@ public class PerDiemClaimTests(GebetaApiFactory factory)
                 await inner.ServiceProvider.GetRequiredService<SalaryDeductionRequestedConsumer>().HandleAsync(e, Ct);
                 await transaction.CommitAsync(Ct);
             }
+            else if (message.ClrType.Contains(nameof(SalaryEarningRequested), StringComparison.Ordinal))
+            {
+                var e = JsonSerializer.Deserialize<SalaryEarningRequested>(message.Payload, MessagingModel.Json)!;
+                if (e.CompanyId != companyId)
+                {
+                    continue;
+                }
+
+                var payroll = inner.ServiceProvider.GetRequiredService<IPayrollUnitOfWork>();
+                await using var transaction = await payroll.BeginTransactionAsync(Ct);
+                await inner.ServiceProvider.GetRequiredService<SalaryEarningRequestedConsumer>().HandleAsync(e, Ct);
+                await transaction.CommitAsync(Ct);
+            }
             else if (message.ClrType.Contains(nameof(HrJournalCancelled), StringComparison.Ordinal))
             {
                 var e = JsonSerializer.Deserialize<HrJournalCancelled>(message.Payload, MessagingModel.Json)!;
@@ -319,5 +332,75 @@ public class PerDiemClaimTests(GebetaApiFactory factory)
         await OkAsync<PaymentDto>(await admin.PostAsync(U($"/api/accounting/payments/{payment.Id}/cancel"), null, Ct));
         await DeliverToHrAsync();
         Assert.Equal(3_500m, (await admin.GetFromJsonAsync<EmployeeAdvanceDto>(U($"/api/hr/advances/{advance.Id}"), Ct))!.Outstanding);
+    }
+
+    [Fact]
+    public async Task Meals_provided_free_trip_rules_salary_percent_categories_and_payment_with_salary()
+    {
+        using var admin = factory.ClientFor(GebetaApiFactory.AdminUser);
+        var company = await admin.NewCompanyAsync("Per Diem Rules PLC", Ct);
+        var id = company.Id;
+        var employee = await OkAsync<EmployeeDto>(await admin.PostAsJsonAsync(U("/api/core/employees"),
+            new { companyId = id, firstName = "Selam", fatherName = "Girma", gender = "Female", dateOfJoining = "2024-01-01" }, Ct));
+        var structure = await OkAsync<SalaryStructureDto>(await admin.PostAsJsonAsync(U("/api/payroll/structures"), new { companyId = id, name = "Staff" }, Ct));
+        (await admin.PostAsJsonAsync(U("/api/payroll/assignments"), new { employeeId = employee.Id, structureId = structure.Id, @base = 15_000m, fromDate = "2024-01-01" }, Ct))
+            .EnsureSuccessStatusCode();
+
+        var fuel = await OkAsync<ExpenseCategoryDto>(await admin.PostAsJsonAsync(U("/api/hr/expense-categories"), new { companyId = id, name = "Fuel", accountCode = "6610" }, Ct));
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync(U("/api/hr/expense-categories"), new { companyId = id, name = "fuel", accountCode = "6610" }, Ct)).StatusCode);
+
+        // 40% of a day's salary, split into meals; leaving after noon no breakfast, back before 18:00 no dinner; fuel up to 1,000 a month.
+        var meals = new[]
+        {
+            new { name = "Breakfast", sharePercent = 20m, tripRule = "Breakfast" }, new { name = "Lunch", sharePercent = 35m, tripRule = "None" },
+            new { name = "Dinner", sharePercent = 35m, tripRule = "Dinner" }, new { name = "Incidentals", sharePercent = 10m, tripRule = "None" },
+        };
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync(U("/api/hr/per-diem-grades"), new
+        {
+            companyId = id, grade = new { code = "S", name = "Staff", dailyRate = 0m, basis = "SalaryPercent", salaryPercent = 40m, components = meals.Take(2) },
+        }, Ct)).StatusCode); // shares of 55%
+        var grade = await OkAsync<PerDiemGradeDto>(await admin.PostAsJsonAsync(U("/api/hr/per-diem-grades"), new
+        {
+            companyId = id,
+            grade = new
+            {
+                code = "S", name = "Staff", dailyRate = 0m, monthlyExpenseLimit = 3_000m, basis = "SalaryPercent", salaryPercent = 40m, components = meals,
+                departureAfter = "12:00", returnBefore = "18:00", categoryLimits = new[] { new { categoryId = fuel.Id, monthlyLimit = 1_000m } },
+            },
+        }, Ct));
+        Assert.Equal(("SalaryPercent", 4, 1), (grade.Basis, grade.Components.Count, grade.CategoryLimits.Count));
+        await OkAsync<EmployeeGradeDto>(await admin.PutAsJsonAsync(U($"/api/hr/employees/{employee.Id}/per-diem-grade"), new { gradeId = grade.Id }, Ct));
+
+        // Three days at 15,000 ÷ 30 × 40% = 200 a day; left at 14:00, back at 16:00, lunch provided on two days.
+        var trip = await OkAsync<PerDiemClaimDto>(await admin.PostAsJsonAsync(U("/api/hr/claims"), new
+        {
+            employeeId = employee.Id, kind = "PerDiem", date = "2026-11-19", purpose = "Training", destination = "Adama", fromDate = "2026-11-16", toDate = "2026-11-18",
+            departureTime = "14:00", returnTime = "16:00", providedFree = new Dictionary<string, int> { ["Lunch"] = 2 },
+        }, Ct));
+        Assert.Equal((200m, 15_000m, 350m), (trip.DailyRate, trip.SalaryBase, trip.PerDiemAmount)); // 80 + 70 + 140 + 60
+        Assert.Equal([("Breakfast", 80m), ("Lunch", 70m), ("Dinner", 140m), ("Incidentals", 60m)], trip.Lines!.Select(l => (l.Name, l.Amount)));
+
+        // Fuel: 800, then 300 more is over the category's 1,000.
+        var first = await OkAsync<PerDiemClaimDto>(await admin.PostAsJsonAsync(U("/api/hr/claims"),
+            new { employeeId = employee.Id, kind = "Expense", date = "2026-11-17", purpose = "Fuel", amount = 800m, categoryId = fuel.Id }, Ct));
+        Assert.Equal(("6610", "Fuel"), (first.AccountCode, first.CategoryName));
+        var over = await admin.PostAsJsonAsync(U("/api/hr/claims"),
+            new { employeeId = employee.Id, kind = "Expense", date = "2026-11-18", purpose = "Fuel", amount = 300m, categoryId = fuel.Id }, Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, over.StatusCode);
+        Assert.Contains("for Fuel", await over.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+
+        // Paid with November's salary: a non-taxable Per Diem earning on the month's slip; it cannot be cancelled in HR afterwards.
+        foreach (var action in new[] { "submit", "approve" })
+        {
+            trip = await OkAsync<PerDiemClaimDto>(await admin.PostAsync(U($"/api/hr/claims/{trip.Id}/{action}"), null, Ct));
+        }
+
+        trip = await OkAsync<PerDiemClaimDto>(await admin.PostAsJsonAsync(U($"/api/hr/claims/{trip.Id}/pay"), new { date = "2026-11-30", withSalary = true }, Ct));
+        Assert.Equal(("Paid", true), (trip.State, trip.PaidWithSalary));
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsync(U($"/api/hr/claims/{trip.Id}/cancel"), null, Ct)).StatusCode);
+        await DeliverJournalsAsync(id);
+        var pay = Assert.Single(await admin.GetFromJsonAsync<List<AdditionalSalaryDto>>(U($"/api/payroll/additional-salaries?companyId={id}&from=2026-11-01&to=2026-11-30"), Ct)
+            ?? []);
+        Assert.Equal(("Per Diem", false, "Submitted", 350m), (pay.Component, pay.IsTaxable, pay.Status, pay.Total));
     }
 }

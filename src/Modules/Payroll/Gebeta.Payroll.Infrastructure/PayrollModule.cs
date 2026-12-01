@@ -59,6 +59,7 @@ public sealed class PayrollModule : IErpModule
         services.AddIntegrationEventConsumer<EmployeeCostCenterChanged, EmployeeCostCenterChangedConsumer, PayrollDbContext>(Id);
         context.Capabilities.Provide<IPayScale, PayrollPayScale>(); // the salary scale for HR's promotions // HR advances not accounted for
         services.AddIntegrationEventConsumer<FinalPayRequested, FinalPayRequestedConsumer, PayrollDbContext>(Id); // HR separations: severance and leave pay
+        services.AddIntegrationEventConsumer<SalaryEarningRequested, SalaryEarningRequestedConsumer, PayrollDbContext>(Id); // HR claims paid with salary
 
         // Payment days: HR provides them from attendance when installed; otherwise joining/leaving dates.
         context.Capabilities.UseWithFallback<IPaymentDaysProvider, NoAttendanceData>()

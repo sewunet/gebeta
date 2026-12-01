@@ -368,6 +368,13 @@ public sealed record FinalPayItem(string Component, string Abbreviation, decimal
 public sealed record FinalPayRequested(Guid SourceId, string SourceNumber, Guid CompanyId, Guid EmployeeId, DateOnly PayrollDate, IReadOnlyList<FinalPayItem> Items,
     DateTimeOffset OccurredAt);
 
+/// <summary>
+/// An amount another module pays with an employee's salary (HR: a per diem or expense claim paid with salary): Payroll adds it as a submitted additional
+/// salary for the payroll month containing <paramref name="PayrollDate"/>, under <paramref name="Component"/>.
+/// </summary>
+public sealed record SalaryEarningRequested(Guid SourceId, string SourceNumber, Guid CompanyId, Guid EmployeeId, DateOnly PayrollDate, string Component,
+    string Abbreviation, decimal Amount, bool IsTaxable, string? Remark, DateTimeOffset OccurredAt);
+
 /// <summary>A grade of the salary scale as other modules see it: its steps' monthly salaries, step 1 first.</summary>
 public sealed record PayGradeInfo(Guid Id, string Code, string Name, int Rank, IReadOnlyList<decimal> Steps);
 

@@ -2089,7 +2089,23 @@
     "paid": "Paid",
     "paidFrom": "Paid from",
     "cash": "Cash on hand",
-    "bank": "Bank"
+    "bank": "Bank",
+    "departure": "Departure time",
+    "return": "Return time",
+    "providedFree": "Days provided free",
+    "category": "Category",
+    "dailyFromSalary": "Daily rate from salary",
+    "salaryRate": "{{percent}}% of {{salary}} ÷ 30 = {{daily}}",
+    "times": "Departure → return",
+    "component": "Component",
+    "rate": "Rate",
+    "days": "Days",
+    "free": "Free",
+    "ruleOff": "Trip rule",
+    "payWithSalary": "Pay with salary",
+    "payrollMonth": "Paid with the slips of",
+    "withSalary": "with salary",
+    "withSalaryHint": "Payroll adds the total to this month's slip as a non-taxable earning (Per Diem, or Expense Refund). Once paid this way, the claim is corrected in Payroll, not cancelled here."
   },
   "grades": {
     "hint": "Each employee is on a per diem grade: the daily rate for days away on duty, the most refunded for a hotel night, and the most they may claim in expenses in an Ethiopian month.",
@@ -2101,7 +2117,42 @@
     "inactive": "Inactive",
     "employees": "Employees and their grades",
     "grade": "Grade",
-    "new": "New per diem grade"
+    "new": "New per diem grade",
+    "basis": "Daily per diem",
+    "bases": {
+      "FixedRate": "A fixed amount a day",
+      "SalaryPercent": "A percentage of a day's salary"
+    },
+    "salaryPercent": "Percentage of a day's salary",
+    "salaryPercentHint": "A day's salary is the monthly base salary in Payroll ÷ 30, on the trip's first day.",
+    "percentOfSalary": "{{percent}}% of a day's salary",
+    "departureAfter": "No breakfast when leaving after",
+    "returnBefore": "No dinner when back before",
+    "tripRulesHint": "Trip rules apply to the components marked Breakfast or Dinner: not paid on the first day when the trip leaves after this time, or on the last day when it is back before it.",
+    "noBreakfast": "no breakfast leaving after {{time}}",
+    "noDinner": "no dinner back before {{time}}",
+    "components": "Components",
+    "share": "Share %",
+    "tripRule": "Trip rule",
+    "tripRules": {
+      "None": "None",
+      "Breakfast": "Breakfast",
+      "Dinner": "Dinner"
+    },
+    "mealsTemplate": "Breakfast, lunch, dinner, incidentals",
+    "meals": {
+      "breakfast": "Breakfast",
+      "lunch": "Lunch",
+      "dinner": "Dinner",
+      "incidentals": "Incidentals"
+    },
+    "shareTotal": "The shares add up to {{total}}%; they must add up to 100%.",
+    "componentsHint": "Optional. Each component is a share of the daily per diem; a component provided free (meals by the host) is not paid for those days. Without components the daily amount is paid whole.",
+    "categoryLimits": "Monthly limit per expense category",
+    "categories": "Expense categories",
+    "newCategory": "New expense category",
+    "categoryExample": "e.g. Fuel, Taxi, Stationery",
+    "categoriesHint": "Optional. Categories book expenses to their own account and can be limited per grade."
   },
   "advances": {
     "fromAdvance": "Out of advance",

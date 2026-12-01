@@ -144,6 +144,9 @@ public sealed class HrModule : IErpModule
         services.AddScoped<ICommandHandler<RecordOpeningLeaveCommand, LeaveBalanceDto>>(sp => sp.GetRequiredService<LeaveHandler>());
         services.AddScoped<PerDiemHandler>();
         services.AddScoped<ICommandHandler<CreateGradeCommand, PerDiemGradeDto>>(sp => sp.GetRequiredService<PerDiemHandler>());
+        services.AddScoped<ICommandHandler<CreateExpenseCategoryCommand, ExpenseCategoryDto>>(sp => sp.GetRequiredService<PerDiemHandler>());
+        services.AddScoped<ICommandHandler<UpdateExpenseCategoryCommand, ExpenseCategoryDto>>(sp => sp.GetRequiredService<PerDiemHandler>());
+        services.AddScoped<IQueryHandler<ListExpenseCategoriesQuery, IReadOnlyList<ExpenseCategoryDto>>>(sp => sp.GetRequiredService<PerDiemHandler>());
         services.AddScoped<ICommandHandler<UpdateGradeCommand, PerDiemGradeDto>>(sp => sp.GetRequiredService<PerDiemHandler>());
         services.AddScoped<IQueryHandler<ListGradesQuery, IReadOnlyList<PerDiemGradeDto>>>(sp => sp.GetRequiredService<PerDiemHandler>());
         services.AddScoped<ICommandHandler<SetEmployeeGradeCommand, EmployeeGradeDto>>(sp => sp.GetRequiredService<PerDiemHandler>());

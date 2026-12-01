@@ -157,6 +157,10 @@ per employee or pasted from a spreadsheet (employee number and amount).
   correct the amount in a later month.
 - `additional_pay.source_id` is a plain reference shared by every document that gives entries.
   Back payments link their entries through `back_payment_id`.
+- Other modules add submitted additional salaries by event: HR's final pay (`FinalPayRequested`),
+  and per diem and expense claims paid with salary (`SalaryEarningRequested`, step 119: non-taxable
+  Per Diem `PD` or Expense Refund `EXR`, the claim number on the line). Correct these here; HR
+  cannot cancel a claim once Payroll has it.
 
 ## Comparison with last month
 

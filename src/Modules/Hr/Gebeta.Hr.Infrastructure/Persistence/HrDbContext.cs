@@ -32,6 +32,7 @@ public sealed class HrDbContext(DbContextOptions<HrDbContext> options, TimeProvi
     public DbSet<PerDiemGrade> PerDiemGrades => Set<PerDiemGrade>();
     public DbSet<EmployeePerDiemGrade> EmployeeGrades => Set<EmployeePerDiemGrade>();
     public DbSet<PerDiemClaim> Claims => Set<PerDiemClaim>();
+    public DbSet<ExpenseCategory> ExpenseCategories => Set<ExpenseCategory>();
     public DbSet<EmployeeAdvance> Advances => Set<EmployeeAdvance>();
     public DbSet<ClearanceTemplate> ClearanceTemplates => Set<ClearanceTemplate>();
     public DbSet<Separation> Separations => Set<Separation>();
@@ -183,9 +184,32 @@ internal sealed class PerDiemGradeConfiguration : IEntityTypeConfiguration<PerDi
         builder.Property(g => g.DailyRate).HasPrecision(18, 2);
         builder.Property(g => g.BedLimitPerNight).HasPrecision(18, 2);
         builder.Property(g => g.MonthlyExpenseLimit).HasPrecision(18, 2);
+        builder.Property(g => g.Basis).HasConversion<string>().HasMaxLength(20);
+        builder.Property(g => g.SalaryPercent).HasPrecision(7, 2);
+        builder.Property<List<PerDiemComponent>>("_components").HasColumnName("components").IsJsonList();
+        builder.Property<List<CategoryLimit>>("_categoryLimits").HasColumnName("category_limits").IsJsonList();
+        builder.Ignore(g => g.Components);
+        builder.Ignore(g => g.CategoryLimits);
+        builder.Ignore(g => g.Rules);
         builder.Property(g => g.CreatedBy).HasMaxLength(140);
         builder.Property(g => g.ModifiedBy).HasMaxLength(140);
         builder.Ignore(g => g.DomainEvents);
+    }
+}
+
+internal sealed class ExpenseCategoryConfiguration : IEntityTypeConfiguration<ExpenseCategory>
+{
+    public void Configure(EntityTypeBuilder<ExpenseCategory> builder)
+    {
+        builder.ToTable("expense_category");
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.Id).ValueGeneratedNever();
+        builder.HasIndex(c => new { c.CompanyId, c.Name }).IsUnique();
+        builder.Property(c => c.Name).HasMaxLength(80).IsRequired();
+        builder.Property(c => c.AccountCode).HasMaxLength(20).IsRequired();
+        builder.Property(c => c.CreatedBy).HasMaxLength(140);
+        builder.Property(c => c.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(c => c.DomainEvents);
     }
 }
 
@@ -229,9 +253,14 @@ internal sealed class PerDiemClaimConfiguration : IEntityTypeConfiguration<PerDi
         builder.Property(c => c.RejectReason).HasMaxLength(300);
         builder.Property(c => c.AdvanceNumber).HasMaxLength(60);
         builder.HasIndex(c => c.AdvanceId).HasFilter("advance_id IS NOT NULL");
+        builder.Property(c => c.Basis).HasConversion<string>().HasMaxLength(20);
+        builder.Property(c => c.SalaryPercent).HasPrecision(7, 2);
+        builder.Property(c => c.CategoryName).HasMaxLength(80);
+        builder.Property<List<PerDiemLine>>("_lines").HasColumnName("lines").IsJsonList();
+        builder.Ignore(c => c.Lines);
         foreach (var money in new[] { nameof(PerDiemClaim.FromAdvance), nameof(PerDiemClaim.DailyRate), nameof(PerDiemClaim.PerDiemAmount), nameof(PerDiemClaim.HotelReceipts),
                      nameof(PerDiemClaim.BedLimitPerNight), nameof(PerDiemClaim.HotelRefund), nameof(PerDiemClaim.ExpenseAmount), nameof(PerDiemClaim.MonthlyLimit),
-                     nameof(PerDiemClaim.Total) })
+                     nameof(PerDiemClaim.Total), nameof(PerDiemClaim.SalaryBase), nameof(PerDiemClaim.CategoryLimit) })
         {
             builder.Property(money).HasPrecision(18, 2);
         }
@@ -1019,6 +1048,14 @@ internal sealed class PerDiemRepository(HrDbContext db) : IPerDiemRepository
             .ToListAsync(cancellationToken).ConfigureAwait(false);
 
     public void Add(PerDiemClaim claim) => db.Claims.Add(claim);
+
+    public async Task<IReadOnlyList<ExpenseCategory>> ListCategoriesAsync(Guid companyId, CancellationToken cancellationToken) =>
+        await db.ExpenseCategories.Where(c => c.CompanyId == companyId).OrderBy(c => c.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public Task<ExpenseCategory?> GetCategoryAsync(Guid id, CancellationToken cancellationToken) =>
+        db.ExpenseCategories.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+
+    public void Add(ExpenseCategory category) => db.ExpenseCategories.Add(category);
 }
 
 internal sealed class HrNumbers(HrDbContext db, DocumentNumbering numbering) : ModuleDocumentNumbers(db, numbering), IHrNumbers;

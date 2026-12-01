@@ -51,7 +51,8 @@ export function formatDate(iso: string, calendar: CalendarPreference, amharic: b
   });
   if (calendar === "Gregorian") return gregorian;
   const ethiopian = formatEthiopian(iso, amharic);
-  return calendar === "Ethiopian" ? ethiopian : `${ethiopian} (${gregorian})`;
+  // The line break lets a table cell show the Gregorian date under the Ethiopian one; elsewhere it reads as a space.
+  return calendar === "Ethiopian" ? ethiopian : `${ethiopian}\n(${gregorian})`;
 }
 
 /** Ethiopian birr with santim, e.g. "ETB 13,000.00". */

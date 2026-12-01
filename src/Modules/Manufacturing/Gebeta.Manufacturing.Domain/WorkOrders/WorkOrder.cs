@@ -8,8 +8,11 @@ public sealed record WorkOrderMaterial(Guid ItemId, string ItemCode, string Item
 /// <summary>A by-product or scrap of the order, per unit made, valued at <see cref="Rate"/> (from the BOM).</summary>
 public sealed record WorkOrderOutput(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal QtyPerUnit, string Kind, decimal Rate);
 
-/// <summary>Something posted for the order: materials issued, what was made received, operating cost absorbed, or the variance on closing.</summary>
-public sealed record WorkOrderMovement(string Kind, string Number, DateOnly Date, decimal Value, Guid? EntryId);
+/// <summary>
+/// Something posted for the order: materials issued, what was made received, operating cost absorbed, or the variance on closing. Operating cost absorbed is
+/// recorded per account it was credited to (<paramref name="AccountCode"/> null: Manufacturing Overhead Absorbed) and cost centre.
+/// </summary>
+public sealed record WorkOrderMovement(string Kind, string Number, DateOnly Date, decimal Value, Guid? EntryId, string? AccountCode = null, Guid? CostCenterId = null);
 
 /// <summary>An operation of the order: <see cref="MinutesPerUnit"/> per unit made, on a workstation with <see cref="Machines"/> machines side by side.</summary>
 public sealed record WorkOrderOperation(int Sequence, string Name, Guid WorkstationId, string WorkstationCode, int Machines, decimal MinutesPerUnit)

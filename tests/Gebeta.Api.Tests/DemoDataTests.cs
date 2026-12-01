@@ -34,6 +34,8 @@ public class DemoDataTests(GebetaApiFactory factory)
 
         var requests = await admin.GetFromJsonAsync<List<MaterialRequestDto>>(U("/api/stock/material-requests?companyId={id}&from=2026-11-01&to=2026-11-30"), Ct);
         Assert.Equal(["AwaitingApproval", "ToFulfil", "PartlyFulfilled"], requests!.Select(r => r.State));
+        var plan = Assert.Single((await admin.GetFromJsonAsync<List<SupplyPlanDto>>(U("/api/stock/supply-plans?companyId={id}"), Ct))!);
+        Assert.Equal([(6m, false), (4m, true)], plan.Lines.Select(l => (l.RequestedQty, l.OverPlan))); // bearings 6 of 12; belts 4 of 3
 
         var vat = await admin.GetFromJsonAsync<List<VatClosingDto>>(U("/api/accounting/vat-closings?companyId={id}"), Ct);
         Assert.Equal(4, vat!.Count);

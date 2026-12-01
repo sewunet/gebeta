@@ -6,7 +6,7 @@ import { api, post } from "../../lib/api";
 import { parseAmount, parseCsv, parseDate } from "../../lib/csv";
 import { formatDate, formatMoney } from "../../lib/ethiopian";
 import { formData } from "../../lib/hooks";
-import { can, type AccountDto, type BankAccountDto, type ReconciliationDto } from "../../lib/types";
+import { can, type AccountDto, type BankAccountDto, type BankUnmatchLogDto, type ReconciliationDto } from "../../lib/types";
 import { currentMonth, monthRange } from "../payroll/month";
 import { Dialog, DynamicPage, FilterBar, FilterField, MessageStrip, ObjectStatus } from "../../ui/fiori";
 import { useBankAccounts } from "../../lib/queries";
@@ -32,6 +32,8 @@ export function Banking() {
   const [mapping, setMapping] = useState<Partial<Record<Field, number>>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [booking, setBooking] = useState<string | null>(null);
+  const [unmatching, setUnmatching] = useState<string | null>(null);
+  const [showLog, setShowLog] = useState(false);
   const { start, end } = monthRange(month);
   const bankId = selected ?? accounts.data?.[0]?.id ?? null;
   const manage = can(me, "accounting.banking.manage");
@@ -58,7 +60,10 @@ export function Banking() {
     mutationFn: () => post(`/api/accounting/bank-accounts/${bankId}/match`, { statementLineId: line, glEntryIds: entries }),
     onSuccess: refresh,
   });
-  const unmatch = useMutation({ mutationFn: (lineId: string) => post(`/api/accounting/bank-accounts/${bankId}/unmatch/${lineId}`), onSuccess: refresh });
+  const unmatch = useMutation({ mutationFn: ({ lineId, reason }: { lineId: string; reason: string }) => post(`/api/accounting/bank-accounts/${bankId}/unmatch/${lineId}`, { reason }),
+    onSuccess: () => { setUnmatching(null); refresh(); void queryClient.invalidateQueries({ queryKey: ["bank-unmatch-log"] }); } });
+  const log = useQuery({ queryKey: ["bank-unmatch-log", bankId], queryFn: () => api<BankUnmatchLogDto[]>(`/api/accounting/bank-accounts/${bankId}/unmatch-log`),
+    enabled: !!bankId && showLog });
   const chartAccounts = useQuery({
     queryKey: ["accounts", company?.id],
     queryFn: () => api<AccountDto[]>(`/api/accounting/accounts?companyId=${company!.id}`),
@@ -93,7 +98,7 @@ export function Banking() {
   const lineAmount = r?.statementLines.find((l) => l.id === line)?.amount ?? 0;
   const entriesAmount = (r?.bookEntries ?? []).filter((e) => entries.includes(e.glEntryId)).reduce((a, e) => a + e.amount, 0);
   const balanced = !!line && entries.length > 0 && Math.round(lineAmount * 100) === Math.round(entriesAmount * 100);
-  const error = importLines.error ?? match.error ?? unmatch.error ?? autoMatch.error ?? book.error;
+  const error = importLines.error ?? match.error ?? autoMatch.error ?? book.error;
 
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -123,6 +128,7 @@ export function Banking() {
         {bankId && <label className="button file-button">{t("bank.importCsv")}<input type="file" accept=".csv,text/csv" onChange={(e) => void onFile(e)} hidden /></label>}
         {bankId && <button className="secondary" onClick={() => autoMatch.mutate()} disabled={autoMatch.isPending || !r?.suggestions.length}>{t("bank.autoMatch", { count: r?.suggestions.length ?? 0 })}</button>}
         <button className="secondary" onClick={() => setShowForm(true)}>{t("bank.newAccount")}</button>
+        {bankId && <button className="secondary" onClick={() => setShowLog(true)}>{t("bank.unmatchLog")}</button>}
       </>}
       header={accounts.data?.length ? <>
         <FilterBar>
@@ -196,7 +202,7 @@ export function Banking() {
                         <td>{date(l.date)}</td><td>{l.description}{l.reference && <div className="mono small muted">{l.reference}</div>}</td>
                         <td className={`num ${l.amount < 0 ? "neg" : ""}`}>{formatMoney(l.amount)}</td>
                         <td className="actions">{l.matched
-                          ? <>{l.matchedVouchers.join(", ")} {manage && <button className="link-button" onClick={(e) => { e.stopPropagation(); unmatch.mutate(l.id); }}>{t("bank.unmatch")}</button>}</>
+                          ? <>{l.matchedVouchers.join(", ")} {manage && <button className="link-button" onClick={(e) => { e.stopPropagation(); unmatch.reset(); setUnmatching(l.id); }}>{t("bank.unmatch")}</button>}</>
                           : manage && <button className="link-button" onClick={(e) => { e.stopPropagation(); setBooking(booking === l.id ? null : l.id); }}>{t("bank.book")}</button>}</td>
                       </tr>,
                       booking === l.id ? (
@@ -238,6 +244,35 @@ export function Banking() {
               <p className="muted small">{t("bank.howTo")}</p>
             </>
           )}
+
+      <Dialog open={!!unmatching} title={t("bank.unmatch")} onClose={() => setUnmatching(null)}
+        footer={<><button type="submit" form="unmatch-form" disabled={unmatch.isPending}>{t("bank.unmatch")}</button>
+          <button className="secondary" onClick={() => setUnmatching(null)}>{t("common.cancel")}</button></>}>
+        <form id="unmatch-form" className="dialog-form" onSubmit={(e: FormEvent<HTMLFormElement>) => {
+          e.preventDefault(); unmatch.mutate({ lineId: unmatching!, reason: new FormData(e.currentTarget).get("reason") as string });
+        }}>
+          <p className="muted small">{t("bank.unmatchHint")}</p>
+          <label>{t("bank.unmatchReason")}<span className="required" aria-hidden>*</span><textarea name="reason" rows={2} maxLength={500} required /></label>
+          {unmatch.isError && <MessageStrip tone="negative">{unmatch.error.message}</MessageStrip>}
+        </form>
+      </Dialog>
+
+      <Dialog open={showLog} title={t("bank.unmatchLog")} onClose={() => setShowLog(false)}
+        footer={<button className="secondary" onClick={() => setShowLog(false)}>{t("common.close")}</button>}>
+        {log.data?.length ? (
+          <table className="table responsive">
+            <thead><tr><th>{t("bank.statement")}</th><th>{t("bank.vouchers")}</th><th>{t("bank.unmatchReason")}</th><th>{t("bank.undoneBy")}</th></tr></thead>
+            <tbody>{log.data.map((x) => (
+              <tr key={x.id}>
+                <td data-label={t("bank.statement")}>{date(x.statementDate)} · {x.statementDescription}<div className={`num small ${x.statementAmount < 0 ? "neg" : ""}`}>{formatMoney(x.statementAmount)}</div></td>
+                <td data-label={t("bank.vouchers")} className="mono small">{x.vouchers}{x.matchedBy && <div className="muted">{t("bank.matchedBy", { who: x.matchedBy })}</div>}</td>
+                <td data-label={t("bank.unmatchReason")}>{x.reason}</td>
+                <td data-label={t("bank.undoneBy")}>{x.unmatchedBy}<div className="muted small">{new Date(x.unmatchedAt).toLocaleString()}</div></td>
+              </tr>
+            ))}</tbody>
+          </table>
+        ) : <div className="empty">{log.isPending ? t("common.loading") : t("common.empty")}</div>}
+      </Dialog>
 
       <Dialog open={showForm} title={t("bank.newAccount")} onClose={() => setShowForm(false)}
         footer={<><button type="submit" form="bank-form" disabled={create.isPending}>{t("common.save")}</button><button className="secondary" onClick={() => setShowForm(false)}>{t("common.cancel")}</button></>}>

@@ -21,11 +21,22 @@ internal static class DemoScript
     /// <summary>Days the factory does not work in the demo: Sundays, Enkutatash and Meskel.</summary>
     private static readonly HashSet<DateOnly> Closed = [new(2026, 9, 11), new(2026, 9, 27)];
 
+    /// <summary>The twelve base employees' jobs on hiring.</summary>
+    private static readonly Dictionary<string, (string Designation, string Department)> Jobs = new()
+    {
+        ["tesfaye"] = ("General manager", "Management"), ["meron"] = ("Finance manager", "Finance"), ["dawit"] = ("Mill operator", "Flour mill"),
+        ["selam"] = ("Mill operator", "Flour mill"), ["yonas"] = ("Pasta line operator", "Pasta plant"), ["hirut"] = ("Packer", "Packing"), ["almaz"] = ("Packer", "Packing"),
+        ["abebe"] = ("Mechanic", "Mechanical maintenance"), ["bereket"] = ("Electrician", "Electrical maintenance"), ["tigist"] = ("HR officer", "Human resources"),
+        ["samuel"] = ("Sales officer", "Sales"), ["kidist"] = ("Cashier", "Sales"),
+    };
+
     /// <summary>The company's id once loaded (for checks after the load).</summary>
     public static Guid CompanyId { get; private set; }
 
-    public static async Task<string> RunAsync(Api api, TextWriter log)
+    /// <param name="volume">Also load at least 100 records of every kind (<see cref="DemoVolume"/>).</param>
+    public static async Task<string> RunAsync(Api api, TextWriter log, bool volume = false)
     {
+        var more = volume ? new DemoVolume(api, log) : null;
         var companies = await api.Get("/api/core/companies");
         if (companies.EnumerateArray().Any(c => c.Str("abbreviation") == Abbreviation))
         {
@@ -82,10 +93,13 @@ internal static class DemoScript
         var bearing = await Item("BRG-6310", "Ball bearing 6310", "pcs", group: "Spare parts");
         var belt = await Item("VBELT-B68", "V-belt B68", "pcs", group: "Spare parts");
         await Item("TRANSPORT", "Transport service", "trip", stock: false, group: "Services");
-        async Task<Guid> Warehouse(string code, string name) => (await api.Post("/api/stock/warehouses", new { companyId = id, code, name })).Id();
+        async Task<Guid> Warehouse(string code, string name, bool isTransit = false) => (await api.Post("/api/stock/warehouses", new { companyId = id, code, name, isTransit })).Id();
         var raw = await Warehouse("RAW", "Raw material store");
         var fg = await Warehouse("FG", "Finished goods store");
         var spares = await Warehouse("SPARES", "Spare parts store");
+        var addis = await Warehouse("ADDIS", "Addis Ababa sales depot (Kality)");
+        var rejects = await Warehouse("REJECTS", "Damaged and rejected goods");
+        var onTheRoad = await Warehouse("TRANSIT", "Goods on the road, Adama–Addis", isTransit: true);
         await api.Put($"/api/stock/items/{ppBag}/reorder-levels", new { levels = new[] { new { warehouseId = raw, level = 2_000m, reorderQty = 6_000m } } });
         await api.Put($"/api/stock/items/{bearing}/reorder-levels", new { levels = new[] { new { warehouseId = spares, level = 4m, reorderQty = 6m } } });
 
@@ -166,6 +180,16 @@ internal static class DemoScript
         var billWheat2 = await Bill(arsi, "2026-09-28", "AWFCU-2019-0042", poWheat2.Str("number"), (wheat, "Wheat, milling grade", 500m, 6_400m, "2150", false));
         await Pay(billWheat2, "2026-10-15", "CBE TT 7912870");
 
+        // Firewood for the boiler from a local seller without a TIN, who gives no invoice: the mill makes out a purchase voucher (PV-) she signs.
+        var localSellers = await api.Post("/api/core/parties", new { companyId = id, name = "Local sellers (no TIN)", type = "Supplier" });
+        var firewood = await Invoice(new
+        {
+            kind = "Purchase", companyId = id, partyId = localSellers.Id(), postingDate = "2026-10-20",
+            seller = new { name = "W/ro Bekelech Tadesse", idNumber = "AD/14/0567321", address = "Adama, Boku Shenen kebele 06", phone = "+251 91 245 7788" },
+            lines = new[] { new { description = "Firewood for the boiler, m³", quantity = 8m, rate = 1_050m, accountCode = "6900", isService = false } },
+        });
+        await Pay(firewood, "2026-10-20", "Cash at the gate");
+
         var poSpares = await Order(bearings, "2026-10-05", "2026-10-12",
             new { itemId = bearing, qty = 6m, rate = 6_800m, warehouseId = spares }, new { itemId = belt, qty = 10m, rate = 1_450m, warehouseId = spares });
         var sparesIn = await Receive(poSpares, bearings, "2026-10-12", spares, (bearing, 6m, 6_800m), (belt, 10m, 1_450m));
@@ -210,11 +234,20 @@ internal static class DemoScript
                 tin = $"00400010{n:D2}",
             });
             people[s.Key] = e.Id();
+            await api.Post($"/api/hr/employees/{e.Id()}/jobs", new
+            {
+                fromDate = s.Joined, designation = Jobs[s.Key].Designation, department = Jobs[s.Key].Department, location = "Adama", reason = "Hire",
+            });
             await api.Post("/api/payroll/assignments", new { employeeId = e.Id(), structureId = structure.Id(), @base = s.Base, fromDate = s.Joined });
             await api.Put($"/api/payroll/employees/{e.Id()}/profile", new
             {
                 paymentMethod = "BankTransfer", bankName = "Commercial Bank of Ethiopia", bankAccountNumber = $"10003{n:D8}", pensionNumber = $"POESSA-{n:D6}", costCenterId = s.Centre,
             });
+        }
+
+        if (more is not null)
+        {
+            await more.MastersAsync(id, structure.Id(), mill, pastaCentre, admin, salesCentre);
         }
 
         // ── Manufacturing: workstations, BOMs, maintenance departments ─────────────────────────────────────────────────────────────────────────
@@ -224,9 +257,9 @@ internal static class DemoScript
             companyId = id, code = "MILL1", name = "Roller mill line 1", machines = 1,
             components = new object[]
             {
-                new { name = "Electricity", kind = "Electricity", quantityPerHour = 180m, rate = 1.80m, unit = "kWh" },
+                new { name = "Electricity", kind = "Electricity", quantityPerHour = 180m, rate = 1.80m, unit = "kWh", accountCode = "6300", costCenterId = mill }, // credited back to Utilities
                 new { name = "Operators", kind = "Labour", quantityPerHour = 2m, rate = 75m, unit = "person" },
-                new { name = "Depreciation", kind = "Depreciation", quantityPerHour = 1m, rate = 350m },
+                new { name = "Depreciation", kind = "Depreciation", quantityPerHour = 1m, rate = 350m, accountCode = "6600", costCenterId = mill },
             },
         });
         var press = await api.Post("/api/manufacturing/workstations", new
@@ -234,7 +267,7 @@ internal static class DemoScript
             companyId = id, code = "PASTA1", name = "Pasta press and dryer", machines = 1,
             components = new object[]
             {
-                new { name = "Electricity", kind = "Electricity", quantityPerHour = 120m, rate = 1.80m, unit = "kWh" },
+                new { name = "Electricity", kind = "Electricity", quantityPerHour = 120m, rate = 1.80m, unit = "kWh", accountCode = "6300", costCenterId = pastaCentre },
                 new { name = "Operators", kind = "Labour", quantityPerHour = 2m, rate = 70m, unit = "person" },
                 new { name = "Depreciation", kind = "Depreciation", quantityPerHour = 1m, rate = 250m },
             },
@@ -499,7 +532,7 @@ internal static class DemoScript
         await api.Post("/api/cash/transactions", new { cashierId = petty.Id(), kind = "Payment", amount = 850m, counterAccountCode = "6900", description = "Courier to the revenue office", date = "2026-11-12" });
 
         // ── HR ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-        Step("Leave for FY 2019, leave applications and attendance");
+        Step("Leave for FY 2019, leave applications and attendance; guarantees for the sales cashier and one Samuel gives a bank");
         await api.Post("/api/hr/leave-allocations", new { companyId = id, fiscalYear = 2019 });
         async Task Leave(string who, string type, string from, string to, bool approve = true)
         {
@@ -517,6 +550,28 @@ internal static class DemoScript
         await api.Put("/api/hr/attendance", new { employeeId = people["tigist"], date = "2026-10-28", status = "Absent" });
         await api.Put("/api/hr/attendance", new { employeeId = people["yonas"], date = "2026-11-04", status = "HalfDay" });
 
+        // Kidist takes cash in sales: a guarantor stands for her with a house as collateral, witnessed by Samuel. Samuel stands as guarantor for his brother's loan.
+        var deed = await api.Post("/api/hr/collateral-types", new { companyId = id, type = new { name = "House title deed" } });
+        await api.Post("/api/hr/collateral-types", new { companyId = id, type = new { name = "Vehicle libre" } });
+        var kidistGuarantor = await api.Post("/api/hr/guarantees", new
+        {
+            employeeId = people["kidist"], kind = "OfEmployee", date = "2025-03-10",
+            guarantor = new
+            {
+                fullName = "Alemayehu Bekele Demisse", dateOfBirth = "1968-05-14", subCity = "Kolfe Keranio", woreda = "11", houseNumber = "0457", phone = "0911234567",
+                placeOfWork = "Ethiopian Electric Utility", monthlyIncome = 21_000m,
+            },
+            collateralTypeId = deed.Id(), collateralValue = 3_200_000m, collateralDescription = "Kolfe Keranio woreda 11, house 0457, title deed 12/4567",
+            witnesses = new[] { new { employeeId = people["samuel"] } },
+        });
+        await api.Post($"/api/hr/guarantees/{kidistGuarantor.Id()}/submit");
+        var samuelForBrother = await api.Post("/api/hr/guarantees", new
+        {
+            employeeId = people["samuel"], kind = "ForOthers", date = "2026-10-06", beneficiary = "Commercial Bank of Ethiopia, Merkato branch",
+            guaranteedPerson = "Henok Getachew Lemma", amount = 250_000m, remark = "Salary guarantee for a three-year business loan",
+        });
+        await api.Post($"/api/hr/guarantees/{samuelForBrother.Id()}/submit");
+
         // ── Payroll: Meskerem, then Tikimt with overtime, piece work and an allowance ──────────────────────────────────────────────────────────
         Step("Payroll: Meskerem 2019; Tikimt 2019 with overtime and piece work from job cards");
         async Task Run(string start, string end)
@@ -533,6 +588,13 @@ internal static class DemoScript
         });
         await api.Post($"/api/payroll/additional-salaries/{meskel.Id()}/submit");
         await Run("2026-09-11", "2026-10-10");
+
+        // From Tikimt, Dawit takes 3,000 of his net pay in cash for his family in the village; the rest still goes to his account.
+        var cashPart = await api.Post("/api/payroll/distributions", new
+        {
+            employeeId = people["dawit"], effectiveFrom = "2026-10-11", effectiveTo = "2027-07-07", cashAmount = 3_000m, reason = "Sends money to his family in the village",
+        });
+        await api.Post($"/api/payroll/distributions/{cashPart.Id()}/approve");
 
         var overtime = await api.Get($"/api/payroll/overtime/suggest?companyId={id}&from=2026-10-11&to=2026-11-09");
         if (overtime.GetArrayLength() > 0)
@@ -647,7 +709,7 @@ internal static class DemoScript
         await api.Post("/api/assets/depreciation", new { companyId = id, date = "2026-10-20" }); // Tikimt; Hidar is still to post
 
         // ── Material requests ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
-        Step("Material requests: V-belts issued in part, bearings to buy, cartons awaiting approval");
+        Step("Material requests: V-belts issued in part, bearings to buy, cartons awaiting approval; mechanical maintenance's supply plan for the year");
         async Task<JsonElement> Requisition(object body, bool approve)
         {
             var draft = await api.Post("/api/stock/material-requests", body);
@@ -676,6 +738,151 @@ internal static class DemoScript
             lines = new[] { new { itemId = carton, qty = 3_000m } }, remark = "Cartons for the Dire Dawa order and December",
         }, approve: false); // awaiting approval
 
+        // Mechanical maintenance's supply plan for the year, prepared in Sene: the four belts asked for already pass the three planned.
+        var supplyPlan = await api.Post("/api/stock/supply-plans", new
+        {
+            companyId = id, date = "2026-06-25", inYear = "2026-07-08", department = "Mechanical maintenance", remark = "Two planned overhauls of the roller mills",
+            lines = new object[] { new { itemId = bearing, qty = 12m, estimatedRate = 4_800m }, new { itemId = belt, qty = 3m, estimatedRate = 650m } },
+        });
+        await api.Post($"/api/stock/supply-plans/{supplyPlan.Id()}/submit");
+
+        // ── Transfers through transit: flour and pasta trucked to the Addis depot; one load counted with damage, one still on the road ─────────
+        Step("Transfers through transit: a load to the Addis depot received with torn bags and missing cartons, another still on the road");
+        async Task<JsonElement> Dispatch(string date, string remark, params (Guid Item, decimal Qty)[] lines) => await Stock(new
+        {
+            companyId = id, purpose = "Transfer", postingDate = date, remark,
+            lines = lines.Select(l => new { itemId = l.Item, qty = l.Qty, sourceWarehouseId = fg, targetWarehouseId = onTheRoad, finalWarehouseId = addis }).ToArray(),
+        });
+        var load1 = await Dispatch("2026-11-18", "Truck 3-A24517, driver Kebede Alemu", (flour, 200m), (pasta, 120m));
+        var count = await api.Post("/api/stock/transfer-receipts", new
+        {
+            dispatchId = load1.Id(), date = "2026-11-19", rejectsWarehouseId = rejects, writeOffAccountCode = "1290",
+            remark = "Driver signed for the two missing cartons; claim lodged with the transporter",
+            lines = new object[]
+            {
+                new { lineIndex = 0, receivedQty = 196m, rejectedQty = 4m, reason = "Damaged", remark = "Bags torn, wet from the rain" },
+                new { lineIndex = 1, receivedQty = 118m, rejectedQty = 2m, reason = "Missing", remark = "Not on the truck" },
+            },
+        });
+        await api.Post($"/api/stock/transfer-receipts/{count.Id()}/submit");
+        var load2 = await Dispatch("2026-11-21", "Truck 3-B11802, driver Tesfaye Bekele", (flour, 150m), (pasta, 60m)); // still on the road
+
+        // The trucks: hired from a transporter at 2.50 birr per quintal per km over the 99 km Adama–Addis road (bags 50 kg, cartons 10 kg).
+        var selam = await Party("Selam Transport PLC", "Supplier", "0040000109", "VAT-0040000109", phone: "+251 22 111 2233");
+        await api.Put("/api/buying/transport/routes", new { companyId = id, fromWarehouseId = fg, toWarehouseId = addis, distanceKm = 99m });
+        async Task<JsonElement> Truck(JsonElement load, string date, decimal quintals, string plate, string driver) => await api.Post(
+            $"/api/buying/transport/orders/{(await api.Post("/api/buying/transport/orders", new
+            {
+                companyId = id, date, transporterId = selam, fromWarehouseId = fg, toWarehouseId = addis, ratePerQuintalKm = 2.5m, quintals,
+                dispatchReference = load.Str("number"), plateNumber = plate, driverName = driver,
+            })).Id()}/submit");
+        var trip1 = await Truck(load1, "2026-11-18", 112m, "3-A24517", "Kebede Alemu"); // 100 qt of flour + 12 qt of pasta: 27,720 birr
+        await api.Post($"/api/buying/transport/orders/{trip1.Id()}/deliver", new { date = "2026-11-19" });
+        var freight = await api.Post("/api/accounting/invoices", new
+        {
+            kind = "Purchase", companyId = id, partyId = selam, postingDate = "2026-11-20", supplierInvoiceNumber = "ST-2019-0412",
+            lines = new object[] { new { description = $"Freight {trip1.Str("number")}, truck 3-A24517: 112 qt × 99 km × 2.50", quantity = 1, rate = 27_720m, accountCode = "6450", isService = true } },
+        });
+        await api.Post($"/api/buying/transport/orders/{trip1.Id()}/bill", new { invoiceId = freight.Id() });
+        await api.Post($"/api/accounting/invoices/{freight.Id()}/submit");
+        await Truck(load2, "2026-11-21", 81m, "3-B11802", "Tesfaye Bekele"); // on the road
+
+        // ── Tenders: packaging awarded (two envelopes; the cheapest bid failed technically), bearings still being scored ─────────────────────
+        Step("Tenders: packaging for Tahsas–Megabit awarded, bearings for the roller mill in evaluation");
+        var kality = await Party("Kality Plastic Factory", "Supplier", "0040000106", "VAT-0040000106");
+        var hawassaPack = await Party("Hawassa Packaging Industry", "Supplier", "0040000107", "VAT-0040000107");
+        var merkatoSpares = await Party("Merkato Spare Parts", "Supplier", "0040000108", "VAT-0040000108");
+
+        async Task<JsonElement> Tender(object body)
+        {
+            var draft = await api.Post("/api/buying/tenders", body);
+            return await api.Post($"/api/buying/tenders/{draft.Id()}/publish");
+        }
+
+        // A supplier buys (collects) the bid document at the factory-gate cashier, then bids.
+        var documentReceipt = 0;
+        async Task<JsonElement> Bid(JsonElement tender, Guid supplier, string date, decimal[] unitPrices, Dictionary<string, string> offered)
+        {
+            var paid = tender.GetProperty("bidDocumentPrice").GetDecimal() > 0m;
+            await api.Post($"/api/buying/tenders/{tender.Id()}/documents",
+                new { supplierId = supplier, date, receiptNumber = $"CR-BD-{++documentReceipt:000}", accountCode = paid ? "1110" : null });
+            return await api.Post($"/api/buying/tenders/{tender.Id()}/bids", new { supplierId = supplier, submittedOn = date, unitPrices, offeredSpecs = offered });
+        }
+
+        async Task<JsonElement> Score(JsonElement tender, Guid supplier, Dictionary<string, decimal> points)
+        {
+            var bid = tender.GetProperty("bids").EnumerateArray().Single(b => b.G("supplierId") == supplier);
+            return await api.Put($"/api/buying/tenders/{tender.Id()}/bids/{bid.Id()}/score", new { points });
+        }
+
+        // The standard specifications procurement keeps for packaging; the next packaging tender fills its criteria from them.
+        await api.Put("/api/buying/specifications", new
+        {
+            companyId = id, itemId = ppBag, components = new object[]
+            {
+                new { component = "Bag strength", recommendedSpec = "Passes a 50 kg drop test from 1.2 m", meritPoints = 30m },
+                new { component = "Fabric weight", recommendedSpec = "At least 80 g/m², laminated against moisture", meritPoints = 20m },
+                new { component = "Print quality", recommendedSpec = "Four colours, the Abay logo sharp", meritPoints = 20m },
+            },
+        });
+        await api.Put("/api/buying/specifications", new
+        {
+            companyId = id, itemId = carton, components = new object[]
+            {
+                new { component = "Board", recommendedSpec = "Three-ply corrugated, food grade", meritPoints = 25m },
+                new { component = "Print quality", recommendedSpec = "Two colours, the Abay logo sharp", meritPoints = 15m },
+            },
+        });
+
+        var packagingTender = await Tender(new
+        {
+            companyId = id, title = "Woven PP bags and pasta cartons for Tahsas–Megabit", date = "2026-10-25", closingDate = "2026-11-05",
+            technicalWeight = 70m, priceWeight = 30m, minimumTechnicalScore = 60m, twoEnvelope = true, bidType = "TechnicalAndCommercial", bidDocumentPrice = 500m,
+            lines = new[] { new { itemId = ppBag, qty = 20_000m }, new { itemId = carton, qty = 10_000m } },
+            criteria = new[]
+            {
+                new { name = "Print quality", recommendedSpec = "Four colours, the Abay logo sharp", meritPoints = 30m },
+                new { name = "Bag strength", recommendedSpec = "Passes a 50 kg drop test from 1.2 m", meritPoints = 30m },
+                new { name = "Delivery", recommendedSpec = "First half within three weeks of the order", meritPoints = 20m },
+                new { name = "Experience", recommendedSpec = "Has supplied food factories", meritPoints = 20m },
+            },
+        });
+        await Bid(packagingTender, packaging, "2026-11-03", [46m, 39m],
+            new() { ["Print quality"] = "Four colours, sample attached", ["Bag strength"] = "Lab report: passes at 1.5 m", ["Delivery"] = "Two weeks", ["Experience"] = "Supplies us today" });
+        await Bid(packagingTender, kality, "2026-11-04", [44m, 37m],
+            new() { ["Print quality"] = "Three colours", ["Bag strength"] = "Passes at 1.2 m", ["Delivery"] = "Three weeks", ["Experience"] = "Two flour mills" });
+        packagingTender = await Bid(packagingTender, hawassaPack, "2026-11-05", [40m, 33m],
+            new() { ["Print quality"] = "Two colours", ["Bag strength"] = "No test report", ["Delivery"] = "Five weeks", ["Experience"] = "New on the market" });
+        packagingTender = await api.Post($"/api/buying/tenders/{packagingTender.Id()}/close-bidding");
+        packagingTender = await Score(packagingTender, packaging, new() { ["Print quality"] = 27m, ["Bag strength"] = 28m, ["Delivery"] = 16m, ["Experience"] = 18m }); // 89%
+        packagingTender = await Score(packagingTender, kality, new() { ["Print quality"] = 20m, ["Bag strength"] = 24m, ["Delivery"] = 14m, ["Experience"] = 14m });      // 72%
+        await Score(packagingTender, hawassaPack, new() { ["Print quality"] = 15m, ["Bag strength"] = 10m, ["Delivery"] = 8m, ["Experience"] = 10m });                     // 43%: out
+        await api.Post($"/api/buying/tenders/{packagingTender.Id()}/award", new { requiredBy = "2026-12-10", warehouseId = raw }); // the winner's draft purchase order
+
+        var bearingTender = await Tender(new
+        {
+            companyId = id, title = "Ball bearings 6310 for the roller mill", date = "2026-11-12", closingDate = "2026-11-19",
+            technicalWeight = 60m, priceWeight = 40m, minimumTechnicalScore = 65m, twoEnvelope = false,
+            lines = new[] { new { itemId = bearing, qty = 12m } },
+            criteria = new[]
+            {
+                new { name = "Brand", recommendedSpec = "SKF, FAG or NSK with a certificate of origin", meritPoints = 50m },
+                new { name = "Warranty", recommendedSpec = "At least one year", meritPoints = 30m },
+                new { name = "Delivery", recommendedSpec = "Within ten days", meritPoints = 20m },
+            },
+        });
+        await Bid(bearingTender, bearings, "2026-11-17", [6_900m], new() { ["Brand"] = "SKF, certificate attached", ["Warranty"] = "One year", ["Delivery"] = "From stock" });
+        bearingTender = await Bid(bearingTender, merkatoSpares, "2026-11-19", [5_200m], new() { ["Brand"] = "Unbranded, made in China", ["Warranty"] = "Six months", ["Delivery"] = "Five days" });
+        bearingTender = await api.Post($"/api/buying/tenders/{bearingTender.Id()}/close-bidding");
+        await Score(bearingTender, bearings, new() { ["Brand"] = 48m, ["Warranty"] = 25m, ["Delivery"] = 20m }); // Merkato Spare Parts still to score
+
+        if (more is not null)
+        {
+            await more.DocumentsAsync(new DemoContext(id, bank, structure.Id(), mill, pastaCentre, admin, salesCentre, wheat, flour, pasta, bran, ppBag, carton, bearing, belt,
+                raw, fg, spares, addis, rejects, onTheRoad, flourBom.Id(), pastaBom.Id(), millLine.Id(), press.Id(), pack.Id(), mechanical.Id(), electrical.Id(),
+                counter.Id(), petty.Id(), buildings, plant, vehicles, computers, deed.Id()));
+        }
+
         // ── VAT: Hamle to Tikimt 2019 closed, the first three paid; Tikimt's due by the end of Hidar ─────────────────────────────────────────────
         Step("VAT closing Hamle–Tikimt 2019; a month with VAT to pay is paid to the Ministry of Revenue");
         var vatPaid = new Dictionary<string, (string Date, string Receipt)>
@@ -691,8 +898,9 @@ internal static class DemoScript
             }
         }
 
-        return $"Loaded \"Abay Food Complex PLC\" ({Abbreviation}): 12 employees, 10 parties, 9 items, {orderNo} work orders (one in process: {running.Str("number")}, one draft: {planned.Str("number")}), " +
+        var report = more is null ? string.Empty : $"{Environment.NewLine}Volume (at least {DemoVolume.Target} of each):{Environment.NewLine}{more.Report()}{Environment.NewLine}";
+        return report + $"Loaded \"Abay Food Complex PLC\" ({Abbreviation}): 12 employees, 14 parties, 9 items, {orderNo} work orders (one in process: {running.Str("number")}, one draft: {planned.Str("number")}), " +
                "6 sales orders, 4 purchase orders, rent and electricity, a budget, two payroll months (Meskerem and Tikimt 2019), maintenance, " +
-               "a fixed asset register depreciated to Tikimt, 3 material requests and VAT closed to Tikimt.";
+               "a fixed asset register depreciated to Tikimt, 3 material requests, 2 tenders (one awarded), loads to the Addis depot through transit with their transport orders, and VAT closed to Tikimt.";
     }
 }

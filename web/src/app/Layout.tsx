@@ -1,17 +1,17 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../lib/auth";
 import { useUnreadNotifications } from "../lib/queries";
 import { can } from "../lib/types";
-import { APPS, GROUPS, type Group } from "./apps";
+import { APPS, GROUPS, fitsCompany, type Group } from "./apps";
 import { useSession } from "./context";
 import { Building2, ChevronRight, Search } from "lucide-react";
-import { Dialog } from "../ui/fiori";
+import { ConfirmHost, Dialog } from "../ui/fiori";
 import { CommandPalette } from "./CommandPalette";
-import { BellIcon, ChevronIcon, CloseIcon, CollapseIcon, ExpandIcon, GROUP_ICONS, HelpIcon, HomeIcon, MenuIcon } from "./icons";
+import { BellIcon, ChevronIcon, CloseIcon, GROUP_ICONS, HelpIcon, HomeIcon, MenuIcon } from "./icons";
 
-const FOLDED_KEY = "gebeta.menu.folded";
+const OPENED_KEY = "gebeta.menu.open";
 const RAIL_KEY = "gebeta.menu.rail";
 const DESKTOP = "(min-width: 1024px)";
 
@@ -40,17 +40,19 @@ function useRail() {
   return [rail, set] as const;
 }
 
-/** The menu groups the user folded, remembered in this browser (a convenience: everything works without it). */
-function useFolded() {
-  const [folded, setFolded] = useState<Group[]>(() => {
-    try { return JSON.parse(localStorage.getItem(FOLDED_KEY) ?? "[]") as Group[]; } catch { return []; }
+/**
+ * The one menu group that is open (an accordion), so the whole menu fits the screen without scrolling. It follows the page you open; remembered in this
+ * browser (a convenience: everything works without it).
+ */
+function useOpenGroup() {
+  const [open, setOpen] = useState<Group | null>(() => {
+    try { return (localStorage.getItem(OPENED_KEY) as Group | null) || null; } catch { return null; }
   });
-  const toggle = (g: Group) => setFolded((f) => {
-    const next = f.includes(g) ? f.filter((x) => x !== g) : [...f, g];
-    try { localStorage.setItem(FOLDED_KEY, JSON.stringify(next)); } catch { /* storage unavailable */ }
-    return next;
-  });
-  return [folded, toggle] as const;
+  const set = (g: Group | null) => {
+    try { if (g) localStorage.setItem(OPENED_KEY, g); else localStorage.removeItem(OPENED_KEY); } catch { /* storage unavailable */ }
+    setOpen(g);
+  };
+  return [open, set] as const;
 }
 
 /**
@@ -72,19 +74,53 @@ export function Layout() {
   const [searching, setSearching] = useState(false);
   const [help, setHelp] = useState(false);
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
-  const [folded, toggleGroup] = useFolded();
+  const [openGroupId, setOpenGroupId] = useOpenGroup();
+  const [filter, setFilter] = useState("");
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const navigate = useNavigate();
+  const navigateTo = (to: string) => navigate({ to });
   const userRef = useRef<HTMLDivElement>(null);
   const asideRef = useRef<HTMLElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const flyoutRef = useRef<HTMLDivElement>(null);
+  // When the open group's screens do not fit under the groups, they show in a panel beside the sidebar instead (desktop): the sidebar never scrolls.
+  const [flyout, setFlyout] = useState(false);
+  const [flyoutShown, setFlyoutShown] = useState(false);
+  const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight);
   const menuButton = useRef<HTMLButtonElement>(null);
   const installed = (m?: string) => !m || modules.some((x) => x.id === m);
-  const apps = APPS.filter((a) => installed(a.module) && can(me, a.permission));
+  const apps = APPS.filter((a) => installed(a.module) && can(me, a.permission) && fitsCompany(a, company));
   const current = apps.filter((a) => path.startsWith(a.path)).sort((a, b) => b.path.length - a.path.length)[0];
   const initials = (me.fullName ?? me.username).split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
   const collapsed = desktop && rail; // labels hidden, icons only
   const open = desktop || drawer; // the sidebar is on screen
 
-  useEffect(() => { setDrawer(false); setUserMenu(false); }, [path]);
+  useEffect(() => { setDrawer(false); setUserMenu(false); setFilter(""); setFlyoutShown(false); }, [path]);
+  useEffect(() => {
+    const onResize = () => setViewportHeight(window.innerHeight);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  // The panel closes on a click outside it and the sidebar, or Escape.
+  useEffect(() => {
+    if (!flyoutShown) return;
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (!flyoutRef.current?.contains(target) && !asideRef.current?.contains(target)) setFlyoutShown(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setFlyoutShown(false); };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [flyoutShown]);
+  // The group of the page you open becomes the open one.
+  const currentGroup = current?.group;
+  useEffect(() => { if (currentGroup) setOpenGroupId(currentGroup); }, [currentGroup]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The page you are on stays in view in a long menu.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => asideRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" }));
+    return () => cancelAnimationFrame(frame);
+  }, [path, rail]);
   useEffect(() => {
     const close = (e: MouseEvent) => { if (userRef.current && !userRef.current.contains(e.target as Node)) setUserMenu(false); };
     document.addEventListener("mousedown", close);
@@ -131,19 +167,47 @@ export function Layout() {
 
   const toggleMenu = () => (desktop ? setRail(!rail) : setDrawer((d) => !d));
   // In the rail, a group's icon opens the sidebar on that group.
+  const toggleGroup = (g: Group) => {
+    if (flyout && desktop) {
+      setFlyoutShown(openGroupId === g ? !flyoutShown : true);
+      setOpenGroupId(g);
+      return;
+    }
+    setOpenGroupId(openGroupId === g ? null : g);
+    setFlyoutShown(true); // if it turns out not to fit, it opens beside the sidebar
+  };
   const openGroup = (g: Group) => {
-    if (folded.includes(g)) toggleGroup(g);
+    setOpenGroupId(g);
     setRail(false);
   };
-  const groupOpen = (g: Group) => !folded.includes(g) || current?.group === g; // the group of the page you are on always shows
+  const needle = filter.trim().toLocaleLowerCase();
+  const matches = (a: (typeof apps)[number]) => !needle || t(a.title).toLocaleLowerCase().includes(needle) || t(`nav.${a.group}`).toLocaleLowerCase().includes(needle);
+  // While filtering every group with a match is open; otherwise the ones opened, and the group of the page you are on.
+  const groupOpen = (g: Group) => !!needle || openGroupId === g;
   const link = (to: string, label: string, icon?: ReactNode, exact = false) => (
     <Link key={to} to={to} className="nav-link" activeOptions={{ exact }} activeProps={{ "aria-current": "page" }} data-tip={collapsed ? label : undefined}
       aria-label={collapsed ? label : undefined}>
       {icon}<span className="nav-label">{label}</span>
     </Link>
   );
-  const groups = GROUPS.filter((g) => g !== "settings").map((g) => ({ g, items: apps.filter((a) => a.group === g) })).filter((x) => x.items.length > 0);
-  const settings = apps.filter((a) => a.group === "settings");
+  // Settings is the last group of the one list (no pinned block that would take the height).
+  const groups = GROUPS.map((g) => ({ g, items: apps.filter((a) => a.group === g && matches(a)) })).filter((x) => x.items.length > 0);
+  const firstMatch = groups.flatMap((x) => x.items)[0];
+  const openItems = groups.find((x) => x.g === openGroupId)?.items ?? [];
+  const asPanel = flyout && desktop && !collapsed && !needle;
+
+  // Inline, does the open group overflow? In a panel, would it now fit (window taller, a smaller group)? Rows are about 31 px.
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav || !desktop || collapsed || needle || !openGroupId) { if (flyout) setFlyout(false); return; }
+    if (!flyout && nav.scrollHeight > nav.clientHeight + 1) setFlyout(true);
+    else if (flyout) {
+      const last = nav.lastElementChild?.getBoundingClientRect().bottom ?? 0;
+      const used = last - nav.getBoundingClientRect().top + 8; // what the groups take now, with the bottom padding
+      if (openItems.length * 31 <= nav.clientHeight - used) setFlyout(false);
+    }
+  });
+  void viewportHeight; // re-measures on resize
 
   return (
     <div className={`shell ${desktop ? (collapsed ? "with-rail" : "with-sidebar") : ""}`}>
@@ -182,6 +246,13 @@ export function Layout() {
           {userMenu && (
             <div className="popover" role="menu">
               <div className="popover-head"><strong>{me.fullName ?? me.username}</strong><span className="muted small">{me.username}</span></div>
+              {/* The company switcher is hidden in the narrow top bar; on a phone it is here, with the inbox. */}
+              <label className="popover-row phone-only">{t("common.company")}
+                <select value={company?.id ?? ""} onChange={(e) => { setCompanyId(e.target.value); setUserMenu(false); }}>
+                  {companies.map((c) => <option key={c.id} value={c.id}>{c.abbreviation ? `${c.abbreviation} · ${c.name}` : c.name}</option>)}
+                </select>
+              </label>
+              <Link to="/inbox" className="popover-row phone-only" onClick={() => setUserMenu(false)}>{t("inbox.title")}{unread > 0 && <span className="bell-dot" aria-hidden />}</Link>
               <label className="popover-row">{t("common.language")}
                 <div className="segmented">
                   <button className={me.language === "en" ? "on" : ""} onClick={() => savePreferences({ language: "en" })}>English</button>
@@ -199,6 +270,7 @@ export function Layout() {
         </div>
       </header>
       <CommandPalette open={searching} onClose={() => setSearching(false)} apps={apps} />
+      <ConfirmHost />
       <Dialog open={help} title={t("shell.help")} onClose={() => setHelp(false)}>
         <ul className="plain-list help-list">
           <li><kbd>{isMac ? "⌘K" : "Ctrl K"}</kbd> {t("help.search")}</li>
@@ -217,8 +289,19 @@ export function Layout() {
           </div>
         )}
 
-        <nav className="sidebar-nav" aria-label={t("shell.mainNav")}>
-          {link("/", t("nav.home"), <HomeIcon />, true)}
+        {!collapsed && (
+          <div className="sidebar-filter">
+            <Search size={15} aria-hidden className="icon" />
+            <input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("shell.findScreen")} aria-label={t("shell.findScreen")}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && filter) { e.stopPropagation(); setFilter(""); }
+                if (e.key === "Enter" && firstMatch) { e.preventDefault(); void navigateTo(firstMatch.path); }
+              }} />
+          </div>
+        )}
+        <nav ref={navRef} className="sidebar-nav" aria-label={t("shell.mainNav")}>
+          {!needle && link("/", t("nav.home"), <HomeIcon />, true)}
+          {needle && !firstMatch && <p className="nav-empty">{t("shell.noScreen", { query: filter.trim() })}</p>}
           {groups.map(({ g, items }) => {
             const GroupIcon = GROUP_ICONS[g];
             const active = current?.group === g;
@@ -233,39 +316,23 @@ export function Layout() {
             const isOpen = groupOpen(g);
             return (
               <div key={g} className="nav-section">
-                <button type="button" className="nav-group" aria-expanded={isOpen} aria-controls={`nav-${g}`} onClick={() => toggleGroup(g)}>
-                  <span>{t(`nav.${g}`)}</span><span className="chevron"><ChevronIcon /></span>
+                <button type="button" className={`nav-group ${active ? "active" : ""}`} aria-expanded={isOpen} aria-controls={`nav-${g}`} onClick={() => toggleGroup(g)}>
+                  <span className="nav-group-label"><GroupIcon />{t(`nav.${g}`)}</span>
+                  <span className="nav-group-end">{!isOpen && <span className="nav-count">{items.length}</span>}<span className="chevron"><ChevronIcon /></span></span>
                 </button>
-                {isOpen && <div className="nav-items" id={`nav-${g}`}>{items.map((a) => link(a.path, t(a.title)))}</div>}
+                {isOpen && !(asPanel && g === openGroupId) && <div className="nav-items" id={`nav-${g}`}>{items.map((a) => link(a.path, t(a.title)))}</div>}
               </div>
             );
           })}
         </nav>
 
-        <div className="sidebar-bottom">
-          {settings.length > 0 && (collapsed
-            ? (
-              <button type="button" className={`nav-link nav-rail-group ${current?.group === "settings" ? "active" : ""}`} data-tip={t("nav.settings")}
-                aria-label={t("nav.settings")} onClick={() => openGroup("settings")}>
-                <GROUP_ICONS.settings />
-              </button>
-            )
-            : (
-              <div className="nav-section">
-                <button type="button" className="nav-group" aria-expanded={groupOpen("settings")} aria-controls="nav-settings" onClick={() => toggleGroup("settings")}>
-                  <span className="nav-group-label"><GROUP_ICONS.settings />{t("nav.settings")}</span><span className="chevron"><ChevronIcon /></span>
-                </button>
-                {groupOpen("settings") && <div className="nav-items" id="nav-settings">{settings.map((a) => link(a.path, t(a.title)))}</div>}
-              </div>
-            ))}
-          {desktop && (
-            <button type="button" className="nav-link collapse-toggle" onClick={() => setRail(!collapsed)} aria-label={t(collapsed ? "shell.expand" : "shell.collapse")}
-              data-tip={collapsed ? t("shell.expand") : undefined}>
-              {collapsed ? <ExpandIcon /> : <CollapseIcon />}<span className="nav-label">{t("shell.collapse")}</span>
-            </button>
-          )}
-        </div>
       </aside>
+      {asPanel && flyoutShown && openGroupId && (
+        <div ref={flyoutRef} className="nav-flyout" id={`nav-${openGroupId}`} role="region" aria-label={t(`nav.${openGroupId}`)}>
+          <div className="nav-flyout-title">{t(`nav.${openGroupId}`)}</div>
+          <div className="nav-items">{openItems.map((a) => link(a.path, t(a.title)))}</div>
+        </div>
+      )}
 
       <main id="main" className="content" tabIndex={-1}>
         <Outlet />

@@ -14,26 +14,46 @@ export type AppEntry = {
   subtitle?: string;  // i18n key
   permission: string;
   module?: string;    // shown only when this module is installed
+  /** Shown only for a company with this setting (e.g. letters of credit only for importers). */
+  companyNeeds?: "importer";
 };
+
+/** Whether the app applies to the company: an app tied to a company setting is hidden when the company does not have it. */
+export const fitsCompany = (a: AppEntry, company: { isImporter?: boolean } | undefined) => a.companyNeeds !== "importer" || !!company?.isImporter;
 
 export const APPS: AppEntry[] = [
   { id: "my-payslips", group: "me", path: "/me/payslips", title: "nav.myPayslips", subtitle: "tiles.myPayslips", permission: "payroll.self.read", module: "payroll" },
+  { id: "my-appraisals", group: "me", path: "/me/appraisals", title: "nav.myAppraisals", subtitle: "tiles.myAppraisals", permission: "hr.self.read", module: "hr" },
   { id: "my-leave", group: "me", path: "/me/leave", title: "nav.myLeave", subtitle: "tiles.myLeave", permission: "hr.self.read", module: "hr" },
+  { id: "my-vacancies", group: "me", path: "/me/vacancies", title: "nav.myVacancies", subtitle: "tiles.myVacancies", permission: "hr.self.read", module: "hr" },
+  { id: "my-training", group: "me", path: "/me/training", title: "nav.myTraining", subtitle: "tiles.myTraining", permission: "hr.self.read", module: "hr" },
+  { id: "my-record", group: "me", path: "/me/record", title: "nav.myRecord", subtitle: "tiles.myRecord", permission: "hr.self.read", module: "hr" },
 
+  { id: "quotations", group: "selling", path: "/selling/quotations", title: "nav.quotations", subtitle: "tiles.quotations", permission: "selling.quotations.read", module: "selling" },
   { id: "sales-orders", group: "selling", path: "/selling/orders", title: "nav.salesOrders", subtitle: "tiles.salesOrders", permission: "selling.orders.read", module: "selling" },
+  { id: "price-lists", group: "selling", path: "/selling/price-lists", title: "nav.priceLists", subtitle: "tiles.priceLists", permission: "selling.prices.read", module: "selling" },
+  { id: "sales-analysis", group: "selling", path: "/selling/analysis", title: "nav.salesAnalysis", subtitle: "tiles.salesAnalysis", permission: "selling.orders.read", module: "selling" },
 
+  { id: "rfqs", group: "buying", path: "/buying/rfqs", title: "nav.rfqs", subtitle: "tiles.rfqs", permission: "buying.rfq.read", module: "buying" },
+  { id: "tenders", group: "buying", path: "/buying/tenders", title: "nav.tenders", subtitle: "tiles.tenders", permission: "buying.tenders.read", module: "buying" },
+  { id: "transport", group: "buying", path: "/buying/transport", title: "nav.transport", subtitle: "tiles.transport", permission: "buying.transport.read", module: "buying" },
+  { id: "letters-of-credit", group: "buying", path: "/buying/letters-of-credit", title: "nav.lettersOfCredit", subtitle: "tiles.lettersOfCredit", permission: "buying.lc.read", module: "buying", companyNeeds: "importer" },
   { id: "purchase-orders", group: "buying", path: "/buying/orders", title: "nav.purchaseOrders", subtitle: "tiles.purchaseOrders", permission: "buying.orders.read", module: "buying" },
+  { id: "purchase-analysis", group: "buying", path: "/buying/analysis", title: "nav.purchaseAnalysis", subtitle: "tiles.purchaseAnalysis", permission: "buying.orders.read", module: "buying" },
   { id: "agreements", group: "buying", path: "/buying/agreements", title: "nav.agreements", subtitle: "tiles.agreements", permission: "buying.agreements.read", module: "buying" },
 
   { id: "items", group: "stock", path: "/items", title: "nav.items", subtitle: "tiles.items", permission: "core.items.read" },
+  { id: "supply-plans", group: "stock", path: "/stock/supply-plans", title: "nav.supplyPlans", subtitle: "tiles.supplyPlans", permission: "stock.requests.read", module: "stock" },
   { id: "material-requests", group: "stock", path: "/stock/material-requests", title: "nav.materialRequests", subtitle: "tiles.materialRequests", permission: "stock.requests.read", module: "stock" },
   { id: "stock-entries", group: "stock", path: "/stock/entries", title: "nav.stockEntries", subtitle: "tiles.stockEntries", permission: "stock.entries.read", module: "stock" },
+  { id: "stock-transit", group: "stock", path: "/stock/transit", title: "nav.transit", subtitle: "tiles.transit", permission: "stock.entries.read", module: "stock" },
   { id: "stock-balance", group: "stock", path: "/stock/balance", title: "nav.stockBalance", subtitle: "tiles.stockBalance", permission: "stock.reports.read", module: "stock" },
   { id: "stock-ledger", group: "stock", path: "/stock/ledger", title: "nav.stockLedger", subtitle: "tiles.stockLedger", permission: "stock.reports.read", module: "stock" },
   { id: "stock-reorder", group: "stock", path: "/stock/reorder", title: "nav.stockReorder", subtitle: "tiles.stockReorder", permission: "stock.reports.read", module: "stock" },
   { id: "warehouses", group: "stock", path: "/stock/warehouses", title: "nav.warehouses", subtitle: "tiles.warehouses", permission: "stock.warehouses.read", module: "stock" },
 
   { id: "invoices", group: "accounting", path: "/accounting/invoices", title: "nav.invoices", subtitle: "tiles.invoices", permission: "accounting.invoices.read", module: "accounting" },
+  { id: "advances", group: "accounting", path: "/accounting/advances", title: "nav.advances", subtitle: "tiles.advances", permission: "accounting.invoices.read", module: "accounting" },
   { id: "parties", group: "accounting", path: "/accounting/parties", title: "nav.parties", subtitle: "tiles.parties", permission: "core.parties.read", module: "accounting" },
   { id: "banking", group: "accounting", path: "/accounting/banking", title: "nav.banking", subtitle: "tiles.banking", permission: "accounting.banking.read", module: "accounting" },
   { id: "journals", group: "accounting", path: "/accounting/journals", title: "nav.journals", subtitle: "tiles.journals", permission: "accounting.journals.read", module: "accounting" },
@@ -43,6 +63,7 @@ export const APPS: AppEntry[] = [
   { id: "vat-closing", group: "accounting", path: "/accounting/vat-closing", title: "nav.vatClosing", subtitle: "tiles.vatClosing", permission: "accounting.reports.read", module: "accounting" },
   { id: "assets", group: "accounting", path: "/assets", title: "nav.assets", subtitle: "tiles.assets", permission: "assets.assets.read", module: "assets" },
   { id: "depreciation", group: "accounting", path: "/assets/depreciation", title: "nav.depreciation", subtitle: "tiles.depreciation", permission: "assets.assets.read", module: "assets" },
+  { id: "asset-loans", group: "accounting", path: "/assets/loans", title: "nav.assetLoans", subtitle: "tiles.assetLoans", permission: "assets.assets.read", module: "assets" },
   { id: "asset-categories", group: "accounting", path: "/assets/categories", title: "nav.assetCategories", subtitle: "tiles.assetCategories", permission: "assets.assets.read", module: "assets" },
   { id: "periods", group: "accounting", path: "/accounting/periods", title: "nav.periods", subtitle: "tiles.periods", permission: "accounting.reports.read", module: "accounting" },
 
@@ -64,11 +85,26 @@ export const APPS: AppEntry[] = [
 
   { id: "employees", group: "hr", path: "/employees", title: "nav.employees", subtitle: "tiles.employees", permission: "core.employees.read" },
   { id: "leave", group: "hr", path: "/hr/leave", title: "nav.leave", subtitle: "tiles.leave", permission: "hr.leave.read", module: "hr" },
+  { id: "leave-plans", group: "hr", path: "/hr/leave-plans", title: "nav.leavePlans", subtitle: "tiles.leavePlans", permission: "hr.leave-plans.read", module: "hr" },
+  { id: "claims", group: "hr", path: "/hr/claims", title: "nav.claims", subtitle: "tiles.claims", permission: "hr.claims.read", module: "hr" },
+  { id: "advances", group: "hr", path: "/hr/advances", title: "nav.advances", subtitle: "tiles.advances", permission: "hr.claims.read", module: "hr" },
+  { id: "job-changes", group: "hr", path: "/hr/job-changes", title: "nav.jobChanges", subtitle: "tiles.jobChanges", permission: "hr.jobs.read", module: "hr" },
+  { id: "vacancies", group: "hr", path: "/hr/vacancies", title: "nav.vacancies", subtitle: "tiles.vacancies", permission: "hr.vacancies.read", module: "hr" },
+  { id: "separations", group: "hr", path: "/hr/separations", title: "nav.separations", subtitle: "tiles.separations", permission: "hr.separations.read", module: "hr" },
+  { id: "discipline", group: "hr", path: "/hr/discipline", title: "nav.discipline", subtitle: "tiles.discipline", permission: "hr.discipline.read", module: "hr" },
+  { id: "guarantees", group: "hr", path: "/hr/guarantees", title: "nav.guarantees", subtitle: "tiles.guarantees", permission: "hr.guarantees.read", module: "hr" },
+  { id: "appraisals", group: "hr", path: "/hr/appraisals", title: "nav.appraisals", subtitle: "tiles.appraisals", permission: "hr.appraisals.read", module: "hr" },
+  { id: "per-diem-grades", group: "hr", path: "/hr/per-diem-grades", title: "nav.perDiemGrades", subtitle: "tiles.perDiemGrades", permission: "hr.claims.read", module: "hr" },
   { id: "attendance", group: "hr", path: "/hr/attendance", title: "nav.attendance", subtitle: "tiles.attendance", permission: "hr.attendance.read", module: "hr" },
+  { id: "time-clock", group: "hr", path: "/hr/time-clock", title: "nav.timeClock", subtitle: "tiles.timeClock", permission: "hr.attendance.read", module: "hr" },
+  { id: "training", group: "hr", path: "/hr/training", title: "nav.training", subtitle: "tiles.training", permission: "hr.training.read", module: "hr" },
+  { id: "records", group: "hr", path: "/hr/records", title: "nav.records", subtitle: "tiles.records", permission: "hr.records.read", module: "hr" },
 
   { id: "run", group: "payroll", path: "/payroll/run", title: "nav.payrollRun", subtitle: "tiles.run", permission: "payroll.runs.read", module: "payroll" },
   { id: "slips", group: "payroll", path: "/payroll/slips", title: "nav.salarySlips", subtitle: "tiles.slips", permission: "payroll.salary-slips.read", module: "payroll" },
   { id: "loans", group: "payroll", path: "/payroll/loans", title: "nav.loans", subtitle: "tiles.loans", permission: "payroll.loans.read", module: "payroll" },
+  { id: "salary-scale", group: "payroll", path: "/payroll/salary-scale", title: "nav.salaryScale", subtitle: "tiles.salaryScale", permission: "payroll.structures.read", module: "payroll" },
+  { id: "distributions", group: "payroll", path: "/payroll/distributions", title: "nav.distributions", subtitle: "tiles.distributions", permission: "payroll.distributions.read", module: "payroll" },
   { id: "additional-salary", group: "payroll", path: "/payroll/additional-salary", title: "nav.additionalSalary", subtitle: "tiles.additionalSalary", permission: "payroll.additional-salary.read", module: "payroll" },
   { id: "piecework", group: "payroll", path: "/payroll/piecework", title: "nav.piecework", subtitle: "tiles.piecework", permission: "payroll.piecework.read", module: "payroll" },
   { id: "piece-rates", group: "payroll", path: "/payroll/piece-rates", title: "nav.pieceRates", subtitle: "tiles.pieceRates", permission: "payroll.piecework.read", module: "payroll" },

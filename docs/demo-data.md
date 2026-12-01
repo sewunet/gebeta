@@ -8,6 +8,13 @@ dotnet run --project src/Tools/Gebeta.Demo -- "Host=localhost;Database=gebeta;Us
 # or: GEBETA_DEMO_DB="Host=…" dotnet run --project src/Tools/Gebeta.Demo
 ```
 
+Add `--volume` for at least 100 records of every list a person browses (`src/Tools/Gebeta.Demo/DemoVolume.cs`): 250 more
+employees on a 12-grade salary scale, 100 items, customers and suppliers, and then orders, receipts, invoices, payments,
+work orders, tenders, letters of credit, transit loads, assets, maintenance, every HR and Payroll document, cash, journals
+and a bank statement, about 13,000 API calls in six minutes. It prints a count for each feature and any call refused.
+Setup lists (cost centres, warehouses, workstations, structures, grades) and period records (payroll runs, VAT
+closings, depreciation runs) stay at their realistic sizes.
+
 It runs the migrations if the database is new, loads in about a minute (≈300 API calls), and refuses to load twice
 (it looks for the company abbreviation `AFC`). Then **start the API with RabbitMQ**: stock, production and payroll
 postings wait in each module's outbox (as after the ERPNext migration) and reach the general ledger when the server's
@@ -23,18 +30,19 @@ Hidar 12, 2019 (21 November 2026). All names, TINs (`0040…`) and account numbe
 
 | Area | What is there |
 | --- | --- |
-| Core | Company with TIN, VAT and trade licence numbers; cost centres (mill, pasta plant, head office, sales); 9 items (wheat, flour, pasta, bran, packaging, spares, a transport service); 5 suppliers and 5 customers with TINs and credit limits; Eid al-Adha and Mawlid 2027 as announced holidays (demo dates: correct them when announced) |
+| Core | Company with TIN, VAT and trade licence numbers; cost centres (mill, pasta plant, head office, sales); 9 items (wheat, flour, pasta, bran, packaging, spares, a transport service); 8 suppliers and 5 customers with TINs and credit limits; Eid al-Adha and Mawlid 2027 as announced holidays (demo dates: correct them when announced) |
 | Accounting | Chart of accounts; opening balances on 7 July 2026; CBE and Awash bank accounts; 13 supplier invoices (wheat, packaging, spares, electricity, rent) and 5 sales invoices with 15% VAT and 3% withholding where the customer withholds; payments, some partial and one invoice unpaid and overdue; rent as a recurring invoice by Ethiopian month (Hidar's left as a draft); monthly bank charges; the FY 2019 budget with the mill's electricity by month |
-| Buying | A blanket agreement for wheat with a farmers' cooperative union; 4 purchase orders: completed, part received and not billed |
-| Stock | Raw material, finished goods and spare parts stores; receipts against orders; a landed cost (freight) on spare parts; deliveries against sales orders; reorder levels |
+| Buying | A blanket agreement for wheat with a farmers' cooperative union; 4 purchase orders: completed, part received and not billed; two tenders: woven PP bags and pasta cartons (technical and commercial, two envelopes, 70/30, a 500-birr bid document bought by all three bidders at the cashier; the cheapest failed technically and was never price-weighed; awarded to Adama Packaging, its purchase order left as a draft) and bearings for the roller mill (one envelope, 60/40, a free bid document collected by both bidders, closed for bids, one of two bids still to score); standard specifications for the PP bag (strength, fabric weight, print) and the pasta carton (board, print) |
+| Stock | Raw material, finished goods and spare parts stores; receipts against orders; a landed cost (freight) on spare parts; deliveries against sales orders; reorder levels; mechanical maintenance's approved supply plan for FY 2019 E.C. (12 bearings, 3 V-belts), the 4 belts requested already over plan |
+| Stock: transit | Warehouses ADDIS (Addis Ababa sales depot), REJECTS and TRANSIT (a transit warehouse). A load of 200 flour bags and 120 pasta cartons trucked to Addis on Hidar 9, counted on Hidar 10: 4 bags torn and kept in REJECTS, 2 cartons missing and written off to 1290 Claims Receivable; a second load (150 bags, 60 cartons) dispatched Hidar 12 is still on the road. Both trucks hired from Selam Transport at 2.50 birr per quintal per km over the 99 km Adama–Addis route: the first delivered and billed (112 qt, 27,720 birr to 6450, 3% withheld), the second on the road |
 | Selling | 6 sales orders: completed, part delivered, and one not yet delivered |
 | Assets | Categories (buildings, plant, vehicles, computers) with their income tax class; a register of 7 assets behind the opening 22,000,000 on 1500 and 6,621,666.67 depreciation on 1590 (the mill's main motor as a sub-asset of the line); depreciation posted Hamle–Tikimt 2019 (Hidar still to post); the fully depreciated 2018 pickup sold in Tikimt at a gain |
 | Material requests | V-belts for maintenance, approved and half issued; bearings at reorder level, approved and waiting for the buyer; cartons for the pasta plant awaiting approval |
 | VAT | Hamle–Tikimt 2019 closed in order; months with VAT to pay paid to the Ministry of Revenue with receipt numbers, Tikimt's due by the end of Hidar |
-| Manufacturing | Roller mill, pasta press and two-machine packing line with hourly costs (electricity at 1.80 birr/kWh, operators, depreciation); BOMs for flour (bran as by-product) and pasta; 6 completed work orders, one in process and one draft; job-card time by named operators in 10-hour shifts (so there is overtime); 2 breakdowns with labour, spare parts and downtime, a preventive plan serviced, an annual overhaul plan, and a packing machine still down |
+| Manufacturing | Roller mill, pasta press and two-machine packing line with hourly costs (electricity at 1.80 birr/kWh, operators, depreciation; the electricity absorbed is credited back to Utilities and the mill's depreciation to Depreciation, on the line's cost centre); BOMs for flour (bran as by-product) and pasta; 6 completed work orders, one in process and one draft; job-card time by named operators in 10-hour shifts (so there is overtime); 2 breakdowns with labour, spare parts and downtime, a preventive plan serviced, an annual overhaul plan, and a packing machine still down |
 | Cash | Factory-gate sales counter and petty cash with automatic top-up requests |
-| HR | 12 employees with TINs; FY 2019 annual leave allocated; sick and annual leave approved, one application waiting; an absence and a half day |
-| Payroll | Standard structure (income tax, 7% and 11% pension); bank and pension details; a Meskel allowance; payroll runs for **Meskerem** and **Tikimt 2019** submitted; Tikimt's overtime (Proclamation 1156/2019 rates) and packers' piece work from job cards; a salary advance from Hidar |
+| HR | 12 employees with TINs; FY 2019 annual leave allocated; sick and annual leave approved, one application waiting; an absence and a half day; a guarantor with a house as collateral for the sales cashier, and a bank loan guarantee Samuel gives for his brother |
+| Payroll | Standard structure (income tax, 7% and 11% pension); bank and pension details; a Meskel allowance; payroll runs for **Meskerem** and **Tikimt 2019** submitted; Tikimt's overtime (Proclamation 1156/2019 rates) and packers' piece work from job cards; a salary advance from Hidar; Dawit takes 3,000 of his net pay in cash from Tikimt, the rest to his bank account |
 
 `tests/Gebeta.Api.Tests/DemoDataTests.cs` loads it in every API test run, so a change to the API that breaks the loader
 fails the build.

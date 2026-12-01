@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useSession } from "../../../app/context";
 import { api, post, put } from "../../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../../lib/ethiopian";
-import { can, type InvoiceDto, type InvoiceMatchDto, type PaymentDto } from "../../../lib/types";
+import { can, type EmployeeAdvanceDto, type InvoiceDto, type InvoiceMatchDto, type PaymentDto } from "../../../lib/types";
 import { CreditWarning } from "../../../app/credit";
 import { RepeatDialog } from "../../../app/recurring";
 import { Dialog, Fields, MessageStrip, ObjectPage, ObjectStatus } from "../../../ui/fiori";
@@ -21,13 +21,21 @@ export function InvoiceDetail() {
   const { me } = useSession();
   const navigate = useNavigate();
   const { id } = useParams({ from: "/accounting/invoices/$id" });
-  const [dialog, setDialog] = useState<"pay" | "return" | "repeat" | null>(null);
+  const [dialog, setDialog] = useState<"pay" | "return" | "repeat" | "seller" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const refresh = useInvoiceRefresh();
   const bankAccounts = useBankAccounts();
   const today = todayIso();
   const invoice = useQuery({ queryKey: ["invoice", id], queryFn: () => api<InvoiceDto>(`/api/accounting/invoices/${id}`) });
   const payments = useQuery({ queryKey: ["invoice", id, "payments"], queryFn: () => api<PaymentDto[]>(`/api/accounting/invoices/${id}/payments`) });
+  // A supplier paid by an employee with their advance (HR): paid from 1400 Employee Advances and recorded on the advance.
+  const [advanceId, setAdvanceId] = useState("");
+  const openAdvances = useQuery({
+    queryKey: ["advances", invoice.data?.companyId],
+    queryFn: () => api<EmployeeAdvanceDto[]>(`/api/hr/advances?companyId=${invoice.data!.companyId}`),
+    enabled: dialog === "pay" && invoice.data?.kind === "Purchase" && can(me, "hr.claims.read"),
+    select: (list) => list.filter((a) => a.outstanding > 0),
+  });
   const done = (message: string) => { setDialog(null); setNotice(message); refresh(); };
   // A purchase invoice naming an order: checked against the order and the goods received note (three-way match).
   const match = useQuery({
@@ -47,6 +55,8 @@ export function InvoiceDetail() {
   // A draft purchase invoice (made from a recurring template, or before the paper invoice arrived) takes the supplier's invoice number here.
   const supplierNumber = useMutation({ mutationFn: (number: string) => put<InvoiceDto>(`/api/accounting/invoices/${id}/supplier-invoice-number`, { supplierInvoiceNumber: number || null }),
     onSuccess: () => done(t("ui.saved")) });
+  // A purchase from a seller without a TIN or invoice: who sold, for the purchase voucher.
+  const seller = useMutation({ mutationFn: (body: object) => put<InvoiceDto>(`/api/accounting/invoices/${id}/seller`, body), onSuccess: () => done(t("ui.saved")) });
   const makeReturn = useMutation({ mutationFn: (body: object) => post<InvoiceDto>(`/api/accounting/invoices/${id}/return`, body),
     onSuccess: (note) => { refresh(); void navigate({ to: "/accounting/invoices/$id", params: { id: note.id } }); setDialog(null); } });
 
@@ -65,7 +75,12 @@ export function InvoiceDetail() {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     pay.mutate({ invoiceId: inv.id, amount: Number(f.get("amount")), postingDate: f.get("postingDate"), reference: f.get("reference") || null,
-      bankAccountCode: f.get("bankAccountCode") || null });
+      bankAccountCode: advanceId ? null : f.get("bankAccountCode") || null, employeeAdvanceId: advanceId || null });
+  };
+  const onSeller = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    seller.mutate({ name: f.get("name") || null, idNumber: f.get("idNumber") || null, address: f.get("address") || null, phone: f.get("phone") || null });
   };
   const onReturn = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -100,9 +115,10 @@ export function InvoiceDetail() {
             : <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>)}
           {payable && can(me, "accounting.payments.create") && <button onClick={() => setDialog("pay")}>{t(sales ? "inv.receive" : "inv.pay")}</button>}
           {payable && !inv.isOpening && can(me, "accounting.invoices.create") && <button className="secondary" onClick={() => setDialog("return")}>{t(sales ? "inv.creditNote" : "inv.debitNote")}</button>}
+          {inv.purchaseVoucherNumber && <Link to="/accounting/invoices/$id/voucher" params={{ id: inv.id }} className="button secondary">{t("voucher.purchase")}</Link>}
           {inv.withholdingReceiptNumber && <Link to="/accounting/invoices/$id/receipt" params={{ id: inv.id }} className="button secondary">{t("receipt.short")}</Link>}
           {inv.status === "Submitted" && (inv.isReturn || inv.outstanding === inv.payableAmount) && can(me, "accounting.invoices.submit") &&
-            <button className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
+            <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
         </>}
         messages={<>
           {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
@@ -121,6 +137,12 @@ export function InvoiceDetail() {
               <button type="submit" className="secondary" disabled={supplierNumber.isPending}>{t("common.save")}</button>
               {supplierNumber.isError && <span className="error">{supplierNumber.error.message}</span>}
             </form>
+          )}
+          {inv.status === "Draft" && inv.needsPurchaseVoucher && (
+            <MessageStrip tone={inv.sellerIdNumber || inv.sellerAddress ? "information" : "critical"}>
+              {t("voucher.sellerHint")}{" "}
+              {can(me, "accounting.invoices.create") && <button className="link-button" onClick={() => setDialog("seller")}>{t("voucher.sellerSection")}</button>}
+            </MessageStrip>
           )}
           {inv.status === "Draft" && inv.kind === "Sales" && !inv.isReturn && !inv.isOpening &&
             <CreditWarning customerId={inv.partyId} amount={inv.payableAmount} againstOrder={inv.orderReference} />}
@@ -156,6 +178,11 @@ export function InvoiceDetail() {
               { label: t(sales ? "sell.order" : "buy.order"), value: inv.orderReference && <span className="mono">{inv.orderReference}</span>, hidden: !inv.orderReference },
               { label: t("inv.returnOf"), value: inv.returnAgainstNumber, hidden: !inv.isReturn },
               { label: t("inv.opening"), value: t("inv.openingHint"), hidden: !inv.isOpening },
+              { label: t("voucher.purchase"), value: inv.purchaseVoucherNumber && <span className="mono">{inv.purchaseVoucherNumber}</span>, hidden: !inv.purchaseVoucherNumber },
+              { label: t("voucher.seller"), value: inv.sellerName, hidden: !inv.needsPurchaseVoucher && !inv.purchaseVoucherNumber },
+              { label: t("voucher.idNumber"), value: inv.sellerIdNumber && <span className="mono">{inv.sellerIdNumber}</span>, hidden: !inv.sellerIdNumber },
+              { label: t("voucher.address"), value: inv.sellerAddress, hidden: !inv.sellerAddress },
+              { label: t("voucher.phone"), value: inv.sellerPhone, hidden: !inv.sellerPhone },
               { label: t("receipt.short"), value: inv.withholdingReceiptNumber && <span className="mono">{inv.withholdingReceiptNumber}</span>, hidden: !inv.withholdingReceiptNumber },
             ]} />
           ) },
@@ -173,7 +200,8 @@ export function InvoiceDetail() {
           { id: "taxes", title: t("ui.taxes"), content: (
             <Fields items={[
               { label: t("inv.net"), value: formatMoney(inv.netTotal) },
-              { label: t("inv.vat"), value: formatMoney(inv.vatAmount) },
+              { label: t("inv.vat"), value: formatMoney(inv.vatAmount), hidden: !inv.vatAmount && !!inv.totAmount },
+              { label: t("tot.short"), value: formatMoney(inv.totAmount ?? 0), hidden: !inv.totAmount },
               { label: t("inv.grandTotal"), value: formatMoney(inv.grandTotal) },
               { label: t("inv.withholding"), value: formatMoney(inv.withholdingAmount) },
               { label: t("inv.payable"), value: <strong>{formatMoney(inv.payableAmount)}</strong> },
@@ -214,7 +242,15 @@ export function InvoiceDetail() {
           <label>{t("cash.amount")}<input name="amount" type="number" step="0.01" min="0.01" max={inv.outstanding} defaultValue={inv.outstanding} required /></label>
           <label>{t("attendance.date")}<input name="postingDate" type="date" defaultValue={today} required /></label>
           <label>{t("inv.reference")}<input name="reference" placeholder="CHQ / TRF" /></label>
-          {!!bankAccounts.data?.length && (
+          {!!openAdvances.data?.length && (
+            <label>{t("advances.paidByEmployee")}
+              <select value={advanceId} onChange={(e) => setAdvanceId(e.target.value)}>
+                <option value="">{t("advances.notByEmployee")}</option>
+                {openAdvances.data.map((a) => <option key={a.id} value={a.id}>{a.number} · {a.employeeName} · {t("advances.outstanding")} {formatMoney(a.outstanding)}</option>)}
+              </select>
+            </label>
+          )}
+          {!!bankAccounts.data?.length && !advanceId && (
             <label>{t("bank.bank")}
               <select name="bankAccountCode" defaultValue={bankAccounts.data[0]!.ledgerAccountCode}>
                 {bankAccounts.data.map((b) => <option key={b.id} value={b.ledgerAccountCode}>{b.bankName} · {b.name}</option>)}
@@ -222,6 +258,17 @@ export function InvoiceDetail() {
             </label>
           )}
           {pay.isError && <MessageStrip tone="negative">{pay.error.message}</MessageStrip>}
+        </form>
+      </Dialog>
+
+      <Dialog open={dialog === "seller"} title={t("voucher.sellerSection")} onClose={() => setDialog(null)}
+        footer={<><button type="submit" form="seller-form" disabled={seller.isPending}>{t("common.save")}</button><button className="secondary" onClick={() => setDialog(null)}>{t("common.cancel")}</button></>}>
+        <form id="seller-form" onSubmit={onSeller} className="dialog-form">
+          <label>{t("voucher.sellerName")}<input name="name" maxLength={140} defaultValue={inv.sellerName ?? ""} /></label>
+          <label>{t("voucher.idNumber")}<input name="idNumber" maxLength={60} defaultValue={inv.sellerIdNumber ?? ""} /></label>
+          <label>{t("voucher.address")}<input name="address" maxLength={200} defaultValue={inv.sellerAddress ?? ""} /></label>
+          <label>{t("voucher.phone")}<input name="phone" type="tel" maxLength={40} defaultValue={inv.sellerPhone ?? ""} /></label>
+          {seller.isError && <MessageStrip tone="negative">{seller.error.message}</MessageStrip>}
         </form>
       </Dialog>
 

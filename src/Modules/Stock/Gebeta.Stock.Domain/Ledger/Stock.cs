@@ -7,6 +7,9 @@ public sealed class Warehouse : Entity
 {
     public const string DefaultStockAccount = "1300";
 
+    /// <summary>Goods on the road between our stores, shown apart from the stock in the stores.</summary>
+    public const string DefaultTransitAccount = "1370";
+
     private Warehouse()
     {
         Code = string.Empty;
@@ -19,7 +22,13 @@ public sealed class Warehouse : Entity
     public string Name { get; private set; }
     public string StockAccountCode { get; private set; }
 
-    public static Result<Warehouse> Create(Guid companyId, string code, string name, string? stockAccountCode)
+    /// <summary>
+    /// Goods on the road between two of our warehouses: a transfer into it is a dispatch naming each line's destination, and only a
+    /// transfer receipt takes goods out of it.
+    /// </summary>
+    public bool IsTransit { get; private set; }
+
+    public static Result<Warehouse> Create(Guid companyId, string code, string name, string? stockAccountCode, bool isTransit = false)
     {
         code = (code ?? string.Empty).Trim().ToUpperInvariant();
         if (code.Length is < 1 or > 20 || string.IsNullOrWhiteSpace(name))
@@ -30,7 +39,8 @@ public sealed class Warehouse : Entity
         return new Warehouse
         {
             CompanyId = companyId, Code = code, Name = name.Trim(),
-            StockAccountCode = string.IsNullOrWhiteSpace(stockAccountCode) ? DefaultStockAccount : stockAccountCode.Trim(),
+            StockAccountCode = string.IsNullOrWhiteSpace(stockAccountCode) ? isTransit ? DefaultTransitAccount : DefaultStockAccount : stockAccountCode.Trim(),
+            IsTransit = isTransit,
         };
     }
 }
@@ -70,8 +80,9 @@ public enum StockEntryPurpose
 }
 
 /// <summary>A line of a stock entry. <see cref="Rate"/> is given only for receipts; issues and transfers take it from the valuation engine.</summary>
+/// <param name="FinalWarehouseId">A dispatch into a transit warehouse: where the goods are going (the transfer receipt puts them there).</param>
 public sealed record StockEntryLine(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal? Rate, Guid? SourceWarehouseId, Guid? TargetWarehouseId,
-    decimal Value = 0m);
+    decimal Value = 0m, Guid? FinalWarehouseId = null);
 
 /// <summary>
 /// Moves stock in (receipt), out (issue) or between warehouses (transfer). Submitting writes the stock ledger and asks
@@ -119,15 +130,60 @@ public sealed class StockEntry : DocumentBase
     /// <summary>The material request this issue or transfer fulfils, if any.</summary>
     public Guid? MaterialRequestId { get; private set; }
 
+    /// <summary>A dispatch: a transfer into a transit warehouse, waiting for the receiving store's transfer receipt.</summary>
+    public bool ViaTransit { get; private set; }
+
+    /// <summary>
+    /// A return against an order: a receipt of goods a customer sends back (its reference is the sales order) or an issue of goods sent back to the supplier
+    /// (its reference is the purchase order). Returns are counted against what was delivered or received on the order.
+    /// </summary>
+    public bool IsReturn { get; private set; }
+
+    public void MarkReturn()
+    {
+        EnsureDraft();
+        if (Purpose is not (StockEntryPurpose.Receipt or StockEntryPurpose.Issue) || PartyId is null || Reference is null)
+        {
+            throw new DomainException("stock.return", "A return is a receipt from a customer or an issue to a supplier, naming the order it returns against.");
+        }
+
+        IsReturn = true;
+    }
+
+    /// <summary>The transfer receipt that made this entry (it is cancelled with the receipt, never on its own).</summary>
+    public Guid? TransferReceiptId { get; private set; }
+
     public IReadOnlyList<StockEntryLine> Lines => _lines;
     public decimal TotalValue => _lines.Sum(l => l.Value);
 
     /// <param name="party">A supplier for goods received or a customer for goods delivered. The counter account then defaults to
     /// 2150 Stock Received But Not Billed (receipts) or 5000 Cost of Sales (issues) instead of 5100 Stock Adjustment.</param>
+    /// <param name="transitWarehouses">The company's transit warehouses: a transfer into one is a dispatch, each line naming its destination.</param>
     public static StockEntry Create(Guid companyId, StockEntryPurpose purpose, DateOnly postingDate, IReadOnlyList<StockEntryLine> lines, string? counterAccountCode, string? remark,
-        (Guid Id, string Name)? party = null, string? reference = null)
+        (Guid Id, string Name)? party = null, string? reference = null, IReadOnlySet<Guid>? transitWarehouses = null)
     {
         ArgumentNullException.ThrowIfNull(lines);
+        transitWarehouses ??= new HashSet<Guid>();
+        var viaTransit = purpose == StockEntryPurpose.Transfer && lines.Any(l => l.TargetWarehouseId is { } t && transitWarehouses.Contains(t));
+        foreach (var l in lines)
+        {
+            var intoTransit = purpose == StockEntryPurpose.Transfer && l.TargetWarehouseId is { } t && transitWarehouses.Contains(t);
+            if (viaTransit && !intoTransit)
+            {
+                throw new DomainException("stock.dispatch_mixed", "A dispatch sends every line through the transit warehouse; make a separate transfer for the rest.");
+            }
+
+            if (intoTransit && (l.FinalWarehouseId is not { } final || transitWarehouses.Contains(final) || final == l.SourceWarehouseId))
+            {
+                throw new DomainException("stock.dispatch_destination", $"{l.ItemCode}: a dispatch names the warehouse the goods are going to (not a transit warehouse, nor where they come from).");
+            }
+
+            if (!intoTransit && l.FinalWarehouseId is not null)
+            {
+                throw new DomainException("stock.dispatch_destination", $"{l.ItemCode}: only a transfer into a transit warehouse names a destination.");
+            }
+        }
+
         if (party is not null && purpose == StockEntryPurpose.Transfer)
         {
             throw new DomainException("stock.entry_party", "A transfer between our own warehouses has no supplier or customer.");
@@ -184,7 +240,15 @@ public sealed class StockEntry : DocumentBase
             Remark = string.IsNullOrWhiteSpace(remark) ? null : remark.Trim(),
             PartyId = party?.Id, PartyName = party?.Name,
             Reference = string.IsNullOrWhiteSpace(reference) ? null : reference.Trim(),
+            ViaTransit = viaTransit,
         };
+    }
+
+    /// <summary>Marks a draft as made by a transfer receipt.</summary>
+    public void MadeBy(Guid transferReceiptId)
+    {
+        EnsureDraft();
+        TransferReceiptId = transferReceiptId;
     }
 
     /// <summary>Names the material request this draft issue or transfer fulfils.</summary>
@@ -480,6 +544,9 @@ public static class StockPosting
 public interface IStockRepository
 {
     Task<IReadOnlyList<Warehouse>> ListWarehousesAsync(Guid companyId, CancellationToken cancellationToken);
+
+    /// <summary>Submitted receipts and issues naming this reference (an order number).</summary>
+    Task<IReadOnlyList<StockEntry>> SubmittedByReferenceAsync(Guid companyId, string reference, CancellationToken cancellationToken);
     Task<Warehouse?> GetWarehouseAsync(Guid id, CancellationToken cancellationToken);
     void Add(Warehouse warehouse);
 
@@ -525,6 +592,20 @@ public interface IStockRepository
 
     /// <summary>The submitted entries whose reference is <paramref name="reference"/> and whose counter account is <paramref name="counterAccount"/>.</summary>
     Task<IReadOnlyList<StockEntry>> EntriesByReferenceAsync(Guid companyId, string reference, string counterAccount, CancellationToken cancellationToken);
+
+    /// <summary>Whether a submitted transfer receipt takes in this dispatch.</summary>
+    Task<bool> HasLiveTransferReceiptAsync(Guid dispatchId, CancellationToken cancellationToken);
+
+    Task<TransferReceipt?> GetTransferReceiptAsync(Guid id, CancellationToken cancellationToken);
+    Task<IReadOnlyList<TransferReceipt>> ListTransferReceiptsAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
+
+    /// <summary>Submitted dispatches with no submitted transfer receipt yet: the goods on the road.</summary>
+    Task<IReadOnlyList<StockEntry>> InTransitAsync(Guid companyId, CancellationToken cancellationToken);
+
+    /// <summary>Locks the dispatch row, so two receipts cannot take in one dispatch together.</summary>
+    Task LockDispatchAsync(Guid dispatchId, CancellationToken cancellationToken);
+
+    void Add(TransferReceipt receipt);
 
     Task<LandedCost?> GetLandedCostAsync(Guid id, CancellationToken cancellationToken);
     Task<IReadOnlyList<LandedCost>> ListLandedCostsAsync(Guid receiptId, CancellationToken cancellationToken);

@@ -27,7 +27,19 @@ public sealed record AssetDto(Guid Id, string? Number, Guid CompanyId, string De
     string? Location, string? Custodian, Guid? ParentAssetId, string? ParentAssetNumber, string? PurchaseReference, decimal Cost, decimal ResidualValue, string Method,
     int UsefulLifeMonths, decimal? DecliningRatePercent, DateOnly DepreciationStart, decimal OpeningAccumulatedDepreciation, decimal AccumulatedDepreciation,
     decimal BookValue, DateOnly? DepreciatedUpTo, string Status, string State, DateOnly? DisposedOn, string? DisposalMethod, decimal? DisposalProceeds,
-    string? DisposalReason, IReadOnlyList<DepreciationScheduleRow>? Schedule = null);
+    string? DisposalReason, IReadOnlyList<DepreciationScheduleRow>? Schedule = null, Guid? OnLoanId = null);
+
+public sealed record AssetTransferDto(Guid Id, DateOnly Date, string? FromLocation, string? ToLocation, string? FromCustodian, string? ToCustodian, string? Reason,
+    string? By);
+
+/// <param name="Status">OnLoan, Returned or Cancelled.</param>
+/// <param name="Direction">Out (lent by the company asked about) or In (borrowed by it).</param>
+public sealed record AssetLoanDto(Guid Id, string? Number, Guid CompanyId, string OwnerName, Guid AssetId, string AssetNumber, string AssetDescription,
+    Guid? BorrowerCompanyId, string BorrowerName, DateOnly StartDate, DateOnly? ExpectedReturnDate, DateOnly? ReturnedOn, string Status, bool Overdue,
+    string? Remark, string? CloseRemark, string Direction);
+
+/// <summary>An asset's history of moves and loans, newest first.</summary>
+public sealed record AssetMovementsDto(IReadOnlyList<AssetTransferDto> Transfers, IReadOnlyList<AssetLoanDto> Loans);
 
 public sealed record DepreciationLineDto(Guid AssetId, string AssetNumber, string Description, decimal Amount, string ExpenseAccountCode, string AccumulatedAccountCode);
 

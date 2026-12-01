@@ -125,6 +125,9 @@ internal sealed class RoleRepository(CoreDbContext db) : IRoleRepository
 /// <summary>Creates Gebeta's system roles if they are missing. Safe to run on every migration.</summary>
 internal static class CoreSeed
 {
+    /// <summary>Permissions once given to a system role and since taken away: the Sales Officer's whole of Selling became a list, so selling beyond stock is a decision for the credit controller.</summary>
+    private static readonly (string Role, string Permission)[] RevokedFromSystemRoles = [("Sales Officer", "selling.*")];
+
     private static readonly (string Name, string Description, string[] Permissions)[] SystemRoles =
     [
         (Role.SystemManager, "Full access to every module. Give to very few people.", ["*"]),
@@ -136,15 +139,16 @@ internal static class CoreSeed
             ["cash.cashiers.read", "cash.transactions.create", "cash.petty-cash.request", CorePermissions.CompaniesRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
         ("Cash Manager", "Manages cashiers and settings; approves petty cash.", ["cash.*", CorePermissions.CompaniesRead, CorePermissions.EmployeesRead, CorePermissions.CostCentersRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
         ("Accountant", "Keeps the books: chart of accounts, journals and financial reports.",
-            ["accounting.*", "stock.reports.read", "buying.orders.read", "buying.agreements.read", "selling.orders.read", CorePermissions.CompaniesRead, CorePermissions.EmployeesRead, CorePermissions.PartiesRead, CorePermissions.PartiesManage,
+            ["accounting.*", "buying.lc.read", "buying.lc.manage", "hr.claims.read", "hr.claims.pay", "hr.separations.read", "hr.separations.clear", "stock.reports.read", "buying.orders.read", "buying.agreements.read", "selling.orders.read", CorePermissions.CompaniesRead, CorePermissions.EmployeesRead, CorePermissions.PartiesRead, CorePermissions.PartiesManage,
              CorePermissions.ItemsRead, CorePermissions.CostCentersRead, CorePermissions.CostCentersManage, CorePermissions.HistoryRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
         ("Store Keeper", "Keeps stock: items, warehouses, stock entries and stock reports.",
-            ["stock.*", "buying.orders.read", "buying.agreements.read", "selling.orders.read", CorePermissions.CompaniesRead, CorePermissions.ItemsRead, CorePermissions.ItemsManage, CorePermissions.PartiesRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
+            ["stock.*", "hr.separations.read", "hr.separations.clear", "buying.orders.read", "buying.agreements.read", "selling.orders.read", CorePermissions.CompaniesRead, CorePermissions.ItemsRead, CorePermissions.ItemsManage, CorePermissions.PartiesRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
         ("Sales Officer", "Takes and follows sales orders from customers.",
-            ["selling.*", "stock.warehouses.read", "stock.reports.read", CorePermissions.CompaniesRead, CorePermissions.ItemsRead, CorePermissions.PartiesRead,
+            ["selling.orders.read", "selling.orders.create", "selling.orders.submit", "selling.quotations.read", "selling.quotations.manage", "selling.prices.read",
+             "stock.warehouses.read", "stock.reports.read", CorePermissions.CompaniesRead, CorePermissions.ItemsRead, CorePermissions.PartiesRead,
              CorePermissions.PartiesManage, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
         ("Credit Controller", "Sets customers' credit limits and approves sales orders and invoices over them.",
-            ["selling.orders.read", "accounting.invoices.read", "accounting.reports.read", CorePermissions.CompaniesRead, CorePermissions.PartiesRead, CorePermissions.PartiesManage,
+            ["selling.orders.read", "selling.orders.overcommit", "accounting.invoices.read", "accounting.reports.read", CorePermissions.CompaniesRead, CorePermissions.PartiesRead, CorePermissions.PartiesManage,
              CorePermissions.CreditControl]),
         ("Purchaser", "Raises and follows purchase orders to suppliers.",
             ["buying.*", "stock.warehouses.read", CorePermissions.CompaniesRead, CorePermissions.ItemsRead, CorePermissions.PartiesRead, CorePermissions.PartiesManage, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
@@ -160,7 +164,7 @@ internal static class CoreSeed
              CorePermissions.EmployeesRead, CorePermissions.ItemsRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
         ("Employee", "Self-service: sees their own payslips and leave, and applies for leave for themselves.",
             ["payroll.self.read", "hr.self.read", "hr.self.apply"]),
-        ("HR Officer", "Manages leave and attendance.",
+        ("HR Officer", "Manages leave, attendance, per diem and expense claims, advances and separations.",
             ["hr.*", CorePermissions.CompaniesRead, CorePermissions.EmployeesRead, CorePermissions.HolidaysRead, CorePermissions.HistoryRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
         ("Payroll Officer", "Prepares and submits payroll: salary structures, assignments and salary slips.",
             ["payroll.*", CorePermissions.CompaniesRead, CorePermissions.EmployeesRead, CorePermissions.HolidaysRead, CorePermissions.CostCentersRead,
@@ -181,10 +185,15 @@ internal static class CoreSeed
                 db.Roles.Add(role);
             }
 
-            // New permissions added in later releases reach existing installations too.
+            // New permissions added in later releases reach existing installations too; ones taken away are revoked.
             foreach (var permission in permissions)
             {
                 role.Grant(permission);
+            }
+
+            foreach (var permission in RevokedFromSystemRoles.Where(r => r.Role == name).Select(r => r.Permission))
+            {
+                role.Revoke(permission);
             }
         }
 

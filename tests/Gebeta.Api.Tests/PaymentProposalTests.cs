@@ -19,7 +19,7 @@ public class PaymentProposalTests(GebetaApiFactory factory)
         var company = await (await admin.PostAsJsonAsync(U("/api/core/companies"),
             new { name = "Proposal PLC", abbreviation = "PRP", legalForm = "PrivateLimitedCompany", tin = "0800000781" }, Ct)).Content.ReadFromJsonAsync<CompanyDto>(Ct);
         var id = company!.Id;
-        async Task<PartyDto> Supplier(string name) => (await (await admin.PostAsJsonAsync(U("/api/core/parties"), new { companyId = id, name, type = "Supplier" }, Ct))
+        async Task<PartyDto> Supplier(string name) => (await (await admin.PostAsJsonAsync(U("/api/core/parties"), new { companyId = id, name, type = "Supplier", transactionType = "B2B" }, Ct))
             .Content.ReadFromJsonAsync<PartyDto>(Ct))!;
         async Task<InvoiceDto> Purchase(PartyDto supplier, decimal amount, string date, string due, string number)
         {

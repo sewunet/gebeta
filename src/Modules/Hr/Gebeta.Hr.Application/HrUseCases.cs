@@ -316,7 +316,8 @@ public sealed class AttendanceHandler(IAttendanceRepository attendance, IEmploye
 /// minus unpaid leave, absences and half days, and the unpaid share of sick leave beyond the first month
 /// (Labour Proclamation 1156/2019, Art. 85). Days already covered by approved leave are not counted twice.
 /// </summary>
-public sealed class HrPaymentDays(ILeaveRepository leave, IAttendanceRepository attendance, IEmployeeDirectory employees) : IPaymentDaysProvider
+public sealed class HrPaymentDays(ILeaveRepository leave, IAttendanceRepository attendance, IEmployeeDirectory employees,
+    Gebeta.Hr.Domain.Discipline.IDisciplineRepository discipline) : IPaymentDaysProvider
 {
     public async Task<decimal?> GetPaymentDaysAsync(Guid employeeId, DateOnly periodStart, DateOnly periodEnd, decimal totalWorkingDays, CancellationToken cancellationToken)
     {
@@ -359,6 +360,18 @@ public sealed class HrPaymentDays(ILeaveRepository leave, IAttendanceRepository 
         {
             var number = sickDays.Count(s => s <= day && s > day.AddDays(-365));
             unpaid += 1m - EthiopianLeaveRules.SickPayFactor(number);
+        }
+
+        // A suspension without pay: its days are unpaid, except days already counted as leave.
+        foreach (var suspension in await discipline.SuspensionsAsync(employeeId, from, to, cancellationToken).ConfigureAwait(false))
+        {
+            for (var d = Max(suspension.SuspensionFrom!.Value, from); d <= Min(suspension.SuspensionTo!.Value, to); d = d.AddDays(1))
+            {
+                if (onLeave.Add(d))
+                {
+                    unpaid += 1m;
+                }
+            }
         }
 
         foreach (var record in await attendance.ForEmployeeAsync(employeeId, from, to, cancellationToken).ConfigureAwait(false))

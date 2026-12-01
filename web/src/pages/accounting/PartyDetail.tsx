@@ -6,7 +6,7 @@ import { useSession } from "../../app/context";
 import { api, put } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { formData } from "../../lib/hooks";
-import { can, type CreditCheckDto, type InvoiceDto, type PartyDto } from "../../lib/types";
+import { can, TRANSACTION_TYPES, withholdingApplies, type CreditCheckDto, type InvoiceDto, type PartyDto } from "../../lib/types";
 import { EditFooter, Fields, MessageStrip, ObjectPage, ObjectStatus } from "../../ui/fiori";
 import { paymentState } from "./invoices/shared";
 import { historySection } from "../../app/history";
@@ -42,7 +42,7 @@ export function PartyDetail() {
   const save = useMutation({
     // The whole party is sent; without the credit-control permission the limit goes back as it was (the server refuses a change).
     mutationFn: (b: Record<string, string>) => put<PartyDto>(`/api/core/parties/${id}`, {
-      name: b.name, type: b.type, tin: b.tin || null, vatRegistrationNumber: b.vatRegistrationNumber || null, phone: b.phone || null,
+      name: b.name, type: b.type, tin: b.tin || null, vatRegistrationNumber: b.vatRegistrationNumber || null, phone: b.phone || null, transactionType: b.transactionType,
       creditLimit: creditControl ? (b.creditLimit ? Number(b.creditLimit) : null) : (party.data?.creditLimit ?? null),
     }),
     onSuccess: (p) => { void queryClient.invalidateQueries({ queryKey: ["credit", id] }); queryClient.setQueryData(["party", id], p); void queryClient.invalidateQueries({ queryKey: ["parties"] }); setEditing(false); setNotice(t("ui.saved")); },
@@ -86,6 +86,9 @@ export function PartyDetail() {
             </label>
             <label>{t("fields.tin")}<input name="tin" inputMode="numeric" pattern="\d{10}" title={t("inv.tinHint")} defaultValue={p.tin ?? ""} /></label>
             <label>{t("inv.vatNumber")}<input name="vatRegistrationNumber" defaultValue={p.vatRegistrationNumber ?? ""} /></label>
+            <label>{t("party.transactionType")}
+              <select name="transactionType" defaultValue={p.transactionType}>{TRANSACTION_TYPES.map((k) => <option key={k} value={k}>{t(`party.tt.${k}`)}</option>)}</select>
+            </label>
             <label>{t("inv.phone")}<input name="phone" type="tel" defaultValue={p.phone ?? ""} /></label>
             {creditControl && (
               <label>{t("credit.limit")}<input name="creditLimit" type="number" min="0" step="0.01" placeholder={t("credit.noLimit")} defaultValue={p.creditLimit ?? ""} /></label>
@@ -98,6 +101,8 @@ export function PartyDetail() {
             { label: t("fields.type"), value: t(`inv.partyType.${p.type}`) },
             { label: t("fields.tin"), value: p.tin && <span className="mono">{p.tin}</span> },
             { label: t("inv.vatNumber"), value: p.vatRegistrationNumber },
+            { label: t("party.transactionType"), value: <>{t(`party.tt.${p.transactionType}`)}{" "}
+              <span className="muted small">· {t(withholdingApplies(p.transactionType) ? "party.withheld" : "party.notWithheld")}</span></> },
             { label: t("inv.phone"), value: p.phone },
             ...(p.type !== "Supplier" ? [{ label: t("credit.limit"), value: p.creditLimit != null ? formatMoney(p.creditLimit) : t("credit.noLimit") }] : []),
           ]} />

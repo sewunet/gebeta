@@ -14,7 +14,9 @@ public sealed record CreateCompanyCommand(
     LegalForm LegalForm,
     string Tin,
     string? VatRegistrationNumber,
-    string? TradeLicenseNumber) : ICommand<CompanyDto>;
+    string? TradeLicenseNumber,
+    TurnoverTaxMode TurnoverTax = TurnoverTaxMode.NotCharged,
+    bool IsImporter = false) : ICommand<CompanyDto>;
 
 public sealed class CreateCompanyHandler(ICompanyRepository companies, Gebeta.Core.Domain.CostCenters.ICostCenterRepository costCenters, ICoreUnitOfWork unitOfWork, Security.UserContext userContext, TimeProvider clock)
     : ICommandHandler<CreateCompanyCommand, CompanyDto>
@@ -24,7 +26,7 @@ public sealed class CreateCompanyHandler(ICompanyRepository companies, Gebeta.Co
         ArgumentNullException.ThrowIfNull(command);
 
         var created = Company.Create(command.Name, command.Abbreviation, command.LegalForm, command.Tin,
-            command.VatRegistrationNumber, command.TradeLicenseNumber);
+            command.VatRegistrationNumber, command.TradeLicenseNumber, command.TurnoverTax, command.IsImporter);
         if (created.IsFailure)
         {
             return created.Error!;
@@ -94,10 +96,13 @@ internal static class CompanyMapping
 {
     public static CompanyDto ToDto(Company c) => new(
         c.Id, c.Name, c.Abbreviation, c.LegalForm.ToString(), c.Tin.Value, c.VatRegistrationNumber, c.TradeLicenseNumber,
-        c.DefaultCurrencyCode, c.FiscalYearType.ToString(), c.TimeZone);
+        c.DefaultCurrencyCode, c.FiscalYearType.ToString(), c.TimeZone, c.TurnoverTax.ToString(), c.IsImporter);
 }
 
-public sealed record UpdateCompanyCommand(Guid Id, string Name, string? VatRegistrationNumber, string? TradeLicenseNumber) : ICommand<CompanyDto>;
+/// <param name="TurnoverTax">None keeps the current setting.</param>
+public sealed record UpdateCompanyCommand(Guid Id, string Name, string? VatRegistrationNumber, string? TradeLicenseNumber, TurnoverTaxMode? TurnoverTax = null,
+    bool? IsImporter = null)
+    : ICommand<CompanyDto>;
 
 public sealed class UpdateCompanyHandler(ICompanyRepository companies, ICompanyAccess access, ICoreUnitOfWork unitOfWork, TimeProvider clock)
     : ICommandHandler<UpdateCompanyCommand, CompanyDto>
@@ -113,7 +118,7 @@ public sealed class UpdateCompanyHandler(ICompanyRepository companies, ICompanyA
             return Error.NotFound("Company", command.Id);
         }
 
-        var updated = company.Update(command.Name, command.VatRegistrationNumber, command.TradeLicenseNumber);
+        var updated = company.Update(command.Name, command.VatRegistrationNumber, command.TradeLicenseNumber, command.TurnoverTax, command.IsImporter);
         if (updated.IsFailure)
         {
             return updated.Error!;

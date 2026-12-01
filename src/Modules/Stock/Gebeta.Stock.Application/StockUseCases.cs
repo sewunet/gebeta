@@ -12,17 +12,19 @@ public interface IStockNumbers : IDocumentNumbers;
 
 public sealed record ListWarehousesQuery(Guid CompanyId) : IQuery<IReadOnlyList<WarehouseDto>>;
 
-public sealed record CreateWarehouseCommand(Guid CompanyId, string Code, string Name, string? StockAccountCode) : ICommand<WarehouseDto>;
+/// <param name="IsTransit">Goods on the road between our warehouses (see <see cref="Warehouse.IsTransit"/>).</param>
+public sealed record CreateWarehouseCommand(Guid CompanyId, string Code, string Name, string? StockAccountCode, bool IsTransit = false) : ICommand<WarehouseDto>;
 
 public sealed record GetItemStockSettingQuery(Guid ItemId) : IQuery<ItemStockSettingDto>;
 
 public sealed record SetItemValuationCommand(Guid ItemId, ValuationMethod Method) : ICommand<ItemStockSettingDto>;
 
-public sealed record StockEntryLineInput(Guid ItemId, decimal Qty, decimal? Rate, Guid? SourceWarehouseId, Guid? TargetWarehouseId);
+/// <param name="FinalWarehouseId">A dispatch (a transfer into a transit warehouse): where the goods are going.</param>
+public sealed record StockEntryLineInput(Guid ItemId, decimal Qty, decimal? Rate, Guid? SourceWarehouseId, Guid? TargetWarehouseId, Guid? FinalWarehouseId = null);
 
 /// <param name="PartyId">Supplier (goods received) or customer (goods delivered); sets the counter account default to 2150 or 5000.</param>
 public sealed record CreateStockEntryCommand(Guid CompanyId, StockEntryPurpose Purpose, DateOnly PostingDate, IReadOnlyList<StockEntryLineInput> Lines,
-    string? CounterAccountCode, string? Remark, Guid? PartyId = null, string? Reference = null, Guid? MaterialRequestId = null) : ICommand<StockEntryDto>;
+    string? CounterAccountCode, string? Remark, Guid? PartyId = null, string? Reference = null, Guid? MaterialRequestId = null, bool IsReturn = false) : ICommand<StockEntryDto>;
 
 public sealed record SubmitStockEntryCommand(Guid Id) : ICommand<StockEntryDto>;
 
@@ -36,6 +38,12 @@ public sealed record StockBalanceQuery(Guid CompanyId, DateOnly AsOf) : IQuery<S
 
 public sealed record StockLedgerQuery(Guid CompanyId, Guid ItemId, Guid? WarehouseId, DateOnly From, DateOnly To) : IQuery<StockLedgerDto>;
 
+/// <summary>Stock held for open sales orders (from Selling; none without it).</summary>
+public interface IStockReservations
+{
+    Task<IReadOnlyList<(Guid ItemId, Guid? WarehouseId, decimal Qty)>> ReservedAsync(Guid companyId, CancellationToken cancellationToken);
+}
+
 public sealed class StockHandler(
     IStockRepository stock,
     IItemDirectory items,
@@ -46,7 +54,8 @@ public sealed class StockHandler(
     IStockUnitOfWork unitOfWork,
     StockReposter reposter,
     TimeProvider clock,
-    IMaterialRequestRepository requests)
+    IMaterialRequestRepository requests,
+    IStockReservations reservations)
     : IQueryHandler<ListWarehousesQuery, IReadOnlyList<WarehouseDto>>,
       ICommandHandler<CreateWarehouseCommand, WarehouseDto>,
       IQueryHandler<GetItemStockSettingQuery, ItemStockSettingDto>,
@@ -80,7 +89,7 @@ public sealed class StockHandler(
             return Error.NotFound("Company", command.CompanyId);
         }
 
-        var created = Warehouse.Create(command.CompanyId, command.Code, command.Name, command.StockAccountCode);
+        var created = Warehouse.Create(command.CompanyId, command.Code, command.Name, command.StockAccountCode, command.IsTransit);
         if (created.IsFailure)
         {
             return created.Error!;
@@ -174,12 +183,20 @@ public sealed class StockHandler(
                 return Error.Validation($"{item.Code} is not a stock item.");
             }
 
-            if (l.SourceWarehouseId is { } s && !warehouses.ContainsKey(s) || l.TargetWarehouseId is { } t && !warehouses.ContainsKey(t))
+            if (l.SourceWarehouseId is { } s && !warehouses.ContainsKey(s) || l.TargetWarehouseId is { } t && !warehouses.ContainsKey(t)
+                || l.FinalWarehouseId is { } f && !warehouses.ContainsKey(f))
             {
                 return Error.Validation($"{item.Code}: the warehouse is not one of this company's warehouses.");
             }
 
-            lines.Add(new StockEntryLine(item.Id, item.Code, item.Name, item.Uom, l.Qty, l.Rate, l.SourceWarehouseId, l.TargetWarehouseId));
+            // Goods leave a transit warehouse only through a transfer receipt; nothing is received, issued or counted there directly.
+            if (l.SourceWarehouseId is { } from && warehouses[from].IsTransit
+                || l.TargetWarehouseId is { } to && warehouses[to].IsTransit && command.Purpose != StockEntryPurpose.Transfer)
+            {
+                return Error.Validation($"{item.Code}: goods in transit are taken in by a transfer receipt against their dispatch.");
+            }
+
+            lines.Add(new StockEntryLine(item.Id, item.Code, item.Name, item.Uom, l.Qty, l.Rate, l.SourceWarehouseId, l.TargetWarehouseId, 0m, l.FinalWarehouseId));
         }
 
         (Guid, string)? party = null;
@@ -193,10 +210,46 @@ public sealed class StockHandler(
             party = (info.Id, info.Name);
         }
 
+        var counter = command.CounterAccountCode;
+        if (command.IsReturn)
+        {
+            if (party is null || string.IsNullOrWhiteSpace(command.Reference) || command.Purpose is not (StockEntryPurpose.Receipt or StockEntryPurpose.Issue))
+            {
+                return Error.Validation("A return is a receipt from a customer or an issue to a supplier, naming the customer or supplier and the order number.");
+            }
+
+            // Within what the order delivered (a customer's return) or received (a return to the supplier), less what was already returned.
+            var previous = await stock.SubmittedByReferenceAsync(command.CompanyId, command.Reference.Trim(), cancellationToken).ConfigureAwait(false);
+            var outward = command.Purpose == StockEntryPurpose.Receipt ? StockEntryPurpose.Issue : StockEntryPurpose.Receipt;
+            var done = previous.Where(e => e.Purpose == outward && !e.IsReturn).SelectMany(e => e.Lines).GroupBy(l => l.ItemId).ToDictionary(g => g.Key, g => (Qty: g.Sum(l => l.Qty), Value: g.Sum(l => l.Value)));
+            var returned = previous.Where(e => e.Purpose == command.Purpose && e.IsReturn).SelectMany(e => e.Lines).GroupBy(l => l.ItemId).ToDictionary(g => g.Key, g => g.Sum(l => l.Qty));
+            foreach (var group in lines.GroupBy(l => l.ItemId))
+            {
+                var left = done.GetValueOrDefault(group.Key).Qty - returned.GetValueOrDefault(group.Key);
+                if (group.Sum(l => l.Qty) > left)
+                {
+                    return Error.Validation($"{group.First().ItemCode}: {left} can be returned against {command.Reference} ({(command.Purpose == StockEntryPurpose.Receipt ? "delivered" : "received")} less already returned).");
+                }
+            }
+
+            // A customer's return comes back at the cost it went out at, reversing the cost of sales; a return to the supplier clears Stock Received But Not Billed.
+            if (command.Purpose == StockEntryPurpose.Receipt)
+            {
+                lines = lines.Select(l => l.Rate is null && done.TryGetValue(l.ItemId, out var d) && d.Qty > 0 ? l with { Rate = Math.Round(d.Value / d.Qty, 4) } : l).ToList();
+            }
+
+            counter ??= command.Purpose == StockEntryPurpose.Receipt ? StockEntry.CostOfSales : StockEntry.StockReceivedNotBilled;
+        }
+
         StockEntry entry;
         try
         {
-            entry = StockEntry.Create(command.CompanyId, command.Purpose, command.PostingDate, lines, command.CounterAccountCode, command.Remark, party, command.Reference);
+            entry = StockEntry.Create(command.CompanyId, command.Purpose, command.PostingDate, lines, counter, command.Remark, party, command.Reference,
+                warehouses.Values.Where(w => w.IsTransit).Select(w => w.Id).ToHashSet());
+            if (command.IsReturn)
+            {
+                entry.MarkReturn();
+            }
         }
         catch (DomainException ex)
         {
@@ -245,9 +298,22 @@ public sealed class StockHandler(
             return Error.NotFound("Stock entry", command.Id);
         }
 
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var submitted = await SubmitInTransactionAsync(entry, cancellationToken).ConfigureAwait(false);
+        if (submitted.IsSuccess)
+        {
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return submitted;
+    }
+
+    /// <summary>Submits inside the caller's transaction (a transfer receipt posts its entries this way); on failure the caller rolls back.</summary>
+    public async Task<Result<StockEntryDto>> SubmitInTransactionAsync(StockEntry entry, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
         var warehouses = (await stock.ListWarehousesAsync(entry.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(w => w.Id);
         var pairs = Pairs(entry);
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         if (entry.MaterialRequestId is { } requestId)
         {
             // Under the request's row lock: two issues against one request cannot together hand out more than was asked.
@@ -316,7 +382,6 @@ public sealed class StockHandler(
         }
 
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return ToDto(entry, warehouses, await RequestNumberAsync(entry, cancellationToken).ConfigureAwait(false));
     }
 
@@ -333,14 +398,41 @@ public sealed class StockHandler(
             return Error.NotFound("Stock entry", command.Id);
         }
 
+        if (entry.TransferReceiptId is not null)
+        {
+            return Error.Validation($"{entry.Name} was made by a transfer receipt; cancel the receipt instead.");
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var cancelled = await CancelInTransactionAsync(entry, cancellationToken).ConfigureAwait(false);
+        if (cancelled.IsSuccess)
+        {
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return cancelled;
+    }
+
+    /// <summary>Cancels inside the caller's transaction (a transfer receipt cancels its entries this way); on failure the caller rolls back.</summary>
+    public async Task<Result<StockEntryDto>> CancelInTransactionAsync(StockEntry entry, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
         if (entry.Purpose == StockEntryPurpose.Receipt && await stock.HasLiveLandedCostAsync(entry.Id, cancellationToken).ConfigureAwait(false))
         {
             return Error.Validation($"{entry.Name} has landed costs; cancel them first.");
         }
 
+        if (entry.ViaTransit)
+        {
+            await stock.LockDispatchAsync(entry.Id, cancellationToken).ConfigureAwait(false);
+            if (await stock.HasLiveTransferReceiptAsync(entry.Id, cancellationToken).ConfigureAwait(false))
+            {
+                return Error.Validation($"{entry.Name} has been received; cancel its transfer receipt first.");
+            }
+        }
+
         var warehouses = (await stock.ListWarehousesAsync(entry.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(w => w.Id);
         var pairs = Pairs(entry);
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await stock.LockAsync(pairs, cancellationToken).ConfigureAwait(false);
         try
         {
@@ -380,7 +472,6 @@ public sealed class StockHandler(
         }
 
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return ToDto(entry, warehouses, await RequestNumberAsync(entry, cancellationToken).ConfigureAwait(false));
     }
 
@@ -441,7 +532,12 @@ public sealed class StockHandler(
                     decimal.Round(r.State.Rate, 4), r.ValueAfter, r.Method.ToString());
             })
             .OrderBy(r => r.ItemCode, StringComparer.Ordinal).ThenBy(r => r.Warehouse, StringComparer.Ordinal).ToList();
-        return new StockBalanceDto(query.CompanyId, query.AsOf, rows, rows.Sum(r => r.Value));
+        // What open sales orders hold: by warehouse where the order names one; otherwise against the item as a whole.
+        var held = await reservations.ReservedAsync(query.CompanyId, cancellationToken).ConfigureAwait(false);
+        rows = rows.Select(r => r with { Reserved = held.Where(h => h.ItemId == r.ItemId && h.WarehouseId == r.WarehouseId).Sum(h => h.Qty) }).ToList();
+        var unplaced = held.Where(h => h.WarehouseId is null && catalogue.ContainsKey(h.ItemId)).GroupBy(h => h.ItemId)
+            .Select(g => new ReservedWithoutWarehouse(g.Key, catalogue[g.Key].Code, g.Sum(h => h.Qty))).ToList();
+        return new StockBalanceDto(query.CompanyId, query.AsOf, rows, rows.Sum(r => r.Value), unplaced);
     }
 
     public async Task<Result<StockLedgerDto>> Handle(StockLedgerQuery query, CancellationToken cancellationToken)
@@ -475,7 +571,7 @@ public sealed class StockHandler(
         return entry is not null && await access.CanAccessAsync(entry.CompanyId, cancellationToken).ConfigureAwait(false) ? entry : null;
     }
 
-    private static WarehouseDto ToDto(Warehouse w) => new(w.Id, w.CompanyId, w.Code, w.Name, w.StockAccountCode);
+    private static WarehouseDto ToDto(Warehouse w) => new(w.Id, w.CompanyId, w.Code, w.Name, w.StockAccountCode, w.IsTransit);
 
     /// <summary>Why the entry cannot fulfil the request: an issue for an issue request, a transfer for a transfer request.</summary>
     private static string? RequestRefusal(MaterialRequest request, StockEntry entry) =>
@@ -486,10 +582,11 @@ public sealed class StockHandler(
     private async Task<string?> RequestNumberAsync(StockEntry entry, CancellationToken cancellationToken) =>
         entry.MaterialRequestId is { } id ? (await requests.GetAsync(id, cancellationToken).ConfigureAwait(false))?.Name : null;
 
-    private static StockEntryDto ToDto(StockEntry e, IReadOnlyDictionary<Guid, Warehouse> warehouses, string? requestNumber = null) => new(e.Id, e.Name, e.CompanyId, e.Purpose.ToString(), e.PostingDate,
+    internal static StockEntryDto ToDto(StockEntry e, IReadOnlyDictionary<Guid, Warehouse> warehouses, string? requestNumber = null) => new(e.Id, e.Name, e.CompanyId, e.Purpose.ToString(), e.PostingDate,
         e.DocStatus.ToString(), e.CounterAccountCode, e.Remark,
         e.Lines.Select(l => new StockEntryLineDto(l.ItemId, l.ItemCode, l.ItemName, l.Uom, l.Qty, l.Rate, l.SourceWarehouseId,
             l.SourceWarehouseId is { } s ? warehouses.GetValueOrDefault(s)?.Code : null, l.TargetWarehouseId,
-            l.TargetWarehouseId is { } t ? warehouses.GetValueOrDefault(t)?.Code : null, l.Value)).ToList(),
-        e.TotalValue, e.PartyId, e.PartyName, e.Reference, e.MaterialRequestId, requestNumber);
+            l.TargetWarehouseId is { } t ? warehouses.GetValueOrDefault(t)?.Code : null, l.Value, l.FinalWarehouseId,
+            l.FinalWarehouseId is { } f ? warehouses.GetValueOrDefault(f)?.Code : null)).ToList(),
+        e.TotalValue, e.PartyId, e.PartyName, e.Reference, e.MaterialRequestId, requestNumber, e.ViaTransit, e.TransferReceiptId, e.IsReturn);
 }

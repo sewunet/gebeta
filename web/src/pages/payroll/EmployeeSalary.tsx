@@ -6,7 +6,7 @@ import { useSession } from "../../app/context";
 import { api, post } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useSalaryStructures } from "../../lib/queries";
-import { can, type SalaryStructureAssignmentDto } from "../../lib/types";
+import { can, type SalaryGradeDto, type SalaryStructureAssignmentDto } from "../../lib/types";
 import { Dialog, MessageStrip } from "../../ui/fiori";
 import { formatValues } from "./structureForm";
 
@@ -16,15 +16,20 @@ import { formatValues } from "./structureForm";
  */
 export function EmployeeSalary({ employeeId, joined }: { employeeId: string; joined: string }) {
   const { t, i18n } = useTranslation();
-  const { me } = useSession();
+  const { me, company } = useSession();
   const queryClient = useQueryClient();
   const [adding, setAdding] = useState(false);
   const [structureId, setStructureId] = useState("");
+  const [gradeId, setGradeId] = useState("");
+  const [step, setStep] = useState(1);
   const structures = useSalaryStructures();
   const assignments = useQuery({
     queryKey: ["assignments", employeeId],
     queryFn: () => api<SalaryStructureAssignmentDto[]>(`/api/payroll/employees/${employeeId}/assignments`),
   });
+  const grades = useQuery({ queryKey: ["salary-grades", company?.id],
+    queryFn: () => api<SalaryGradeDto[]>(`/api/payroll/salary-grades?companyId=${company!.id}`), enabled: !!company && adding });
+  const grade = grades.data?.find((g) => g.id === gradeId);
   const assign = useMutation({
     mutationFn: (body: object) => post<SalaryStructureAssignmentDto>("/api/payroll/assignments", body),
     onSuccess: () => { setAdding(false); void queryClient.invalidateQueries({ queryKey: ["assignments", employeeId] }); },
@@ -36,7 +41,7 @@ export function EmployeeSalary({ employeeId, joined }: { employeeId: string; joi
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     assign.mutate({
-      employeeId, structureId, base: Number(f.get("base")), fromDate: String(f.get("fromDate")),
+      employeeId, structureId, base: grade ? 0 : Number(f.get("base")), fromDate: String(f.get("fromDate")), gradeId: grade?.id ?? null, step: grade ? step : null,
       values: Object.fromEntries((chosen?.variables ?? []).map((n) => [n, Number(f.get(`value-${n}`) || 0)])),
     });
   };
@@ -48,12 +53,13 @@ export function EmployeeSalary({ employeeId, joined }: { employeeId: string; joi
       )}
       {rows.length ? (
         <table className="table responsive">
-          <thead><tr><th>{t("structures.from")}</th><th>{t("nav.salaryStructure")}</th><th className="num">{t("fields.base")}</th><th>{t("structures.payValues")}</th></tr></thead>
+          <thead><tr><th>{t("structures.from")}</th><th>{t("nav.salaryStructure")}</th><th>{t("scale.gradeStep")}</th><th className="num">{t("fields.base")}</th><th>{t("structures.payValues")}</th></tr></thead>
           <tbody>
             {rows.map((a, i) => (
               <tr key={a.id} className={i > 0 ? "muted" : ""}>
                 <td data-label={t("structures.from")}>{formatDate(a.fromDate, me.calendar, i18n.language === "am")}</td>
                 <td data-label={t("nav.salaryStructure")}><Link to="/payroll/structures/$id" params={{ id: a.structureId }}>{nameOf(a.structureId)}</Link></td>
+                <td data-label={t("scale.gradeStep")}>{a.gradeCode ? t("scale.gradeStepValue", { grade: a.gradeCode, step: a.step }) : "—"}</td>
                 <td data-label={t("fields.base")} className="num">{formatMoney(a.base)}</td>
                 <td data-label={t("structures.payValues")} className="mono small">{formatValues(a.values) || "—"}</td>
               </tr>
@@ -74,7 +80,22 @@ export function EmployeeSalary({ employeeId, joined }: { employeeId: string; joi
             </select>
           </label>
           <label>{t("structures.from")}<span className="required" aria-hidden>*</span><input type="date" name="fromDate" min={joined} defaultValue={todayIso()} required /></label>
-          <label>{t("fields.base")}<span className="required" aria-hidden>*</span><input type="number" name="base" min="0" step="0.01" required /></label>
+          {!!grades.data?.length && <>
+            <label>{t("scale.grade")}
+              <select value={gradeId} onChange={(e) => { setGradeId(e.target.value); setStep(1); }}>
+                <option value="">{t("scale.noGrade")}</option>
+                {grades.data.filter((g) => g.isActive).map((g) => <option key={g.id} value={g.id}>{g.code} · {g.name}</option>)}
+              </select>
+            </label>
+            {grade && <label>{t("scale.step")}
+              <select value={step} onChange={(e) => setStep(Number(e.target.value))}>
+                {grade.steps.map((amount, i) => <option key={i} value={i + 1}>{t("scale.stepOption", { step: i + 1, amount: formatMoney(amount) })}</option>)}
+              </select>
+            </label>}
+          </>}
+          {grade
+            ? <p className="muted small">{t("scale.baseFromScale", { amount: formatMoney(grade.steps[step - 1] ?? 0) })}</p>
+            : <label>{t("fields.base")}<span className="required" aria-hidden>*</span><input type="number" name="base" min="0" step="0.01" required /></label>}
           {chosen?.variables?.map((n) => (
             <label key={n}><span className="mono">{n}</span><span className="required" aria-hidden>*</span><input type="number" name={`value-${n}`} step="0.01" required /></label>
           ))}

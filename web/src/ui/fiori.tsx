@@ -4,7 +4,10 @@
  * (header with key figures, anchor bar, sections), object status, message strip, dialog and footer bar.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CircleAlert, CircleCheck, CircleDashed, Clock, Info, type LucideIcon } from "lucide-react";
+import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
+import { compareKeys, dateValue, sortKey } from "../lib/sortKey";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, CircleCheck, CircleDashed, Clock, Info, Search, Settings2, SlidersHorizontal, X, type LucideIcon } from "lucide-react";
 
 export type Tone = "positive" | "critical" | "negative" | "information" | "neutral";
 
@@ -19,12 +22,84 @@ export function ObjectStatus({ tone = "neutral", children }: { tone?: Tone; chil
 export const statusTone = (status: string): Tone =>
   ({ Submitted: "positive", Closed: "positive", Active: "positive", Draft: "critical", Reopened: "critical", Cancelled: "negative", Left: "negative" } as Record<string, Tone>)[status] ?? "neutral";
 
+/**
+ * A message strip (Fiori): information, warning or error that stays on the page. A dismissible success message is a message toast instead, as Fiori
+ * asks: at the bottom of the screen, gone after a few seconds (hovering keeps it).
+ */
 export function MessageStrip({ tone = "information", children, onClose }: { tone?: Tone; children: ReactNode; onClose?: () => void }) {
+  if (tone === "positive" && onClose) return <MessageToast onClose={onClose}>{children}</MessageToast>;
   return (
     <div className={`message-strip ${tone}`} role={tone === "negative" ? "alert" : "status"}>
       <span>{children}</span>
       {onClose && <button className="link-button" aria-label="Close" onClick={onClose}>×</button>}
     </div>
+  );
+}
+
+/** Fiori message toast: a short confirmation that something was done, at the bottom centre; it closes itself. */
+export function MessageToast({ children, onClose }: { children: ReactNode; onClose: () => void }) {
+  const [paused, setPaused] = useState(false);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    if (paused) return;
+    const timer = window.setTimeout(() => close.current(), 4_000);
+    return () => window.clearTimeout(timer);
+  }, [paused, children]);
+  return createPortal(
+    <div className="message-toast" role="status" aria-live="polite" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onClick={onClose}>
+      {children}
+    </div>,
+    document.body,
+  );
+}
+
+type ConfirmRequest = { message: string; confirmLabel: string; resolve: (ok: boolean) => void };
+let showConfirm: ((r: ConfirmRequest) => void) | null = null;
+
+/**
+ * Asks before something that cannot simply be undone (Fiori confirmation message box): resolves true when confirmed. Needs a <ConfirmHost/> on the page
+ * (the shell has one); without it, the browser's own question.
+ */
+export function confirmAction(message: string, confirmLabel: string): Promise<boolean> {
+  if (!showConfirm) return Promise.resolve(window.confirm(message));
+  return new Promise((resolve) => showConfirm!({ message, confirmLabel, resolve }));
+}
+
+/**
+ * Shows confirmAction's questions. It also guards every button marked data-confirm (a document cancelled, a record removed): the click waits for the
+ * confirmation, then goes through. data-confirm holds the question; data-confirm-label the button's word.
+ */
+export function ConfirmHost() {
+  const { t } = useTranslation();
+  const [request, setRequest] = useState<ConfirmRequest | null>(null);
+  useEffect(() => {
+    showConfirm = setRequest;
+    const onClick = (e: MouseEvent) => {
+      const target = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-confirm]");
+      if (!target || target.dataset.confirmed === "yes" || (target as HTMLButtonElement).disabled) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setRequest({
+        message: target.dataset.confirm || t("ui.confirmCancel"), confirmLabel: target.dataset.confirmLabel || target.textContent?.trim() || t("ui.confirm"),
+        resolve: (ok) => {
+          if (!ok) return;
+          target.dataset.confirmed = "yes";
+          target.click();
+          delete target.dataset.confirmed;
+        },
+      });
+    };
+    document.addEventListener("click", onClick, true);
+    return () => { showConfirm = null; document.removeEventListener("click", onClick, true); };
+  }, [t]);
+  const answer = (ok: boolean) => { request?.resolve(ok); setRequest(null); };
+  return (
+    <Dialog open={!!request} title={t("ui.confirmTitle")} onClose={() => answer(false)} role="alertdialog"
+      footer={<><button className="danger" onClick={() => answer(true)}>{request?.confirmLabel}</button>
+        <button className="secondary" onClick={() => answer(false)} autoFocus>{t("ui.keep")}</button></>}>
+      <p className="confirm-message">{request?.message}</p>
+    </Dialog>
   );
 }
 
@@ -116,21 +191,434 @@ export function FilterField({ label, children }: { label: string; children: Reac
   return <label className="filter-field"><span>{label}</span>{children}</label>;
 }
 
-/** List report: filters in the header, a table card with its own toolbar (title with count, actions). */
+const PAGE_SIZES = [25, 50, 100, 0] as const; // 0: all rows
+const PAGE_SIZE_KEY = "gebeta.pageSize";
+
+function storedPageSize(): number {
+  try {
+    const saved = localStorage.getItem(PAGE_SIZE_KEY);
+    const n = saved === null ? NaN : Number(saved);
+    return (PAGE_SIZES as readonly number[]).includes(n) ? n : 25;
+  } catch {
+    return 25;
+  }
+}
+
+/** Lists with fewer rows than this show no search box and no pager. */
+const TOOLS_FROM = 10;
+
+/** Which columns a viewer shows, and in what order: by the column's place in the page's own table (its data-col). */
+export type ColumnPrefs = { order: number[] | null; hidden: number[] };
+export type SortState = { column: number; descending: boolean } | null;
+export type ColumnInfo = { col: number; label: string };
+
+const readJson = <T,>(key: string, fallback: T): T => {
+  try { const raw = localStorage.getItem(key); return raw ? (JSON.parse(raw) as T) : fallback; } catch { return fallback; }
+};
+const writeJson = (key: string, value: unknown) => {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private window: not remembered */ }
+};
+
+/** The cell of a row that belongs to column <paramref name="col"/> (its place in the page's own table, kept when columns are moved). */
+const cellOf = (row: HTMLTableRowElement | undefined, col: number) => Array.from(row?.cells ?? []).find((c) => c.dataset.col === String(col));
+
+/**
+ * Search, sorting, paging and column settings for the table a list report renders, whatever page it is: rows are matched on their text and shown a page
+ * at a time; columns can be hidden and moved. A row with the class "detail" (an expanded row under another) goes with the row above it. The page's own
+ * filters still decide what the table holds; all of this only acts on what it shows.
+ */
+function useTableTools(container: React.RefObject<HTMLDivElement | null>, columnsKey: string) {
+  const [query, setQueryState] = useState("");
+  const [page, setPage] = useState(0);
+  const [size, setSizeState] = useState(storedPageSize);
+  const [stats, setStats] = useState({ total: 0, matching: 0 });
+  const [sort, setSortState] = useState<SortState>(null);
+  const [columns, setColumnsState] = useState<ColumnPrefs>(() => readJson(columnsKey, { order: null, hidden: [] }));
+  const [columnInfo, setColumnInfo] = useState<ColumnInfo[]>([]);
+
+  // A click (or Enter) on a column header sorts by it; again, the other way.
+  useEffect(() => {
+    const root = container.current;
+    if (!root) return;
+    const header = (e: Event) => {
+      const th = (e.target as HTMLElement).closest("th");
+      const head = root.querySelector("table")?.tHead;
+      return th && head?.contains(th) && th.classList.contains("sortable") ? th : null;
+    };
+    const toggle = (th: HTMLTableCellElement) => {
+      const column = Number(th.dataset.col ?? th.cellIndex);
+      setSortState((was) => (was?.column === column ? { column, descending: !was.descending } : { column, descending: false }));
+      setPage(0);
+    };
+    const onClick = (e: MouseEvent) => { const th = header(e); if (th) toggle(th); };
+    const onKey = (e: KeyboardEvent) => { const th = header(e); if (th && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggle(th); } };
+    root.addEventListener("click", onClick);
+    root.addEventListener("keydown", onKey);
+    return () => { root.removeEventListener("click", onClick); root.removeEventListener("keydown", onKey); };
+  }, [container]);
+
+  useEffect(() => {
+    const root = container.current;
+    if (!root) return;
+    const apply = () => {
+      const table = root.querySelector("table");
+      const body = table?.tBodies[0];
+      const headRow = table?.tHead?.rows[0];
+      const width = headRow?.cells.length ?? 0;
+      const groups: HTMLTableRowElement[][] = [];
+      for (const row of Array.from(body?.rows ?? [])) {
+        const owner = row.classList.contains("detail") ? groups.at(-1) : undefined;
+        if (owner) owner.push(row);
+        else groups.push([row]);
+      }
+
+      // Columns: each cell keeps the place it had in the page's own table (data-col); then the viewer's order and hidden columns.
+      const rows = [headRow, ...groups.map((g) => g[0])].filter((r): r is HTMLTableRowElement => !!r && r.cells.length === width);
+      for (const row of rows) {
+        Array.from(row.cells).forEach((c, i) => { if (c.dataset.col === undefined) c.dataset.col = String(i); });
+        {
+          // The viewer's order, or else the page's own (moved columns go back when the order is reset).
+          const cells = Array.from(row.cells);
+          const known = (columns.order ?? []).map((col) => cells.find((c) => c.dataset.col === String(col))).filter((c): c is HTMLTableCellElement => !!c);
+          const rest = cells.filter((c) => !known.includes(c)).sort((a, b) => Number(a.dataset.col) - Number(b.dataset.col));
+          const wanted = [...known, ...rest];
+          if (wanted.some((c, i) => c !== cells[i])) for (const c of wanted) row.appendChild(c);
+        }
+        for (const c of Array.from(row.cells)) c.hidden = columns.hidden.includes(Number(c.dataset.col));
+      }
+      const info = Array.from(headRow?.cells ?? []).map((c) => ({ col: Number(c.dataset.col), label: (c.textContent ?? "").trim() }))
+        .filter((c) => c.label).sort((a, b) => a.col - b.col);
+      setColumnInfo((was) => (JSON.stringify(was) === JSON.stringify(info) ? was : info));
+
+      // A cell holding only a date in both calendars shows them on two lines (app.css td[data-date]).
+      for (const g of groups) for (const cell of Array.from(g[0]?.cells ?? [])) {
+        const text = cell.textContent ?? "";
+        if (text.includes("\n(") && /^[^\n]+\n\([^\n]+\)$/.test(text.trim()) && dateValue(text) !== null) cell.dataset.date = "";
+      }
+
+      // Headers with a title can sort; the sorted one says which way (aria-sort, and the arrow in app.css).
+      for (const th of Array.from(headRow?.cells ?? [])) {
+        const can = groups.length > 1 && (th.textContent ?? "").trim() !== "";
+        th.classList.toggle("sortable", can);
+        if (can) th.tabIndex = 0;
+        const state = sort && th.dataset.col === String(sort.column) ? (sort.descending ? "descending" : "ascending") : null;
+        if (state) th.setAttribute("aria-sort", state);
+        else th.removeAttribute("aria-sort");
+      }
+
+      if (sort && body) {
+        const keyed = groups.map((g, i) => ({ g, i, key: sortKey(cellOf(g[0], sort.column)?.textContent ?? "") }));
+        keyed.sort((a, b) => (sort.descending ? -compareKeys(a.key, b.key) : compareKeys(a.key, b.key)) || a.i - b.i);
+        const sorted = keyed.map((k) => k.g);
+        if (sorted.some((g, i) => g !== groups[i])) {
+          for (const g of sorted) for (const r of g) body.appendChild(r); // the page re-renders in its own order; this runs again after
+          groups.splice(0, groups.length, ...sorted);
+        }
+      }
+
+      const needle = query.trim().toLocaleLowerCase();
+      const matching = groups.filter((g) => !needle || g.some((r) => (r.textContent ?? "").toLocaleLowerCase().includes(needle)));
+      const pages = size === 0 ? 1 : Math.max(1, Math.ceil(matching.length / size));
+      const current = Math.min(page, pages - 1);
+      const shown = new Set(groups.length < TOOLS_FROM ? groups : size === 0 ? matching : matching.slice(current * size, current * size + size));
+      for (const g of groups) for (const r of g) r.hidden = !shown.has(g);
+      if (current !== page) setPage(current);
+      setStats((was) => (was.total === groups.length && was.matching === matching.length ? was : { total: groups.length, matching: matching.length }));
+    };
+
+    apply();
+    const observer = new MutationObserver(apply); // the page re-renders its rows (new data, its own filters)
+    observer.observe(root, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [container, query, page, size, sort, columns]);
+
+  const setSize = (n: number) => {
+    setSizeState(n);
+    setPage(0);
+    try { localStorage.setItem(PAGE_SIZE_KEY, String(n)); } catch { /* private window: not remembered */ }
+  };
+  const setColumns = (c: ColumnPrefs) => { setColumnsState(c); writeJson(columnsKey, c); };
+
+  return {
+    query, setQuery: (q: string) => { setQueryState(q); setPage(0); }, page, setPage, size, setSize, sort, setSort: (s: SortState) => { setSortState(s); setPage(0); },
+    columns, setColumns, columnInfo, ...stats, active: stats.total >= TOOLS_FROM,
+  };
+}
+
+/** A saved view of a list (Fiori variant): its filters, search, sorting, columns, page size and which filters show. */
+type ListView = { name: string; query: string; sort: SortState; size: number; filters: Record<string, string>; columns: ColumnPrefs; hiddenFilters: string[] };
+type ListViews = { views: ListView[]; defaultName: string | null };
+
+/** The filter fields of a list's filter bar, by their label, with the control that holds each value. */
+function filterFields(head: HTMLElement | null) {
+  return Array.from(head?.querySelectorAll<HTMLElement>(".filter-field") ?? []).map((field) => ({
+    field, label: (field.querySelector("span")?.textContent ?? field.textContent ?? "").trim(),
+    control: field.querySelector<HTMLInputElement | HTMLSelectElement>("select, input"),
+  })).filter((f) => f.label && f.control);
+}
+
+/** Sets a control the page renders (a React-controlled input or select) as if the user had changed it. */
+function setControl(control: HTMLInputElement | HTMLSelectElement, value: string) {
+  if (control.value === value) return;
+  const proto = control instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(control, value);
+  control.dispatchEvent(new Event(control instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
+}
+
+/**
+ * List report (Fiori floorplan): filters in the header with "adapt filters", the view menu by the title (saved views), and a table card with its own
+ * toolbar (title with count, search, table settings, the page's actions) and a pager under the table.
+ */
 export function ListReport({ title, filters, tableTitle, count, toolbar, actions, messages, children }: {
   title: ReactNode; filters?: ReactNode; tableTitle: string; count?: number; toolbar?: ReactNode; actions?: ReactNode; messages?: ReactNode; children: ReactNode;
 }) {
+  const { t } = useTranslation();
+  const listKey = `${typeof window === "undefined" ? "" : window.location.pathname}|${tableTitle}`;
+  const body = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const tools = useTableTools(body, `gebeta.columns.${listKey}`);
+  const head = useRef<HTMLDivElement>(null);
+  const [ownSearch, setOwnSearch] = useState(false);
+  const [hiddenFilters, setHiddenFiltersState] = useState<string[]>(() => readJson(`gebeta.filters.${listKey}`, []));
+  const [views, setViewsState] = useState<ListViews>(() => readJson(`gebeta.views.${listKey}`, { views: [], defaultName: null }));
+  const [viewName, setViewName] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<"filters" | "columns" | "save" | "manage" | null>(null);
+  const [viewMenu, setViewMenu] = useState(false);
+  const standardFilters = useRef<Record<string, string> | null>(null);
+  const [filterLabels, setFilterLabels] = useState<string[]>([]);
+
+  const setHiddenFilters = (h: string[]) => { setHiddenFiltersState(h); writeJson(`gebeta.filters.${listKey}`, h); };
+  const setViews = (v: ListViews) => { setViewsState(v); writeJson(`gebeta.views.${listKey}`, v); };
+
+  // The filter bar: remember its first values (the standard view), show only the filters the viewer keeps; a page with its own search keeps it.
+  useEffect(() => {
+    const fields = filterFields(head.current);
+    if (!standardFilters.current && fields.length) standardFilters.current = Object.fromEntries(fields.map((f) => [f.label, f.control!.value]));
+    setFilterLabels((was) => { const now = fields.map((f) => f.label); return JSON.stringify(was) === JSON.stringify(now) ? was : now; });
+    for (const f of fields) f.field.hidden = hiddenFilters.includes(f.label);
+    setOwnSearch(!!head.current?.querySelector('input[type="search"]'));
+  });
+
+  const snapshot = (): Record<string, string> => Object.fromEntries(filterFields(head.current).map((f) => [f.label, f.control!.value]));
+  const applyFilters = (values: Record<string, string>) => { for (const f of filterFields(head.current)) if (values[f.label] !== undefined) setControl(f.control!, values[f.label]!); };
+  const applyView = (v: ListView | null) => {
+    setViewMenu(false);
+    if (!v) {
+      setViewName(null);
+      applyFilters(standardFilters.current ?? {});
+      tools.setQuery(""); tools.setSort(null); tools.setColumns({ order: null, hidden: [] }); setHiddenFilters([]);
+      return;
+    }
+    setViewName(v.name);
+    setHiddenFilters(v.hiddenFilters);
+    applyFilters(v.filters);
+    tools.setQuery(v.query); tools.setSort(v.sort); tools.setColumns(v.columns); tools.setSize(v.size);
+  };
+
+  // The viewer's default view opens with the list (once its filter bar is there).
+  const applied = useRef(false);
+  useEffect(() => {
+    if (applied.current || !views.defaultName || (filters && filterLabels.length === 0)) return;
+    const v = views.views.find((x) => x.name === views.defaultName);
+    if (!v) return;
+    applied.current = true;
+    applyView(v);
+  }, [filterLabels, views.defaultName]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const saveView = (name: string, makeDefault: boolean) => {
+    const view: ListView = { name, query: tools.query, sort: tools.sort, size: tools.size, filters: snapshot(), columns: tools.columns, hiddenFilters };
+    setViews({ views: [...views.views.filter((v) => v.name !== name), view].sort((a, b) => a.name.localeCompare(b.name)), defaultName: makeDefault ? name : views.defaultName });
+    setViewName(name);
+  };
+
+  const filtered = tools.active && tools.query.trim() !== "";
+  const first = tools.size === 0 ? 1 : tools.page * tools.size + 1;
+  const last = tools.size === 0 ? tools.matching : Math.min(tools.matching, (tools.page + 1) * tools.size);
+  const pages = tools.size === 0 ? 1 : Math.max(1, Math.ceil(tools.matching / tools.size));
+
+  // "/" jumps to the search box, as in most web apps; not while typing elsewhere.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const box = search.current ?? head.current?.querySelector<HTMLInputElement>('input[type="search"]');
+      if (e.key !== "/" || !box || target?.closest("input, textarea, select, [contenteditable]")) return;
+      e.preventDefault();
+      box.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const viewTitle = (
+    <span className="title-with-views">
+      {title}
+      <span className="view-menu">
+        <button type="button" className="view-button" aria-haspopup="menu" aria-expanded={viewMenu} onClick={() => setViewMenu((v) => !v)}>
+          {viewName ?? t("views.standard")}{views.defaultName && viewName === views.defaultName ? " ★" : ""}<ChevronDown className="icon" aria-hidden="true" focusable="false" />
+        </button>
+        {viewMenu && (
+          <div className="popover view-popover" role="menu" onMouseLeave={() => setViewMenu(false)}>
+            <button type="button" role="menuitem" className={`view-item ${viewName === null ? "on" : ""}`} onClick={() => applyView(null)}>{t("views.standard")}</button>
+            {views.views.map((v) => (
+              <button type="button" role="menuitem" key={v.name} className={`view-item ${viewName === v.name ? "on" : ""}`} onClick={() => applyView(v)}>
+                {v.name}{views.defaultName === v.name && <span className="muted small"> · {t("views.default")}</span>}
+              </button>
+            ))}
+            <div className="view-actions">
+              <button type="button" className="link-button" onClick={() => { setViewMenu(false); setDialog("save"); }}>{t("views.saveAs")}</button>
+              {views.views.length > 0 && <button type="button" className="link-button" onClick={() => { setViewMenu(false); setDialog("manage"); }}>{t("views.manage")}</button>}
+            </div>
+          </div>
+        )}
+      </span>
+    </span>
+  );
+
   return (
-    <DynamicPage title={title} actions={actions} header={filters}>
+    <DynamicPage title={viewTitle} actions={actions} header={filters && <div ref={head}>{filters}</div>}>
       {messages}
       <section className="table-card">
         <div className="table-toolbar">
-          <h2>{tableTitle}{count !== undefined && <span className="count"> ({count})</span>}</h2>
-          <div className="toolbar-actions">{toolbar}</div>
+          <h2>{tableTitle}{count !== undefined && <span className="count"> ({filtered ? t("ui.matchingOf", { matching: tools.matching, total: count }) : count})</span>}</h2>
+          <div className="toolbar-actions">
+            {tools.active && !ownSearch && (
+              <label className="table-search">
+                <Search className="icon" aria-hidden="true" focusable="false" />
+                <input ref={search} type="search" value={tools.query} onChange={(e) => tools.setQuery(e.target.value)} placeholder={t("ui.searchList")}
+                  aria-label={t("ui.searchList")} />
+              </label>
+            )}
+            {toolbar}
+            {filterLabels.length > 0 && (
+              <button type="button" className="icon-button tool-button" onClick={() => setDialog("filters")} aria-label={t("views.adaptFilters")} title={t("views.adaptFilters")}>
+                <SlidersHorizontal className="icon" aria-hidden="true" focusable="false" />
+              </button>
+            )}
+            {tools.columnInfo.length > 1 && (
+              <button type="button" className="icon-button tool-button" onClick={() => setDialog("columns")} aria-label={t("views.tableSettings")} title={t("views.tableSettings")}>
+                <Settings2 className="icon" aria-hidden="true" focusable="false" />
+              </button>
+            )}
+          </div>
         </div>
-        {children}
+        <div ref={body}>{children}</div>
+        {filtered && tools.matching === 0 && <div className="empty">{t("ui.noMatch", { query: tools.query.trim() })}</div>}
+        {tools.active && tools.matching > 0 && (
+          <div className="table-pager">
+            <span className="muted small">{t("ui.showing", { first, last, total: tools.matching })}</span>
+            <span className="pager-controls">
+              <label className="muted small">{t("ui.perPage")}{" "}
+                <select value={tools.size} onChange={(e) => tools.setSize(Number(e.target.value))}>
+                  {PAGE_SIZES.map((n) => <option key={n} value={n}>{n === 0 ? t("ui.all") : n}</option>)}
+                </select>
+              </label>
+              <button className="secondary icon-button" onClick={() => tools.setPage(tools.page - 1)} disabled={tools.page === 0} aria-label={t("ui.previousPage")}>
+                <ChevronLeft className="icon" aria-hidden="true" focusable="false" />
+              </button>
+              <span className="small">{tools.page + 1} / {pages}</span>
+              <button className="secondary icon-button" onClick={() => tools.setPage(tools.page + 1)} disabled={tools.page >= pages - 1} aria-label={t("ui.nextPage")}>
+                <ChevronRight className="icon" aria-hidden="true" focusable="false" />
+              </button>
+            </span>
+          </div>
+        )}
       </section>
+
+      <Dialog open={dialog === "filters"} title={t("views.adaptFilters")} onClose={() => setDialog(null)}
+        footer={<><button onClick={() => setDialog(null)}>{t("common.close")}</button>
+          <button className="secondary" onClick={() => { applyFilters(standardFilters.current ?? {}); setHiddenFilters([]); }}>{t("views.resetFilters")}</button></>}>
+        <p className="muted small">{t("views.adaptHint")}</p>
+        <ul className="plain-list check-list">{filterLabels.map((label) => (
+          <li key={label}><label className="check">
+            <input type="checkbox" checked={!hiddenFilters.includes(label)}
+              onChange={(e) => setHiddenFilters(e.target.checked ? hiddenFilters.filter((x) => x !== label) : [...hiddenFilters, label])} /> {label}
+          </label></li>
+        ))}</ul>
+      </Dialog>
+
+      <ColumnSettings open={dialog === "columns"} onClose={() => setDialog(null)} info={tools.columnInfo} prefs={tools.columns} onChange={tools.setColumns} />
+
+      <SaveViewDialog open={dialog === "save"} onClose={() => setDialog(null)} existing={views.views.map((v) => v.name)} current={viewName}
+        onSave={(name, makeDefault) => { saveView(name, makeDefault); setDialog(null); }} />
+
+      <Dialog open={dialog === "manage"} title={t("views.manage")} onClose={() => setDialog(null)}
+        footer={<button onClick={() => setDialog(null)}>{t("common.close")}</button>}>
+        <table className="table">
+          <thead><tr><th>{t("views.name")}</th><th>{t("views.default")}</th><th /></tr></thead>
+          <tbody>
+            <tr><td>{t("views.standard")}</td><td><input type="radio" name="default-view" checked={!views.defaultName} onChange={() => setViews({ ...views, defaultName: null })}
+              aria-label={t("views.default")} /></td><td /></tr>
+            {views.views.map((v) => (
+              <tr key={v.name}>
+                <td>{v.name}</td>
+                <td><input type="radio" name="default-view" checked={views.defaultName === v.name} onChange={() => setViews({ ...views, defaultName: v.name })} aria-label={t("views.default")} /></td>
+                <td className="actions"><button type="button" className="link-button" onClick={() => {
+                  setViews({ views: views.views.filter((x) => x.name !== v.name), defaultName: views.defaultName === v.name ? null : views.defaultName });
+                  if (viewName === v.name) setViewName(null);
+                }}>{t("views.delete")}</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Dialog>
     </DynamicPage>
+  );
+}
+
+/** Table settings (Fiori): which columns show, and their order; reset brings the page's own order back. */
+function ColumnSettings({ open, onClose, info, prefs, onChange }: { open: boolean; onClose: () => void; info: ColumnInfo[]; prefs: ColumnPrefs; onChange: (p: ColumnPrefs) => void }) {
+  const { t } = useTranslation();
+  const order = [...(prefs.order ?? []).filter((c) => info.some((i) => i.col === c)), ...info.map((i) => i.col).filter((c) => !(prefs.order ?? []).includes(c))];
+  const move = (index: number, by: number) => {
+    const next = [...order];
+    const [item] = next.splice(index, 1);
+    next.splice(index + by, 0, item!);
+    onChange({ ...prefs, order: next });
+  };
+  return (
+    <Dialog open={open} title={t("views.tableSettings")} onClose={onClose}
+      footer={<><button onClick={onClose}>{t("common.close")}</button><button className="secondary" onClick={() => onChange({ order: null, hidden: [] })}>{t("views.resetColumns")}</button></>}>
+      <p className="muted small">{t("views.columnsHint")}</p>
+      <ul className="plain-list column-list">{order.map((col, i) => {
+        const label = info.find((x) => x.col === col)?.label ?? "";
+        const shown = !prefs.hidden.includes(col);
+        return (
+          <li key={col}>
+            <label className="check"><input type="checkbox" checked={shown} disabled={shown && info.length - prefs.hidden.length <= 1}
+              onChange={(e) => onChange({ ...prefs, hidden: e.target.checked ? prefs.hidden.filter((x) => x !== col) : [...prefs.hidden, col] })} /> {label}</label>
+            <span className="column-move">
+              <button type="button" className="secondary icon-button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={t("views.moveUp", { column: label })}>
+                <ChevronUp className="icon" aria-hidden="true" focusable="false" /></button>
+              <button type="button" className="secondary icon-button" onClick={() => move(i, 1)} disabled={i === order.length - 1} aria-label={t("views.moveDown", { column: label })}>
+                <ChevronDown className="icon" aria-hidden="true" focusable="false" /></button>
+            </span>
+          </li>
+        );
+      })}</ul>
+    </Dialog>
+  );
+}
+
+/** Saves the list as it is now under a name (a new view, or replacing one). */
+function SaveViewDialog({ open, onClose, existing, current, onSave }: {
+  open: boolean; onClose: () => void; existing: string[]; current: string | null; onSave: (name: string, makeDefault: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const [name, setName] = useState("");
+  const [makeDefault, setMakeDefault] = useState(false);
+  useEffect(() => { if (open) { setName(current ?? ""); setMakeDefault(false); } }, [open, current]);
+  const trimmed = name.trim();
+  return (
+    <Dialog open={open} title={t("views.saveAs")} onClose={onClose}
+      footer={<><button onClick={() => onSave(trimmed, makeDefault)} disabled={!trimmed || trimmed.length > 60}>{t("common.save")}</button>
+        <button className="secondary" onClick={onClose}>{t("common.cancel")}</button></>}>
+      <form className="dialog-form" onSubmit={(e) => { e.preventDefault(); if (trimmed) onSave(trimmed, makeDefault); }}>
+        <label>{t("views.name")}<span className="required" aria-hidden>*</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required autoFocus /></label>
+        {existing.includes(trimmed) && <p className="muted small">{t("views.replaces", { name: trimmed })}</p>}
+        <label className="check"><input type="checkbox" checked={makeDefault} onChange={(e) => setMakeDefault(e.target.checked)} /> {t("views.makeDefault")}</label>
+        <p className="muted small">{t("views.saveHint")}</p>
+      </form>
+    </Dialog>
   );
 }
 
@@ -193,20 +681,41 @@ export function Fields({ items }: { items: { label: string; value: ReactNode; hi
   );
 }
 
-/** A modal dialog with a title, content and a footer of buttons. */
-export function Dialog({ open, title, onClose, footer, children }: { open: boolean; title: string; onClose: () => void; footer?: ReactNode; children: ReactNode }) {
+/**
+ * A modal dialog; <paramref name="wide"/> for tables (an evaluation, a list of costs) that need more than the form width. It always closes: the × in its
+ * header, Escape, or a click outside it, which first asks before throwing away anything typed into it.
+ */
+export function Dialog({ open, title, onClose, footer, children, wide, role }: {
+  open: boolean; title: string; onClose: () => void; footer?: ReactNode; children: ReactNode; wide?: boolean; role?: "alertdialog";
+}) {
+  const { t } = useTranslation();
   const ref = useRef<HTMLDialogElement>(null);
+  const dirty = useRef(false);
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
+    if (open && !d.open) { dirty.current = false; d.showModal(); }
     if (!open && d.open) d.close();
   }, [open]);
+  // A click on the backdrop lands on the dialog element itself, outside its box.
+  const onBackdrop = (e: React.MouseEvent<HTMLDialogElement>) => {
+    if (e.target !== e.currentTarget) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    const inside = e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
+    if (inside) return;
+    if (!dirty.current) { onClose(); return; }
+    void confirmAction(t("ui.discardChanges"), t("ui.discard")).then((ok) => { if (ok) onClose(); });
+  };
   return (
-    <dialog ref={ref} className="fiori-dialog" onClose={onClose} onCancel={onClose}>
-      <header>{title}</header>
+    <dialog ref={ref} className={wide ? "fiori-dialog wide" : "fiori-dialog"} onClose={onClose} onCancel={onClose} onMouseDown={onBackdrop}
+      onInput={() => { dirty.current = true; }} aria-label={title} role={role}>
+      <header>
+        <span className="dialog-title">{title}</span>
+        <button type="button" className="dialog-close" aria-label={t("common.close")} title={t("common.close")} onClick={onClose}><X className="icon" aria-hidden="true" focusable="false" /></button>
+      </header>
       <div className="dialog-body">{children}</div>
-      {footer && <footer>{footer}</footer>}
+      {/* Fiori: a dialog always ends in a footer with a way out. */}
+      <footer>{footer ?? <button className="secondary" onClick={onClose}>{t("common.close")}</button>}</footer>
     </dialog>
   );
 }

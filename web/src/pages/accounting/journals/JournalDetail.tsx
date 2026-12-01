@@ -59,7 +59,7 @@ export function JournalDetail() {
           <button className="secondary" onClick={() => setRepeating(true)}>{t("recurring.repeat")}</button>}
         {j.status === "Draft" && can(me, "accounting.journals.submit") && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
         {j.status === "Submitted" && CANCELLABLE.includes(j.source) && can(me, "accounting.journals.cancel") &&
-          <button className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
+          <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
       </>}
       messages={<>
         {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}

@@ -175,7 +175,7 @@ export function LoanDetail() {
         {l.status === "Running" && <button className="secondary" onClick={() => act.mutate("pause")} disabled={act.isPending}>{t("loans.pause")}</button>}
         {l.status === "Paused" && <button onClick={() => act.mutate("resume")} disabled={act.isPending}>{t("loans.resume")}</button>}
         {running && <button className="secondary" onClick={() => setSettling(true)}>{t(isLoan ? "loans.settle" : "loans.stop")}</button>}
-        {(l.status === "Draft" || running) && <button className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("loans.cancel")}</button>}
+        {(l.status === "Draft" || running) && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("loans.cancel")}</button>}
       </>}
       messages={<>
         {l.status === "Running" && <MessageStrip tone="information">{t("loans.runningHint", { start: formatDate(l.startMonth, "Ethiopian", am) })}</MessageStrip>}

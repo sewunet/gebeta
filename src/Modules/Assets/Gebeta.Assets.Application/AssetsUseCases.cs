@@ -47,6 +47,21 @@ public sealed record CancelDepreciationCommand(Guid RunId, string Reason) : ICom
 
 public sealed record ListDepreciationRunsQuery(Guid CompanyId) : IQuery<IReadOnlyList<DepreciationRunDto>>;
 
+public sealed record TransferAssetCommand(Guid Id, DateOnly Date, string? Location, string? Custodian, string? Reason) : ICommand<AssetDto>;
+
+public sealed record AssetMovementsQuery(Guid Id) : IQuery<AssetMovementsDto>;
+
+/// <param name="BorrowerCompanyId">A sister company in Gebeta; or leave it out and give <paramref name="BorrowerName"/> for an outside party.</param>
+public sealed record LendAssetCommand(Guid AssetId, Guid? BorrowerCompanyId, string? BorrowerName, DateOnly StartDate, DateOnly? ExpectedReturnDate, string? Remark)
+    : ICommand<AssetLoanDto>;
+
+public sealed record ReturnAssetCommand(Guid LoanId, DateOnly Date, string? Condition) : ICommand<AssetLoanDto>;
+
+public sealed record CancelLoanCommand(Guid LoanId, string Reason) : ICommand<AssetLoanDto>;
+
+/// <summary>The company's loans: lent out, and borrowed in from sister companies.</summary>
+public sealed record ListLoansQuery(Guid CompanyId) : IQuery<IReadOnlyList<AssetLoanDto>>;
+
 /// <summary>
 /// Fixed assets (docs/modules/assets.md): categories, the register, monthly depreciation runs posted to the general ledger through Accounting
 /// (<see cref="AssetJournalRequested"/>), and disposal with its gain or loss.
@@ -72,8 +87,17 @@ public sealed class AssetsHandler(
       IQueryHandler<PreviewDepreciationQuery, DepreciationRunDto>,
       ICommandHandler<PostDepreciationCommand, DepreciationRunDto>,
       ICommandHandler<CancelDepreciationCommand, DepreciationRunDto>,
-      IQueryHandler<ListDepreciationRunsQuery, IReadOnlyList<DepreciationRunDto>>
+      IQueryHandler<ListDepreciationRunsQuery, IReadOnlyList<DepreciationRunDto>>,
+      ICommandHandler<TransferAssetCommand, AssetDto>,
+      IQueryHandler<AssetMovementsQuery, AssetMovementsDto>,
+      ICommandHandler<LendAssetCommand, AssetLoanDto>,
+      ICommandHandler<ReturnAssetCommand, AssetLoanDto>,
+      ICommandHandler<CancelLoanCommand, AssetLoanDto>,
+      IQueryHandler<ListLoansQuery, IReadOnlyList<AssetLoanDto>>
 {
+    public const string LoanPattern = "ALN-.FY.-.#####";
+    public const string LoanDocumentType = "Asset Loan";
+
     public const string AssetPattern = "AST-.FY.-.#####";
     public const string RunPattern = "DEP-.FY.-.#####";
     public const string GainAccount = "4250";
@@ -541,7 +565,154 @@ public sealed class AssetsHandler(
             a.Custodian, a.ParentAssetId, a.ParentAssetId is { } p ? assetNumbers.GetValueOrDefault(p) : null, a.PurchaseReference, a.Cost, a.ResidualValue,
             a.Method.ToString(), a.UsefulLifeMonths, a.DecliningRatePercent, a.DepreciationStart, a.OpeningAccumulatedDepreciation, a.AccumulatedDepreciation,
             a.BookValue, a.DepreciatedUpTo, a.DocStatus.ToString(), StateOf(a), a.DisposedOn, a.DisposalMethod?.ToString(), a.DisposalProceeds, a.DisposalReason,
-            schedule);
+            schedule, a.OnLoanId);
+
+    public async Task<Result<AssetDto>> Handle(TransferAssetCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var asset = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (asset is null)
+        {
+            return Error.NotFound("Asset", command.Id);
+        }
+
+        try
+        {
+            var transfer = asset.Transfer(command.Date, command.Location, command.Custodian, command.Reason);
+            transfer.CreatedAt = clock.GetUtcNow();
+            transfer.CreatedBy = currentUser.Username;
+            assets.Add(transfer);
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        asset.ModifiedAt = clock.GetUtcNow();
+        asset.ModifiedBy = currentUser.Username;
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return await DetailAsync(asset, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<AssetMovementsDto>> Handle(AssetMovementsQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var asset = await AccessibleAsync(query.Id, cancellationToken).ConfigureAwait(false);
+        if (asset is null)
+        {
+            return Error.NotFound("Asset", query.Id);
+        }
+
+        var transfers = (await assets.TransfersAsync(asset.Id, cancellationToken).ConfigureAwait(false))
+            .Select(t => new AssetTransferDto(t.Id, t.Date, t.FromLocation, t.ToLocation, t.FromCustodian, t.ToCustodian, t.Reason, t.CreatedBy)).ToList();
+        var owner = (await companies.GetAsync(asset.CompanyId, cancellationToken).ConfigureAwait(false))?.Name ?? string.Empty;
+        var loans = (await assets.LoansOfAssetAsync(asset.Id, cancellationToken).ConfigureAwait(false)).Select(l => ToDto(l, owner, asset.CompanyId)).ToList();
+        return new AssetMovementsDto(transfers, loans);
+    }
+
+    public async Task<Result<AssetLoanDto>> Handle(LendAssetCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var asset = await AccessibleAsync(command.AssetId, cancellationToken).ConfigureAwait(false);
+        if (asset is null)
+        {
+            return Error.NotFound("Asset", command.AssetId);
+        }
+
+        var borrowerName = command.BorrowerName;
+        if (command.BorrowerCompanyId is { } borrowerId)
+        {
+            if (await companies.GetAsync(borrowerId, cancellationToken).ConfigureAwait(false) is not { } borrower)
+            {
+                return Error.Validation("The borrowing company was not found.");
+            }
+
+            borrowerName = borrower.Name;
+        }
+
+        AssetLoan loan;
+        try
+        {
+            loan = AssetLoan.Lend(asset, command.BorrowerCompanyId, borrowerName ?? string.Empty, command.StartDate, command.ExpectedReturnDate, command.Remark);
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        loan.AssignNumber(await numbers.NextAsync(asset.CompanyId, LoanDocumentType, LoanPattern, command.StartDate, cancellationToken).ConfigureAwait(false));
+        loan.CreatedAt = clock.GetUtcNow();
+        loan.CreatedBy = currentUser.Username;
+        asset.ModifiedAt = loan.CreatedAt;
+        asset.ModifiedBy = currentUser.Username;
+        assets.Add(loan);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await LoanDtoAsync(loan, asset.CompanyId, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<AssetLoanDto>> Handle(ReturnAssetCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        return await CloseLoanAsync(command.LoanId, (loan, asset) => loan.Return(asset, command.Date, command.Condition), cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<AssetLoanDto>> Handle(CancelLoanCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        return await CloseLoanAsync(command.LoanId, (loan, asset) => loan.Cancel(asset, command.Reason), cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<IReadOnlyList<AssetLoanDto>>> Handle(ListLoansQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (!await access.CanAccessAsync(query.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Company", query.CompanyId);
+        }
+
+        var loans = await assets.ListLoansAsync(query.CompanyId, true, cancellationToken).ConfigureAwait(false);
+        var owners = new Dictionary<Guid, string>();
+        foreach (var ownerId in loans.Select(l => l.CompanyId).Distinct())
+        {
+            owners[ownerId] = (await companies.GetAsync(ownerId, cancellationToken).ConfigureAwait(false))?.Name ?? string.Empty;
+        }
+
+        return loans.Select(l => ToDto(l, owners[l.CompanyId], query.CompanyId)).ToList();
+    }
+
+    /// <summary>Returns or cancels a loan; only the owner's people (with access to the owning company) close it.</summary>
+    private async Task<Result<AssetLoanDto>> CloseLoanAsync(Guid loanId, Action<AssetLoan, Asset> close, CancellationToken cancellationToken)
+    {
+        var loan = await assets.GetLoanAsync(loanId, cancellationToken).ConfigureAwait(false);
+        if (loan is null || !await access.CanAccessAsync(loan.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Asset loan", loanId);
+        }
+
+        var asset = (await assets.GetAsync(loan.AssetId, cancellationToken).ConfigureAwait(false))!;
+        try
+        {
+            close(loan, asset);
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        loan.ModifiedAt = asset.ModifiedAt = clock.GetUtcNow();
+        loan.ModifiedBy = asset.ModifiedBy = currentUser.Username;
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return await LoanDtoAsync(loan, loan.CompanyId, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<AssetLoanDto> LoanDtoAsync(AssetLoan loan, Guid viewer, CancellationToken cancellationToken) =>
+        ToDto(loan, (await companies.GetAsync(loan.CompanyId, cancellationToken).ConfigureAwait(false))?.Name ?? string.Empty, viewer);
+
+    private AssetLoanDto ToDto(AssetLoan l, string ownerName, Guid viewer) => new(l.Id, l.Number, l.CompanyId, ownerName, l.AssetId, l.AssetNumber, l.AssetDescription,
+        l.BorrowerCompanyId, l.BorrowerName, l.StartDate, l.ExpectedReturnDate, l.ReturnedOn, l.Status.ToString(), l.IsOverdue(Today()), l.Remark, l.CloseRemark,
+        l.CompanyId == viewer ? "Out" : "In");
 
     private static DepreciationLineDto ToDto(DepreciationLine l) => new(l.AssetId, l.AssetNumber, l.Description, l.Amount, l.ExpenseAccountCode, l.AccumulatedAccountCode);
 

@@ -131,6 +131,67 @@ public sealed class BankMatch : Entity
     }
 }
 
+/// <summary>
+/// A match undone, kept for the audit (replaces <c>bank_reconciliation_reversal_log</c>): the statement line, the vouchers it was matched to, who matched it
+/// and when, and who undid it, when and why. The ledger is never touched by matching or unmatching.
+/// </summary>
+public sealed class BankUnmatchLog : Entity
+{
+    private BankUnmatchLog()
+    {
+        StatementDescription = string.Empty;
+        Vouchers = string.Empty;
+        Reason = string.Empty;
+        UnmatchedBy = string.Empty;
+    }
+
+    public Guid CompanyId { get; private set; }
+    public Guid BankAccountId { get; private set; }
+    public Guid StatementLineId { get; private set; }
+    public DateOnly StatementDate { get; private set; }
+    public string StatementDescription { get; private set; }
+    public decimal StatementAmount { get; private set; }
+
+    /// <summary>The voucher numbers the line was matched to, comma separated.</summary>
+    public string Vouchers { get; private set; }
+
+    public string? MatchedBy { get; private set; }
+    public DateTimeOffset MatchedAt { get; private set; }
+    public string Reason { get; private set; }
+    public string UnmatchedBy { get; private set; }
+    public DateTimeOffset UnmatchedAt { get; private set; }
+
+    /// <param name="vouchers">The voucher numbers of the ledger rows it was matched to.</param>
+    /// <param name="earliestEntry">The earliest posting date of those rows.</param>
+    /// <param name="lockDate">The end of the latest closed month: a reconciliation reaching into it stays as signed off. None when the ledger itself is being
+    /// corrected (a journal booked from the line is cancelled, already checked against the lock date).</param>
+    public static BankUnmatchLog Record(BankStatementLine line, IReadOnlyList<BankMatch> matches, IReadOnlyCollection<string> vouchers, DateOnly? earliestEntry,
+        string reason, DateOnly? lockDate, string by, DateTimeOffset at)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        ArgumentNullException.ThrowIfNull(matches);
+        ArgumentNullException.ThrowIfNull(vouchers);
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 500)
+        {
+            throw new DomainException("accounting.unmatch_reason", "Say why the match is undone (at most 500 characters).");
+        }
+
+        if (lockDate is { } locked && (line.Date <= locked || earliestEntry <= locked))
+        {
+            throw new DomainException("accounting.unmatch_locked",
+                $"The books are closed to {locked:yyyy-MM-dd} and this match reaches into that month; reopen the month to undo it.");
+        }
+
+        var first = matches.MinBy(m => m.CreatedAt);
+        return new BankUnmatchLog
+        {
+            CompanyId = line.CompanyId, BankAccountId = line.BankAccountId, StatementLineId = line.Id, StatementDate = line.Date, StatementDescription = line.Description,
+            StatementAmount = line.Amount, Vouchers = string.Join(", ", vouchers.Distinct().Order(StringComparer.Ordinal)),
+            MatchedBy = first?.CreatedBy, MatchedAt = first?.CreatedAt ?? at, Reason = reason.Trim(), UnmatchedBy = by, UnmatchedAt = at,
+        };
+    }
+}
+
 /// <summary>Matching suggestions: one statement line to one ledger row with the same amount, within a few days.</summary>
 public static class BankMatching
 {
@@ -170,4 +231,7 @@ public interface IBankRepository
     Task<IReadOnlyList<BankMatch>> MatchesForLineAsync(Guid statementLineId, CancellationToken cancellationToken);
     void Add(IEnumerable<BankMatch> matches);
     void Remove(IEnumerable<BankMatch> matches);
+
+    void Add(BankUnmatchLog log);
+    Task<IReadOnlyList<BankUnmatchLog>> UnmatchLogAsync(Guid bankAccountId, CancellationToken cancellationToken);
 }

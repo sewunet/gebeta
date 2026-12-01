@@ -18,7 +18,10 @@ public interface IItemCosts
 
 public sealed record WorkstationInput(string Code, string Name, int Machines, bool IsActive, IReadOnlyList<WorkstationCostComponentInput>? Components);
 
-public sealed record WorkstationCostComponentInput(string Name, CostComponentKind Kind, decimal QuantityPerHour, decimal Rate, string? Unit);
+/// <param name="AccountCode">The account its share of absorbed machine time is credited to; none: Manufacturing Overhead Absorbed.</param>
+/// <param name="CostCenterId">The cost centre of that credit.</param>
+public sealed record WorkstationCostComponentInput(string Name, CostComponentKind Kind, decimal QuantityPerHour, decimal Rate, string? Unit, string? AccountCode = null,
+    Guid? CostCenterId = null);
 
 public sealed record CreateWorkstationCommand(Guid CompanyId, WorkstationInput Input) : ICommand<WorkstationDto>;
 
@@ -28,7 +31,8 @@ public sealed record ListWorkstationsQuery(Guid CompanyId) : IQuery<IReadOnlyLis
 
 public sealed record GetWorkstationQuery(Guid Id) : IQuery<WorkstationDto>;
 
-public sealed class WorkstationHandler(IWorkstationRepository workstations, ICompanyAccess access, ICurrentUser currentUser, IManufacturingUnitOfWork unitOfWork, TimeProvider clock)
+public sealed class WorkstationHandler(IWorkstationRepository workstations, ICostCenterDirectory costCenters, ICompanyAccess access, ICurrentUser currentUser,
+    IManufacturingUnitOfWork unitOfWork, TimeProvider clock)
     : ICommandHandler<CreateWorkstationCommand, WorkstationDto>, ICommandHandler<UpdateWorkstationCommand, WorkstationDto>,
       IQueryHandler<ListWorkstationsQuery, IReadOnlyList<WorkstationDto>>, IQueryHandler<GetWorkstationQuery, WorkstationDto>
 {
@@ -43,6 +47,11 @@ public sealed class WorkstationHandler(IWorkstationRepository workstations, ICom
         if (await workstations.CodeTakenAsync(command.CompanyId, command.Input.Code?.Trim().ToUpperInvariant() ?? string.Empty, null, cancellationToken).ConfigureAwait(false))
         {
             return Error.Conflict($"A workstation {command.Input.Code} already exists.");
+        }
+
+        if (await CostCenterProblemAsync(command.CompanyId, command.Input, cancellationToken).ConfigureAwait(false) is { } problem)
+        {
+            return Error.Validation(problem);
         }
 
         Workstation workstation;
@@ -74,6 +83,11 @@ public sealed class WorkstationHandler(IWorkstationRepository workstations, ICom
         if (await workstations.CodeTakenAsync(workstation.CompanyId, command.Input.Code?.Trim().ToUpperInvariant() ?? string.Empty, workstation.Id, cancellationToken).ConfigureAwait(false))
         {
             return Error.Conflict($"A workstation {command.Input.Code} already exists.");
+        }
+
+        if (await CostCenterProblemAsync(workstation.CompanyId, command.Input, cancellationToken).ConfigureAwait(false) is { } problem)
+        {
+            return Error.Validation(problem);
         }
 
         try
@@ -112,11 +126,27 @@ public sealed class WorkstationHandler(IWorkstationRepository workstations, ICom
             : ToDto(workstation);
     }
 
+    private async Task<string?> CostCenterProblemAsync(Guid companyId, WorkstationInput input, CancellationToken cancellationToken)
+    {
+        foreach (var id in (input.Components ?? []).Select(c => c.CostCenterId).OfType<Guid>().Distinct())
+        {
+            var centre = await costCenters.GetAsync(id, cancellationToken).ConfigureAwait(false);
+            if (centre is null || centre.CompanyId != companyId || !centre.IsActive)
+            {
+                return "A cost component's cost centre must be an active cost centre of the company.";
+            }
+        }
+
+        return null;
+    }
+
     private static List<WorkstationCostComponent> Components(WorkstationInput input) =>
-        (input.Components ?? []).Select(c => new WorkstationCostComponent(c.Name ?? string.Empty, c.Kind, c.QuantityPerHour, c.Rate, c.Unit)).ToList();
+        (input.Components ?? []).Select(c => new WorkstationCostComponent(c.Name ?? string.Empty, c.Kind, c.QuantityPerHour, c.Rate, c.Unit, c.AccountCode, c.CostCenterId))
+            .ToList();
 
     public static WorkstationDto ToDto(Workstation w) => new(w.Id, w.CompanyId, w.Code, w.Name, w.Machines, w.IsActive,
-        w.Components.Select(c => new WorkstationCostComponentDto(c.Name, c.Kind.ToString(), c.QuantityPerHour, c.Rate, c.Unit, c.CostPerHour)).ToList(), w.HourRate);
+        w.Components.Select(c => new WorkstationCostComponentDto(c.Name, c.Kind.ToString(), c.QuantityPerHour, c.Rate, c.Unit, c.CostPerHour, c.AccountCode, c.CostCenterId))
+            .ToList(), w.HourRate);
 }
 
 public sealed record BomMaterialInput(Guid ItemId, decimal Qty, decimal? Rate);

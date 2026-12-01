@@ -1,0 +1,635 @@
+using Gebeta.Application;
+using Gebeta.Hr.Contracts;
+using Gebeta.Hr.Domain.Travel;
+using Gebeta.Payroll.Contracts;
+using Gebeta.SharedKernel;
+
+namespace Gebeta.Hr.Application;
+
+public sealed record GradeInput(string Code, string Name, decimal DailyRate, decimal? BedLimitPerNight, decimal? MonthlyExpenseLimit, bool IsActive = true);
+
+public sealed record CreateGradeCommand(Guid CompanyId, GradeInput Grade) : ICommand<PerDiemGradeDto>;
+
+public sealed record UpdateGradeCommand(Guid Id, GradeInput Grade) : ICommand<PerDiemGradeDto>;
+
+public sealed record ListGradesQuery(Guid CompanyId) : IQuery<IReadOnlyList<PerDiemGradeDto>>;
+
+public sealed record SetEmployeeGradeCommand(Guid EmployeeId, Guid GradeId) : ICommand<EmployeeGradeDto>;
+
+public sealed record ListEmployeeGradesQuery(Guid CompanyId) : IQuery<IReadOnlyList<EmployeeGradeDto>>;
+
+/// <param name="Kind">PerDiem: <paramref name="FromDate"/>, <paramref name="ToDate"/>, <paramref name="HotelReceipts"/>. Expense: <paramref name="Amount"/>
+/// and optionally <paramref name="AccountCode"/>.</param>
+/// <param name="Date">The claim date (per diem) or the day the money was spent (expense); today when left out.</param>
+public sealed record CreateClaimCommand(Guid EmployeeId, ClaimKind Kind, DateOnly? Date, string Purpose, string? Destination, DateOnly? FromDate, DateOnly? ToDate,
+    decimal HotelReceipts, decimal Amount, string? AccountCode) : ICommand<PerDiemClaimDto>;
+
+public sealed record GetClaimQuery(Guid Id) : IQuery<PerDiemClaimDto>;
+
+public sealed record ListClaimsQuery(Guid CompanyId) : IQuery<IReadOnlyList<PerDiemClaimDto>>;
+
+/// <param name="Action">submit, approve, cancel.</param>
+public sealed record ClaimActionCommand(Guid Id, string Action) : ICommand<PerDiemClaimDto>;
+
+public sealed record RejectClaimCommand(Guid Id, string Reason) : ICommand<PerDiemClaimDto>;
+
+/// <param name="AdvanceId">Pay out of this employee advance first (the rest from <paramref name="FromAccountCode"/>).</param>
+public sealed record PayClaimCommand(Guid Id, DateOnly Date, string? FromAccountCode, string? Reference, Guid? AdvanceId = null) : ICommand<PerDiemClaimDto>;
+
+public sealed record RequestAdvanceCommand(Guid EmployeeId, DateOnly? Date, string Purpose, decimal Amount, DateOnly SettleBy) : ICommand<EmployeeAdvanceDto>;
+
+public sealed record GetAdvanceQuery(Guid Id) : IQuery<EmployeeAdvanceDto>;
+
+public sealed record ListAdvancesQuery(Guid CompanyId) : IQuery<IReadOnlyList<EmployeeAdvanceDto>>;
+
+/// <param name="Action">submit, approve, cancel.</param>
+public sealed record AdvanceActionCommand(Guid Id, string Action) : ICommand<EmployeeAdvanceDto>;
+
+public sealed record RejectAdvanceCommand(Guid Id, string Reason) : ICommand<EmployeeAdvanceDto>;
+
+public sealed record PayAdvanceCommand(Guid Id, DateOnly Date, string FromAccountCode, string? Reference) : ICommand<EmployeeAdvanceDto>;
+
+public sealed record ReturnAdvanceCashCommand(Guid Id, DateOnly Date, decimal Amount, string ToAccountCode, string? Reference) : ICommand<EmployeeAdvanceDto>;
+
+/// <param name="Instalment">Deducted each month from the payroll period containing <paramref name="StartMonth"/>.</param>
+public sealed record RecoverAdvanceFromSalaryCommand(Guid Id, DateOnly Date, decimal Instalment, DateOnly StartMonth) : ICommand<EmployeeAdvanceDto>;
+
+/// <summary>
+/// Per diem and expense claims (docs/modules/hr.md): grades with their rates and limits, claims made for employees, approval, and payment, which posts the
+/// expense through Accounting (<see cref="HrJournalRequested"/>) when it is installed.
+/// </summary>
+public sealed class PerDiemHandler(
+    IPerDiemRepository perDiem,
+    IEmployeeAdvanceRepository advances,
+    IEmployeeDirectory employees,
+    ICompanyAccess access,
+    ICurrentUser currentUser,
+    IHrNumbers numbers,
+    IHrUnitOfWork unitOfWork,
+    TimeProvider clock)
+    : ICommandHandler<CreateGradeCommand, PerDiemGradeDto>,
+      ICommandHandler<UpdateGradeCommand, PerDiemGradeDto>,
+      IQueryHandler<ListGradesQuery, IReadOnlyList<PerDiemGradeDto>>,
+      ICommandHandler<SetEmployeeGradeCommand, EmployeeGradeDto>,
+      IQueryHandler<ListEmployeeGradesQuery, IReadOnlyList<EmployeeGradeDto>>,
+      ICommandHandler<CreateClaimCommand, PerDiemClaimDto>,
+      IQueryHandler<GetClaimQuery, PerDiemClaimDto>,
+      IQueryHandler<ListClaimsQuery, IReadOnlyList<PerDiemClaimDto>>,
+      ICommandHandler<ClaimActionCommand, PerDiemClaimDto>,
+      ICommandHandler<RejectClaimCommand, PerDiemClaimDto>,
+      ICommandHandler<PayClaimCommand, PerDiemClaimDto>,
+      ICommandHandler<RequestAdvanceCommand, EmployeeAdvanceDto>,
+      IQueryHandler<GetAdvanceQuery, EmployeeAdvanceDto>,
+      IQueryHandler<ListAdvancesQuery, IReadOnlyList<EmployeeAdvanceDto>>,
+      ICommandHandler<AdvanceActionCommand, EmployeeAdvanceDto>,
+      ICommandHandler<RejectAdvanceCommand, EmployeeAdvanceDto>,
+      ICommandHandler<PayAdvanceCommand, EmployeeAdvanceDto>,
+      ICommandHandler<ReturnAdvanceCashCommand, EmployeeAdvanceDto>,
+      ICommandHandler<RecoverAdvanceFromSalaryCommand, EmployeeAdvanceDto>
+{
+    public const string AdvancePattern = "ADV-.FY.-.#####";
+
+    public const string ClaimPattern = "PDE-.FY.-.#####";
+
+    public async Task<Result<PerDiemGradeDto>> Handle(CreateGradeCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if (!await access.CanAccessAsync(command.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Company", command.CompanyId);
+        }
+
+        var g = command.Grade;
+        PerDiemGrade grade;
+        try
+        {
+            grade = PerDiemGrade.Create(command.CompanyId, g.Code, g.Name, g.DailyRate, g.BedLimitPerNight, g.MonthlyExpenseLimit);
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        if ((await perDiem.ListGradesAsync(command.CompanyId, cancellationToken).ConfigureAwait(false)).Any(x => x.Code == grade.Code))
+        {
+            return Error.Conflict($"Grade {grade.Code} already exists.");
+        }
+
+        grade.CreatedAt = clock.GetUtcNow();
+        grade.CreatedBy = currentUser.Username;
+        perDiem.Add(grade);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return ToDto(grade);
+    }
+
+    public async Task<Result<PerDiemGradeDto>> Handle(UpdateGradeCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var grade = await perDiem.GetGradeAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (grade is null || !await access.CanAccessAsync(grade.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Per diem grade", command.Id);
+        }
+
+        var g = command.Grade;
+        try
+        {
+            grade.Update(g.Code, g.Name, g.DailyRate, g.BedLimitPerNight, g.MonthlyExpenseLimit, g.IsActive);
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        if ((await perDiem.ListGradesAsync(grade.CompanyId, cancellationToken).ConfigureAwait(false)).Any(x => x.Code == grade.Code && x.Id != grade.Id))
+        {
+            return Error.Conflict($"Grade {grade.Code} already exists.");
+        }
+
+        grade.ModifiedAt = clock.GetUtcNow();
+        grade.ModifiedBy = currentUser.Username;
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return ToDto(grade);
+    }
+
+    public async Task<Result<IReadOnlyList<PerDiemGradeDto>>> Handle(ListGradesQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (!await access.CanAccessAsync(query.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Company", query.CompanyId);
+        }
+
+        return (await perDiem.ListGradesAsync(query.CompanyId, cancellationToken).ConfigureAwait(false)).Select(ToDto).ToList();
+    }
+
+    public async Task<Result<EmployeeGradeDto>> Handle(SetEmployeeGradeCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var employee = await employees.GetAsync(command.EmployeeId, cancellationToken).ConfigureAwait(false);
+        if (employee is null || !await access.CanAccessAsync(employee.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Employee", command.EmployeeId);
+        }
+
+        var grade = await perDiem.GetGradeAsync(command.GradeId, cancellationToken).ConfigureAwait(false);
+        if (grade is null || grade.CompanyId != employee.CompanyId || !grade.IsActive)
+        {
+            return Error.Validation("Choose an active grade of the employee's company.");
+        }
+
+        var assignment = await perDiem.GradeOfAsync(employee.Id, cancellationToken).ConfigureAwait(false);
+        if (assignment is null)
+        {
+            assignment = EmployeePerDiemGrade.Create(employee.CompanyId, employee.Id, grade.Id);
+            assignment.CreatedAt = clock.GetUtcNow();
+            assignment.CreatedBy = currentUser.Username;
+            perDiem.Add(assignment);
+        }
+        else
+        {
+            assignment.Change(grade.Id);
+            assignment.ModifiedAt = clock.GetUtcNow();
+            assignment.ModifiedBy = currentUser.Username;
+        }
+
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return new EmployeeGradeDto(employee.Id, grade.Id, grade.Code);
+    }
+
+    public async Task<Result<IReadOnlyList<EmployeeGradeDto>>> Handle(ListEmployeeGradesQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (!await access.CanAccessAsync(query.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Company", query.CompanyId);
+        }
+
+        var codes = (await perDiem.ListGradesAsync(query.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(g => g.Id, g => g.Code);
+        return (await perDiem.AssignmentsAsync(query.CompanyId, cancellationToken).ConfigureAwait(false))
+            .Select(a => new EmployeeGradeDto(a.EmployeeId, a.GradeId, codes.GetValueOrDefault(a.GradeId, "?"))).ToList();
+    }
+
+    public async Task<Result<PerDiemClaimDto>> Handle(CreateClaimCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var employee = await employees.GetAsync(command.EmployeeId, cancellationToken).ConfigureAwait(false);
+        if (employee is null || !await access.CanAccessAsync(employee.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Employee", command.EmployeeId);
+        }
+
+        var assignment = await perDiem.GradeOfAsync(employee.Id, cancellationToken).ConfigureAwait(false);
+        var grade = assignment is null ? null : await perDiem.GetGradeAsync(assignment.GradeId, cancellationToken).ConfigureAwait(false);
+        if (grade is null)
+        {
+            return Error.Validation($"{employee.FullName} has no per diem grade. Give them one under Per diem grades first.");
+        }
+
+        var date = command.Date ?? Today();
+        PerDiemClaim claim;
+        try
+        {
+            claim = command.Kind == ClaimKind.PerDiem
+                ? PerDiemClaim.ForTrip(employee.CompanyId, employee.Id, employee.FullName, grade, date, command.Purpose, command.Destination,
+                    command.FromDate ?? throw new DomainException("hr.claim_dates", "Give the trip's first and last day."),
+                    command.ToDate ?? throw new DomainException("hr.claim_dates", "Give the trip's first and last day."), command.HotelReceipts)
+                : PerDiemClaim.ForExpense(employee.CompanyId, employee.Id, employee.FullName, grade, date, command.Purpose, command.Amount, command.AccountCode);
+            claim.CheckMonthlyLimit(await UsedThisMonthAsync(claim, cancellationToken).ConfigureAwait(false));
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        claim.AssignName(await numbers.NextAsync(claim.CompanyId, claim.DocumentType, ClaimPattern, date, cancellationToken).ConfigureAwait(false));
+        claim.CreatedAt = clock.GetUtcNow();
+        claim.CreatedBy = currentUser.Username;
+        perDiem.Add(claim);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await DtoAsync(claim, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<PerDiemClaimDto>> Handle(GetClaimQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var claim = await AccessibleAsync(query.Id, cancellationToken).ConfigureAwait(false);
+        return claim is null ? Error.NotFound("Claim", query.Id) : await DtoAsync(claim, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<IReadOnlyList<PerDiemClaimDto>>> Handle(ListClaimsQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (!await access.CanAccessAsync(query.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Company", query.CompanyId);
+        }
+
+        return (await perDiem.ListClaimsAsync(query.CompanyId, cancellationToken).ConfigureAwait(false)).Select(c => ToDto(c, null)).ToList();
+    }
+
+    public async Task<Result<PerDiemClaimDto>> Handle(ClaimActionCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var claim = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (claim is null)
+        {
+            return Error.NotFound("Claim", command.Id);
+        }
+
+        var wasPaid = claim.IsPaid;
+        try
+        {
+            switch (command.Action)
+            {
+                case "submit":
+                    claim.CheckMonthlyLimit(await UsedThisMonthAsync(claim, cancellationToken).ConfigureAwait(false));
+                    claim.Submit();
+                    break;
+                case "approve":
+                    claim.Approve(currentUser.Username ?? "unknown", clock.GetUtcNow(), await UsedThisMonthAsync(claim, cancellationToken).ConfigureAwait(false));
+                    break;
+                case "cancel":
+                    claim.Cancel();
+                    break;
+                default:
+                    return Error.Validation($"Unknown action {command.Action}.");
+            }
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        claim.ModifiedAt = clock.GetUtcNow();
+        claim.ModifiedBy = currentUser.Username;
+        if (command.Action == "cancel" && wasPaid)
+        {
+            unitOfWork.Publish(new HrJournalCancelled(claim.PaymentId!.Value, claim.ModifiedAt.Value)); // the payment journal is reversed
+            if (claim.AdvanceId is { } advanceId && await advances.GetAsync(advanceId, cancellationToken).ConfigureAwait(false) is { } advance)
+            {
+                advance.RemoveClaim(claim.Id); // the part paid out of the advance is outstanding on it again
+            }
+        }
+
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return await DtoAsync(claim, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<PerDiemClaimDto>> Handle(RejectClaimCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var claim = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (claim is null)
+        {
+            return Error.NotFound("Claim", command.Id);
+        }
+
+        try
+        {
+            claim.Reject(currentUser.Username ?? "unknown", clock.GetUtcNow(), command.Reason);
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        claim.ModifiedAt = clock.GetUtcNow();
+        claim.ModifiedBy = currentUser.Username;
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return await DtoAsync(claim, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<PerDiemClaimDto>> Handle(PayClaimCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var claim = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (claim is null)
+        {
+            return Error.NotFound("Claim", command.Id);
+        }
+
+        EmployeeAdvance? advance = null;
+        if (command.AdvanceId is { } advanceId)
+        {
+            advance = await advances.GetAsync(advanceId, cancellationToken).ConfigureAwait(false);
+            if (advance is null || advance.CompanyId != claim.CompanyId)
+            {
+                return Error.Validation("The advance was not found in this company.");
+            }
+        }
+
+        try
+        {
+            claim.Pay(command.Date, command.FromAccountCode, command.Reference, advance);
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        claim.ModifiedAt = clock.GetUtcNow();
+        claim.ModifiedBy = currentUser.Username;
+        var what = claim.Kind == ClaimKind.PerDiem ? $"Per diem {claim.Destination ?? claim.Purpose}" : $"Expense: {claim.Purpose}";
+        unitOfWork.Publish(new HrJournalRequested(claim.PaymentId!.Value, claim.Name!, claim.CompanyId, command.Date, $"{what} · {claim.EmployeeName} ({claim.Name})",
+            claim.PaymentLines().Select(l => new HrJournalLine(l.AccountCode, l.Debit, l.Credit)).ToList(), claim.ModifiedAt.Value));
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return await DtoAsync(claim, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<EmployeeAdvanceDto>> Handle(RequestAdvanceCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var employee = await employees.GetAsync(command.EmployeeId, cancellationToken).ConfigureAwait(false);
+        if (employee is null || !await access.CanAccessAsync(employee.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Employee", command.EmployeeId);
+        }
+
+        var date = command.Date ?? Today();
+        EmployeeAdvance advance;
+        try
+        {
+            advance = EmployeeAdvance.Request(employee.CompanyId, employee.Id, employee.FullName, date, command.Purpose, command.Amount, command.SettleBy);
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        advance.AssignName(await numbers.NextAsync(advance.CompanyId, advance.DocumentType, AdvancePattern, date, cancellationToken).ConfigureAwait(false));
+        advance.CreatedAt = clock.GetUtcNow();
+        advance.CreatedBy = currentUser.Username;
+        advances.Add(advance);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return ToDto(advance);
+    }
+
+    public async Task<Result<EmployeeAdvanceDto>> Handle(GetAdvanceQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var advance = await AccessibleAdvanceAsync(query.Id, cancellationToken).ConfigureAwait(false);
+        return advance is null ? Error.NotFound("Advance", query.Id) : ToDto(advance);
+    }
+
+    public async Task<Result<IReadOnlyList<EmployeeAdvanceDto>>> Handle(ListAdvancesQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (!await access.CanAccessAsync(query.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Company", query.CompanyId);
+        }
+
+        return (await advances.ListAsync(query.CompanyId, cancellationToken).ConfigureAwait(false)).Select(ToDto).ToList();
+    }
+
+    public async Task<Result<EmployeeAdvanceDto>> Handle(AdvanceActionCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        return await OnAdvanceAsync(command.Id, async advance =>
+        {
+            switch (command.Action)
+            {
+                case "submit":
+                    advance.Submit();
+                    break;
+                case "approve":
+                    // No new advance while the employee has one overdue and not accounted for.
+                    var overdue = (await advances.OfEmployeeAsync(advance.EmployeeId, cancellationToken).ConfigureAwait(false))
+                        .FirstOrDefault(a => a.Id != advance.Id && a.IsOverdue(Today()));
+                    advance.Approve(currentUser.Username ?? "unknown", clock.GetUtcNow(), overdue);
+                    break;
+                case "cancel":
+                    var paymentId = advance.PaymentId;
+                    advance.Cancel();
+                    if (paymentId is { } id)
+                    {
+                        unitOfWork.Publish(new HrJournalCancelled(id, clock.GetUtcNow()));
+                    }
+
+                    break;
+                default:
+                    throw new DomainException("hr.advance_action", $"Unknown action {command.Action}.");
+            }
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<EmployeeAdvanceDto>> Handle(RejectAdvanceCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        return await OnAdvanceAsync(command.Id, a =>
+        {
+            a.Reject(currentUser.Username ?? "unknown", clock.GetUtcNow(), command.Reason);
+            return Task.CompletedTask;
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<EmployeeAdvanceDto>> Handle(PayAdvanceCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        return await OnAdvanceAsync(command.Id, a =>
+        {
+            a.Pay(command.Date, command.FromAccountCode, command.Reference);
+            unitOfWork.Publish(new HrJournalRequested(a.PaymentId!.Value, a.Name!, a.CompanyId, command.Date, $"Advance {a.Name} to {a.EmployeeName}: {a.Purpose}",
+                a.PaymentLines().Select(l => new HrJournalLine(l.AccountCode, l.Debit, l.Credit)).ToList(), clock.GetUtcNow()));
+            return Task.CompletedTask;
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<EmployeeAdvanceDto>> Handle(ReturnAdvanceCashCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        return await OnAdvanceAsync(command.Id, a =>
+        {
+            var s = a.ReturnCash(command.Date, command.Amount, command.ToAccountCode, command.Reference);
+            unitOfWork.Publish(new HrJournalRequested(s.Id, a.Name!, a.CompanyId, command.Date, $"Unused advance {a.Name} returned by {a.EmployeeName}",
+                [new HrJournalLine(s.AccountCode!, s.Amount, 0m), new HrJournalLine(EmployeeAdvance.AdvancesAccount, 0m, s.Amount)], clock.GetUtcNow()));
+            return Task.CompletedTask;
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>What is still outstanding is handed to Payroll as an employee loan (<see cref="SalaryDeductionRequested"/>).</summary>
+    public async Task<Result<EmployeeAdvanceDto>> Handle(RecoverAdvanceFromSalaryCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        return await OnAdvanceAsync(command.Id, a =>
+        {
+            if (command.Instalment <= 0m || Rounding.ToCurrency(command.Instalment) != command.Instalment)
+            {
+                throw new DomainException("hr.advance_instalment", "The monthly instalment must be a positive amount in birr and cents.");
+            }
+
+            var s = a.RecoverFromSalary(command.Date);
+            unitOfWork.Publish(new SalaryDeductionRequested(s.Id, a.Name!, a.CompanyId, a.EmployeeId, s.Amount, command.Instalment, command.StartMonth,
+                "Advance recovery", $"{a.Name}: {a.Purpose}", clock.GetUtcNow()));
+            return Task.CompletedTask;
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<Result<EmployeeAdvanceDto>> OnAdvanceAsync(Guid id, Func<EmployeeAdvance, Task> change, CancellationToken cancellationToken)
+    {
+        var advance = await AccessibleAdvanceAsync(id, cancellationToken).ConfigureAwait(false);
+        if (advance is null)
+        {
+            return Error.NotFound("Advance", id);
+        }
+
+        try
+        {
+            await change(advance).ConfigureAwait(false);
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        advance.ModifiedAt = clock.GetUtcNow();
+        advance.ModifiedBy = currentUser.Username;
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return ToDto(advance);
+    }
+
+    private async Task<EmployeeAdvance?> AccessibleAdvanceAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var advance = await advances.GetAsync(id, cancellationToken).ConfigureAwait(false);
+        return advance is not null && await access.CanAccessAsync(advance.CompanyId, cancellationToken).ConfigureAwait(false) ? advance : null;
+    }
+
+    private EmployeeAdvanceDto ToDto(EmployeeAdvance a) => new(a.Id, a.Name, a.CompanyId, a.EmployeeId, a.EmployeeName, a.PostingDate, a.Purpose, a.Amount, a.SettleBy,
+        a.DocStatus.ToString(), a.DocStatus switch
+        {
+            DocStatus.Draft => "Draft",
+            DocStatus.Cancelled => "Cancelled",
+            _ when a.IsSettled => "Settled",
+            _ when a.IsPaid => "Outstanding",
+            _ => a.Approval.ToString(),
+        }, a.ApprovedBy, a.ApprovedAt, a.RejectReason, a.PaidOn, a.PaidFromAccountCode, a.PaymentReference, a.Settled, a.Outstanding, a.IsOverdue(Today()),
+        a.Settlements.Select(s => new AdvanceSettlementDto(s.Id, s.Date, s.Kind.ToString(), s.Amount, s.Reference, s.SourceId, s.AccountCode)).ToList());
+
+    /// <summary>The employee's other expense claims in the same Ethiopian month that still count (not rejected or cancelled).</summary>
+    private async Task<decimal> UsedThisMonthAsync(PerDiemClaim claim, CancellationToken cancellationToken)
+    {
+        if (claim.Kind != ClaimKind.Expense)
+        {
+            return 0m;
+        }
+
+        var (start, end) = PerDiemClaim.EthiopianMonthRange(claim.PostingDate);
+        return (await perDiem.ExpenseClaimsAsync(claim.EmployeeId, start, end, cancellationToken).ConfigureAwait(false))
+            .Where(c => c.Id != claim.Id && c.DocStatus != DocStatus.Cancelled && c.Approval != ClaimApproval.Rejected).Sum(c => c.Total);
+    }
+
+    private async Task<PerDiemClaim?> AccessibleAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var claim = await perDiem.GetClaimAsync(id, cancellationToken).ConfigureAwait(false);
+        return claim is not null && await access.CanAccessAsync(claim.CompanyId, cancellationToken).ConfigureAwait(false) ? claim : null;
+    }
+
+    private DateOnly Today() =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("Africa/Addis_Ababa")).DateTime);
+
+    private async Task<PerDiemClaimDto> DtoAsync(PerDiemClaim claim, CancellationToken cancellationToken) =>
+        ToDto(claim, claim.Kind == ClaimKind.Expense ? await UsedThisMonthAsync(claim, cancellationToken).ConfigureAwait(false) : null);
+
+    private static string StateOf(PerDiemClaim c) => c.DocStatus switch
+    {
+        DocStatus.Draft => "Draft",
+        DocStatus.Cancelled => "Cancelled",
+        _ when c.IsPaid => "Paid",
+        _ => c.Approval.ToString(),
+    };
+
+    private static PerDiemGradeDto ToDto(PerDiemGrade g) => new(g.Id, g.CompanyId, g.Code, g.Name, g.DailyRate, g.BedLimitPerNight, g.MonthlyExpenseLimit, g.IsActive);
+
+    private static PerDiemClaimDto ToDto(PerDiemClaim c, decimal? usedThisMonth) => new(c.Id, c.Name, c.CompanyId, c.Kind.ToString(), c.EmployeeId, c.EmployeeName,
+        c.GradeCode, c.PostingDate, c.Purpose, c.Destination, c.FromDate, c.ToDate, c.Days, c.Nights, c.DailyRate, c.PerDiemAmount, c.HotelReceipts,
+        c.BedLimitPerNight, c.HotelRefund, c.ExpenseAmount, c.MonthlyLimit, usedThisMonth, c.AccountCode, c.Total, c.DocStatus.ToString(), StateOf(c),
+        c.ApprovedBy, c.ApprovedAt, c.RejectReason, c.PaidOn, c.PaidFromAccountCode, c.PaymentReference, c.AdvanceId, c.AdvanceNumber, c.FromAdvance);
+}
+
+/// <summary>Records a supplier's invoice Accounting paid out of an advance.</summary>
+public sealed class AdvanceSpentOnInvoiceConsumer(IEmployeeAdvanceRepository advances, IHrUnitOfWork unitOfWork, TimeProvider clock) : IIntegrationEventConsumer<AdvanceSpentOnInvoice>
+{
+    public async Task HandleAsync(AdvanceSpentOnInvoice spent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(spent);
+        var advance = await advances.GetAsync(spent.AdvanceId, cancellationToken).ConfigureAwait(false)
+            ?? throw new DomainException("hr.advance_missing", $"Advance {spent.AdvanceId} paid on by {spent.PaymentNumber} was not found.");
+        advance.ApplyInvoice(spent.PaymentId, $"{spent.PaymentNumber} · {spent.InvoiceNumbers} · {spent.SupplierName}", spent.Date, spent.Amount);
+        advance.ModifiedAt = clock.GetUtcNow();
+        advance.ModifiedBy = "accounting";
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+}
+
+public sealed class AdvanceInvoicePaymentCancelledConsumer(IEmployeeAdvanceRepository advances, IHrUnitOfWork unitOfWork, TimeProvider clock)
+    : IIntegrationEventConsumer<AdvanceInvoicePaymentCancelled>
+{
+    public async Task HandleAsync(AdvanceInvoicePaymentCancelled cancelled, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(cancelled);
+        if (await advances.GetAsync(cancelled.AdvanceId, cancellationToken).ConfigureAwait(false) is { } advance)
+        {
+            advance.RemoveInvoice(cancelled.PaymentId);
+            advance.ModifiedAt = clock.GetUtcNow();
+            advance.ModifiedBy = "accounting";
+            await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+}
+
+/// <summary>HR's advances as the <see cref="IEmployeeAdvanceLookup"/> capability.</summary>
+public sealed class HrEmployeeAdvances(IEmployeeAdvanceRepository advances) : IEmployeeAdvanceLookup
+{
+    public async Task<EmployeeAdvanceInfo?> GetAsync(Guid advanceId, CancellationToken cancellationToken) =>
+        await advances.GetAsync(advanceId, cancellationToken).ConfigureAwait(false) is { } a ? Info(a) : null;
+
+    public async Task<IReadOnlyList<EmployeeAdvanceInfo>> OpenAsync(Guid companyId, CancellationToken cancellationToken) =>
+        (await advances.ListAsync(companyId, cancellationToken).ConfigureAwait(false)).Where(a => a.Outstanding > 0m).Select(Info).ToList();
+
+    private static EmployeeAdvanceInfo Info(EmployeeAdvance a) => new(a.Id, a.CompanyId, a.Name, a.EmployeeId, a.EmployeeName, a.Purpose, a.Outstanding);
+}

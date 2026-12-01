@@ -256,7 +256,7 @@ export function PieceworkDetail() {
       actions={<>
         {s.status === "Draft" && can(me, "payroll.piecework.manage") && <button className="secondary" onClick={() => setEditing(true)}>{t("ui.edit")}</button>}
         {s.status === "Draft" && can(me, "payroll.piecework.submit") && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
-        {s.status === "Submitted" && can(me, "payroll.piecework.submit") && <button className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
+        {s.status === "Submitted" && can(me, "payroll.piecework.submit") && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
       </>}
       messages={<>
         {act.isError && <MessageStrip tone="negative">{act.error.message}</MessageStrip>}

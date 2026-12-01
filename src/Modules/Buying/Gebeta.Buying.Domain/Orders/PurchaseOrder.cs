@@ -8,6 +8,42 @@ public sealed record PurchaseOrderLine(Guid ItemId, string ItemCode, string Item
     public decimal Amount => Rounding.ToCurrency(Qty * Rate);
 }
 
+public enum ApprovalStatus
+{
+    NotRequired,
+    Pending,
+    Approved,
+    Rejected,
+}
+
+/// <summary>
+/// A company's rule for approving purchase orders: an order of this net amount or more is approved before it is submitted, by someone other than whoever
+/// made or sent it (segregation of duties). No threshold: no approval.
+/// </summary>
+public sealed class PurchaseApprovalPolicy : Entity
+{
+    private PurchaseApprovalPolicy()
+    {
+    }
+
+    public Guid CompanyId { get; private set; }
+    public decimal? Threshold { get; private set; }
+
+    public static PurchaseApprovalPolicy For(Guid companyId) => new() { CompanyId = companyId };
+
+    public void Change(decimal? threshold)
+    {
+        if (threshold is < 0)
+        {
+            throw new DomainException("buying.approval_threshold", "The approval threshold is zero or more; leave it empty for no approval.");
+        }
+
+        Threshold = threshold;
+    }
+
+    public bool Requires(decimal netTotal) => Threshold is { } t && netTotal >= t;
+}
+
 public enum OrderState
 {
     Draft,
@@ -52,8 +88,62 @@ public sealed class PurchaseOrder : DocumentBase
     /// <summary>The material request (purchase requisition) this order buys for, by its number.</summary>
     public string? MaterialRequestNumber { get; private set; }
 
+    /// <summary>The request for quotation whose award made this order.</summary>
+    public string? RfqNumber { get; private set; }
+
+    public ApprovalStatus Approval { get; private set; } = ApprovalStatus.NotRequired;
+    public string? ApprovalRequestedBy { get; private set; }
+    public string? ApprovedBy { get; private set; }
+    public DateTimeOffset? ApprovedAt { get; private set; }
+    public string? RejectReason { get; private set; }
+
     public IReadOnlyList<PurchaseOrderLine> Lines => _lines;
     public decimal NetTotal => _lines.Sum(l => l.Amount);
+
+    public void FromRfq(string number) => RfqNumber = number;
+
+    /// <summary>Asks for approval instead of submitting: the order stays a draft until approved.</summary>
+    public void RequestApproval(string by)
+    {
+        if (DocStatus != DocStatus.Draft || Approval == ApprovalStatus.Pending)
+        {
+            throw new DomainException("buying.approval_state", "Only a draft order not already waiting is sent for approval.");
+        }
+
+        (Approval, ApprovalRequestedBy, RejectReason, ApprovedBy, ApprovedAt) = (ApprovalStatus.Pending, by, null, null, null);
+    }
+
+    /// <summary>Approves and submits the order; the approver is neither who made it nor who sent it for approval.</summary>
+    public void Approve(string by, DateTimeOffset at)
+    {
+        if (Approval != ApprovalStatus.Pending)
+        {
+            throw new DomainException("buying.approval_state", $"{Name} is not waiting for approval.");
+        }
+
+        if (string.Equals(by, CreatedBy, StringComparison.OrdinalIgnoreCase) || string.Equals(by, ApprovalRequestedBy, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new DomainException("buying.approval_self", "Someone other than whoever made or sent the order approves it.");
+        }
+
+        (Approval, ApprovedBy, ApprovedAt) = (ApprovalStatus.Approved, by, at);
+        Submit();
+    }
+
+    public void Reject(string by, string reason)
+    {
+        if (Approval != ApprovalStatus.Pending)
+        {
+            throw new DomainException("buying.approval_state", $"{Name} is not waiting for approval.");
+        }
+
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            throw new DomainException("buying.approval_reason", "Say why the order is rejected.");
+        }
+
+        (Approval, ApprovedBy, RejectReason) = (ApprovalStatus.Rejected, by, reason.Trim()[..Math.Min(reason.Trim().Length, 500)]);
+    }
 
     public static PurchaseOrder Create(Guid companyId, Guid supplierId, string supplierName, DateOnly orderDate, DateOnly requiredBy, IReadOnlyList<PurchaseOrderLine> lines,
         string? remark, Guid? agreementId = null, string? materialRequestNumber = null)
@@ -136,4 +226,7 @@ public interface IPurchaseOrderRepository
 
     /// <summary>What submitted orders (closed ones too, cancelled ones not) have called off, per item, for each agreement.</summary>
     Task<IReadOnlyDictionary<Guid, IReadOnlyList<PurchaseOrder>>> CalledOffAsync(IReadOnlyCollection<Guid> agreementIds, CancellationToken cancellationToken);
+
+    Task<PurchaseApprovalPolicy?> ApprovalPolicyAsync(Guid companyId, CancellationToken cancellationToken);
+    void Add(PurchaseApprovalPolicy policy);
 }

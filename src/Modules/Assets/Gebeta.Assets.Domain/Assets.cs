@@ -193,6 +193,9 @@ public sealed class Asset : DocumentBase
     /// <summary>The source id of the disposal journal.</summary>
     public Guid? DisposalId { get; private set; }
 
+    /// <summary>The loan the asset is out on, if any (<see cref="AssetLoan"/>).</summary>
+    public Guid? OnLoanId { get; private set; }
+
     public decimal BookValue => Cost - AccumulatedDepreciation;
     public bool IsDisposed => DisposedOn is not null;
     public bool IsFullyDepreciated => BookValue <= ResidualValue;
@@ -314,6 +317,11 @@ public sealed class Asset : DocumentBase
             throw new DomainException("assets.not_in_use", $"{Name} is not in use.");
         }
 
+        if (OnLoanId is not null)
+        {
+            throw new DomainException("assets.on_loan", $"{Name} is on loan: record its return before disposing of it.");
+        }
+
         if (date < PostingDate || DepreciatedUpTo is { } done && date <= done)
         {
             throw new DomainException("assets.disposal_date", $"{Name} cannot be disposed of before it was in use or within a month already depreciated.");
@@ -371,8 +379,59 @@ public sealed class Asset : DocumentBase
         return lines;
     }
 
+    /// <summary>Moves the asset to another location or custodian on <paramref name="date"/>; the move is kept as history.</summary>
+    public AssetTransfer Transfer(DateOnly date, string? location, string? custodian, string? reason)
+    {
+        if (DocStatus != DocStatus.Submitted || IsDisposed)
+        {
+            throw new DomainException("assets.not_in_use", $"{Name} is not in use.");
+        }
+
+        if (OnLoanId is not null)
+        {
+            throw new DomainException("assets.on_loan", $"{Name} is on loan: record its return before moving it.");
+        }
+
+        if (date < PostingDate)
+        {
+            throw new DomainException("assets.transfer_date", $"{Name} cannot be moved before it was in use.");
+        }
+
+        var (toLocation, toCustodian) = (Trim(location), Trim(custodian));
+        if (toLocation == Location && toCustodian == Custodian)
+        {
+            throw new DomainException("assets.transfer_same", "Give a new location or custodian.");
+        }
+
+        if (toLocation?.Length > 140 || toCustodian?.Length > 140)
+        {
+            throw new DomainException("assets.transfer_length", "Location and custodian take at most 140 characters.");
+        }
+
+        var transfer = AssetTransfer.Of(this, date, toLocation, toCustodian, reason);
+        (Location, Custodian) = (toLocation, toCustodian);
+        return transfer;
+    }
+
+    internal void MarkOnLoan(Guid loanId) => OnLoanId = loanId;
+
+    internal void MarkReturned(Guid loanId)
+    {
+        if (OnLoanId != loanId)
+        {
+            throw new DomainException("assets.loan_mismatch", $"{Name} is not out on this loan.");
+        }
+
+        OnLoanId = null;
+    }
+
     protected override void OnCancel()
     {
+        if (OnLoanId is not null)
+        {
+            throw new DomainException("assets.on_loan", $"{Name} is on loan.");
+        }
+
         if (AccumulatedDepreciation != OpeningAccumulatedDepreciation || IsDisposed)
         {
             throw new DomainException("assets.cancel", $"{Name} has been depreciated or disposed of; dispose of it (write-off) instead.");
@@ -484,4 +543,15 @@ public interface IAssetRepository
 
     Task<IReadOnlyList<DepreciationRun>> ListRunsAsync(Guid companyId, CancellationToken cancellationToken);
     void Add(DepreciationRun run);
+
+    Task<IReadOnlyList<AssetTransfer>> TransfersAsync(Guid assetId, CancellationToken cancellationToken);
+    void Add(AssetTransfer transfer);
+
+    Task<AssetLoan?> GetLoanAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Loans the company made (lent out) and, when <paramref name="includeBorrowed"/>, loans to it (borrowed in).</summary>
+    Task<IReadOnlyList<AssetLoan>> ListLoansAsync(Guid companyId, bool includeBorrowed, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<AssetLoan>> LoansOfAssetAsync(Guid assetId, CancellationToken cancellationToken);
+    void Add(AssetLoan loan);
 }

@@ -19,6 +19,8 @@ public sealed class AssetsDbContext(DbContextOptions<AssetsDbContext> options, T
     public DbSet<AssetCategory> Categories => Set<AssetCategory>();
     public DbSet<Asset> Assets => Set<Asset>();
     public DbSet<DepreciationRun> Runs => Set<DepreciationRun>();
+    public DbSet<AssetTransfer> Transfers => Set<AssetTransfer>();
+    public DbSet<AssetLoan> Loans => Set<AssetLoan>();
 
     internal static void Configure(DbContextOptionsBuilder options, string connectionString) =>
         options.UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable(MigrationsHistoryTable, SchemaName))
@@ -106,8 +108,68 @@ internal sealed class DepreciationRunConfiguration : IEntityTypeConfiguration<De
     }
 }
 
+internal sealed class AssetTransferConfiguration : IEntityTypeConfiguration<AssetTransfer>
+{
+    public void Configure(EntityTypeBuilder<AssetTransfer> builder)
+    {
+        builder.ToTable("asset_transfer");
+        builder.HasKey(t => t.Id);
+        builder.Property(t => t.Id).ValueGeneratedNever();
+        builder.HasIndex(t => t.AssetId);
+        builder.Property(t => t.FromLocation).HasMaxLength(140);
+        builder.Property(t => t.ToLocation).HasMaxLength(140);
+        builder.Property(t => t.FromCustodian).HasMaxLength(140);
+        builder.Property(t => t.ToCustodian).HasMaxLength(140);
+        builder.Property(t => t.Reason).HasMaxLength(300);
+        builder.Property(t => t.CreatedBy).HasMaxLength(140);
+        builder.Property(t => t.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(t => t.DomainEvents);
+    }
+}
+
+internal sealed class AssetLoanConfiguration : IEntityTypeConfiguration<AssetLoan>
+{
+    public void Configure(EntityTypeBuilder<AssetLoan> builder)
+    {
+        builder.ToTable("asset_loan");
+        builder.HasKey(l => l.Id);
+        builder.Property(l => l.Id).ValueGeneratedNever();
+        builder.Property(l => l.Number).HasMaxLength(60);
+        builder.HasIndex(l => new { l.CompanyId, l.Number }).IsUnique();
+        builder.HasIndex(l => l.BorrowerCompanyId).HasFilter("borrower_company_id IS NOT NULL");
+        builder.HasIndex(l => l.AssetId).IsUnique().HasFilter("status = 'OnLoan'").HasDatabaseName("ix_asset_loan_one_open_per_asset");
+        builder.Property(l => l.AssetNumber).HasMaxLength(60).IsRequired();
+        builder.Property(l => l.AssetDescription).HasMaxLength(200).IsRequired();
+        builder.Property(l => l.BorrowerName).HasMaxLength(140).IsRequired();
+        builder.Property(l => l.Status).HasConversion<string>().HasMaxLength(20);
+        builder.Property(l => l.Remark).HasMaxLength(300);
+        builder.Property(l => l.CloseRemark).HasMaxLength(300);
+        builder.Property(l => l.CreatedBy).HasMaxLength(140);
+        builder.Property(l => l.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(l => l.DomainEvents);
+    }
+}
+
 internal sealed class AssetRepository(AssetsDbContext db) : IAssetRepository
 {
+    public async Task<IReadOnlyList<AssetTransfer>> TransfersAsync(Guid assetId, CancellationToken cancellationToken) =>
+        await db.Transfers.AsNoTracking().Where(t => t.AssetId == assetId).OrderByDescending(t => t.Date).ThenByDescending(t => t.CreatedAt)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public void Add(AssetTransfer transfer) => db.Transfers.Add(transfer);
+
+    public Task<AssetLoan?> GetLoanAsync(Guid id, CancellationToken cancellationToken) => db.Loans.FirstOrDefaultAsync(l => l.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<AssetLoan>> ListLoansAsync(Guid companyId, bool includeBorrowed, CancellationToken cancellationToken) =>
+        await db.Loans.AsNoTracking().Where(l => l.CompanyId == companyId || includeBorrowed && l.BorrowerCompanyId == companyId)
+            .OrderByDescending(l => l.StartDate).ThenByDescending(l => l.CreatedAt).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<AssetLoan>> LoansOfAssetAsync(Guid assetId, CancellationToken cancellationToken) =>
+        await db.Loans.AsNoTracking().Where(l => l.AssetId == assetId).OrderByDescending(l => l.StartDate).ThenByDescending(l => l.CreatedAt)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public void Add(AssetLoan loan) => db.Loans.Add(loan);
+
     public Task<AssetCategory?> GetCategoryAsync(Guid id, CancellationToken cancellationToken) => db.Categories.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
 
     public async Task<IReadOnlyList<AssetCategory>> ListCategoriesAsync(Guid companyId, CancellationToken cancellationToken) =>

@@ -1,7 +1,8 @@
 namespace Gebeta.Application;
 
 /// <summary>The few company facts every module needs (provided by Core).</summary>
-public sealed record CompanyInfo(Guid Id, string Name, string Abbreviation, string DefaultCurrency, bool UsesEthiopianFiscalYear, string Tin = "", bool IsVatRegistered = false);
+public sealed record CompanyInfo(Guid Id, string Name, string Abbreviation, string DefaultCurrency, bool UsesEthiopianFiscalYear, string Tin = "", bool IsVatRegistered = false,
+    bool ChargesTurnoverTax = false, bool TotServicesAtLowerRate = false, bool IsImporter = false);
 
 public interface ICompanyDirectory
 {
@@ -41,7 +42,8 @@ public interface IEmployeeList
 
 /// <summary>A customer or supplier as other modules need it (provided by Core).</summary>
 /// <param name="CreditLimit">Customers: the most they may owe, in birr; null for no limit.</param>
-public sealed record PartyInfo(Guid Id, Guid CompanyId, string Name, string Type, string? Tin, bool IsVatRegistered, decimal? CreditLimit = null);
+public sealed record PartyInfo(Guid Id, Guid CompanyId, string Name, string Type, string? Tin, bool IsVatRegistered, decimal? CreditLimit = null,
+    bool IsSubjectToWithholding = true);
 
 public interface IPartyDirectory
 {

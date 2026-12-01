@@ -81,7 +81,11 @@ public static class EthiopianChartOfAccounts
         new("1200", "Accounts Receivable", RootType.Asset, false, "1000"),
         new("1250", "VAT Receivable (Input VAT)", RootType.Asset, false, "1000"),
         new("1260", "Withholding Tax Receivable", RootType.Asset, false, "1000"),
+        new("1290", "Claims Receivable (Transporters and Insurers)", RootType.Asset, false, "1000"),
         new("1300", "Inventories", RootType.Asset, false, "1000"),
+        new("1360", "Goods in Transit (Import LC)", RootType.Asset, false, "1000"),
+        new("1365", "LC Margin Deposits", RootType.Asset, false, "1000"),
+        new("1370", "Stock in Transit (Between Our Stores)", RootType.Asset, false, "1000"),
         new("1350", "Work in Progress", RootType.Asset, false, "1000"),
         new(EmployeeAdvances, "Employee Advances", RootType.Asset, false, "1000"),
         new("1500", "Property, Plant and Equipment", RootType.Asset, false, "1000"),
@@ -95,7 +99,9 @@ public static class EthiopianChartOfAccounts
         new(PensionPayable, "Pension Contributions Payable", RootType.Liability, false, "2200"),
         new(OtherPayrollDeductions, "Other Payroll Deductions Payable", RootType.Liability, false, "2200"),
         new("2300", "VAT Payable", RootType.Liability, false, "2000"),
+        new("2310", "Turnover Tax Payable", RootType.Liability, false, "2000"),
         new("2400", "Withholding Tax Payable", RootType.Liability, false, "2000"),
+        new("2120", "Customer Advances", RootType.Liability, false, "2000"),
         new("3000", "Equity", RootType.Equity, true, null),
         new("3100", "Capital", RootType.Equity, false, "3000"),
         new(RetainedEarnings, "Retained Earnings", RootType.Equity, false, "3000"),
@@ -115,9 +121,11 @@ public static class EthiopianChartOfAccounts
         new(EmployerPensionExpense, "Employer Pension Contribution", RootType.Expense, false, "6100"),
         new("6200", "Rent", RootType.Expense, false, "6000"),
         new("6300", "Utilities", RootType.Expense, false, "6000"),
+        new("6450", "Freight and Transport", RootType.Expense, false, "6000"),
         new("6500", "Repairs and Maintenance", RootType.Expense, false, "6000"),
         new(BankCharges, "Bank Charges", RootType.Expense, false, "6000"),
         new("6600", "Depreciation", RootType.Expense, false, "6000"),
+        new("6700", "Travel and Per Diem", RootType.Expense, false, "6000"),
         new("6900", "Other Expenses", RootType.Expense, false, "6000"),
         new("6950", "Loss on Disposal of Assets", RootType.Expense, false, "6000"),
     ];
@@ -158,6 +166,12 @@ public enum JournalSource
 
     /// <summary>A month's depreciation or an asset disposal, requested by Assets.</summary>
     Assets,
+
+    /// <summary>A per diem or expense claim paid to an employee, requested by HR.</summary>
+    Hr,
+
+    /// <summary>A cost paid on an import letter of credit, requested by Buying.</summary>
+    Buying,
 }
 
 /// <summary>

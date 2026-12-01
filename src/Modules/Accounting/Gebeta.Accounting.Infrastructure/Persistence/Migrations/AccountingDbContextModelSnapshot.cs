@@ -220,6 +220,95 @@ namespace Gebeta.Accounting.Infrastructure.Persistence.Migrations
                     b.ToTable("bank_statement_line", "accounting");
                 });
 
+            modelBuilder.Entity("Gebeta.Accounting.Domain.Banking.BankUnmatchLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BankAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bank_account_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset>("MatchedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("matched_at");
+
+                    b.Property<string>("MatchedBy")
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("matched_by");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("modified_by");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<decimal>("StatementAmount")
+                        .HasPrecision(21, 2)
+                        .HasColumnType("numeric(21,2)")
+                        .HasColumnName("statement_amount");
+
+                    b.Property<DateOnly>("StatementDate")
+                        .HasColumnType("date")
+                        .HasColumnName("statement_date");
+
+                    b.Property<string>("StatementDescription")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("statement_description");
+
+                    b.Property<Guid>("StatementLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("statement_line_id");
+
+                    b.Property<DateTimeOffset>("UnmatchedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("unmatched_at");
+
+                    b.Property<string>("UnmatchedBy")
+                        .IsRequired()
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("unmatched_by");
+
+                    b.Property<string>("Vouchers")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("vouchers");
+
+                    b.HasKey("Id")
+                        .HasName("pk_bank_unmatch_log");
+
+                    b.HasIndex("BankAccountId", "UnmatchedAt")
+                        .HasDatabaseName("ix_bank_unmatch_log_bank_account_id_unmatched_at");
+
+                    b.ToTable("bank_unmatch_log", "accounting");
+                });
+
             modelBuilder.Entity("Gebeta.Accounting.Domain.Budgets.Budget", b =>
                 {
                     b.Property<Guid>("Id")
@@ -296,6 +385,116 @@ namespace Gebeta.Accounting.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_budget_company_id_year_start_name");
 
                     b.ToTable("budget", "accounting");
+                });
+
+            modelBuilder.Entity("Gebeta.Accounting.Domain.Invoicing.CustomerAdvance", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AmendedFromId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("amended_from_id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(21, 2)
+                        .HasColumnType("numeric(21,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("BankAccountCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("bank_account_code");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<string>("CustomerName")
+                        .IsRequired()
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("customer_name");
+
+                    b.Property<string>("DocStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("doc_status");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("modified_by");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("OrderReference")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("order_reference");
+
+                    b.Property<DateOnly>("PostingDate")
+                        .HasColumnType("date")
+                        .HasColumnName("posting_date");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("reference");
+
+                    b.Property<decimal>("VatAmount")
+                        .HasPrecision(21, 2)
+                        .HasColumnType("numeric(21,2)")
+                        .HasColumnName("vat_amount");
+
+                    b.Property<decimal>("VatPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("vat_percent");
+
+                    b.Property<string>("_applications")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("applications");
+
+                    b.HasKey("Id")
+                        .HasName("pk_customer_advance");
+
+                    b.HasIndex("CompanyId", "CustomerId")
+                        .HasDatabaseName("ix_customer_advance_company_id_customer_id");
+
+                    b.HasIndex("CompanyId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_customer_advance_company_id_name");
+
+                    b.HasIndex("CompanyId", "OrderReference")
+                        .HasDatabaseName("ix_customer_advance_company_id_order_reference")
+                        .HasFilter("order_reference IS NOT NULL");
+
+                    b.ToTable("customer_advance", "accounting");
                 });
 
             modelBuilder.Entity("Gebeta.Accounting.Domain.Invoicing.Invoice", b =>
@@ -402,6 +601,11 @@ namespace Gebeta.Accounting.Infrastructure.Persistence.Migrations
                         .HasColumnType("date")
                         .HasColumnName("posting_date");
 
+                    b.Property<string>("PurchaseVoucherNumber")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("purchase_voucher_number");
+
                     b.Property<Guid?>("ReturnAgainstId")
                         .HasColumnType("uuid")
                         .HasColumnName("return_against_id");
@@ -411,10 +615,45 @@ namespace Gebeta.Accounting.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(60)")
                         .HasColumnName("return_against_number");
 
+                    b.Property<string>("SellerAddress")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("seller_address");
+
+                    b.Property<string>("SellerIdNumber")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("seller_id_number");
+
+                    b.Property<string>("SellerName")
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("seller_name");
+
+                    b.Property<string>("SellerPhone")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("seller_phone");
+
                     b.Property<string>("SupplierInvoiceNumber")
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)")
                         .HasColumnName("supplier_invoice_number");
+
+                    b.Property<decimal>("TotAmount")
+                        .HasPrecision(21, 2)
+                        .HasColumnType("numeric(21,2)")
+                        .HasColumnName("tot_amount");
+
+                    b.Property<decimal>("TotGoodsRatePercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("tot_goods_rate_percent");
+
+                    b.Property<decimal>("TotServicesRatePercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("tot_services_rate_percent");
 
                     b.Property<decimal>("VatAmount")
                         .HasPrecision(21, 2)
@@ -514,6 +753,10 @@ namespace Gebeta.Accounting.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("doc_status");
 
+                    b.Property<Guid?>("EmployeeAdvanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employee_advance_id");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -555,6 +798,10 @@ namespace Gebeta.Accounting.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_payment");
+
+                    b.HasIndex("EmployeeAdvanceId")
+                        .HasDatabaseName("ix_payment_employee_advance_id")
+                        .HasFilter("employee_advance_id IS NOT NULL");
 
                     b.HasIndex("CompanyId", "Name")
                         .IsUnique()

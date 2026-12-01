@@ -130,7 +130,7 @@ export function Leave() {
                 <td data-label={t("fields.status")}><ObjectStatus tone={statusTone(l.status)}>{t(`status.${l.status}`)}</ObjectStatus></td>
                 <td className="actions">
                   {l.status === "Draft" && can(me, "hr.leave.approve") && <button onClick={() => act.mutate({ id: l.id, action: "approve" })} disabled={act.isPending}>{t("leave.approve")}</button>}
-                  {l.status === "Submitted" && can(me, "hr.leave.approve") && <button className="secondary" onClick={() => act.mutate({ id: l.id, action: "cancel" })} disabled={act.isPending}>{t("leave.cancel")}</button>}
+                  {l.status === "Submitted" && can(me, "hr.leave.approve") && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate({ id: l.id, action: "cancel" })} disabled={act.isPending}>{t("leave.cancel")}</button>}
                 </td>
               </tr>
             ))}

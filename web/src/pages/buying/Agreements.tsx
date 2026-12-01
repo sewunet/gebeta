@@ -182,7 +182,7 @@ export function AgreementDetail() {
           <button onClick={() => void navigate({ to: "/buying/orders/new", search: { agreement: a.id } })}>{t("buy.agr.callOff")}</button>}
         {a.status === "Draft" && can(me, "buying.agreements.submit") && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
         {a.status === "Submitted" && a.callOffs.length === 0 && can(me, "buying.agreements.submit") &&
-          <button className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
+          <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
       </>}
       messages={<>
         {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}

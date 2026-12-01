@@ -112,7 +112,7 @@ export function BackPaymentDetail() {
   return (
     <>
       <Dialog open={confirmCancel} title={t("common.cancel")} onClose={() => setConfirmCancel(false)}
-        footer={<><button className="danger" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button><button className="secondary" onClick={() => setConfirmCancel(false)}>{t("common.close")}</button></>}>
+        footer={<><button data-confirm={t("ui.confirmCancel")} className="danger" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button><button className="secondary" onClick={() => setConfirmCancel(false)}>{t("common.close")}</button></>}>
         <p>{t("bp.cancelHint")}</p>
       </Dialog>
       <ObjectPage

@@ -14,9 +14,12 @@ public enum CostComponentKind
 
 /// <summary>
 /// One part of a workstation's hourly cost: <see cref="QuantityPerHour"/> of something at <see cref="Rate"/> birr each, e.g. 250 kWh an hour at the EEU
-/// industrial tariff, or 3 operators at 60 birr an hour.
+/// industrial tariff, or 3 operators at 60 birr an hour. Its share of the machine time absorbed into work in progress is credited to <see cref="AccountCode"/>
+/// (the expense it recovers, e.g. electricity) and <see cref="CostCenterId"/>; without an account, to Manufacturing Overhead Absorbed (replaces
+/// <c>component_expense_account</c>).
 /// </summary>
-public sealed record WorkstationCostComponent(string Name, CostComponentKind Kind, decimal QuantityPerHour, decimal Rate, string? Unit)
+public sealed record WorkstationCostComponent(string Name, CostComponentKind Kind, decimal QuantityPerHour, decimal Rate, string? Unit, string? AccountCode = null,
+    Guid? CostCenterId = null)
 {
     public decimal CostPerHour => Rounding.ToCurrency(QuantityPerHour * Rate);
 }
@@ -69,11 +72,52 @@ public sealed class Workstation : Entity, IAudited
             throw new DomainException("manufacturing.workstation_component", "Each cost component needs a name, and a quantity per hour and a rate not below zero.");
         }
 
+        if (components.Any(c => c.AccountCode is { } a && !string.IsNullOrWhiteSpace(a) && (a.Trim().Length > 20 || !a.Trim().All(char.IsAsciiLetterOrDigit))))
+        {
+            throw new DomainException("manufacturing.workstation_account", "A cost component's account is an account code of letters and digits (at most 20).");
+        }
+
         Code = code.Trim().ToUpperInvariant();
         Name = name.Trim();
         Machines = machines;
         IsActive = active;
-        _components = components.Select(c => c with { Name = c.Name.Trim(), Unit = string.IsNullOrWhiteSpace(c.Unit) ? null : c.Unit.Trim() }).ToList();
+        _components = components.Select(c => c with
+        {
+            Name = c.Name.Trim(), Unit = string.IsNullOrWhiteSpace(c.Unit) ? null : c.Unit.Trim(),
+            AccountCode = string.IsNullOrWhiteSpace(c.AccountCode) ? null : c.AccountCode.Trim(),
+        }).ToList();
+    }
+}
+
+/// <summary>Where one part of the absorbed machine time is credited: an account (null: Manufacturing Overhead Absorbed) and a cost centre.</summary>
+public sealed record AbsorptionAccount(string? AccountCode, Guid? CostCenterId);
+
+public static class OperatingCostSplit
+{
+    /// <summary>
+    /// Splits the cost of <paramref name="minutes"/> on a machine (rounded to the cent as a whole, minutes × hour rate) over the accounts its cost components
+    /// are credited to, in proportion to their cost per hour; the largest share takes the rounding.
+    /// </summary>
+    public static IReadOnlyDictionary<AbsorptionAccount, decimal> Split(Workstation workstation, decimal minutes)
+    {
+        ArgumentNullException.ThrowIfNull(workstation);
+        var total = Rounding.ToCurrency(minutes / 60m * workstation.HourRate);
+        var byAccount = workstation.Components.GroupBy(c => new AbsorptionAccount(c.AccountCode, c.CostCenterId)).Select(g => (g.Key, Rate: g.Sum(c => c.CostPerHour)))
+            .Where(x => x.Rate != 0m).ToList();
+        var result = new Dictionary<AbsorptionAccount, decimal>();
+        if (total == 0m || byAccount.Count == 0)
+        {
+            return result;
+        }
+
+        foreach (var (account, rate) in byAccount)
+        {
+            result[account] = Rounding.ToCurrency(total * rate / workstation.HourRate);
+        }
+
+        var largest = byAccount.MaxBy(x => x.Rate).Key;
+        result[largest] += total - result.Values.Sum();
+        return result;
     }
 }
 

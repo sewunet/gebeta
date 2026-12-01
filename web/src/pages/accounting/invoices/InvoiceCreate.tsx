@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useSession } from "../../../app/context";
 import { api, post } from "../../../lib/api";
 import { formatMoney, todayIso } from "../../../lib/ethiopian";
-import type { AccountDto, InvoiceDto } from "../../../lib/types";
+import { withholdingApplies, type AccountDto, type InvoiceDto, type TransportOrderDto } from "../../../lib/types";
 import { DynamicPage, MessageStrip } from "../../../ui/fiori";
 import { useInvoiceRefresh, type Kind } from "./shared";
 import { useItems, useParties, usePurchaseOrder, useSalesOrder } from "../../../lib/queries";
@@ -18,13 +18,15 @@ export function InvoiceCreate() {
   const { t } = useTranslation();
   const { company } = useSession();
   const navigate = useNavigate();
-  const { kind, po, so, copy } = useSearch({ from: "/accounting/invoices/new" });
+  const { kind, po, so, copy, transport } = useSearch({ from: "/accounting/invoices/new" });
+  const trip = useQuery({ queryKey: ["transport-order", transport], queryFn: () => api<TransportOrderDto>(`/api/buying/transport/orders/${transport}`), enabled: !!transport });
   // Copying: same party and lines, dated today. Not copied: the supplier's invoice number (each tax invoice is recorded once), the order it billed,
   // the due date and the withholding receipt; VAT and withholding are worked out again on save from the party as it is now.
   const source = useQuery({ queryKey: ["invoice", copy], queryFn: () => api<InvoiceDto>(`/api/accounting/invoices/${copy}`), enabled: !!copy });
   const order = usePurchaseOrder(po);
   const salesOrder = useSalesOrder(so);
   const [partyId, setPartyId] = useState("");
+  const [supplierNumber, setSupplierNumber] = useState("");
   const sales = kind === "Sales";
   const [lines, setLines] = useState<Line[]>([emptyLine(kind)]);
   const parties = useParties();
@@ -48,6 +50,15 @@ export function InvoiceCreate() {
     })));
   }, [salesOrder.data]);
   useEffect(() => {
+    // The transporter's bill for a transport order: the freight as one service line (3% withheld above ETB 3,000), on 2150 for goods bought
+    // (cleared into their cost by a landed cost) or 6400 Freight and Transport.
+    if (!trip.data) return;
+    const o = trip.data;
+    setPartyId(o.transporterId);
+    setLines([{ itemId: "", description: `Freight ${o.number}${o.plateNumber ? `, truck ${o.plateNumber}` : ""}: ${o.quintals} qt × ${o.distanceKm} km × ${o.ratePerQuintalKm}`,
+      quantity: "1", rate: String(o.amount), accountCode: o.billAccountCode, isService: true, vatApplicable: true }]);
+  }, [trip.data]);
+  useEffect(() => {
     if (!source.data) return;
     setPartyId(source.data.partyId);
     setLines(source.data.lines.map((l) => ({ itemId: l.itemId ?? "", description: l.description, quantity: String(l.quantity), rate: String(l.rate),
@@ -60,12 +71,24 @@ export function InvoiceCreate() {
     enabled: !!company,
   });
   const create = useMutation({
-    mutationFn: (body: Record<string, unknown>) => post<InvoiceDto>("/api/accounting/invoices", body),
-    onSuccess: (inv) => { refresh(); void navigate({ to: "/accounting/invoices/$id", params: { id: inv.id } }); },
+    mutationFn: async (body: Record<string, unknown>) => {
+      const inv = await post<InvoiceDto>("/api/accounting/invoices", body);
+      if (transport) await post(`/api/buying/transport/orders/${transport}/bill`, { invoiceId: inv.id }); // link the bill to its transport order
+      return inv;
+    },
+    onSuccess: (inv) => {
+      refresh();
+      void navigate({ to: "/accounting/invoices/$id", params: { id: inv.id } });
+    },
   });
   if (!company) return <p>{t("common.noCompany")}</p>;
 
   const partyList = parties.data?.filter((p) => p.type === "Both" || p.type === (sales ? "Customer" : "Supplier")) ?? [];
+  // A supplier without a TIN who gives no invoice: the company makes out a purchase voucher naming the seller, so who sold is asked for here.
+  const party = partyList.find((p) => p.id === partyId);
+  // Withholding only in B2B and B2G dealings: a B2C or G2C party is never withheld on.
+  const noWithholding = !!party && !withholdingApplies(party.transactionType);
+  const needsVoucher = !sales && !!party && !party.tin && !supplierNumber.trim();
   const postable = accounts.data?.filter((a) => !a.isGroup && (sales ? a.rootType === "Income" : ["Expense", "Asset"].includes(a.rootType) || a.code === "2150")) ?? [];
   const pickItem = (i: number, itemId: string) => {
     const item = items.data?.find((x) => x.id === itemId);
@@ -82,7 +105,9 @@ export function InvoiceCreate() {
     const f = new FormData(e.currentTarget);
     create.mutate({
       kind, companyId: company.id, partyId: f.get("partyId"), postingDate: f.get("postingDate"), dueDate: f.get("dueDate") || null,
-      supplierInvoiceNumber: f.get("supplierInvoiceNumber") || null, customerWithholds: f.get("customerWithholds") === "on", orderReference: order.data?.number ?? salesOrder.data?.number ?? null,
+      supplierInvoiceNumber: supplierNumber.trim() || null,
+      seller: needsVoucher ? { name: f.get("sellerName") || null, idNumber: f.get("sellerIdNumber") || null, address: f.get("sellerAddress") || null,
+        phone: f.get("sellerPhone") || null } : null, customerWithholds: !noWithholding && f.get("customerWithholds") === "on", orderReference: order.data?.number ?? salesOrder.data?.number ?? null,
       lines: lines.filter((l) => l.description && l.accountCode).map((l) => ({ ...l, itemId: l.itemId || null, quantity: Number(l.quantity), rate: Number(l.rate || 0) })),
     });
   };
@@ -112,11 +137,23 @@ export function InvoiceCreate() {
             </label>
             <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><input type="date" name="postingDate" defaultValue={todayIso()} required /></label>
             <label>{t("inv.dueDate")}<input type="date" name="dueDate" /></label>
-            {sales
+            {sales && noWithholding ? null : sales
               ? <label className="check"><input type="checkbox" name="customerWithholds" key={source.data?.id ?? "new"} defaultChecked={(source.data?.withholdingAmount ?? 0) > 0} /> {t("inv.customerWithholds")}</label>
-              : <label>{t("inv.supplierInvoiceNumber")}<input name="supplierInvoiceNumber" /></label>}
+              : <label>{t("inv.supplierInvoiceNumber")}<input name="supplierInvoiceNumber" maxLength={60} value={supplierNumber} onChange={(e) => setSupplierNumber(e.target.value)} /></label>}
           </div>
         </section>
+        {needsVoucher && (
+          <section className="object-section">
+            <h2>{t("voucher.sellerSection")}</h2>
+            <MessageStrip tone="information">{t("voucher.sellerHint")}</MessageStrip>
+            <div className="form-columns">
+              <label>{t("voucher.sellerName")}<input name="sellerName" maxLength={140} placeholder={party?.name} /></label>
+              <label>{t("voucher.idNumber")}<input name="sellerIdNumber" maxLength={60} /></label>
+              <label>{t("voucher.address")}<input name="sellerAddress" maxLength={200} /></label>
+              <label>{t("voucher.phone")}<input name="sellerPhone" type="tel" maxLength={40} /></label>
+            </div>
+          </section>
+        )}
         <section className="object-section">
           <h2>{t("ui.lines")}</h2>
           <table className="table edit-table">
@@ -147,6 +184,8 @@ export function InvoiceCreate() {
             <tfoot><tr><td colSpan={7}><button type="button" className="secondary" onClick={() => setLines((ls) => [...ls, emptyLine(kind)])}>{t("acc.addLine")}</button></td>
               <td className="num">{formatMoney(net)}</td><td /></tr></tfoot>
           </table>
+          {!sales && party && !party.tin && !noWithholding && <MessageStrip tone="critical">{t("party.noTinRate", { name: party.name })}</MessageStrip>}
+          {noWithholding && <MessageStrip tone="information">{t("party.noWithholding", { name: party.name, type: party.transactionType })}</MessageStrip>}
           <MessageStrip tone="information">{t("inv.taxesOnSave")}{!sales && <> {t("inv.stockItemHint")}</>}</MessageStrip>
         </section>
       </form>

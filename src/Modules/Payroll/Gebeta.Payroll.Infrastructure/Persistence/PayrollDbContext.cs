@@ -29,6 +29,8 @@ public sealed class PayrollDbContext(DbContextOptions<PayrollDbContext> options,
     public DbSet<AdditionalPayEntry> AdditionalPay => Set<AdditionalPayEntry>();
     public DbSet<PayrollRun> Runs => Set<PayrollRun>();
     public DbSet<EmployeePayrollProfile> Profiles => Set<EmployeePayrollProfile>();
+    public DbSet<SalaryPaymentDistribution> Distributions => Set<SalaryPaymentDistribution>();
+    public DbSet<SalaryGrade> Grades => Set<SalaryGrade>();
 
     internal static void Configure(DbContextOptionsBuilder options, string connectionString) =>
         options.UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable(MigrationsHistoryTable, SchemaName))
@@ -65,6 +67,7 @@ internal sealed class AssignmentConfiguration : IEntityTypeConfiguration<SalaryS
         builder.Property<List<PayValue>>("_values").HasColumnName("pay_values").IsJsonList();
         builder.Ignore(a => a.Values);
         builder.HasIndex(a => new { a.EmployeeId, a.FromDate }).IsUnique();
+        builder.Property(a => a.GradeCode).HasMaxLength(20);
         builder.Property(a => a.CreatedBy).HasMaxLength(140);
         builder.Property(a => a.ModifiedBy).HasMaxLength(140);
         builder.Ignore(a => a.DomainEvents);
@@ -132,7 +135,39 @@ internal sealed class AssignmentRepository(PayrollDbContext db) : ISalaryStructu
         db.Assignments.AsNoTracking().Where(a => a.EmployeeId == employeeId && a.FromDate <= date)
             .OrderByDescending(a => a.FromDate).FirstOrDefaultAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<SalaryStructureAssignment>> InForceForCompanyAsync(Guid companyId, DateOnly date, CancellationToken cancellationToken) =>
+        (await db.Assignments.AsNoTracking().Where(a => a.CompanyId == companyId && a.FromDate <= date).ToListAsync(cancellationToken).ConfigureAwait(false))
+            .GroupBy(a => a.EmployeeId).Select(g => g.MaxBy(a => a.FromDate)!).ToList();
+
     public void Add(SalaryStructureAssignment assignment) => db.Assignments.Add(assignment);
+}
+
+internal sealed class SalaryGradeConfiguration : IEntityTypeConfiguration<SalaryGrade>
+{
+    public void Configure(EntityTypeBuilder<SalaryGrade> builder)
+    {
+        builder.ToTable("salary_grade");
+        builder.HasKey(g => g.Id);
+        builder.Property(g => g.Id).ValueGeneratedNever();
+        builder.HasIndex(g => new { g.CompanyId, g.Code }).IsUnique();
+        builder.Property(g => g.Code).HasMaxLength(20).IsRequired();
+        builder.Property(g => g.Name).HasMaxLength(140).IsRequired();
+        builder.Property<List<decimal>>("_steps").HasColumnName("steps").IsJsonList();
+        builder.Ignore(g => g.Steps);
+        builder.Property(g => g.CreatedBy).HasMaxLength(140);
+        builder.Property(g => g.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(g => g.DomainEvents);
+    }
+}
+
+internal sealed class SalaryGradeRepository(PayrollDbContext db) : ISalaryGradeRepository
+{
+    public Task<SalaryGrade?> GetAsync(Guid id, CancellationToken cancellationToken) => db.Grades.FirstOrDefaultAsync(g => g.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<SalaryGrade>> ListAsync(Guid companyId, CancellationToken cancellationToken) =>
+        await db.Grades.AsNoTracking().Where(g => g.CompanyId == companyId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public void Add(SalaryGrade grade) => db.Grades.Add(grade);
 }
 
 internal sealed class SalarySlipRepository(PayrollDbContext db) : ISalarySlipRepository
@@ -290,6 +325,43 @@ internal sealed class EmployeeLoanRepository(PayrollDbContext db) : IEmployeeLoa
             .OrderByDescending(l => l.StartMonth).ThenByDescending(l => l.CreatedAt).ToListAsync(cancellationToken).ConfigureAwait(false);
 
     public void Add(EmployeeLoan loan) => db.Loans.Add(loan);
+}
+
+internal sealed class SalaryPaymentDistributionConfiguration : IEntityTypeConfiguration<SalaryPaymentDistribution>
+{
+    public void Configure(EntityTypeBuilder<SalaryPaymentDistribution> builder)
+    {
+        builder.ToTable("salary_payment_distribution");
+        builder.HasKey(d => d.Id);
+        builder.Property(d => d.Id).ValueGeneratedNever();
+        builder.Property(d => d.Number).HasMaxLength(60).IsRequired();
+        builder.HasIndex(d => new { d.CompanyId, d.Number }).IsUnique();
+        builder.HasIndex(d => d.EmployeeId);
+        builder.Property(d => d.EmployeeName).HasMaxLength(140).IsRequired();
+        builder.Property(d => d.CashAmount).HasPrecision(18, 2);
+        builder.Property(d => d.Reason).HasMaxLength(500);
+        builder.Property(d => d.Status).HasConversion<string>().HasMaxLength(20);
+        builder.Property(d => d.DecidedBy).HasMaxLength(140);
+        builder.Property(d => d.RejectionReason).HasMaxLength(500);
+        builder.Ignore(d => d.IsLive);
+        builder.Property(d => d.CreatedBy).HasMaxLength(140);
+        builder.Property(d => d.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(d => d.DomainEvents);
+    }
+}
+
+internal sealed class SalaryPaymentDistributionRepository(PayrollDbContext db) : ISalaryPaymentDistributionRepository
+{
+    public Task<SalaryPaymentDistribution?> GetAsync(Guid id, CancellationToken cancellationToken) => db.Distributions.FirstOrDefaultAsync(d => d.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<SalaryPaymentDistribution>> ListAsync(Guid companyId, CancellationToken cancellationToken) =>
+        await db.Distributions.AsNoTracking().Where(d => d.CompanyId == companyId).OrderByDescending(d => d.EffectiveFrom).ThenByDescending(d => d.CreatedAt)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<SalaryPaymentDistribution>> OfEmployeeAsync(Guid employeeId, CancellationToken cancellationToken) =>
+        await db.Distributions.AsNoTracking().Where(d => d.EmployeeId == employeeId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public void Add(SalaryPaymentDistribution distribution) => db.Distributions.Add(distribution);
 }
 
 internal sealed class AdditionalSalaryRepository(PayrollDbContext db) : IAdditionalSalaryRepository

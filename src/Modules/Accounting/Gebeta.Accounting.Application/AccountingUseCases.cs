@@ -232,7 +232,7 @@ public sealed class ManufacturingJournalRequestedConsumer(ModuleJournalPoster po
     {
         ArgumentNullException.ThrowIfNull(request);
         return poster.PostAsync(request.CompanyId, request.SourceId, request.SourceNumber, JournalSource.Manufacturing, request.PostingDate, request.Remark,
-            request.Lines.Select(l => new ModuleJournalPoster.Line(l.AccountCode, l.Debit, l.Credit, null)).ToList(), "manufacturing", cancellationToken);
+            request.Lines.Select(l => new ModuleJournalPoster.Line(l.AccountCode, l.Debit, l.Credit, null, l.CostCenterId)).ToList(), "manufacturing", cancellationToken);
     }
 }
 
@@ -244,6 +244,48 @@ public sealed class AssetJournalRequestedConsumer(ModuleJournalPoster poster) : 
         ArgumentNullException.ThrowIfNull(request);
         return poster.PostAsync(request.CompanyId, request.SourceId, request.SourceNumber, JournalSource.Assets, request.PostingDate, request.Remark,
             request.Lines.Select(l => new ModuleJournalPoster.Line(l.AccountCode, l.Debit, l.Credit, null)).ToList(), "assets", cancellationToken);
+    }
+}
+
+/// <summary>A cost paid on an import LC (Buying): Goods in Transit, input VAT, withholding or the margin against the account it was paid from.</summary>
+public sealed class BuyingJournalRequestedConsumer(ModuleJournalPoster poster) : IIntegrationEventConsumer<Gebeta.Buying.Contracts.BuyingJournalRequested>
+{
+    public Task HandleAsync(Gebeta.Buying.Contracts.BuyingJournalRequested request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return poster.PostAsync(request.CompanyId, request.SourceId, request.SourceNumber, JournalSource.Buying, request.PostingDate, request.Remark,
+            request.Lines.Select(l => new ModuleJournalPoster.Line(l.AccountCode, l.Debit, l.Credit, null)).ToList(), "buying", cancellationToken);
+    }
+}
+
+/// <summary>An LC cost removed in Buying reverses its journal.</summary>
+public sealed class BuyingJournalCancelledConsumer(ModuleJournalPoster poster) : IIntegrationEventConsumer<Gebeta.Buying.Contracts.BuyingJournalCancelled>
+{
+    public Task HandleAsync(Gebeta.Buying.Contracts.BuyingJournalCancelled cancelled, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(cancelled);
+        return poster.ReverseAsync(cancelled.SourceId, cancellationToken);
+    }
+}
+
+/// <summary>A per diem or expense claim paid by HR: the expense against the cash or bank account it was paid from.</summary>
+public sealed class HrJournalRequestedConsumer(ModuleJournalPoster poster) : IIntegrationEventConsumer<Gebeta.Hr.Contracts.HrJournalRequested>
+{
+    public Task HandleAsync(Gebeta.Hr.Contracts.HrJournalRequested request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return poster.PostAsync(request.CompanyId, request.SourceId, request.SourceNumber, JournalSource.Hr, request.PostingDate, request.Remark,
+            request.Lines.Select(l => new ModuleJournalPoster.Line(l.AccountCode, l.Debit, l.Credit, null)).ToList(), "hr", cancellationToken);
+    }
+}
+
+/// <summary>A paid claim cancelled in HR reverses its payment journal.</summary>
+public sealed class HrJournalCancelledConsumer(ModuleJournalPoster poster) : IIntegrationEventConsumer<Gebeta.Hr.Contracts.HrJournalCancelled>
+{
+    public Task HandleAsync(Gebeta.Hr.Contracts.HrJournalCancelled cancelled, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(cancelled);
+        return poster.ReverseAsync(cancelled.SourceId, cancellationToken);
     }
 }
 
@@ -484,7 +526,15 @@ public sealed class JournalHandler(
 
         if (journal.Source == JournalSource.Bank && journal.SourceId is { } lineId)
         {
-            banks.Remove(await banks.MatchesForLineAsync(lineId, cancellationToken).ConfigureAwait(false)); // the statement line is unmatched again
+            // The statement line is unmatched again, and the log says why.
+            var matches = await banks.MatchesForLineAsync(lineId, cancellationToken).ConfigureAwait(false);
+            if (matches.Count > 0 && await banks.GetLineAsync(lineId, cancellationToken).ConfigureAwait(false) is { } line)
+            {
+                banks.Add(Gebeta.Accounting.Domain.Banking.BankUnmatchLog.Record(line, matches, [journal.Name ?? string.Empty], journal.PostingDate,
+                    $"Journal {journal.Name} booked from the statement line was cancelled", null, currentUser.Username ?? "system", clock.GetUtcNow()));
+            }
+
+            banks.Remove(matches);
         }
 
         journal.ModifiedAt = clock.GetUtcNow();

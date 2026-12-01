@@ -38,7 +38,7 @@ pension for every employee to the cent, and the payroll journal matches.
 ## Phase 2: rest of HR
 
 Attendance and devices, leave ledger, promotion/transfer/separation/clearance, training,
-appraisal, per diem and expense requests, employee advances.
+appraisal, per diem and expense requests, employee advances, employee guarantees (built, step 100).
 
 ## Phase 3: Cash Management
 
@@ -59,14 +59,14 @@ periods stay in ERPNext (read-only) or are migrated for history.
 
 ## Phase 5: Stock, Buying, Selling
 
-Items, warehouses, stock ledger and valuation, reposting, material requests with approval (built, step 80), purchase orders and
-receipts, landed costs (built, step 59), framework agreements with suppliers (built, step 61), notification inbox (built, step 62) and alerts from saved conditions (built, step 63), reorder levels with a "below reorder level" list and alert (built, step 64), customer credit limits on sales orders and invoices (built, step 65), copy document with one record per supplier tax invoice (built, step 66), recurring journals and invoices by Ethiopian month (built, step 67), three-way match of supplier invoices against order and goods received (built, step 68), budgets against actual by Ethiopian fiscal month (built, step 69), LC, tender and supplier scoring, sales orders and delivery, transport orders.
+Items, warehouses, stock ledger and valuation, reposting, material requests with approval (built, step 80) and annual supply plans per department (built, step 99), purchase orders and
+receipts, landed costs (built, step 59), framework agreements with suppliers (built, step 61), notification inbox (built, step 62) and alerts from saved conditions (built, step 63), reorder levels with a "below reorder level" list and alert (built, step 64), customer credit limits on sales orders and invoices (built, step 65), copy document with one record per supplier tax invoice (built, step 66), recurring journals and invoices by Ethiopian month (built, step 67), three-way match of supplier invoices against order and goods received (built, step 68), budgets against actual by Ethiopian fiscal month (built, step 69), import LCs (built, step 93), tenders with supplier scoring (built, steps 94–95), sales orders and delivery, transport orders (built, step 97).
 
 ## Phase 6: Manufacturing, Assets, Projects
 
 BOM and workstations with cost components (built, step 70), work orders and job cards with parallel workstations (built, step 71), production through Stock and the general ledger (built, step 72), maintenance requests (built, step 73);
-assets: register, monthly depreciation by Ethiopian month and disposal with sub-assets (built, step 81), borrowing still to come; project advances and contracts; property sales
-agreements.
+assets: register, monthly depreciation by Ethiopian month and disposal with sub-assets (built, step 81), moves and loans to sister companies (built, step 85).
+Project advances and property sales agreements are not rebuilt (decision, 2026-12-01).
 
 ## Phase 7: switch off ERPNext
 

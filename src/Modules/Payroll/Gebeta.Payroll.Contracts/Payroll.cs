@@ -44,9 +44,18 @@ public static class PayrollPermissions
     /// <summary>Submit a piece-work sheet (it is then paid with the month's slips) or cancel it.</summary>
     public const string PieceworkSubmit = "payroll.piecework.submit";
 
+    /// <summary>Part of net pay in cash: see the requests; make them for employees; approve or reject them.</summary>
+    public const string DistributionsRead = "payroll.distributions.read";
+    public const string DistributionsManage = "payroll.distributions.manage";
+    public const string DistributionsApprove = "payroll.distributions.approve";
+
+    /// <summary>Keep the salary scale (grades and steps), apply a revision and move employees up a step.</summary>
+    public const string ScaleManage = "payroll.scale.manage";
+
     public static IReadOnlyList<string> All { get; } =
         [PieceworkRead, PieceworkManage, PieceworkSubmit, OvertimeRead, OvertimeManage, OvertimeSubmit, CalculatorUse, TaxTablesRead, StructuresRead, StructuresManage, AssignmentsRead, AssignmentsManage, SlipsRead, SlipsCreate, SlipsSubmit, SlipsCancel,
-         BackPaymentsRead, BackPaymentsCreate, BackPaymentsSubmit, BackPaymentsCancel, ProfilesManage, RunsRead, RunsManage, ReportsRead, SelfRead, AdditionalRead, AdditionalManage, LoansRead, LoansManage];
+         BackPaymentsRead, BackPaymentsCreate, BackPaymentsSubmit, BackPaymentsCancel, ProfilesManage, RunsRead, RunsManage, ReportsRead, SelfRead, AdditionalRead, AdditionalManage, LoansRead, LoansManage,
+         DistributionsRead, DistributionsManage, DistributionsApprove, ScaleManage];
 }
 
 /// <summary>A salary component. Type: Earning, Deduction or EmployerContribution.</summary>
@@ -91,7 +100,20 @@ public sealed record TaxTableDto(string Code, string Name, DateOnly ValidFrom, D
 /// <param name="Variables">Pay values the formulas use besides the base; every assignment gives them.</param>
 public sealed record SalaryStructureDto(Guid Id, Guid CompanyId, string Name, bool IsActive, IReadOnlyList<SalaryComponentDto> Components, IReadOnlyList<string>? Variables = null);
 
-public sealed record SalaryStructureAssignmentDto(Guid Id, Guid EmployeeId, Guid StructureId, decimal Base, DateOnly FromDate, IReadOnlyDictionary<string, decimal>? Values = null);
+public sealed record SalaryStructureAssignmentDto(Guid Id, Guid EmployeeId, Guid StructureId, decimal Base, DateOnly FromDate, IReadOnlyDictionary<string, decimal>? Values = null,
+    Guid? GradeId = null, string? GradeCode = null, int? Step = null);
+
+/// <param name="Steps">The monthly salary of each step, step 1 first.</param>
+public sealed record SalaryGradeDto(Guid Id, Guid CompanyId, string Code, string Name, int Rank, bool IsActive, IReadOnlyList<decimal> Steps);
+
+/// <summary>New assignments made by applying the scale or moving employees up a step; those left out and why.</summary>
+public sealed record ScaleChangeDto(DateOnly FromDate, IReadOnlyList<ScaleChangeRowDto> Changed, IReadOnlyList<string> Skipped);
+
+/// <summary>An employee placed on the salary scale on a date: their grade and step, the base it pays, and what the next step would pay (none on the top step).</summary>
+public sealed record ScalePlacementDto(Guid EmployeeId, string EmployeeNumber, string EmployeeName, Guid GradeId, string GradeCode, string GradeName, int Step, int Steps,
+    decimal Base, decimal? NextStepBase, DateOnly Since);
+
+public sealed record ScaleChangeRowDto(Guid EmployeeId, string GradeCode, int FromStep, int ToStep, decimal FromBase, decimal ToBase);
 
 public sealed record SalarySlipDto(
     Guid Id,
@@ -224,7 +246,13 @@ public sealed record PensionRow(string EmployeeNumber, string EmployeeName, stri
 public sealed record PensionScheduleDto(string CompanyName, string CompanyTin, DateOnly PeriodStart, DateOnly PeriodEnd, string EthiopianMonth,
     IReadOnlyList<PensionRow> Rows, decimal TotalEmployee, decimal TotalEmployer, decimal Total);
 
-public sealed record BankTransferRow(string EmployeeNumber, string EmployeeName, string? BankName, string? AccountNumber, decimal NetPay);
+/// <param name="NetPay">What this row pays: all of the net pay, or its bank or cash part when the employee takes part of it in cash.</param>
+/// <param name="Distribution">The salary payment distribution that split the net pay, if any.</param>
+public sealed record BankTransferRow(string EmployeeNumber, string EmployeeName, string? BankName, string? AccountNumber, decimal NetPay, string? Distribution = null);
+
+/// <param name="Status">Draft, Approved, Rejected or Cancelled.</param>
+public sealed record SalaryPaymentDistributionDto(Guid Id, string Number, Guid CompanyId, Guid EmployeeId, string EmployeeName, DateOnly EffectiveFrom,
+    DateOnly? EffectiveTo, decimal CashAmount, string? Reason, string Status, string? DecidedBy, DateTimeOffset? DecidedAt, string? RejectionReason, string? RequestedBy);
 
 public sealed record BankTransferDto(string CompanyName, DateOnly PeriodStart, DateOnly PeriodEnd, IReadOnlyList<BankTransferRow> BankTransfers,
     IReadOnlyList<BankTransferRow> Cash, IReadOnlyList<string> Issues, decimal TotalBank, decimal TotalCash);
@@ -310,3 +338,44 @@ public sealed record UnratedOperationDto(string Operation, decimal Quantity);
 
 /// <summary>Piece work from job cards: the lines to start a sheet from, the operations without a rate, and units already on another sheet (left out).</summary>
 public sealed record PieceworkSuggestionDto(IReadOnlyList<PieceworkLineDto> Lines, IReadOnlyList<UnratedOperationDto> Unrated, int AlreadyPaid);
+
+/// <summary>
+/// Another module asks Payroll to deduct an amount from an employee's salary in monthly instalments (an HR advance not accounted for). Payroll records
+/// it as a submitted employee loan; its instalments credit Employee Advances (1400), where the amount was debited when it was given.
+/// </summary>
+public sealed record SalaryDeductionRequested(Guid SourceId, string SourceNumber, Guid CompanyId, Guid EmployeeId, decimal Amount, decimal Instalment,
+    DateOnly StartMonth, string Component, string? Remark, DateTimeOffset OccurredAt);
+
+/// <summary>An amount for an employee's final salary slip: severance, unused leave paid out.</summary>
+public sealed record FinalPayItem(string Component, string Abbreviation, decimal Amount, bool IsTaxable);
+
+/// <summary>
+/// Another module (HR, completing a separation) asks Payroll to pay amounts with the employee's salary of the month containing <paramref name="PayrollDate"/>.
+/// Payroll records each as a submitted additional salary (an earning), so the slip takes it into income tax as its component says.
+/// </summary>
+public sealed record FinalPayRequested(Guid SourceId, string SourceNumber, Guid CompanyId, Guid EmployeeId, DateOnly PayrollDate, IReadOnlyList<FinalPayItem> Items,
+    DateTimeOffset OccurredAt);
+
+/// <summary>A grade of the salary scale as other modules see it: its steps' monthly salaries, step 1 first.</summary>
+public sealed record PayGradeInfo(Guid Id, string Code, string Name, int Rank, IReadOnlyList<decimal> Steps);
+
+/// <summary>An employee's pay on a date: the base, and the grade and step when it comes from the salary scale.</summary>
+public sealed record PayPlacementInfo(Guid EmployeeId, decimal Base, Guid? GradeId, string? GradeCode, int? Step);
+
+/// <summary>The salary scale and employees' pay, for HR's promotions (provided by Payroll; without Payroll there is no scale).</summary>
+public interface IPayScale
+{
+    Task<IReadOnlyList<PayGradeInfo>> GradesAsync(Guid companyId, CancellationToken cancellationToken);
+    Task<PayPlacementInfo?> PlacementAsync(Guid employeeId, DateOnly date, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// HR approved a promotion: from <paramref name="EffectiveDate"/> the employee is on <paramref name="GradeId"/>, at <paramref name="Step"/> or, when none is
+/// given, the lowest step paying at least what they earn now, so a promotion never lowers pay. Payroll records it as a new salary assignment.
+/// </summary>
+public sealed record PromotionApproved(Guid SourceId, string SourceNumber, Guid CompanyId, Guid EmployeeId, Guid GradeId, int? Step, DateOnly EffectiveDate,
+    DateTimeOffset OccurredAt);
+
+/// <summary>HR moved an employee to another department whose salary costs go to <paramref name="CostCenterId"/>; Payroll updates the payroll profile.</summary>
+public sealed record EmployeeCostCenterChanged(Guid SourceId, string SourceNumber, Guid CompanyId, Guid EmployeeId, Guid CostCenterId, DateTimeOffset OccurredAt);
+

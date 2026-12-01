@@ -48,6 +48,26 @@ public static class AssetsEndpoints
                 (await h.Handle(new DisposeAssetCommand(id, body.Date, body.Method, body.Proceeds ?? 0m, body.ProceedsAccountCode, body.Reason), ct).ConfigureAwait(false)).ToHttp())
             .WithName("DisposeAsset").RequirePermission(AssetsPermissions.Post);
 
+        // Moves between locations or custodians, and loans to sister companies or outside parties.
+        a.MapPost("/assets/{id:guid}/transfer", async (Guid id, TransferBody body, ICommandHandler<TransferAssetCommand, AssetDto> h, CancellationToken ct) =>
+                (await h.Handle(new TransferAssetCommand(id, body.Date, body.Location, body.Custodian, body.Reason), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("TransferAsset").RequirePermission(AssetsPermissions.Manage);
+        a.MapGet("/assets/{id:guid}/movements", async (Guid id, IQueryHandler<AssetMovementsQuery, AssetMovementsDto> h, CancellationToken ct) =>
+                (await h.Handle(new AssetMovementsQuery(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("AssetMovements").RequirePermission(AssetsPermissions.Read);
+        a.MapGet("/loans", async (Guid companyId, IQueryHandler<ListLoansQuery, IReadOnlyList<AssetLoanDto>> h, CancellationToken ct) =>
+                (await h.Handle(new ListLoansQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListAssetLoans").RequirePermission(AssetsPermissions.Read);
+        a.MapPost("/loans", async (LendAssetCommand command, ICommandHandler<LendAssetCommand, AssetLoanDto> h, CancellationToken ct) =>
+                (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
+            .WithName("LendAsset").RequirePermission(AssetsPermissions.Manage);
+        a.MapPost("/loans/{id:guid}/return", async (Guid id, ReturnBody body, ICommandHandler<ReturnAssetCommand, AssetLoanDto> h, CancellationToken ct) =>
+                (await h.Handle(new ReturnAssetCommand(id, body.Date, body.Condition), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ReturnAsset").RequirePermission(AssetsPermissions.Manage);
+        a.MapPost("/loans/{id:guid}/cancel", async (Guid id, CancelRunBody body, ICommandHandler<CancelLoanCommand, AssetLoanDto> h, CancellationToken ct) =>
+                (await h.Handle(new CancelLoanCommand(id, body.Reason ?? string.Empty), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("CancelAssetLoan").RequirePermission(AssetsPermissions.Manage);
+
         // Monthly depreciation: preview, post (in order), cancel the latest.
         a.MapGet("/depreciation", async (Guid companyId, IQueryHandler<ListDepreciationRunsQuery, IReadOnlyList<DepreciationRunDto>> h, CancellationToken ct) =>
                 (await h.Handle(new ListDepreciationRunsQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
@@ -67,3 +87,7 @@ public static class AssetsEndpoints
 public sealed record DisposeBody(DateOnly Date, DisposalMethod Method, decimal? Proceeds, string? ProceedsAccountCode, string? Reason);
 
 public sealed record CancelRunBody(string? Reason);
+
+public sealed record TransferBody(DateOnly Date, string? Location, string? Custodian, string? Reason);
+
+public sealed record ReturnBody(DateOnly Date, string? Condition);

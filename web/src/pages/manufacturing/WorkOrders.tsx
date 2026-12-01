@@ -289,7 +289,7 @@ export function WorkOrderDetail() {
           {running && submit && <button className="secondary" onClick={() => act.mutate("stop")} disabled={act.isPending}>{t("wo.stop")}</button>}
           {o.state === "Stopped" && submit && <button className="secondary" onClick={() => act.mutate("resume")} disabled={act.isPending}>{t("wo.resume")}</button>}
           {(running || o.state === "Stopped") && submit && <button className="secondary" onClick={() => act.mutate("close")} disabled={act.isPending}>{t("wo.close")}</button>}
-          {o.state === "NotStarted" && submit && <button className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
+          {o.state === "NotStarted" && submit && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
         </>}
         messages={<>
           {error && <MessageStrip tone="negative">{error.message}</MessageStrip>}

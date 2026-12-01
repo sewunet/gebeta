@@ -178,7 +178,7 @@ export function AdditionalSalaryDetail() {
       ]}
       actions={manage && <>
         {a.status === "Draft" && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
-        {a.status === "Submitted" && <button className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("additional.cancel")}</button>}
+        {a.status === "Submitted" && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("additional.cancel")}</button>}
       </>}
       messages={<>
         {a.status === "Submitted" && <MessageStrip tone="information">{t("additional.submittedHint")}</MessageStrip>}

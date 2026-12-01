@@ -52,19 +52,24 @@ export function StockBalance() {
       <section className="table-card">
         {rows.length ? (
           <table className="table responsive">
-            <thead><tr><th>{t("acc.code")}</th><th>{t("fields.name")}</th><th>{t("nav.warehouses")}</th><th className="num">{t("stock.qty")}</th><th className="num">{t("inv.rate")}</th>
+            <thead><tr><th>{t("acc.code")}</th><th>{t("fields.name")}</th><th>{t("nav.warehouses")}</th><th className="num">{t("stock.qty")}</th><th className="num">{t("stock.reserved")}</th><th className="num">{t("stock.available")}</th><th className="num">{t("inv.rate")}</th>
               <th className="num">{t("stock.value")}</th><th>{t("stock.method")}</th></tr></thead>
             <tbody>{rows.map((r) => (
               <tr key={`${r.itemId}-${r.warehouseId}`} className="navigable" onClick={() => void navigate({ to: "/stock/ledger", search: { item: r.itemId } })}>
                 <td data-label={t("acc.code")} className="mono strong-link">{r.itemCode}</td><td data-label={t("fields.name")}>{r.itemName}</td>
                 <td data-label={t("nav.warehouses")} className="mono">{r.warehouse}</td>
-                <td data-label={t("stock.qty")} className="num">{r.qty} {r.uom}</td><td data-label={t("inv.rate")} className="num">{formatMoney(r.rate)}</td>
+                <td data-label={t("stock.qty")} className="num">{r.qty} {r.uom}</td>
+                <td data-label={t("stock.reserved")} className="num">{r.reserved ? r.reserved : "—"}</td>
+                <td data-label={t("stock.available")} className={`num ${(r.available ?? r.qty) <= 0 ? "neg" : ""}`}>{r.available ?? r.qty}</td>
+                <td data-label={t("inv.rate")} className="num">{formatMoney(r.rate)}</td>
                 <td data-label={t("stock.value")} className="num">{formatMoney(r.value)}</td><td data-label={t("stock.method")}>{t(`stock.methods.${r.method}`)}</td>
               </tr>
             ))}</tbody>
-            <tfoot><tr><td colSpan={5}>{t("common.total")}</td><td className="num">{formatMoney(total)}</td><td /></tr></tfoot>
+            <tfoot><tr><td colSpan={7}>{t("common.total")}</td><td className="num">{formatMoney(total)}</td><td /></tr></tfoot>
           </table>
         ) : <div className="empty">{balance.isPending ? t("common.loading") : t("stock.noStock")}</div>}
+        {!!balance.data?.reservedElsewhere?.length && <p className="muted small" style={{ padding: "0 16px 12px" }}>
+          {t("stock.reservedElsewhere", { items: balance.data.reservedElsewhere.map((r) => `${r.itemCode} ${r.qty}`).join(", ") })}</p>}
       </section>
     </DynamicPage>
   );

@@ -336,10 +336,19 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Gebeta.Acc
         builder.Property(i => i.SupplierInvoiceNumber).HasMaxLength(60);
         builder.Property(i => i.ReturnAgainstNumber).HasMaxLength(60);
         builder.Property(i => i.WithholdingReceiptNumber).HasMaxLength(60);
+        builder.Property(i => i.PurchaseVoucherNumber).HasMaxLength(60);
+        builder.Property(i => i.SellerName).HasMaxLength(140);
+        builder.Property(i => i.SellerIdNumber).HasMaxLength(60);
+        builder.Property(i => i.SellerAddress).HasMaxLength(200);
+        builder.Property(i => i.SellerPhone).HasMaxLength(40);
+        builder.Ignore(i => i.NeedsPurchaseVoucher);
         builder.Property(i => i.OrderReference).HasMaxLength(60);
         builder.Property(i => i.MatchAcceptedBy).HasMaxLength(140);
         builder.HasIndex(i => new { i.CompanyId, i.OrderReference }).HasFilter("order_reference IS NOT NULL");
         builder.Property(i => i.WithholdingBase).HasPrecision(21, 2);
+        builder.Property(i => i.TotAmount).HasPrecision(21, 2);
+        builder.Property(i => i.TotGoodsRatePercent).HasPrecision(5, 2);
+        builder.Property(i => i.TotServicesRatePercent).HasPrecision(5, 2);
         builder.Property(i => i.WithholdingRatePercent).HasPrecision(5, 2);
         builder.Ignore(i => i.SupplyType);
         builder.Ignore(i => i.NeedsWithholdingReceipt);
@@ -360,10 +369,58 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Gebeta.Acc
     }
 }
 
+internal sealed class CustomerAdvanceConfiguration : IEntityTypeConfiguration<Gebeta.Accounting.Domain.Invoicing.CustomerAdvance>
+{
+    public void Configure(EntityTypeBuilder<Gebeta.Accounting.Domain.Invoicing.CustomerAdvance> builder)
+    {
+        builder.ToTable("customer_advance");
+        builder.HasKey(a => a.Id);
+        builder.Property(a => a.Id).ValueGeneratedNever();
+        builder.Property(a => a.Name).HasMaxLength(60);
+        builder.HasIndex(a => new { a.CompanyId, a.Name }).IsUnique();
+        builder.HasIndex(a => new { a.CompanyId, a.CustomerId });
+        builder.HasIndex(a => new { a.CompanyId, a.OrderReference }).HasFilter("order_reference IS NOT NULL");
+        builder.Property(a => a.DocStatus).HasConversion<string>().HasMaxLength(20);
+        builder.Property(a => a.CustomerName).HasMaxLength(140).IsRequired();
+        builder.Property(a => a.Amount).HasPrecision(21, 2);
+        builder.Property(a => a.VatPercent).HasPrecision(5, 2);
+        builder.Property(a => a.VatAmount).HasPrecision(21, 2);
+        builder.Property(a => a.BankAccountCode).HasMaxLength(20).IsRequired();
+        builder.Property(a => a.Reference).HasMaxLength(140);
+        builder.Property(a => a.OrderReference).HasMaxLength(60);
+        builder.Property<List<Gebeta.Accounting.Domain.Invoicing.AdvanceApplication>>("_applications").HasColumnName("applications").IsJsonList();
+        builder.Ignore(a => a.Applications);
+        builder.Ignore(a => a.Applied);
+        builder.Ignore(a => a.Remaining);
+        builder.Ignore(a => a.DocumentType);
+        builder.Property(a => a.CreatedBy).HasMaxLength(140);
+        builder.Property(a => a.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(a => a.DomainEvents);
+    }
+}
+
+internal sealed class CustomerAdvanceRepository(AccountingDbContext db) : Gebeta.Accounting.Domain.Invoicing.ICustomerAdvanceRepository
+{
+    public Task<Gebeta.Accounting.Domain.Invoicing.CustomerAdvance?> GetAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Set<Gebeta.Accounting.Domain.Invoicing.CustomerAdvance>().FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<Gebeta.Accounting.Domain.Invoicing.CustomerAdvance>> ListAsync(Guid companyId, Guid? customerId, string? orderReference, CancellationToken cancellationToken) =>
+        await db.Set<Gebeta.Accounting.Domain.Invoicing.CustomerAdvance>().AsNoTracking()
+            .Where(a => a.CompanyId == companyId && (customerId == null || a.CustomerId == customerId) && (orderReference == null || a.OrderReference == orderReference))
+            .OrderByDescending(a => a.PostingDate).ThenByDescending(a => a.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<Gebeta.Accounting.Domain.Invoicing.CustomerAdvance>> ReceivedBetweenAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        await db.Set<Gebeta.Accounting.Domain.Invoicing.CustomerAdvance>().AsNoTracking()
+            .Where(a => a.CompanyId == companyId && a.DocStatus == DocStatus.Submitted).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public void Add(Gebeta.Accounting.Domain.Invoicing.CustomerAdvance advance) => db.Set<Gebeta.Accounting.Domain.Invoicing.CustomerAdvance>().Add(advance);
+}
+
 internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Gebeta.Accounting.Domain.Invoicing.Payment>
 {
     public void Configure(EntityTypeBuilder<Gebeta.Accounting.Domain.Invoicing.Payment> builder)
     {
+        builder.HasIndex(p => p.EmployeeAdvanceId).HasFilter("employee_advance_id IS NOT NULL");
         builder.ToTable("payment");
         builder.HasKey(p => p.Id);
         builder.Property(p => p.Id).ValueGeneratedNever();
@@ -510,6 +567,24 @@ internal sealed class BankStatementLineConfiguration : IEntityTypeConfiguration<
     }
 }
 
+internal sealed class BankUnmatchLogConfiguration : IEntityTypeConfiguration<Gebeta.Accounting.Domain.Banking.BankUnmatchLog>
+{
+    public void Configure(EntityTypeBuilder<Gebeta.Accounting.Domain.Banking.BankUnmatchLog> builder)
+    {
+        builder.ToTable("bank_unmatch_log");
+        builder.HasKey(l => l.Id);
+        builder.Property(l => l.Id).ValueGeneratedNever();
+        builder.HasIndex(l => new { l.BankAccountId, l.UnmatchedAt });
+        builder.Property(l => l.StatementDescription).HasMaxLength(500).IsRequired();
+        builder.Property(l => l.StatementAmount).HasPrecision(21, 2);
+        builder.Property(l => l.Vouchers).HasMaxLength(2000).IsRequired();
+        builder.Property(l => l.MatchedBy).HasMaxLength(140);
+        builder.Property(l => l.Reason).HasMaxLength(500).IsRequired();
+        builder.Property(l => l.UnmatchedBy).HasMaxLength(140).IsRequired();
+        builder.Ignore(l => l.DomainEvents);
+    }
+}
+
 internal sealed class BankMatchConfiguration : IEntityTypeConfiguration<Gebeta.Accounting.Domain.Banking.BankMatch>
 {
     public void Configure(EntityTypeBuilder<Gebeta.Accounting.Domain.Banking.BankMatch> builder)
@@ -557,6 +632,30 @@ internal sealed class BankRepository(AccountingDbContext db) : Gebeta.Accounting
     public void Add(IEnumerable<Gebeta.Accounting.Domain.Banking.BankMatch> matches) => db.Set<Gebeta.Accounting.Domain.Banking.BankMatch>().AddRange(matches);
 
     public void Remove(IEnumerable<Gebeta.Accounting.Domain.Banking.BankMatch> matches) => db.Set<Gebeta.Accounting.Domain.Banking.BankMatch>().RemoveRange(matches);
+
+    public void Add(Gebeta.Accounting.Domain.Banking.BankUnmatchLog log) => db.Set<Gebeta.Accounting.Domain.Banking.BankUnmatchLog>().Add(log);
+
+    public async Task<IReadOnlyList<Gebeta.Accounting.Domain.Banking.BankUnmatchLog>> UnmatchLogAsync(Guid bankAccountId, CancellationToken cancellationToken) =>
+        await db.Set<Gebeta.Accounting.Domain.Banking.BankUnmatchLog>().AsNoTracking().Where(l => l.BankAccountId == bankAccountId)
+            .OrderByDescending(l => l.UnmatchedAt).ToListAsync(cancellationToken).ConfigureAwait(false);
+}
+
+/// <summary>Purchase invoices by id, for Buying to link a transporter's bill to its transport order.</summary>
+internal sealed class AccountingPurchaseBills(AccountingDbContext db) : Gebeta.Buying.Contracts.IPurchaseBillLookup
+{
+    public async Task<IReadOnlyDictionary<Guid, Gebeta.Buying.Contracts.PurchaseBillInfo>> FindAsync(IReadOnlyCollection<Guid> invoiceIds, CancellationToken cancellationToken)
+    {
+        var ids = invoiceIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<Guid, Gebeta.Buying.Contracts.PurchaseBillInfo>();
+        }
+
+        return await db.Set<Gebeta.Accounting.Domain.Invoicing.Invoice>().AsNoTracking()
+            .Where(i => ids.Contains(i.Id) && i.Kind == Gebeta.Accounting.Domain.Invoicing.InvoiceKind.Purchase)
+            .ToDictionaryAsync(i => i.Id, i => new Gebeta.Buying.Contracts.PurchaseBillInfo(i.Id, i.Name, i.CompanyId, i.PartyId, i.DocStatus.ToString(), i.NetTotal, i.IsReturn),
+                cancellationToken).ConfigureAwait(false);
+    }
 }
 
 /// <summary>Quantities billed against purchase orders: submitted purchase invoices naming the order; debit notes count negative (for Buying).</summary>

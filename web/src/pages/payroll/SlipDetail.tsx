@@ -59,7 +59,7 @@ export function SlipDetail() {
       ]}
       actions={<>
         {s.status === "Draft" && can(me, "payroll.salary-slips.submit") && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
-        {s.status === "Submitted" && !s.isHistory && can(me, "payroll.salary-slips.cancel") && <button className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("slips.cancelSlip")}</button>}
+        {s.status === "Submitted" && !s.isHistory && can(me, "payroll.salary-slips.cancel") && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("slips.cancelSlip")}</button>}
       </>}
       messages={<>
         {s.isHistory && <MessageStrip tone="information">{t("slips.history")}</MessageStrip>}

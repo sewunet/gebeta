@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
-import { can, type AssetCategoryDto, type AssetDto, type AssetRegisterDto, type DepreciationRunDto } from "../../lib/types";
+import { can, type AssetCategoryDto, type AssetDto, type AssetLoanDto, type AssetMovementsDto, type AssetRegisterDto, type CompanyDto, type DepreciationRunDto } from "../../lib/types";
 import { Dialog, DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, type Tone } from "../../ui/fiori";
 import { historySection } from "../../app/history";
 import { attachmentsSection } from "../../app/attachments";
@@ -86,7 +86,8 @@ export function AssetList() {
               <td data-label={t("assets.cost")} className="num">{formatMoney(a.cost)}</td>
               <td data-label={t("assets.accumulated")} className="num">{formatMoney(a.accumulatedDepreciation)}</td>
               <td data-label={t("assets.bookValue")} className="num strong">{formatMoney(a.bookValue)}</td>
-              <td data-label={t("fields.status")}><ObjectStatus tone={TONE[a.state]}>{t(`assets.states.${a.state}`)}</ObjectStatus></td>
+              <td data-label={t("fields.status")}><ObjectStatus tone={TONE[a.state]}>{t(`assets.states.${a.state}`)}</ObjectStatus>
+                {a.onLoanId && <> <ObjectStatus tone="critical">{t("assetLoan.onLoan")}</ObjectStatus></>}</td>
             </tr>
           ))}</tbody>
         </table>
@@ -195,6 +196,8 @@ export function AssetDetail() {
   const queryClient = useQueryClient();
   const { id } = useParams({ from: "/assets/$id" });
   const [disposing, setDisposing] = useState(false);
+  const [dialog, setDialog] = useState<"transfer" | "lend" | "return" | null>(null);
+  const [borrower, setBorrower] = useState("");
   const [method, setMethod] = useState("Sale");
   const [wholeSchedule, setWholeSchedule] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -202,6 +205,18 @@ export function AssetDetail() {
   const done = (a: AssetDto) => { queryClient.setQueryData(["asset", id], a); void queryClient.invalidateQueries({ queryKey: ["assets"] }); setDisposing(false); setNotice(t(`assets.states.${a.state}`)); };
   const act = useMutation({ mutationFn: (action: "submit" | "cancel") => post<AssetDto>(`/api/assets/assets/${id}/${action}`), onSuccess: done });
   const dispose = useMutation({ mutationFn: (body: object) => post<AssetDto>(`/api/assets/assets/${id}/dispose`, body), onSuccess: done });
+  // Moves between locations or custodians, and loans (the asset stays on this company's register while lent).
+  const movements = useQuery({ queryKey: ["asset", id, "movements"], queryFn: () => api<AssetMovementsDto>(`/api/assets/assets/${id}/movements`) });
+  const companies = useQuery({ queryKey: ["companies"], queryFn: () => api<CompanyDto[]>("/api/core/companies"), enabled: dialog === "lend" });
+  const moved = (message: string) => {
+    setDialog(null); setNotice(message);
+    void queryClient.invalidateQueries({ queryKey: ["asset", id] }); void queryClient.invalidateQueries({ queryKey: ["assets"] });
+    void queryClient.invalidateQueries({ queryKey: ["asset-loans"] });
+  };
+  const transfer = useMutation({ mutationFn: (body: object) => post<AssetDto>(`/api/assets/assets/${id}/transfer`, body), onSuccess: () => moved(t("assetLoan.moved")) });
+  const lend = useMutation({ mutationFn: (body: object) => post<AssetLoanDto>("/api/assets/loans", body), onSuccess: (l) => moved(t("assetLoan.lent", { number: l.number, to: l.borrowerName })) });
+  const giveBack = useMutation({ mutationFn: ({ loanId, ...body }: { loanId: string; date: string; condition: string | null }) => post<AssetLoanDto>(`/api/assets/loans/${loanId}/return`, body),
+    onSuccess: (l) => moved(t("assetLoan.returned", { number: l.number })) });
   if (asset.isPending) return <p className="muted">{t("common.loading")}</p>;
   if (asset.isError) return <MessageStrip tone="negative">{asset.error.message}</MessageStrip>;
   const a = asset.data;
@@ -214,6 +229,16 @@ export function AssetDetail() {
     dispose.mutate({ date: f.date, method, proceeds: method === "Sale" ? Number(f.proceeds || 0) : 0, proceedsAccountCode: method === "Sale" ? f.proceedsAccountCode || null : null,
       reason: f.reason || null });
   };
+  const openLoan = movements.data?.loans.find((l) => l.status === "OnLoan");
+  const held = a.state === "InUse" || a.state === "FullyDepreciated";
+  const form = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); return Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>; };
+  const onTransfer = (e: FormEvent<HTMLFormElement>) => { const f = form(e); transfer.mutate({ date: f.date, location: f.location || null, custodian: f.custodian || null, reason: f.reason || null }); };
+  const onLend = (e: FormEvent<HTMLFormElement>) => {
+    const f = form(e);
+    lend.mutate({ assetId: id, borrowerCompanyId: borrower && borrower !== "outside" ? borrower : null, borrowerName: borrower === "outside" ? f.borrowerName : null,
+      startDate: f.startDate, expectedReturnDate: f.expectedReturnDate || null, remark: f.remark || null });
+  };
+  const onReturn = (e: FormEvent<HTMLFormElement>) => { const f = form(e); if (openLoan) giveBack.mutate({ loanId: openLoan.id, date: f.date!, condition: f.condition || null }); };
   const posted = a.schedule?.filter((r) => r.posted) ?? [];
   const toCome = a.schedule?.filter((r) => !r.posted) ?? [];
   const shownToCome = wholeSchedule ? toCome : toCome.slice(0, 12);
@@ -233,14 +258,21 @@ export function AssetDetail() {
         ]}
         actions={<>
           {a.status === "Draft" && manage && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("assets.putInUse")}</button>}
-          {(a.state === "InUse" || a.state === "FullyDepreciated") && can(me, "assets.depreciation.post") &&
+          {held && manage && !a.onLoanId && <button className="secondary" onClick={() => setDialog("transfer")}>{t("assetLoan.transfer")}</button>}
+          {held && manage && !a.onLoanId && <button className="secondary" onClick={() => { setBorrower(""); setDialog("lend"); }}>{t("assetLoan.lend")}</button>}
+          {a.onLoanId && openLoan && manage && <button onClick={() => setDialog("return")}>{t("assetLoan.return")}</button>}
+          {held && !a.onLoanId && can(me, "assets.depreciation.post") &&
             <button className="secondary" onClick={() => setDisposing(true)}>{t("assets.dispose")}</button>}
           {a.status === "Submitted" && a.state !== "Disposed" && a.accumulatedDepreciation === a.openingAccumulatedDepreciation && manage &&
-            <button className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
+            <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
         </>}
         messages={<>
           {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
           {act.isError && <MessageStrip tone="negative">{act.error.message}</MessageStrip>}
+          {openLoan && <MessageStrip tone={openLoan.overdue ? "negative" : "critical"}>
+            {t("assetLoan.outOn", { number: openLoan.number, to: openLoan.borrowerName, since: date(openLoan.startDate) })}
+            {openLoan.expectedReturnDate && <> {t(openLoan.overdue ? "assetLoan.wasDue" : "assetLoan.due", { date: date(openLoan.expectedReturnDate) })}</>}
+          </MessageStrip>}
           {a.state === "Disposed" && <MessageStrip tone="information">{t("assets.disposedOn", { date: date(a.disposedOn!), method: t(`assets.disposalMethods.${a.disposalMethod}`),
             proceeds: formatMoney(a.disposalProceeds ?? 0) })}{a.disposalReason ? ` · ${a.disposalReason}` : ""}</MessageStrip>}
         </>}
@@ -279,10 +311,63 @@ export function AssetDetail() {
               { label: t("assets.openingAccumulated"), value: formatMoney(a.openingAccumulatedDepreciation), hidden: a.openingAccumulatedDepreciation === 0 },
             ]} />
           ) },
+          { id: "movements", title: t("assetLoan.movements"), hidden: !movements.data?.transfers.length && !movements.data?.loans.length, content: movements.data && (<>
+            {movements.data.transfers.length > 0 && (
+              <table className="table responsive">
+                <thead><tr><th>{t("attendance.date")}</th><th>{t("assets.location")}</th><th>{t("assets.custodian")}</th><th>{t("periods.reason")}</th></tr></thead>
+                <tbody>{movements.data.transfers.map((m) => (
+                  <tr key={m.id}><td data-label={t("attendance.date")}>{date(m.date)}</td>
+                    <td data-label={t("assets.location")}>{m.fromLocation ?? "—"} → <strong>{m.toLocation ?? "—"}</strong></td>
+                    <td data-label={t("assets.custodian")}>{m.fromCustodian ?? "—"} → <strong>{m.toCustodian ?? "—"}</strong></td>
+                    <td data-label={t("periods.reason")}>{m.reason}{m.by && <div className="muted small">{m.by}</div>}</td></tr>
+                ))}</tbody>
+              </table>
+            )}
+            {movements.data.loans.length > 0 && <LoanTable loans={movements.data.loans} />}
+          </>) },
           ...attachmentsSection(t, me, id),
           ...historySection(t, me, id, "Asset"),
         ]}
       />
+
+      <Dialog open={dialog === "transfer"} title={t("assetLoan.transfer")} onClose={() => setDialog(null)}
+        footer={<><button type="submit" form="transfer" disabled={transfer.isPending}>{t("common.save")}</button><button className="secondary" onClick={() => setDialog(null)}>{t("common.cancel")}</button></>}>
+        <form id="transfer" className="dialog-form" onSubmit={onTransfer}>
+          <label>{t("attendance.date")}<input type="date" name="date" defaultValue={todayIso()} min={a.availableForUse} required /></label>
+          <label>{t("assets.location")}<input name="location" defaultValue={a.location ?? ""} maxLength={140} /></label>
+          <label>{t("assets.custodian")}<input name="custodian" defaultValue={a.custodian ?? ""} maxLength={140} /></label>
+          <label>{t("periods.reason")}<input name="reason" maxLength={300} /></label>
+          {transfer.isError && <MessageStrip tone="negative">{transfer.error.message}</MessageStrip>}
+        </form>
+      </Dialog>
+
+      <Dialog open={dialog === "lend"} title={t("assetLoan.lend")} onClose={() => setDialog(null)}
+        footer={<><button type="submit" form="lend" disabled={lend.isPending || !borrower}>{t("assetLoan.lend")}</button><button className="secondary" onClick={() => setDialog(null)}>{t("common.cancel")}</button></>}>
+        <form id="lend" className="dialog-form" onSubmit={onLend}>
+          <p className="muted small">{t("assetLoan.lendHint")}</p>
+          <label>{t("assetLoan.borrower")}<span className="required" aria-hidden>*</span>
+            <select value={borrower} onChange={(e) => setBorrower(e.target.value)} required>
+              <option value="" disabled>—</option>
+              {companies.data?.filter((c) => c.id !== a.companyId).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              <option value="outside">{t("assetLoan.outsideParty")}</option>
+            </select>
+          </label>
+          {borrower === "outside" && <label>{t("assetLoan.borrowerName")}<span className="required" aria-hidden>*</span><input name="borrowerName" maxLength={140} required /></label>}
+          <label>{t("assetLoan.start")}<input type="date" name="startDate" defaultValue={todayIso()} min={a.availableForUse} required /></label>
+          <label>{t("assetLoan.expectedReturn")}<input type="date" name="expectedReturnDate" /></label>
+          <label>{t("acc.remark")}<input name="remark" maxLength={300} /></label>
+          {lend.isError && <MessageStrip tone="negative">{lend.error.message}</MessageStrip>}
+        </form>
+      </Dialog>
+
+      <Dialog open={dialog === "return"} title={t("assetLoan.return")} onClose={() => setDialog(null)}
+        footer={<><button type="submit" form="return" disabled={giveBack.isPending}>{t("assetLoan.return")}</button><button className="secondary" onClick={() => setDialog(null)}>{t("common.cancel")}</button></>}>
+        <form id="return" className="dialog-form" onSubmit={onReturn}>
+          <label>{t("attendance.date")}<input type="date" name="date" defaultValue={todayIso()} min={openLoan?.startDate} required /></label>
+          <label>{t("assetLoan.condition")}<input name="condition" maxLength={300} /></label>
+          {giveBack.isError && <MessageStrip tone="negative">{giveBack.error.message}</MessageStrip>}
+        </form>
+      </Dialog>
 
       <Dialog open={disposing} title={t("assets.dispose")} onClose={() => setDisposing(false)}
         footer={<><button type="submit" form="dispose" disabled={dispose.isPending}>{t("assets.dispose")}</button>
@@ -468,12 +553,45 @@ export function Depreciation() {
 
       <Dialog open={!!cancelling} title={cancelling ? t("assets.cancelRun", { label: cancelling.label }) : ""} onClose={() => setCancelling(null)}
         footer={<><button type="submit" form="cancel-run" disabled={cancel.isPending}>{t("common.cancel")}</button>
-          <button className="secondary" onClick={() => setCancelling(null)}>{t("common.close")}</button></>}>
+          <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => setCancelling(null)}>{t("common.close")}</button></>}>
         <form id="cancel-run" className="dialog-form" onSubmit={(e) => { e.preventDefault(); cancel.mutate(String(new FormData(e.currentTarget).get("reason") ?? "")); }}>
           <label>{t("periods.reason")}<input name="reason" required /></label>
           {cancel.isError && <MessageStrip tone="negative">{cancel.error.message}</MessageStrip>}
         </form>
       </Dialog>
     </DynamicPage>
+  );
+}
+
+/** Loans of assets: number, asset, borrower (or owner, for borrowed-in), dates and status. Shared by the asset page and the loans page. */
+export function LoanTable({ loans, onReturn }: { loans: AssetLoanDto[]; onReturn?: (loan: AssetLoanDto) => void }) {
+  const { t, i18n } = useTranslation();
+  const { me } = useSession();
+  const date = (iso: string) => formatDate(iso, me.calendar, i18n.language === "am");
+  return (
+    <table className="table responsive">
+      <thead><tr><th>{t("fields.number")}</th><th>{t("nav.assets")}</th><th>{t("assetLoan.party")}</th><th>{t("assetLoan.start")}</th><th>{t("assetLoan.expectedReturn")}</th>
+        <th>{t("fields.status")}</th><th /></tr></thead>
+      <tbody>{loans.map((l) => (
+        <tr key={l.id}>
+          <td data-label={t("fields.number")} className="mono">{l.number}</td>
+          <td data-label={t("nav.assets")}>{l.direction === "Out"
+            ? <Link to="/assets/$id" params={{ id: l.assetId }}><span className="mono">{l.assetNumber}</span></Link>
+            : <span className="mono">{l.assetNumber}</span>} · {l.assetDescription}</td>
+          <td data-label={t("assetLoan.party")}>{l.direction === "Out" ? <>{t("assetLoan.to")} {l.borrowerName}</> : <>{t("assetLoan.from")} {l.ownerName}</>}</td>
+          <td data-label={t("assetLoan.start")}>{date(l.startDate)}</td>
+          <td data-label={t("assetLoan.expectedReturn")}>{l.expectedReturnDate ? date(l.expectedReturnDate) : "—"}</td>
+          <td data-label={t("fields.status")}>
+            <ObjectStatus tone={l.status === "OnLoan" ? (l.overdue ? "negative" : "critical") : l.status === "Returned" ? "positive" : "neutral"}>
+              {l.status === "OnLoan" && l.overdue ? t("assetLoan.overdue") : t(`assetLoan.status.${l.status}`)}</ObjectStatus>
+            {l.returnedOn && <div className="muted small">{date(l.returnedOn)}</div>}
+            {(l.closeRemark ?? l.remark) && <div className="muted small">{l.closeRemark ?? l.remark}</div>}
+          </td>
+          <td className="actions">{l.direction === "Out" && <Link to="/print/asset-loan/$id" params={{ id: l.id }} className="link-button">{t("print.print")}</Link>}
+            {onReturn && l.status === "OnLoan" && l.direction === "Out" &&
+            <button className="link-button" onClick={() => onReturn(l)}>{t("assetLoan.return")}</button>}</td>
+        </tr>
+      ))}</tbody>
+    </table>
   );
 }

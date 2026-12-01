@@ -71,7 +71,7 @@ export function StockEntries() {
             <tr key={e.id} className="navigable" onClick={() => void navigate({ to: "/stock/entries/$id", params: { id: e.id } })}>
               <td data-label={t("fields.number")}><span className="mono strong-link">{e.number}</span></td>
               <td data-label={t("attendance.date")}>{formatDate(e.postingDate, me.calendar, am)}</td>
-              <td data-label={t("stock.purpose")}>{t(`stock.purposes.${e.purpose}`)}{e.partyName && <div className="muted small">{e.partyName}</div>}</td>
+              <td data-label={t("stock.purpose")}>{t(`stock.purposes.${e.purpose}`)}{e.isReturn && <span className="neg small"> · {t("returns.return")}</span>}{e.partyName && <div className="muted small">{e.partyName}</div>}</td>
               <td data-label={t("nav.items")}>{e.lines.map((l) => `${l.itemCode} × ${l.qty}`).join(", ")}{e.remark && <div className="muted small">{e.remark}</div>}</td>
               <td data-label={t("stock.value")} className="num">{e.status === "Draft" ? "" : formatMoney(e.totalValue)}</td>
               <td data-label={t("fields.status")}><ObjectStatus tone={statusTone(e.status)}>{t(`status.${e.status}`)}</ObjectStatus></td>
@@ -83,7 +83,7 @@ export function StockEntries() {
   );
 }
 
-type Line = { itemId: string; qty: string; rate: string; source: string; target: string };
+type Line = { itemId: string; qty: string; rate: string; source: string; target: string; final?: string };
 
 /** A new stock entry; Save posts it straight away (Save as draft keeps it for later). */
 export function StockEntryCreate() {
@@ -91,7 +91,7 @@ export function StockEntryCreate() {
   const { company } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { purpose, po, so, mr } = useSearch({ from: "/stock/entries/new" });
+  const { purpose, po, so, mr, ret } = useSearch({ from: "/stock/entries/new" });
   const request = useMaterialRequest(mr);
   const order = usePurchaseOrder(po);
   const salesOrder = useSalesOrder(so);
@@ -99,8 +99,10 @@ export function StockEntryCreate() {
   const warehouses = useWarehouses();
   const parties = useParties();
   const [partyId, setPartyId] = useState("");
-  const first = warehouses.data?.[0]?.id ?? "";
-  const second = warehouses.data?.[1]?.id ?? "";
+  const stores = warehouses.data?.filter((w) => !w.isTransit) ?? [];
+  const first = stores[0]?.id ?? "";
+  const second = stores[1]?.id ?? "";
+  const transit = new Set(warehouses.data?.filter((w) => w.isTransit).map((w) => w.id));
   const counting = purpose === "Reconciliation";
   const hasRate = purpose === "Receipt" || counting;
   const hasFrom = purpose === "Issue" || purpose === "Transfer";
@@ -110,7 +112,14 @@ export function StockEntryCreate() {
   const shown = lines.length ? lines : [empty()];
   useEffect(() => {
     // Receiving against a purchase order: its supplier, its number as the reference, and what is still to come.
-    if (!order.data || purpose !== "Receipt") return;
+    if (!order.data) return;
+    if (ret && purpose === "Issue") {
+      // Returning to the supplier: what was received, back out of the store it went into.
+      setPartyId(order.data.supplierId);
+      setLines(order.data.lines.filter((l) => l.receivedQty > 0).map((l) => ({ itemId: l.itemId, qty: String(l.receivedQty), rate: "", source: l.warehouseId ?? first, target: "" })));
+      return;
+    }
+    if (purpose !== "Receipt") return;
     setPartyId(order.data.supplierId);
     setLines(order.data.lines.filter((l) => l.qty > l.receivedQty).map((l) => ({
       itemId: l.itemId, qty: String(l.qty - l.receivedQty), rate: String(l.rate), source: "", target: l.warehouseId ?? first,
@@ -118,7 +127,14 @@ export function StockEntryCreate() {
   }, [order.data, purpose, first]);
   useEffect(() => {
     // Delivering against a sales order: its customer, its number as the reference, and what is still to deliver.
-    if (!salesOrder.data || purpose !== "Issue") return;
+    if (!salesOrder.data) return;
+    if (ret && purpose === "Receipt") {
+      // A customer's return: what was delivered, back into the store it came from, at the cost it went out at (worked out on saving).
+      setPartyId(salesOrder.data.customerId);
+      setLines(salesOrder.data.lines.filter((l) => l.deliveredQty > 0).map((l) => ({ itemId: l.itemId, qty: String(l.deliveredQty), rate: "", source: "", target: l.warehouseId ?? first })));
+      return;
+    }
+    if (purpose !== "Issue") return;
     setPartyId(salesOrder.data.customerId);
     setLines(salesOrder.data.lines.filter((l) => l.qty > l.deliveredQty).map((l) => ({
       itemId: l.itemId, qty: String(l.qty - l.deliveredQty), rate: "", source: l.warehouseId ?? first, target: "",
@@ -153,23 +169,26 @@ export function StockEntryCreate() {
       submit,
       body: {
         companyId: company.id, purpose, postingDate: f.get("postingDate"), remark: f.get("remark") || null, counterAccountCode: f.get("counterAccountCode") || null,
-        partyId: partyId || null, reference: f.get("reference") || null, materialRequestId: request.data?.type === purpose ? request.data.id : null,
+        partyId: partyId || null, reference: f.get("reference") || null, materialRequestId: request.data?.type === purpose ? request.data.id : null, isReturn: !!ret,
         lines: shown.filter((l) => l.itemId && (counting ? l.qty !== "" : Number(l.qty) > 0)).map((l) => ({
-          itemId: l.itemId, qty: Number(l.qty), rate: purpose === "Receipt" ? Number(l.rate || 0) : counting && l.rate !== "" ? Number(l.rate) : null,
+          itemId: l.itemId, qty: Number(l.qty), rate: purpose === "Receipt" ? (ret && l.rate === "" ? null : Number(l.rate || 0)) : counting && l.rate !== "" ? Number(l.rate) : null,
           sourceWarehouseId: hasFrom ? l.source : null, targetWarehouseId: hasTo ? l.target : null,
+          finalWarehouseId: purpose === "Transfer" && transit.has(l.target) ? l.final || null : null,
         })),
       },
     });
   };
-  const whSelect = (value: string, onChange: (v: string) => void, label: string) => (
+  // Goods leave a transit warehouse only through a transfer receipt; only a transfer may send goods into one.
+  const whSelect = (value: string, onChange: (v: string) => void, label: string, withTransit = false) => (
     <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} required>
-      <option value="">—</option>{warehouses.data?.map((w) => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}
+      <option value="">—</option>{(withTransit ? warehouses.data ?? [] : stores).map((w) => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}
     </select>
   );
+  const dispatching = purpose === "Transfer" && shown.some((l) => transit.has(l.target));
 
   return (
     <DynamicPage
-      title={t(`stock.new.${purpose}`)}
+      title={ret ? t(purpose === "Receipt" ? "returns.fromCustomer" : "returns.toSupplier") : t(`stock.new.${purpose}`)}
       breadcrumb={<Link to="/stock/entries">{t("nav.stockEntries")}</Link>}
       footer={<>
         {create.isError && <span className="error">{create.error.message}</span>}
@@ -188,10 +207,10 @@ export function StockEntryCreate() {
           <div className="form-columns">
             <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><input type="date" name="postingDate" defaultValue={todayIso()} max={todayIso()} required /></label>
             {(purpose === "Receipt" || purpose === "Issue") && <>
-              <label>{t(purpose === "Receipt" ? "inv.supplier" : "inv.customer")}
+              <label>{t((purpose === "Receipt") !== !!ret ? "inv.supplier" : "inv.customer")}
                 <select value={partyId} onChange={(e) => setPartyId(e.target.value)}>
                   <option value="">{t("stock.noParty")}</option>
-                  {parties.data?.filter((p) => p.type === "Both" || p.type === (purpose === "Receipt" ? "Supplier" : "Customer")).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  {parties.data?.filter((p) => p.type === "Both" || p.type === ((purpose === "Receipt") !== !!ret ? "Supplier" : "Customer")).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
               </label>
               <label>{t("inv.reference")}<input name="reference" key={reference ?? "none"} defaultValue={reference ?? ""} placeholder={purpose === "Receipt" ? "DN / GRN" : "SINV"} /></label>
@@ -206,7 +225,7 @@ export function StockEntryCreate() {
           <table className="table edit-table">
             <thead><tr><th>{t("nav.items")}</th><th className="num">{t(counting ? "stock.countedQty" : "stock.qty")}</th>
               {hasRate && <th className="num">{t(counting ? "stock.countRate" : "inv.rate")}</th>}
-              {hasFrom && <th>{t("stock.from")}</th>}{hasTo && <th>{t(counting ? "nav.warehouses" : "stock.to")}</th>}<th /></tr></thead>
+              {hasFrom && <th>{t("stock.from")}</th>}{hasTo && <th>{t(counting ? "nav.warehouses" : "stock.to")}</th>}{dispatching && <th>{t("transit.goingTo")}</th>}<th /></tr></thead>
             <tbody>{shown.map((l, i) => (
               <tr key={i}>
                 <td><select aria-label={t("nav.items")} value={l.itemId} onChange={(e) => setLine(i, { itemId: e.target.value })} required={i === 0}>
@@ -216,13 +235,16 @@ export function StockEntryCreate() {
                 {hasRate && <td><input aria-label={t("inv.rate")} className="num" type="number" step="0.01" min="0" value={l.rate} placeholder={counting ? t("stock.currentRate") : ""}
                   onChange={(e) => setLine(i, { rate: e.target.value })} /></td>}
                 {hasFrom && <td>{whSelect(l.source, (v) => setLine(i, { source: v }), t("stock.from"))}</td>}
-                {hasTo && <td>{whSelect(l.target, (v) => setLine(i, { target: v }), t("stock.to"))}</td>}
+                {hasTo && <td>{whSelect(l.target, (v) => setLine(i, { target: v }), t("stock.to"), purpose === "Transfer")}</td>}
+                {dispatching && <td>{transit.has(l.target) ? whSelect(l.final ?? "", (v) => setLine(i, { final: v }), t("transit.goingTo")) : <span className="muted">—</span>}</td>}
                 <td>{shown.length > 1 && <button type="button" className="link-button" aria-label={t("ui.remove")} onClick={() => setLines(shown.filter((_, j) => j !== i))}>×</button>}</td>
               </tr>
             ))}</tbody>
-            <tfoot><tr><td colSpan={purpose === "Transfer" || counting ? 4 : 3}><button type="button" className="secondary" onClick={() => setLines([...shown, empty()])}>{t("acc.addLine")}</button></td>
+            <tfoot><tr><td colSpan={(purpose === "Transfer" || counting ? 4 : 3) + (dispatching ? 1 : 0)}><button type="button" className="secondary" onClick={() => setLines([...shown, empty()])}>{t("acc.addLine")}</button></td>
               {purpose === "Receipt" ? <td className="num">{formatMoney(total)}</td> : <td />}</tr></tfoot>
           </table>
+          {dispatching && <MessageStrip tone="information">{t("transit.dispatchHint")}</MessageStrip>}
+          {ret && <MessageStrip tone="critical">{t(purpose === "Receipt" ? "returns.customerHint" : "returns.supplierHint")}</MessageStrip>}
           <MessageStrip tone="information">{t(counting ? "stock.countHint" : purpose === "Receipt" ? "stock.receiptHint" : "stock.rateHint")}
             {partyId && <> {t(purpose === "Receipt" ? "stock.receivedHint" : "stock.deliveredHint")}</>}</MessageStrip>
         </section>
@@ -237,6 +259,7 @@ export function StockEntryDetail() {
   const { me } = useSession();
   const queryClient = useQueryClient();
   const { id } = useParams({ from: "/stock/entries/$id" });
+  const navigate = useNavigate();
   const [notice, setNotice] = useState<string | null>(null);
   const entry = useQuery({ queryKey: ["stock-entry", id], queryFn: () => api<StockEntryDto>(`/api/stock/entries/${id}`) });
   const act = useMutation({
@@ -256,7 +279,7 @@ export function StockEntryDetail() {
     <ObjectPage
       breadcrumb={<Link to="/stock/entries">{t("nav.stockEntries")}</Link>}
       title={e.number ?? t("status.Draft")}
-      subtitle={<>{t(`stock.purposes.${e.purpose}`)}{e.partyName && <> · {e.partyName}</>}{e.remark && <> · {e.remark}</>}</>}
+      subtitle={<>{t(`stock.purposes.${e.purpose}`)}{e.isReturn && <> · {t("returns.return")}</>}{e.partyName && <> · {e.partyName}</>}{e.remark && <> · {e.remark}</>}</>}
       status={<ObjectStatus tone={statusTone(e.status)}>{t(`status.${e.status}`)}</ObjectStatus>}
       kpis={[
         { label: t("stock.value"), value: e.status === "Draft" ? "—" : formatMoney(e.totalValue) },
@@ -265,28 +288,35 @@ export function StockEntryDetail() {
       ]}
       actions={<>
         {e.status === "Draft" && can(me, "stock.entries.submit") && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("acc.post")}</button>}
-        {e.status === "Submitted" && can(me, "stock.entries.submit") && <button className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
+        {e.viaTransit && e.status === "Submitted" && can(me, "stock.entries.create") &&
+          <button onClick={() => void navigate({ to: "/stock/transit", search: { receive: e.id } })}>{t("transit.receive")}</button>}
+        {e.status === "Submitted" && !e.transferReceiptId && can(me, "stock.entries.submit") &&
+          <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
+          {e?.id && <Link to="/print/stock-entry/$id" params={{ id: e.id }} className="button secondary">{t("print.print")}</Link>}
       </>}
       messages={<>
         {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
         {act.isError && <MessageStrip tone="negative">{act.error.message}</MessageStrip>}
         {e.status === "Draft" && <MessageStrip tone="critical">{t("stock.draftHint")}</MessageStrip>}
+        {e.viaTransit && e.status === "Submitted" && <MessageStrip tone="information">{t("transit.dispatchedHint")}</MessageStrip>}
+        {e.transferReceiptId && <MessageStrip tone="information">{t("transit.madeByReceipt", { reference: e.reference })}</MessageStrip>}
       </>}
       sections={[
         { id: "lines", title: t("ui.lines"), content: (
           <table className="table">
             <thead><tr><th>{t("nav.items")}</th><th className="num">{t(e.purpose === "Reconciliation" ? "stock.countedQty" : "stock.qty")}</th>
               {(e.purpose === "Issue" || e.purpose === "Transfer") && <th>{t("stock.from")}</th>}
-              {e.purpose !== "Issue" && <th>{t(e.purpose === "Reconciliation" ? "nav.warehouses" : "stock.to")}</th>}<th className="num">{t("inv.rate")}</th><th className="num">{t("stock.value")}</th></tr></thead>
+              {e.purpose !== "Issue" && <th>{t(e.purpose === "Reconciliation" ? "nav.warehouses" : "stock.to")}</th>}{e.viaTransit && <th>{t("transit.goingTo")}</th>}<th className="num">{t("inv.rate")}</th><th className="num">{t("stock.value")}</th></tr></thead>
             <tbody>{e.lines.map((l, i) => (
               <tr key={i}>
                 <td><span className="mono">{l.itemCode}</span> · {l.itemName}</td><td className="num">{l.qty} {l.uom}</td>
                 {(e.purpose === "Issue" || e.purpose === "Transfer") && <td className="mono">{l.sourceWarehouse}</td>}{e.purpose !== "Issue" && <td className="mono">{l.targetWarehouse}</td>}
+                {e.viaTransit && <td className="mono">{l.finalWarehouse}</td>}
                 <td className="num">{l.rate != null ? formatMoney(l.rate) : e.purpose !== "Reconciliation" && l.value ? formatMoney(l.value / l.qty) : "—"}</td>
                 <td className="num">{e.status === "Draft" ? "" : formatMoney(l.value)}</td>
               </tr>
             ))}</tbody>
-            {e.status !== "Draft" && <tfoot><tr><td colSpan={e.purpose === "Transfer" ? 5 : 4}>{t("common.total")}</td><td className="num">{formatMoney(e.totalValue)}</td></tr></tfoot>}
+            {e.status !== "Draft" && <tfoot><tr><td colSpan={(e.purpose === "Transfer" ? 5 : 4) + (e.viaTransit ? 1 : 0)}>{t("common.total")}</td><td className="num">{formatMoney(e.totalValue)}</td></tr></tfoot>}
           </table>
         ) },
         { id: "general", title: t("ui.general"), content: (

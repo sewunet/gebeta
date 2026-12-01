@@ -17,7 +17,7 @@
 > Payments (`PAY-<FY>-#####`, `/api/accounting/payments`) settle one invoice up to its outstanding amount
 > (bank 1120 by default); an invoice with payments cannot be cancelled. Reports: `/reports/vat` (output, input,
 > net payable) and `/reports/withholding` (withheld from suppliers, withheld by customers). Rates and thresholds
-> are configuration (`Accounting:*`). Not yet: advances (payments before an invoice), refunds, TOT.
+> are configuration (`Accounting:*`). Not yet: refunds. (Customer advances: step 114 below.)
 > Invoice lines may name a Core item (step 31); purchases of goods already received into stock use 2150 Stock
 > Received But Not Billed, which Stock's goods-received entries credit, so the invoice clears it.
 > A supplier's invoice number is recorded once per supplier (step 66): a second draft or submitted purchase invoice
@@ -47,6 +47,32 @@
 > `/reports/withholding` downloads the monthly declaration files (UTF-8 with BOM, shared `CsvFile` helper with
 > Payroll). Column sets are a best reading of the MoR forms: **verify** before filing.
 >
+> **Withholding by transaction type** (step 83): VAT is worked out line by line (VAT-able lines only), while
+> withholding is on the invoice as a whole: the whole net total is withheld on once it is above the threshold,
+> the services threshold when any line is a service, the goods threshold when all are goods. Withholding is taken
+> only in B2B and B2G dealings: each party has a `transactionType` (B2B, B2G, B2C, G2C; when not given, B2B with
+> a TIN and B2C without, and existing parties were set the same way). A B2C or G2C party is never withheld on,
+> even when a sale is marked "customer withholds". Editing a party without a type keeps the one it has.
+> A B2B or B2G supplier who gives no TIN is withheld on at 30% instead of 3% (`WithholdingNoTinRatePercent`), and
+> a debit note against such a purchase takes the original invoice's rate. Sales are never at the no-TIN rate.
+>
+> **Turnover tax** (step 84): a company not registered for VAT sets `turnoverTax` on the company (`NotCharged`, the
+> default; `Charged`; `ChargedServicesAtLowerRate` for contractors, grain mills, tractor and combine-harvester work).
+> When charged, each sale carries TOT line by line like VAT (exempt lines carry none): goods 2%, services 10% or 2%
+> (`Accounting:TotGoodsRatePercent`, `TotServicesRatePercent`, `TotLowerServicesRatePercent`). It is credited to
+> 2310 Turnover Tax Payable (added to existing charts automatically), is never charged together with VAT or on a
+> purchase, and is not part of the withholding base; a credit note takes the original's rates. The invoice keeps
+> the rates used. `/reports/turnover-tax?companyId=&from=&to=` (and `&format=csv`) lists the month's sales with
+> goods, services, rates and TOT for the declaration; the Tax reports page shows it for a company charging TOT.
+>
+> **Purchase vouchers** (step 82): a purchase from a supplier without a TIN who gives no invoice (no supplier
+> invoice number; a farmer, a casual seller, a small trader) is backed by the company's own purchase voucher,
+> signed by the seller. Such a purchase is submitted only once the seller is identified by ID card number or
+> address (`seller` on create, or `PUT /invoices/{id}/seller` on a draft; the name defaults to the party, so a
+> general party such as "Local sellers" can carry each seller's name). On submit it gets `PV-<FY>-#####`; the web
+> app prints it bilingually with the seller's confirmation and signature box. Returns and opening invoices never
+> need one; entering the supplier's invoice number removes the need.
+>
 > **Banking** (step 23): bank accounts (`/bank-accounts`), each tied to its own ledger account (an existing asset
 > leaf, or a new one made under 1100 as 1121, 1122, …); payments can choose which bank they go through. The
 > bank's CSV is read in the browser (column mapping, day-first dates, amounts like `(8,000.00)`) and imported as
@@ -56,8 +82,30 @@
 > three days, one candidate on each side). A voucher reversed on the same account (a cancelled payment) drops out.
 > Summary: book balance + statement lines not in the books − book rows not on the statement = statement balance,
 > compared with the balance printed on the last statement line. Unmatching removes the match only; the ledger is
-> never touched (replaces the old custom `bank_reconciliation_reversal_log`). Not yet: bank-specific import presets.
+> never touched. Not yet: bank-specific import presets.
 >
+> **Unmatch log** (step 103, replaces `bank_reconciliation_reversal_log`): undoing a match needs a reason
+> (`POST /bank-accounts/{id}/unmatch/{lineId}` with `{ reason }`) and is kept in the bank account's log
+> (`GET /bank-accounts/{id}/unmatch-log`): the statement line (date, description, amount), the vouchers it was matched
+> to, who matched it and when, and who undid it, when and why. A match is not undone when the statement line or any of
+> its ledger rows falls on or before the lock date (the end of the latest closed month), as the old app refused before
+> the frozen date: the reconciliation of a closed month stays as signed off; reopen the month to change it. Cancelling a
+> journal booked from a statement line unmatches the line too, and logs it with the journal number as the reason.
+>
+> **Customer advances** (step 114): `/api/accounting/advances` (`ADV-<FY>-#####`; reading needs
+> `accounting.invoices.read`, receiving, applying and cancelling `accounting.payments.create`). Money received from a
+> customer before the invoice, optionally for a sales order (by number; the order page lists its advances and opens
+> the receipt form). The amount is VAT-inclusive: for a VAT-registered company the VAT share (rate / (100 + rate),
+> 15/115) is due when the money is received (VAT Proclamation 1341/2024, time of supply; VERIFY), so the receipt posts
+> Dr bank or cash / Cr 2120 Customer Advances (net) / Cr 2300 VAT Payable (VAT). **Applying** it to a submitted sales
+> invoice of the same customer (up to what is left of the advance and what is owed on the invoice) reduces the
+> invoice's outstanding amount and posts Dr 2120 (net part) + Dr 2300 (its VAT share, the last part taking exactly
+> what is left) / Cr 1200, so the sale's VAT is charged once, by the invoice. The VAT closing reads 2300, so the
+> advance's VAT falls in the month received; the VAT report lists advances and their reversal as rows. An advance
+> nothing has been set against can be cancelled (its receipt reversed). A receipt prints with the VAT shown
+> (`/print/customer-advance/$id`). Not yet: refunding an advance, advances from customers who withhold tax, supplier
+> advances (prepayments), and undoing an application.
+
 > **Allocations and bank postings** (step 24): a payment can settle several invoices of one customer or supplier
 > (`allocations: [{invoiceId, amount}]`, stored in `payment_allocation`); cancelling it puts each share back. The
 > bank account is checked to be a cash or bank account. An unmatched statement line the books do not have yet

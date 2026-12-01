@@ -8,5 +8,6 @@
     <ProjectReference Include="..\Gebeta.Hr.Domain\Gebeta.Hr.Domain.csproj" />
     <ProjectReference Include="..\Gebeta.Hr.Contracts\Gebeta.Hr.Contracts.csproj" />
     <ProjectReference Include="..\..\Payroll\Gebeta.Payroll.Contracts\Gebeta.Payroll.Contracts.csproj" />
+    <ProjectReference Include="..\..\Core\Gebeta.Core.Contracts\Gebeta.Core.Contracts.csproj" />
   </ItemGroup>
 </Project>

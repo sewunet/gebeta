@@ -70,6 +70,7 @@ internal sealed class WarehouseConfiguration : IEntityTypeConfiguration<Warehous
         builder.HasIndex(w => new { w.CompanyId, w.Code }).IsUnique();
         builder.Property(w => w.Name).HasMaxLength(140).IsRequired();
         builder.Property(w => w.StockAccountCode).HasMaxLength(20).IsRequired();
+        builder.Property(w => w.IsTransit);
         builder.Property(w => w.CreatedBy).HasMaxLength(140);
         builder.Property(w => w.ModifiedBy).HasMaxLength(140);
         builder.Ignore(w => w.DomainEvents);
@@ -125,6 +126,8 @@ internal sealed class StockEntryConfiguration : IEntityTypeConfiguration<StockEn
         builder.Property(e => e.Reference).HasMaxLength(60);
         builder.HasIndex(e => e.PartyId).HasFilter("party_id IS NOT NULL");
         builder.HasIndex(e => e.MaterialRequestId).HasFilter("material_request_id IS NOT NULL");
+        builder.HasIndex(e => new { e.CompanyId, e.ViaTransit }).HasFilter("via_transit");
+        builder.HasIndex(e => e.TransferReceiptId).HasFilter("transfer_receipt_id IS NOT NULL");
         builder.Property<List<StockEntryLine>>("_lines").HasColumnName("lines").IsJsonList();
         builder.Ignore(e => e.Lines);
         builder.Ignore(e => e.TotalValue);
@@ -285,10 +288,37 @@ internal sealed class StockRepository(StockDbContext db) : IStockRepository
         db.Entries.Remove(entry);
     }
 
+    public async Task<IReadOnlyList<StockEntry>> SubmittedByReferenceAsync(Guid companyId, string reference, CancellationToken cancellationToken) =>
+        await db.Entries.AsNoTracking()
+            .Where(e => e.CompanyId == companyId && e.Reference == reference && e.DocStatus == Gebeta.SharedKernel.DocStatus.Submitted
+                && (e.Purpose == StockEntryPurpose.Receipt || e.Purpose == StockEntryPurpose.Issue))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
     public async Task<IReadOnlyList<StockEntry>> EntriesByReferenceAsync(Guid companyId, string reference, string counterAccount, CancellationToken cancellationToken) =>
         await db.Entries.AsNoTracking()
             .Where(e => e.CompanyId == companyId && e.Reference == reference && e.CounterAccountCode == counterAccount && e.DocStatus == Gebeta.SharedKernel.DocStatus.Submitted)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public Task<bool> HasLiveTransferReceiptAsync(Guid dispatchId, CancellationToken cancellationToken) =>
+        db.Set<TransferReceipt>().AnyAsync(r => r.DispatchId == dispatchId && r.DocStatus == Gebeta.SharedKernel.DocStatus.Submitted, cancellationToken);
+
+    public Task<TransferReceipt?> GetTransferReceiptAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Set<TransferReceipt>().FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<TransferReceipt>> ListTransferReceiptsAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        await db.Set<TransferReceipt>().AsNoTracking().Where(r => r.CompanyId == companyId && r.PostingDate >= from && r.PostingDate <= to)
+            .OrderByDescending(r => r.PostingDate).ThenByDescending(r => r.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<StockEntry>> InTransitAsync(Guid companyId, CancellationToken cancellationToken) =>
+        await db.Entries.AsNoTracking()
+            .Where(e => e.CompanyId == companyId && e.ViaTransit && e.DocStatus == Gebeta.SharedKernel.DocStatus.Submitted
+                && !db.Set<TransferReceipt>().Any(r => r.DispatchId == e.Id && r.DocStatus == Gebeta.SharedKernel.DocStatus.Submitted))
+            .OrderBy(e => e.PostingDate).ThenBy(e => e.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public Task LockDispatchAsync(Guid dispatchId, CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM stock.stock_entry WHERE id = {dispatchId} FOR UPDATE", cancellationToken);
+
+    public void Add(TransferReceipt receipt) => db.Set<TransferReceipt>().Add(receipt);
 
     public Task<LandedCost?> GetLandedCostAsync(Guid id, CancellationToken cancellationToken) => db.LandedCosts.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
 
@@ -316,11 +346,12 @@ internal sealed class StockPurchaseReceipts(StockDbContext db) : Gebeta.Buying.C
     {
         var names = orderNumbers.ToList();
         var entries = await db.Entries.AsNoTracking()
-            .Where(e => e.CompanyId == companyId && e.Purpose == StockEntryPurpose.Receipt && e.DocStatus == Gebeta.SharedKernel.DocStatus.Submitted
-                && e.Reference != null && names.Contains(e.Reference))
+            .Where(e => e.CompanyId == companyId && ((e.Purpose == StockEntryPurpose.Receipt && !e.IsReturn) || (e.Purpose == StockEntryPurpose.Issue && e.IsReturn))
+                && e.DocStatus == Gebeta.SharedKernel.DocStatus.Submitted && e.Reference != null && names.Contains(e.Reference))
             .ToListAsync(cancellationToken).ConfigureAwait(false);
+        // Goods sent back to the supplier take away from what was received.
         return entries.GroupBy(e => e.Reference!).ToDictionary(g => g.Key,
-            g => (IReadOnlyList<Gebeta.Buying.Contracts.OrderedItemQty>)g.SelectMany(e => e.Lines)
+            g => (IReadOnlyList<Gebeta.Buying.Contracts.OrderedItemQty>)g.SelectMany(e => e.Lines.Select(l => (l.ItemId, Qty: e.IsReturn ? -l.Qty : l.Qty)))
                 .GroupBy(l => l.ItemId).Select(x => new Gebeta.Buying.Contracts.OrderedItemQty(x.Key, x.Sum(l => l.Qty))).ToList());
     }
 }
@@ -333,11 +364,12 @@ internal sealed class StockSalesDeliveries(StockDbContext db) : Gebeta.Selling.C
     {
         var names = orderNumbers.ToList();
         var entries = await db.Entries.AsNoTracking()
-            .Where(e => e.CompanyId == companyId && e.Purpose == StockEntryPurpose.Issue && e.DocStatus == Gebeta.SharedKernel.DocStatus.Submitted
-                && e.Reference != null && names.Contains(e.Reference))
+            .Where(e => e.CompanyId == companyId && ((e.Purpose == StockEntryPurpose.Issue && !e.IsReturn) || (e.Purpose == StockEntryPurpose.Receipt && e.IsReturn))
+                && e.DocStatus == Gebeta.SharedKernel.DocStatus.Submitted && e.Reference != null && names.Contains(e.Reference))
             .ToListAsync(cancellationToken).ConfigureAwait(false);
+        // Goods the customer sent back take away from what was delivered.
         return entries.GroupBy(e => e.Reference!).ToDictionary(g => g.Key,
-            g => (IReadOnlyList<Gebeta.Selling.Contracts.OrderedItemQty>)g.SelectMany(e => e.Lines)
+            g => (IReadOnlyList<Gebeta.Selling.Contracts.OrderedItemQty>)g.SelectMany(e => e.Lines.Select(l => (l.ItemId, Qty: e.IsReturn ? -l.Qty : l.Qty)))
                 .GroupBy(l => l.ItemId).Select(x => new Gebeta.Selling.Contracts.OrderedItemQty(x.Key, x.Sum(l => l.Qty))).ToList());
     }
 }
@@ -437,6 +469,32 @@ internal sealed class StockProductionMovements(
     }
 }
 
+internal sealed class TransferReceiptConfiguration : IEntityTypeConfiguration<TransferReceipt>
+{
+    public void Configure(EntityTypeBuilder<TransferReceipt> builder)
+    {
+        builder.ToTable("transfer_receipt");
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.Id).ValueGeneratedNever();
+        builder.Property(r => r.Name).HasMaxLength(60);
+        builder.HasIndex(r => new { r.CompanyId, r.Name }).IsUnique();
+        builder.HasIndex(r => new { r.CompanyId, r.PostingDate });
+        builder.HasIndex(r => r.DispatchId);
+        builder.Property(r => r.DispatchNumber).HasMaxLength(60).IsRequired();
+        builder.Property(r => r.DocStatus).HasConversion<string>().HasMaxLength(20);
+        builder.Property(r => r.WriteOffAccountCode).HasMaxLength(20).IsRequired();
+        builder.Property(r => r.Remark).HasMaxLength(300);
+        builder.Property<List<TransferReceiptLine>>("_lines").HasColumnName("lines").IsJsonList();
+        builder.Ignore(r => r.Lines);
+        builder.Ignore(r => r.TotalRejected);
+        builder.Ignore(r => r.DocumentType);
+        builder.Property(r => r.CreatedBy).HasMaxLength(140);
+        builder.Property(r => r.ModifiedBy).HasMaxLength(140);
+        builder.Property<uint>("Version").IsRowVersion();
+        builder.Ignore(r => r.DomainEvents);
+    }
+}
+
 internal sealed class MaterialRequestConfiguration : IEntityTypeConfiguration<MaterialRequest>
 {
     public void Configure(EntityTypeBuilder<MaterialRequest> builder)
@@ -463,6 +521,46 @@ internal sealed class MaterialRequestConfiguration : IEntityTypeConfiguration<Ma
         builder.Property(r => r.ModifiedBy).HasMaxLength(140);
         builder.Ignore(r => r.DomainEvents);
     }
+}
+
+internal sealed class SupplyPlanConfiguration : IEntityTypeConfiguration<SupplyPlan>
+{
+    public void Configure(EntityTypeBuilder<SupplyPlan> builder)
+    {
+        builder.ToTable("supply_plan");
+        builder.HasKey(p => p.Id);
+        builder.Property(p => p.Id).ValueGeneratedNever();
+        builder.Property(p => p.Name).HasMaxLength(60);
+        builder.HasIndex(p => new { p.CompanyId, p.Name }).IsUnique();
+        builder.Property(p => p.DocStatus).HasConversion<string>().HasMaxLength(20);
+        builder.Property(p => p.Department).HasMaxLength(140).IsRequired();
+        builder.Property(p => p.DepartmentKey).HasMaxLength(140).IsRequired();
+        builder.HasIndex(p => new { p.CompanyId, p.DepartmentKey, p.YearStart }).IsUnique().HasFilter("doc_status <> 'Cancelled'"); // one live plan per department and year
+        builder.Property(p => p.FiscalYear).HasMaxLength(30).IsRequired();
+        builder.Property(p => p.Remark).HasMaxLength(300);
+        builder.Property<List<SupplyPlanLine>>("_lines").HasColumnName("lines").IsJsonList();
+        builder.Ignore(p => p.Lines);
+        builder.Ignore(p => p.EstimatedTotal);
+        builder.Ignore(p => p.DocumentType);
+        builder.Property(p => p.CreatedBy).HasMaxLength(140);
+        builder.Property(p => p.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(p => p.DomainEvents);
+    }
+}
+
+internal sealed class SupplyPlanRepository(StockDbContext db) : ISupplyPlanRepository
+{
+    public Task<SupplyPlan?> GetAsync(Guid id, CancellationToken cancellationToken) => db.Set<SupplyPlan>().FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<SupplyPlan>> ListAsync(Guid companyId, CancellationToken cancellationToken) =>
+        await db.Set<SupplyPlan>().AsNoTracking().Where(p => p.CompanyId == companyId).OrderByDescending(p => p.YearStart).ThenBy(p => p.Department)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public Task<SupplyPlan?> LiveAsync(Guid companyId, string departmentKey, DateOnly yearStart, CancellationToken cancellationToken) =>
+        db.Set<SupplyPlan>().AsNoTracking().FirstOrDefaultAsync(p => p.CompanyId == companyId && p.DepartmentKey == departmentKey && p.YearStart == yearStart
+            && p.DocStatus != Gebeta.SharedKernel.DocStatus.Cancelled, cancellationToken);
+
+    public void Add(SupplyPlan plan) => db.Set<SupplyPlan>().Add(plan);
 }
 
 internal sealed class MaterialRequestRepository(StockDbContext db) : IMaterialRequestRepository
@@ -514,6 +612,34 @@ internal sealed class RequestPurchaseOrdersFromBuying([Microsoft.Extensions.Depe
     public async Task<IReadOnlyList<RequestPurchaseOrder>> ForRequestsAsync(Guid companyId, IReadOnlyCollection<string> requestNumbers, CancellationToken cancellationToken) =>
         (await orders.OrdersAsync(companyId, requestNumbers, cancellationToken).ConfigureAwait(false))
         .Select(o => new RequestPurchaseOrder(o.OrderId, o.OrderNumber, o.OrderDate, o.RequestNumber, o.Lines.Select(l => (l.ItemId, l.Qty)).ToList())).ToList();
+}
+
+/// <summary>On hand today per item and warehouse, for Selling to check orders against.</summary>
+internal sealed class StockOnHandForSales(IStockRepository stock, TimeProvider clock) : Gebeta.Selling.Contracts.ISalesStockLookup
+{
+    public bool Tracked => true;
+
+    public async Task<IReadOnlyList<Gebeta.Selling.Contracts.StockOnHand>> OnHandAsync(Guid companyId, IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken)
+    {
+        var wanted = itemIds.ToHashSet();
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(3)).DateTime);
+        var transit = (await stock.ListWarehousesAsync(companyId, cancellationToken).ConfigureAwait(false)).Where(w => w.IsTransit).Select(w => w.Id).ToHashSet();
+        return (await stock.BalancesAsync(companyId, today, cancellationToken).ConfigureAwait(false))
+            .Where(b => wanted.Contains(b.ItemId) && !transit.Contains(b.WarehouseId) && b.QtyAfter != 0m) // goods on the road are not there to sell yet
+            .Select(b => new Gebeta.Selling.Contracts.StockOnHand(b.ItemId, b.WarehouseId, b.QtyAfter)).ToList();
+    }
+}
+
+internal sealed class NoSalesReservations : Gebeta.Selling.Contracts.ISalesReservations
+{
+    public Task<IReadOnlyList<Gebeta.Selling.Contracts.ReservedStock>> ReservedAsync(Guid companyId, Guid? exceptOrderId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Gebeta.Selling.Contracts.ReservedStock>>([]);
+}
+
+internal sealed class StockReservations([Microsoft.Extensions.DependencyInjection.FromKeyedServices(StockModule.Id)] Gebeta.Selling.Contracts.ISalesReservations sales) : IStockReservations
+{
+    public async Task<IReadOnlyList<(Guid ItemId, Guid? WarehouseId, decimal Qty)>> ReservedAsync(Guid companyId, CancellationToken cancellationToken) =>
+        (await sales.ReservedAsync(companyId, null, cancellationToken).ConfigureAwait(false)).Select(r => (r.ItemId, r.WarehouseId, r.Qty)).ToList();
 }
 
 internal sealed class NoRequestOrders : Gebeta.Buying.Contracts.IMaterialRequestOrders

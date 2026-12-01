@@ -55,6 +55,12 @@ public sealed class AssetsModule : IErpModule
         services.AddScoped<ICommandHandler<PostDepreciationCommand, DepreciationRunDto>>(sp => sp.GetRequiredService<AssetsHandler>());
         services.AddScoped<ICommandHandler<CancelDepreciationCommand, DepreciationRunDto>>(sp => sp.GetRequiredService<AssetsHandler>());
         services.AddScoped<IQueryHandler<ListDepreciationRunsQuery, IReadOnlyList<DepreciationRunDto>>>(sp => sp.GetRequiredService<AssetsHandler>());
+        services.AddScoped<ICommandHandler<TransferAssetCommand, AssetDto>>(sp => sp.GetRequiredService<AssetsHandler>());
+        services.AddScoped<IQueryHandler<AssetMovementsQuery, AssetMovementsDto>>(sp => sp.GetRequiredService<AssetsHandler>());
+        services.AddScoped<ICommandHandler<LendAssetCommand, AssetLoanDto>>(sp => sp.GetRequiredService<AssetsHandler>());
+        services.AddScoped<ICommandHandler<ReturnAssetCommand, AssetLoanDto>>(sp => sp.GetRequiredService<AssetsHandler>());
+        services.AddScoped<ICommandHandler<CancelLoanCommand, AssetLoanDto>>(sp => sp.GetRequiredService<AssetsHandler>());
+        services.AddScoped<IQueryHandler<ListLoansQuery, IReadOnlyList<AssetLoanDto>>>(sp => sp.GetRequiredService<AssetsHandler>());
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) => AssetsEndpoints.Map(endpoints);

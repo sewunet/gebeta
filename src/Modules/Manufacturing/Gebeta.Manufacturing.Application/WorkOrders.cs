@@ -317,22 +317,58 @@ public sealed class WorkOrderHandler(
         return await SaveAsync(order, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Takes the job cards' operating cost not yet absorbed into work in progress: Dr 1350 / Cr 5200.</summary>
+    /// <summary>
+    /// Takes the job cards' operating cost not yet absorbed into work in progress: Dr 1350 / Cr each cost component's account and cost centre (5200 when it
+    /// names none). What each account has already absorbed for the order is kept on its movements, so only the difference is journalled.
+    /// </summary>
     private async Task AbsorbOperatingCostAsync(WorkOrder order, DateOnly date, CancellationToken cancellationToken)
     {
         var stations = (await workstations.ListAsync(order.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(w => w.Id);
-        var actual = (await orders.JobCardsAsync(order.Id, cancellationToken).ConfigureAwait(false)).Where(c => c.Status != JobCardStatus.Cancelled)
-            .Sum(c => Rounding.ToCurrency(c.ActualMinutes / 60m * (stations.GetValueOrDefault(c.WorkstationId)?.HourRate ?? 0m)));
-        var amount = actual - order.AbsorbedOperatingCost;
-        if (amount == 0m)
+        var actual = new Dictionary<AbsorptionAccount, decimal>();
+        foreach (var card in (await orders.JobCardsAsync(order.Id, cancellationToken).ConfigureAwait(false)).Where(c => c.Status != JobCardStatus.Cancelled))
+        {
+            if (stations.GetValueOrDefault(card.WorkstationId) is not { } station)
+            {
+                continue;
+            }
+
+            foreach (var (account, amount) in OperatingCostSplit.Split(station, card.ActualMinutes))
+            {
+                actual[account] = actual.GetValueOrDefault(account) + amount;
+            }
+        }
+
+        foreach (var m in order.Movements.Where(m => m.Kind == "Overhead"))
+        {
+            var account = new AbsorptionAccount(m.AccountCode, m.CostCenterId);
+            actual[account] = actual.GetValueOrDefault(account) - m.Value;
+        }
+
+        var due = actual.Where(x => x.Value != 0m).OrderBy(x => x.Key.AccountCode ?? ProductionAccounts.OverheadAbsorbed, StringComparer.Ordinal).ToList();
+        if (due.Count == 0)
         {
             return;
         }
 
-        var number = $"{order.Name}-OH{order.Movements.Count(m => m.Kind == "Overhead") + 1}";
-        order.AbsorbOperatingCost(new WorkOrderMovement("Overhead", number, date, amount, null));
-        Journal(order, number, date, $"Operating cost of {order.Name} ({order.ItemCode})",
-            ProductionAccounts.WorkInProgress, ProductionAccounts.OverheadAbsorbed, amount);
+        var number = $"{order.Name}-OH{order.Movements.Where(m => m.Kind == "Overhead").Select(m => m.Number).Distinct().Count() + 1}";
+        foreach (var (account, amount) in due)
+        {
+            order.AbsorbOperatingCost(new WorkOrderMovement("Overhead", number, date, amount, null, account.AccountCode, account.CostCenterId));
+        }
+
+        // Dr work in progress for the total; each account is credited its share (debited back if its time was corrected down).
+        var total = due.Sum(x => x.Value);
+        var lines = new List<ManufacturingJournalLine> { total > 0m ? new(ProductionAccounts.WorkInProgress, total, 0m) : new(ProductionAccounts.WorkInProgress, 0m, -total) };
+        lines.AddRange(due.Select(x => x.Value > 0m
+            ? new ManufacturingJournalLine(x.Key.AccountCode ?? ProductionAccounts.OverheadAbsorbed, 0m, x.Value, x.Key.CostCenterId)
+            : new ManufacturingJournalLine(x.Key.AccountCode ?? ProductionAccounts.OverheadAbsorbed, -x.Value, 0m, x.Key.CostCenterId)));
+        if (total == 0m)
+        {
+            lines.RemoveAt(0);
+        }
+
+        unitOfWork.Publish(new ManufacturingJournalRequested(Guid.CreateVersion7(), number, order.CompanyId, date, $"Operating cost of {order.Name} ({order.ItemCode})",
+            lines, clock.GetUtcNow()));
     }
 
     /// <summary>Writes off what is left in work in progress for the order, at the values Stock gives its entries now: Dr 5300 / Cr 1350 (or the reverse).</summary>

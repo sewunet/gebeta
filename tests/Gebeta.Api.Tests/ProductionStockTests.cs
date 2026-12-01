@@ -83,8 +83,18 @@ public class ProductionStockTests(GebetaApiFactory factory)
             lines = new object[] { new { itemId = cane.Id, qty = 500m, rate = 600m, targetWarehouseId = yard.Id }, new { itemId = lime.Id, qty = 1_000m, rate = 18m, targetWarehouseId = yard.Id } },
         }, Ct));
         await OkAsync<StockEntryDto>(await admin.PostAsync(U($"/api/stock/entries/{receipt.Id}/submit"), null, Ct));
-        var pan = await OkAsync<WorkstationDto>(await admin.PostAsJsonAsync(U("/api/manufacturing/workstations"),
-            new { companyId = id, code = "PAN", name = "Pan", machines = 1, components = new[] { new { name = "All in", kind = "Other", quantityPerHour = 1m, rate = 900m } } }, Ct));
+        // The pan's electricity (600 an hour) is credited back to Utilities on the factory's cost centre; its operators (300) to Overhead Absorbed.
+        var factoryCentre = await OkAsync<CostCenterDto>(await admin.PostAsJsonAsync(U("/api/core/cost-centers"), new { companyId = id, code = "FACTORY", name = "Factory" }, Ct));
+        var pan = await OkAsync<WorkstationDto>(await admin.PostAsJsonAsync(U("/api/manufacturing/workstations"), new
+        {
+            companyId = id, code = "PAN", name = "Pan", machines = 1,
+            components = new object[]
+            {
+                new { name = "Electricity", kind = "Electricity", quantityPerHour = 400m, rate = 1.5m, unit = "kWh", accountCode = "6300", costCenterId = factoryCentre.Id },
+                new { name = "Operators", kind = "Labour", quantityPerHour = 2m, rate = 150m },
+            },
+        }, Ct));
+        Assert.Equal((900m, "6300", factoryCentre.Id), (pan.HourRate, pan.Components[0].AccountCode, pan.Components[0].CostCenterId));
         var bom = await OkAsync<BomDto>(await admin.PostAsJsonAsync(U("/api/manufacturing/boms"), new
         {
             companyId = id, itemId = sugar.Id, quantity = 10m,
@@ -122,7 +132,7 @@ public class ProductionStockTests(GebetaApiFactory factory)
         order = await OkAsync<WorkOrderDto>(await admin.PostAsJsonAsync(U($"/api/manufacturing/work-orders/{order.Id}/receive"),
             new { date = "2026-11-12", qty = 40m, warehouseId = store.Id }, Ct));
         Assert.Equal(("Completed", 0m, 0m), (order.State, order.WipBalance, order.VarianceValue));
-        Assert.Equal(["Issue", "Overhead", "Receipt", "Receipt"], order.Movements!.Select(m => m.Kind));
+        Assert.Equal(["Issue", "Overhead", "Overhead", "Receipt", "Receipt"], order.Movements!.Select(m => m.Kind)); // one per account credited
 
         var balance = (await admin.GetFromJsonAsync<StockBalanceDto>(U($"/api/stock/reports/balance?companyId={id}&asOf=2026-11-30"), Ct))!.Rows;
         var sugarRow = balance.Single(r => r.ItemId == sugar.Id);
@@ -145,7 +155,10 @@ public class ProductionStockTests(GebetaApiFactory factory)
         var tb = await admin.GetFromJsonAsync<TrialBalanceDto>(U($"/api/accounting/reports/trial-balance?companyId={id}&asOf=2026-12-31"), Ct);
         decimal Balance(string code) => tb!.Rows.SingleOrDefault(r => r.Code == code)?.Balance ?? 0m;
         Assert.Equal(0m, Balance(ProductionAccounts.WorkInProgress));
-        Assert.Equal(-9_000m, Balance(ProductionAccounts.OverheadAbsorbed));
+        Assert.Equal((-3_000m, -6_000m), (Balance(ProductionAccounts.OverheadAbsorbed), Balance("6300"))); // 10 h × 300 operators, 10 h × 600 electricity
+        var factoryPl = (await admin.GetFromJsonAsync<ProfitAndLossDto>(
+            U($"/api/accounting/reports/profit-and-loss?companyId={id}&from=2026-11-01&to=2026-12-31&costCenterId={factoryCentre.Id}"), Ct))!;
+        Assert.Equal(-6_000m, factoryPl.Expenses.Single(r => r.Code == "6300").Amount);
         Assert.Equal(3_600m, Balance(ProductionAccounts.Variance));
         Assert.Equal(318_000m - 75_600m + 84_600m - 7_200m + 3_600m, Balance("1300")); // stock in, materials out, sugar and molasses in
     }

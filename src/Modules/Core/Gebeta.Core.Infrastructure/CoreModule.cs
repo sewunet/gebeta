@@ -129,6 +129,7 @@ public sealed class CoreModule : IErpModule
         services.AddScoped<ICommandHandler<SetEmployeeLeavingCommand, EmployeeDto>>(sp => sp.GetRequiredService<EmployeeHandler>());
         services.AddScoped<IModuleMigrator, CoreMigrator>();
         services.AddOutboxDispatcher<CoreDbContext>(Id, CoreDbContext.SchemaName);
+        services.AddIntegrationEventConsumer<EmployeeLeavingRequested, Gebeta.Core.Application.Employees.EmployeeLeavingRequestedConsumer, CoreDbContext>(Id); // HR separations
         services.AddHealthChecks().AddCheck<CoreDatabaseHealthCheck>("core-database");
 
         services.AddScoped<ICommandHandler<CreateCompanyCommand, CompanyDto>, CreateCompanyHandler>();

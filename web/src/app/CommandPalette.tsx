@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { Building2, FileText, LayoutGrid, Package, Search } from "lucide-react";
+import { Building2, FileText, LayoutGrid, Package, Search, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useItems, useParties } from "../lib/queries";
 import { can } from "../lib/types";
@@ -84,7 +84,9 @@ export function CommandPalette({ open, onClose, apps }: { open: boolean; onClose
           <input ref={input} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKey} placeholder={t("search.placeholder")}
             role="combobox" aria-expanded="true" aria-controls="palette-results" aria-activedescendant={results[active] ? `palette-${results[active].key}` : undefined}
             aria-autocomplete="list" />
-          <kbd>Esc</kbd>
+          <button type="button" className="palette-close" onClick={onClose} aria-label={t("common.close")} title={t("common.close")}>
+            <kbd>Esc</kbd><X size={18} aria-hidden />
+          </button>
         </div>
         <ul className="palette-list" id="palette-results" role="listbox">
           {results.map((r, i) => {

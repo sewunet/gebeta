@@ -127,7 +127,7 @@ a { color: var(--navy); }
 .launchpad-head h1 { margin-bottom: 4px; }
 .tile-group h2 { font-size: 15px; margin: 24px 0 10px; color: var(--ink); }
 .tiles { display: flex; flex-wrap: wrap; gap: 12px; }
-.tile { width: 176px; height: 176px; display: flex; flex-direction: column; text-align: left; padding: 14px; background: var(--surface); color: var(--ink); border: 1px solid var(--line);
+.tile { width: 176px; min-height: 124px; display: flex; flex-direction: column; text-align: left; padding: 14px; background: var(--surface); color: var(--ink); border: 1px solid var(--line);
   border-radius: 12px; font-weight: 400; box-shadow: 0 1px 2px rgba(10,39,64,.06); transition: box-shadow .12s, border-color .12s; }
 .tile:hover:not(:disabled) { background: var(--surface); box-shadow: 0 6px 18px rgba(10,39,64,.14); border-color: #cfd8e3; }
 .tile:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
@@ -167,11 +167,22 @@ a { color: var(--navy); }
 .table-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .table-toolbar h2 { margin: 0; font-size: 15px; }
 .table-toolbar .count { color: var(--muted); font-weight: 400; }
-.toolbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.toolbar-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.table-search { position: relative; display: inline-flex; align-items: center; }
+.table-search .icon { position: absolute; left: 9px; width: 15px; height: 15px; color: var(--muted); pointer-events: none; }
+.table-search input { padding-left: 30px; min-width: 220px; }
+.table-pager { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; border-top: 1px solid var(--line); }
+.pager-controls { display: inline-flex; align-items: center; gap: 8px; }
+.pager-controls select { width: auto; }
+.icon-button { display: inline-flex; align-items: center; justify-content: center; padding: 4px 8px; }
+.icon-button .icon { width: 16px; height: 16px; }
+@media (max-width: 640px) { .table-search, .table-search input { width: 100%; min-width: 0; } .table-pager { justify-content: center; } }
 .table-card .table { border: 0; border-radius: 0; }
 tr.navigable { cursor: pointer; }
 tr.navigable:hover td { background: #f6f9fc; }
-tr.navigable td:last-child::after { content: "›"; float: right; color: var(--muted); padding-left: 8px; }
+tr.navigable td:last-child::after { content: "›"; display: inline-block; margin-left: 10px; color: var(--muted); }
+tr.navigable td:last-child { white-space: nowrap; }
+.table td.mono, .table td:first-child > a, .table td:first-child > .strong-link, .table td:first-child > .mono { white-space: nowrap; }  /* SAL-2019-00263 on one line */
 .strong-link { color: var(--navy); font-weight: 600; }
 .empty { padding: 32px 16px; text-align: center; color: var(--muted); }
 
@@ -224,11 +235,17 @@ tr.navigable td:last-child::after { content: "›"; float: right; color: var(--m
 .filter-bar > button { align-self: flex-end; }
 
 .fiori-dialog { border: 0; border-radius: 12px; padding: 0; width: min(560px, calc(100vw - 32px)); box-shadow: 0 20px 50px rgba(10,39,64,.3); }
+.fiori-dialog.wide { width: min(960px, calc(100vw - 32px)); }
 .fiori-dialog::backdrop { background: rgba(10,39,64,.35); }
-.fiori-dialog > header { padding: 14px 18px; font-weight: 700; border-bottom: 1px solid var(--line); }
+.fiori-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 10px 18px; font-weight: 700; border-bottom: 1px solid var(--line); }
+.dialog-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dialog-close { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); }
+.dialog-close:hover:not(:disabled) { background: var(--row-hover, #f1f4f8); color: var(--ink); }
+.dialog-close .icon { width: 18px; height: 18px; }
 .dialog-body { padding: 16px 18px; max-height: 70vh; overflow-y: auto; }
 .fiori-dialog > footer { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line); background: #fbfcfd; }
 .dialog-form { display: grid; gap: 12px; }
+.dialog-form h4 { margin: 8px 0 0; font-size: 14px; color: var(--ink); }
 .dialog-form .table input { width: 130px; text-align: right; }
 
 .field-inline { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
@@ -270,6 +287,12 @@ button.danger { background: var(--danger); }
 tr.selected td { background: #fbf5e8; }
 .num.neg { color: var(--danger); }
 .check { display: flex !important; flex-direction: row; align-items: center; gap: 8px; }
+/* A checkbox and its text side by side, also in forms whose labels put every child on its own row. */
+.form-columns label.check, .dialog-form label.check { flex-wrap: nowrap; align-items: flex-start; }
+.form-columns label.check > *, .dialog-form label.check > * { flex: 0 0 auto; margin-top: 2px; }
+.dialog-form label.check { color: var(--ink); font-size: 14px; }
+.nowrap { white-space: nowrap; }
+.step-title { margin: 0 0 4px; font-size: 15px; }
 .inline-fields { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .chip.small { font-size: 11px; padding: 1px 8px; margin-left: 6px; }
 .small { font-size: 12px; }
@@ -280,7 +303,9 @@ tr.selected td { background: #fbf5e8; }
 tr.detail > td { padding: 0 12px 12px; background: #fbfcfd; }
 .segmented { margin: 4px 0 12px; }
 .inline-fields .segmented { margin: 0; }
-.actions { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
+div.actions { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
+td.actions { text-align: right; white-space: nowrap; }  /* stays a table cell, so the row's border lines up */
+td.actions > * + * { margin-left: 10px; }
 section { margin-bottom: 20px; }
 section h3 { margin: 16px 0 8px; font-size: 15px; }
 .report-total td { font-weight: 700; border-top: 2px solid var(--ink); }
@@ -315,7 +340,7 @@ tr.suggested td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
   .page-header, .page-body, .footer-bar { padding-left: 16px; padding-right: 16px; }
   .anchor-bar { margin-left: -16px; margin-right: -16px; padding: 0 16px; }
   .launchpad { padding: 16px; }
-  .tile { width: calc(50% - 6px); height: 150px; }
+  .tile { width: calc(50% - 6px); min-height: 112px; }
   .content { padding: 16px; }
   .content > .dynamic-page, .content > .launchpad { margin: -16px; }
   .table.responsive thead { display: none; }
@@ -455,9 +480,198 @@ tr.navigable:focus-visible { outline: 2px solid var(--accent); outline-offset: -
 
 @media (max-width: 1023px) {
   .crumbs { display: none; }
-  .shell-search { width: auto; flex: 1; margin: 0; }
+  .shell-search { width: auto; flex: 1; min-width: 0; margin: 0; }
   .shell-search kbd, .brand-title { display: none; }
   .org-pill select { max-width: 120px; }
 }
-@media (max-width: 640px) { .org-pill { display: none; } }
+.phone-only { display: none; }
+@media (max-width: 640px) { .org-pill { display: none; } .phone-only { display: flex; } .popover-row.phone-only { display: grid; } .shell-bar { gap: 4px; } .shell-bell { display: none; } }
 .help-list li { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.voucher .voucher-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 16px; margin: 0 0 16px; }
+.voucher .voucher-fields dt { font-size: 12px; color: var(--muted); }
+.voucher .voucher-fields dd { margin: 2px 0 0; font-weight: 600; }
+.voucher .signatures.three { grid-template-columns: repeat(3, 1fr); }
+
+/* Nothing wider than the screen: a wide table scrolls inside its card, a long option shortens its select. */
+.table-card { overflow-x: auto; }
+.filter-field { min-width: 0; max-width: 100%; }
+.filter-field select, .filter-field input { max-width: 100%; }
+@media (max-width: 640px) { .filter-bar > .filter-field { flex: 1 1 100%; } .filter-field select, .filter-field input, .filter-field input[type=search] { width: 100%; min-width: 0; } }
+.scale-steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+.scale-table td, .scale-table th { white-space: nowrap; }
+.table-card > div > p.muted, .table-card > div > .message-strip { margin: 12px 16px; }  /* hints inside a list card keep the card's padding */
+/* Sortable list columns: a quiet arrow on hover, a firm one on the sorted column. */
+th.sortable { cursor: pointer; user-select: none; }
+th.sortable::after { content: "↕"; margin-left: 4px; opacity: 0; font-size: 11px; }
+th.sortable:hover::after, th.sortable:focus-visible::after { opacity: .45; }
+th[aria-sort="ascending"]::after { content: "↑"; opacity: 1; }
+th[aria-sort="descending"]::after { content: "↓"; opacity: 1; }
+/* Ethiopian date on the first line, the Gregorian one under it in grey. */
+.table td[data-date] { white-space: pre; color: var(--muted); font-size: 13px; line-height: 1.35; }
+.table td[data-date]::first-line { color: var(--ink); font-size: 14px; }
+.scroll-box { max-height: 52vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.scroll-box thead th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
+
+/* Sidebar: find a screen, group icons, the count of a folded group, the group you are in. */
+.sidebar-filter { position: relative; flex: none; padding: 10px 8px 4px; }
+.sidebar-filter .icon { position: absolute; left: 20px; top: 50%; margin-top: 3px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.sidebar-filter input { width: 100%; padding-left: 32px; height: 34px; border-radius: 8px; font-size: 13px; }
+.nav-group { text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--ink); font-weight: 600; margin: 2px 0; }
+.nav-group .nav-group-label .icon, .nav-group-label svg { width: 18px; height: 18px; color: var(--muted); flex: none; }
+.nav-group.active .nav-group-label, .nav-group.active .nav-group-label svg { color: var(--navy-deep); }
+.nav-group-end { display: inline-flex; align-items: center; gap: 6px; }
+.nav-count { min-width: 20px; padding: 0 6px; border-radius: 999px; background: #eef2f6; color: var(--muted); font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; }
+.nav-items .nav-link { padding-left: 40px; }
+.nav-empty { padding: 8px 12px; color: var(--muted); font-size: 13px; }
+.sidebar-bottom { max-height: 38vh; }
+.palette-close { display: inline-flex; align-items: center; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.palette-close svg { display: none; }
+@media (max-width: 640px) { .palette-close kbd { display: none; } .palette-close svg { display: block; } .palette-close { padding: 6px; } }
+
+/* The sidebar fits the screen: one group open, compact rows, no scrollbar (it only scrolls, invisibly, on a very short screen). */
+.sidebar-nav { scrollbar-width: none; padding: 4px 8px 8px; }
+.sidebar-nav::-webkit-scrollbar { display: none; }
+.sidebar-filter { padding: 8px 8px 2px; }
+.sidebar-filter input { height: 32px; }
+.sidebar .nav-group { margin: 1px 0; padding: 6px 12px; min-height: 32px; }
+.sidebar .nav-link { padding: 6px 12px; min-height: 32px; }
+.sidebar .nav-items .nav-link { padding-top: 5px; padding-bottom: 5px; min-height: 30px; font-size: 14px; }
+.sidebar .nav-section + .nav-section { margin-top: 0; }
+.sidebar.rail .nav-link { padding: 8px 0; }
+.nav-flyout { position: fixed; top: var(--shell-h); left: var(--sidebar-w); z-index: 25; width: 260px; max-height: calc(100vh - var(--shell-h)); overflow-y: auto; padding: 8px;
+  background: var(--surface); border-right: 1px solid var(--line); box-shadow: 8px 0 24px rgba(10, 39, 64, .12); }
+.nav-flyout-title { padding: 8px 12px 6px; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.nav-flyout .nav-link { padding: 7px 12px; }
+
+/* ── SAP Fiori (Horizon) alignment ─────────────────────────────────────────────────────────────────────────────── */
+/* Buttons: 36 px (cozy), 14 px semibold. One emphasized (filled) action where a decision is final; table toolbars use transparent buttons. */
+button, a.button { font-size: 14px; font-weight: 600; min-height: 36px; padding: 0 14px; line-height: 1.2; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+button.link-button { min-height: 0; padding: 0; display: inline; }
+.icon-button { min-height: 32px; }
+.table-toolbar .toolbar-actions > button, .table-toolbar .toolbar-actions > a.button { background: transparent; color: var(--accent); border: 1px solid transparent; }
+.table-toolbar .toolbar-actions > button:hover:not(:disabled), .table-toolbar .toolbar-actions > a.button:hover { background: var(--accent-soft-blue, #ebf5fe); }
+/* Dialogs: the emphasized action first, Cancel/Close transparent. */
+.fiori-dialog > footer button.secondary { background: transparent; border-color: transparent; }
+.fiori-dialog > footer button.secondary:hover:not(:disabled) { background: #ebf5fe; }
+button.danger { background: var(--danger); color: #fff; }
+button.danger:hover:not(:disabled) { background: #a5160f; }
+.confirm-message { margin: 4px 0; font-size: 14px; color: var(--ink); line-height: 1.5; }
+/* Column headers in sentence case (Horizon), not capitals. */
+.table th { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 600; color: #556b82; }
+.nav-flyout-title, .palette-section { text-transform: none; letter-spacing: 0; font-size: 13px; }
+/* Message toast: bottom centre, dark, short. */
+.message-toast { position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%); z-index: 1000; max-width: min(480px, calc(100vw - 32px)); padding: 12px 18px;
+  border-radius: 8px; background: #1d2d3e; color: #fff; font-size: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); cursor: default; animation: toast-in .2s ease; }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@media (prefers-reduced-motion: reduce) { .message-toast { animation: none; } }
+/* Launchpad tiles: the Fiori standard tile, 176 × 176 (148 × 148 on a phone). */
+.tile { width: 176px; height: 176px; min-height: 0; }
+@media (max-width: 760px) { .tile { width: 148px; height: 148px; min-height: 0; } }
+
+/* Tiles are buttons, but laid out as Fiori tiles: content from the top left. */
+.tile { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; text-align: left; padding: 14px; gap: 0; }
+.segmented button { min-height: 30px; }
+
+/* Saved views (Fiori variant management) by the page title. */
+.title-with-views { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.view-menu { position: relative; display: inline-flex; }
+.view-button { min-height: 30px; padding: 0 8px; background: transparent; color: var(--accent); font-size: 14px; font-weight: 600; border: 0; }
+.view-button:hover:not(:disabled) { background: #ebf5fe; }
+.view-button .icon { width: 16px; height: 16px; }
+.view-popover { position: absolute; top: calc(100% + 4px); left: 0; z-index: 40; min-width: 240px; display: grid; gap: 2px; padding: 6px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(10, 39, 64, .16); font-size: 14px; font-weight: 400; }
+.view-item { justify-content: flex-start; background: transparent; color: var(--ink); font-weight: 400; min-height: 32px; text-align: left; }
+.view-item:hover:not(:disabled) { background: #f1f4f8; }
+.view-item.on { background: #ebf5fe; color: var(--accent); font-weight: 600; }
+.view-actions { display: flex; gap: 14px; padding: 8px 10px 4px; border-top: 1px solid var(--line); margin-top: 4px; }
+/* Adapt filters and table settings: icon buttons at the end of the table toolbar. */
+.table-toolbar .toolbar-actions > .tool-button { color: var(--muted); padding: 0 8px; }
+.tool-button .icon { width: 18px; height: 18px; }
+.check-list li, .column-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.column-move { display: inline-flex; gap: 4px; }
+.filter-field[hidden], .table [hidden] { display: none !important; }
+
+/* Empty lists: a Fiori-style illustrated message, the picture above the words. */
+.empty { display: grid; justify-items: center; gap: 10px; padding: 40px 16px; text-align: center; color: var(--muted); font-size: 14px; }
+.empty::before { content: ""; width: 112px; height: 84px; background: no-repeat center / contain
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 120'%3E%3Cellipse cx='80' cy='108' rx='56' ry='7' fill='%23e5ecf3'/%3E%3Crect x='38' y='22' width='84' height='76' rx='8' fill='%23fff' stroke='%23b8c7d6' stroke-width='3'/%3E%3Crect x='50' y='38' width='44' height='6' rx='3' fill='%23d4e1ee'/%3E%3Crect x='50' y='52' width='60' height='6' rx='3' fill='%23e5ecf3'/%3E%3Crect x='50' y='66' width='36' height='6' rx='3' fill='%23e5ecf3'/%3E%3Ccircle cx='112' cy='80' r='16' fill='%23ebf5fe' stroke='%230070f2' stroke-width='3'/%3E%3Cpath d='M124 92l12 12' stroke='%230070f2' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E"); }
+
+/* ── Density (SAP Fiori): 14 px base type everywhere; "compact" spacing on desktop, "cozy" kept for touch below 1024 px. ───────────── */
+body { font-size: 14px; line-height: 1.45; }
+.page-body { max-width: none; }  /* Fiori pages use the whole width */
+.mono { font-size: 12.5px; }
+textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
+@media (min-width: 1024px) {
+  /* Page header and body */
+  .page-header { padding: 10px 20px 8px; }
+  .page-title h1 { font-size: 20px; }
+  .page-header.snapped .page-title h1 { font-size: 16px; }
+  .page-header-content { margin-top: 8px; }
+  .page-body { padding: 12px 20px; }
+  .anchor-bar { margin: -12px -20px 12px; padding: 0 20px; }
+  .anchor-bar button { padding: 8px 12px; min-height: 0; }
+  /* Tables: 32 px rows */
+  .table th { padding: 7px 12px; font-size: 12.5px; }
+  .table td { padding: 5px 12px; font-size: 13.5px; line-height: 1.4; }
+  .table td[data-date] { font-size: 12px; line-height: 1.3; }
+  .table td[data-date]::first-line { font-size: 13.5px; }
+  .table-toolbar { padding: 8px 12px; }
+  .table-toolbar h2 { font-size: 14px; }
+  .table-pager { padding: 6px 12px; }
+  .object-status { font-size: 11.5px; line-height: 16px; padding: 1px 7px 1px 5px; }
+  /* Fields and buttons: 32 px */
+  select, input { padding: 5px 8px; font-size: 13.5px; min-height: 32px; }
+  input[type="checkbox"], input[type="radio"] { min-height: 0; }
+  button, a.button { min-height: 32px; font-size: 13.5px; padding: 0 12px; }
+  button.link-button { min-height: 0; padding: 0; }
+  .table-search input { min-width: 200px; }
+  /* Forms */
+  .form-columns { gap: 10px 20px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+  .form-columns label, .dialog-form label { gap: 3px 0; font-size: 12.5px; }
+  .dialog-form { gap: 10px; }
+  .filter-bar { gap: 8px 12px; }
+  .filter-field { gap: 3px; min-width: 140px; }
+  .filter-field input[type=search] { min-width: 200px; }
+  /* Object pages and key figures */
+  .object-section { padding: 12px 16px; margin-bottom: 12px; border-radius: 10px; }
+  .object-section > h2 { font-size: 14px; margin: 0 0 10px; }
+  .fields { gap: 8px 20px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  .fields dt { font-size: 12px; }
+  .fields dd { font-size: 13.5px; }
+  .kpis { gap: 8px 32px; }
+  .kpi-value { font-size: 18px; }
+  .kpis-gap { margin-top: 10px; }
+  /* Dialogs */
+  .fiori-dialog > header { padding: 6px 8px 6px 16px; font-size: 14px; }
+  .dialog-body { padding: 12px 16px; }
+  .fiori-dialog > footer { padding: 8px 16px; }
+  .dialog-close { width: 28px; height: 28px; }
+  /* Messages */
+  .message-strip { padding: 6px 12px; font-size: 13px; }
+  .empty { padding: 28px 16px; font-size: 13.5px; }
+  .empty::before { width: 96px; height: 72px; }
+}
+@media (min-width: 1024px) {
+  .filter-field select, .filter-field input { font-size: 13.5px; min-height: 32px; padding: 4px 8px; }
+  .sidebar .nav-link, .sidebar .nav-group { font-size: 13.5px; }
+}
+/* Letters and certificates printed through the voucher. */
+.voucher .letter-body { margin: 14px 0; line-height: 1.7; font-size: 14px; }
+.voucher .letter-body p { margin: 0 0 10px; }
+.voucher .letter-body h3 { font-size: 14px; margin: 16px 0 6px; }
+.voucher .letter-body .sign-cell { min-width: 110px; }
+@media print { .voucher .letter-body { font-size: 12pt; } }
+/* Printing: A4, white, one page per short document (the shell's full-height minimum would push a blank second page). */
+@page { size: A4; margin: 14mm 12mm; }
+@media print {
+  html, body, .shell, .content, #main { min-height: 0 !important; height: auto !important; background: #fff !important; }
+  .content, .page-body { padding: 0 !important; margin: 0 !important; }
+  .receipt { padding: 0; margin: 0; border: 0; border-radius: 0; box-shadow: none; max-width: none; }
+  .receipt .table, .receipt .table th, .receipt .table td { background: #fff; }
+  .receipt .table tr, .receipt .signatures, .receipt .in-words, .letter-body p { break-inside: avoid; }
+  .receipt .table thead { display: table-header-group; }
+  .message-toast, dialog:not([open]) { display: none !important; }
+}
+/* Several letters printed together: each on its own page. */
+@media print { article.voucher ~ article.voucher { break-before: page; } }
+.voucher ~ .no-print { margin-top: 24px; }

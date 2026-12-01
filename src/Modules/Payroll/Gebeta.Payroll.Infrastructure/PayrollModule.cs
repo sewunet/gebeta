@@ -54,6 +54,11 @@ public sealed class PayrollModule : IErpModule
         services.AddScoped<IQueryHandler<PayrollChecksQuery, PayrollChecksDto>, PayrollChecksHandler>();
         services.AddScoped<IModuleMigrator, PayrollMigrator>();
         services.AddOutboxDispatcher<PayrollDbContext>(Id, PayrollDbContext.SchemaName);
+        services.AddIntegrationEventConsumer<SalaryDeductionRequested, SalaryDeductionRequestedConsumer, PayrollDbContext>(Id);
+        services.AddIntegrationEventConsumer<PromotionApproved, PromotionApprovedConsumer, PayrollDbContext>(Id); // HR's promotions onto the salary scale
+        services.AddIntegrationEventConsumer<EmployeeCostCenterChanged, EmployeeCostCenterChangedConsumer, PayrollDbContext>(Id);
+        context.Capabilities.Provide<IPayScale, PayrollPayScale>(); // the salary scale for HR's promotions // HR advances not accounted for
+        services.AddIntegrationEventConsumer<FinalPayRequested, FinalPayRequestedConsumer, PayrollDbContext>(Id); // HR separations: severance and leave pay
 
         // Payment days: HR provides them from attendance when installed; otherwise joining/leaving dates.
         context.Capabilities.UseWithFallback<IPaymentDaysProvider, NoAttendanceData>()
@@ -96,6 +101,19 @@ public sealed class PayrollModule : IErpModule
         services.AddScoped<SalarySlipHandler>();
         services.AddScoped<PayrollSelfServiceHandler>();
         services.AddScoped<IAdditionalSalaryRepository, AdditionalSalaryRepository>();
+        services.AddScoped<ISalaryPaymentDistributionRepository, SalaryPaymentDistributionRepository>();
+        services.AddScoped<ISalaryGradeRepository, SalaryGradeRepository>();
+        services.AddScoped<SalaryScaleHandler>();
+        services.AddScoped<ICommandHandler<CreateSalaryGradeCommand, SalaryGradeDto>>(sp => sp.GetRequiredService<SalaryScaleHandler>());
+        services.AddScoped<ICommandHandler<UpdateSalaryGradeCommand, SalaryGradeDto>>(sp => sp.GetRequiredService<SalaryScaleHandler>());
+        services.AddScoped<IQueryHandler<ListSalaryGradesQuery, IReadOnlyList<SalaryGradeDto>>>(sp => sp.GetRequiredService<SalaryScaleHandler>());
+        services.AddScoped<ICommandHandler<ApplySalaryScaleCommand, ScaleChangeDto>>(sp => sp.GetRequiredService<SalaryScaleHandler>());
+        services.AddScoped<ICommandHandler<StepIncreaseCommand, ScaleChangeDto>>(sp => sp.GetRequiredService<SalaryScaleHandler>());
+        services.AddScoped<IQueryHandler<ListScalePlacementsQuery, IReadOnlyList<ScalePlacementDto>>>(sp => sp.GetRequiredService<SalaryScaleHandler>());
+        services.AddScoped<SalaryDistributionHandler>();
+        services.AddScoped<ICommandHandler<RequestSalaryDistributionCommand, SalaryPaymentDistributionDto>>(sp => sp.GetRequiredService<SalaryDistributionHandler>());
+        services.AddScoped<ICommandHandler<DecideSalaryDistributionCommand, SalaryPaymentDistributionDto>>(sp => sp.GetRequiredService<SalaryDistributionHandler>());
+        services.AddScoped<IQueryHandler<ListSalaryDistributionsQuery, IReadOnlyList<SalaryPaymentDistributionDto>>>(sp => sp.GetRequiredService<SalaryDistributionHandler>());
         services.AddScoped<IEmployeeLoanRepository, EmployeeLoanRepository>();
         services.AddScoped<EmployeeLoanHandler>();
         services.AddScoped<ICommandHandler<CreateEmployeeLoanCommand, EmployeeLoanDto>>(sp => sp.GetRequiredService<EmployeeLoanHandler>());

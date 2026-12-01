@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useSession } from "../app/context";
 import { api, put } from "../lib/api";
 import { formData } from "../lib/hooks";
-import { can, type CompanyDto } from "../lib/types";
+import { can, type CompanyDto, TURNOVER_TAX_MODES } from "../lib/types";
 import { EditFooter, Fields, ListReport, MessageStrip, ObjectPage, ObjectStatus } from "../ui/fiori";
 import { historySection } from "../app/history";
 import { attachmentsSection } from "../app/attachments";
@@ -50,7 +50,7 @@ export function CompanyDetail() {
   const query = useQuery({ queryKey: ["company", id], queryFn: () => api<CompanyDto>(`/api/core/companies/${id}`) });
   const save = useMutation({
     mutationFn: (b: Record<string, string>) => put<CompanyDto>(`/api/core/companies/${id}`, {
-      name: b.name, vatRegistrationNumber: b.vatRegistrationNumber || null, tradeLicenseNumber: b.tradeLicenseNumber || null,
+      name: b.name, vatRegistrationNumber: b.vatRegistrationNumber || null, tradeLicenseNumber: b.tradeLicenseNumber || null, turnoverTax: b.turnoverTax, isImporter: b.isImporter === "on",
     }),
     onSuccess: (c) => {
       queryClient.setQueryData(["company", id], c);
@@ -91,6 +91,10 @@ export function CompanyDetail() {
           <label>{t("fields.name")}<span className="required" aria-hidden>*</span><input name="name" defaultValue={c.name} required /></label>
           <label>{t("inv.vatNumber")}<input name="vatRegistrationNumber" defaultValue={c.vatRegistrationNumber ?? ""} /></label>
           <label>{t("companies.tradeLicense")}<input name="tradeLicenseNumber" defaultValue={c.tradeLicenseNumber ?? ""} /></label>
+          <label className="check"><input type="checkbox" name="isImporter" defaultChecked={!!c.isImporter} /> {t("companies.importer")}</label>
+          <label>{t("tot.setting")}
+            <select name="turnoverTax" defaultValue={c.turnoverTax ?? "NotCharged"}>{TURNOVER_TAX_MODES.map((m) => <option key={m} value={m}>{t(`tot.mode.${m}`)}</option>)}</select>
+          </label>
           <p className="muted small" style={{ gridColumn: "1 / -1" }}>{t("companies.fixedFields")}</p>
         </form>
       ) : (
@@ -101,6 +105,8 @@ export function CompanyDetail() {
           { label: t("fields.tin"), value: <span className="mono">{c.tin}</span> },
           { label: t("inv.vatNumber"), value: c.vatRegistrationNumber },
           { label: t("companies.tradeLicense"), value: c.tradeLicenseNumber },
+          { label: t("companies.importer"), value: c.isImporter ? t("companies.importerYes") : t("companies.importerNo") },
+          { label: t("tot.setting"), value: c.vatRegistrationNumber ? t("tot.vatInstead") : t(`tot.mode.${c.turnoverTax ?? "NotCharged"}`) },
           { label: t("fields.currency"), value: c.defaultCurrency },
           { label: t("fields.fiscalYear"), value: c.fiscalYearType },
           { label: t("companies.timeZone"), value: c.timeZone },

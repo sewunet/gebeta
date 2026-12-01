@@ -172,15 +172,69 @@ public class InvoicingTests
     }
 
     [Fact]
-    public void The_withholding_base_is_only_the_part_above_its_threshold()
+    public void A_seller_not_registered_for_vat_charges_turnover_tax_line_by_line_and_a_credit_note_reverses_it()
     {
-        // Goods 8,000 (under ETB 10,000) and services 5,000 (over ETB 3,000): only the services are taxed.
-        var invoice = Make(InvoiceKind.Purchase, false, true,
-            new InvoiceLine("Paper", 1m, 8_000m, "6900", false), new InvoiceLine("Printing", 1m, 5_000m, "6900", true));
-        Assert.Equal(5_000m, invoice.WithholdingBase);
-        Assert.Equal(3m, invoice.WithholdingRatePercent);
-        Assert.Equal(150m, invoice.WithholdingAmount);
-        Assert.Equal("Goods and services", invoice.SupplyType);
+        var tot = new TurnoverTaxRates(2m, 10m);
+        var sale = Invoice.Create(InvoiceKind.Sales, Company, Party, "Abebe Trading", "0100000001", Date, Date.AddDays(30),
+            [new InvoiceLine("Flour", 10m, 1_000m, "4100", false), new InvoiceLine("Delivery", 1m, 1_000m, "4100", true),
+                new InvoiceLine("Exempt item", 1m, 500m, "4100", false, VatApplicable: false)], Rules, false, false, turnoverTax: tot);
+        Assert.Equal((0m, 300m, 11_800m), (sale.VatAmount, sale.TotAmount, sale.GrandTotal)); // 2% of 10,000 + 10% of 1,000; the exempt line carries none
+        sale.AssignName("SINV-1");
+        AssertBalanced(sale);
+        Assert.Contains(sale.JournalLines(), l => l.AccountCode == Invoice.TurnoverTaxPayableAccount && l.Credit == 300m);
+        sale.Submit();
+
+        var note = Invoice.CreateReturn(sale, Date, [new InvoiceLine("Delivery", 1m, 1_000m, "4100", true)], Rules);
+        Assert.Equal(100m, note.TotAmount);
+        note.AssignName("SINV-2");
+        Assert.Contains(note.JournalLines(), l => l.AccountCode == Invoice.TurnoverTaxPayableAccount && l.Debit == 100m);
+
+        // Never together with VAT, never on a purchase.
+        Assert.Throws<DomainException>(() => Invoice.Create(InvoiceKind.Sales, Company, Party, "X", null, Date, Date,
+            [new InvoiceLine("Flour", 1m, 100m, "4100", false)], Rules, true, false, turnoverTax: tot));
+        Assert.Throws<DomainException>(() => Invoice.Create(InvoiceKind.Purchase, Company, Party, "X", null, Date, Date,
+            [new InvoiceLine("Flour", 1m, 100m, "6900", false)], Rules, false, false, "S-1", tot));
+    }
+
+    [Fact]
+    public void A_supplier_without_a_tin_is_withheld_on_at_30_percent_and_a_return_keeps_that_rate()
+    {
+        var purchase = Invoice.Create(InvoiceKind.Purchase, Company, Party, "Unregistered Supplier", null, Date, Date.AddDays(30),
+            [new InvoiceLine("Cleaning", 1m, 12_000m, "6900", true)], Rules, false, true, "HW-12");
+        Assert.Equal((30m, 3_600m, 8_400m), (purchase.WithholdingRatePercent, purchase.WithholdingAmount, purchase.PayableAmount));
+        purchase.AssignName("PINV-1");
+        purchase.Submit();
+
+        var note = Invoice.CreateReturn(purchase, Date, [new InvoiceLine("Cleaning", 1m, 2_000m, "6900", true)], Rules);
+        Assert.Equal((30m, 600m), (note.WithholdingRatePercent, note.WithholdingAmount));
+
+        // Below the threshold nothing is withheld, TIN or not; a sale is never at the no-TIN rate (we are the payee).
+        Assert.Equal(0m, Invoice.Create(InvoiceKind.Purchase, Company, Party, "Unregistered Supplier", null, Date, Date,
+            [new InvoiceLine("Cleaning", 1m, 2_000m, "6900", true)], Rules, false, true).WithholdingAmount);
+        Assert.Equal(3m, Invoice.Create(InvoiceKind.Sales, Company, Party, "Walk-in", null, Date, Date,
+            [new InvoiceLine("Flour", 1m, 20_000m, "4100", false)], Rules, false, true).WithholdingRatePercent);
+    }
+
+    [Fact]
+    public void Withholding_is_on_the_whole_net_total_with_the_services_threshold_when_any_line_is_a_service()
+    {
+        // Goods 8,000 and services 2,500: neither is over its own threshold, but the invoice (10,500) is over the services threshold of 3,000,
+        // so 3% is withheld on the whole 10,500.
+        var mixed = Make(InvoiceKind.Purchase, true, true,
+            new InvoiceLine("Paper", 1m, 8_000m, "6900", false), new InvoiceLine("Printing", 1m, 2_500m, "6900", true));
+        Assert.Equal(10_500m, mixed.WithholdingBase);
+        Assert.Equal(3m, mixed.WithholdingRatePercent);
+        Assert.Equal(315m, mixed.WithholdingAmount);
+        Assert.Equal(1_575m, mixed.VatAmount); // VAT stays line by line and is not part of the withholding base
+        Assert.Equal("Goods and services", mixed.SupplyType);
+
+        // Several goods lines under the threshold each but over it together: withheld on the total.
+        var goods = Make(InvoiceKind.Purchase, false, true,
+            new InvoiceLine("Paper", 1m, 6_000m, "6900", false), new InvoiceLine("Toner", 1m, 4_500m, "6900", false));
+        Assert.Equal(10_500m, goods.WithholdingBase);
+
+        // All goods at 9,000: under the goods threshold, nothing withheld.
+        Assert.Equal(0m, Make(InvoiceKind.Purchase, false, true, new InvoiceLine("Paper", 1m, 9_000m, "6900", false)).WithholdingAmount);
     }
 
     [Fact]

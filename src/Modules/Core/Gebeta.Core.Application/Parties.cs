@@ -5,15 +5,16 @@ using Gebeta.SharedKernel;
 
 namespace Gebeta.Core.Application.Parties;
 
+/// <param name="TransactionType">B2B, B2G, B2C or G2C; withholding applies to B2B and B2G only. None: B2B with a TIN, B2C without.</param>
 public sealed record CreatePartyCommand(Guid CompanyId, string Name, PartyType Type, string? Tin, string? VatRegistrationNumber, string? Phone,
-    decimal? CreditLimit = null) : ICommand<PartyDto>;
+    decimal? CreditLimit = null, TransactionType? TransactionType = null) : ICommand<PartyDto>;
 
 public sealed record ListPartiesQuery(Guid CompanyId) : IQuery<IReadOnlyList<PartyDto>>;
 
 public sealed record GetPartyQuery(Guid Id) : IQuery<PartyDto>;
 
 public sealed record UpdatePartyCommand(Guid Id, string Name, PartyType Type, string? Tin, string? VatRegistrationNumber, string? Phone,
-    decimal? CreditLimit = null) : ICommand<PartyDto>;
+    decimal? CreditLimit = null, TransactionType? TransactionType = null) : ICommand<PartyDto>;
 
 public sealed class PartyHandler(IPartyRepository parties, ICompanyAccess access, IPermissionChecker permissions, Companies.ICoreUnitOfWork unitOfWork, TimeProvider clock)
     : ICommandHandler<CreatePartyCommand, PartyDto>, IQueryHandler<ListPartiesQuery, IReadOnlyList<PartyDto>>, IPartyDirectory,
@@ -42,7 +43,7 @@ public sealed class PartyHandler(IPartyRepository parties, ICompanyAccess access
             return CreditControlOnly;
         }
 
-        var updated = party.Update(command.Name, command.Type, command.Tin, command.VatRegistrationNumber, command.Phone, command.CreditLimit);
+        var updated = party.Update(command.Name, command.Type, command.Tin, command.VatRegistrationNumber, command.Phone, command.CreditLimit, command.TransactionType);
         if (updated.IsFailure)
         {
             return updated.Error!;
@@ -70,7 +71,8 @@ public sealed class PartyHandler(IPartyRepository parties, ICompanyAccess access
             return CreditControlOnly;
         }
 
-        var created = Party.Create(command.CompanyId, command.Name, command.Type, command.Tin, command.VatRegistrationNumber, command.Phone, command.CreditLimit);
+        var created = Party.Create(command.CompanyId, command.Name, command.Type, command.Tin, command.VatRegistrationNumber, command.Phone, command.CreditLimit,
+            command.TransactionType);
         if (created.IsFailure)
         {
             return created.Error!;
@@ -96,10 +98,10 @@ public sealed class PartyHandler(IPartyRepository parties, ICompanyAccess access
     public async Task<PartyInfo?> GetAsync(Guid partyId, CancellationToken cancellationToken)
     {
         var p = await parties.GetAsync(partyId, cancellationToken).ConfigureAwait(false);
-        return p is null ? null : new PartyInfo(p.Id, p.CompanyId, p.Name, p.Type.ToString(), p.Tin?.Value, p.IsVatRegistered, p.CreditLimit);
+        return p is null ? null : new PartyInfo(p.Id, p.CompanyId, p.Name, p.Type.ToString(), p.Tin?.Value, p.IsVatRegistered, p.CreditLimit, p.IsSubjectToWithholding);
     }
 
-    private static PartyDto ToDto(Party p) => new(p.Id, p.CompanyId, p.Name, p.Type.ToString(), p.Tin?.Value, p.VatRegistrationNumber, p.Phone, p.CreditLimit);
+    private static PartyDto ToDto(Party p) => new(p.Id, p.CompanyId, p.Name, p.Type.ToString(), p.Tin?.Value, p.VatRegistrationNumber, p.Phone, p.CreditLimit, p.TransactionType.ToString());
 }
 
 public sealed record GetCustomerCreditQuery(Guid CustomerId, Guid CompanyId, decimal Amount, string? AgainstOrder) : IQuery<CreditCheck>;

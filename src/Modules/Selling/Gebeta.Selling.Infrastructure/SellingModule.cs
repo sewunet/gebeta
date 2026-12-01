@@ -2,6 +2,8 @@ using Gebeta.Application;
 using Gebeta.Selling.Application;
 using Gebeta.Selling.Contracts;
 using Gebeta.Selling.Domain.Orders;
+using Gebeta.Selling.Domain.Pricing;
+using Gebeta.Selling.Domain.Quotations;
 using Gebeta.Selling.Infrastructure.Persistence;
 using Gebeta.Selling.Presentation;
 using Gebeta.Messaging;
@@ -44,11 +46,32 @@ public sealed class SellingModule : IErpModule
         context.Capabilities
             .UseWithFallback<ISalesDeliveryLookup, NoDeliveries>()
             .UseWithFallback<ISalesBillingLookup, NoBilling>()
-            .UseWithFallback<ISalesVatRate, NoVat>();
+            .UseWithFallback<ISalesVatRate, NoVat>()
+            .UseWithFallback<ISalesStockLookup, NoStock>()
+            .Provide<ISalesReservations, SalesReservations>();
+        services.AddScoped<IStockAvailability, StockAvailability>();
+        services.AddScoped<SalesReservations>();
         services.AddScoped<IOrderFulfilment, OrderFulfilment>();
         services.AddScoped<IOrderVat, OrderVatRate>();
 
         services.AddScoped<SalesOrderHandler>();
+        services.AddScoped<IQueryHandler<SalesAnalysisQuery, SalesAnalysisDto>, SalesAnalysisHandler>();
+        services.AddScoped<IPriceListRepository, PriceListRepository>();
+        services.AddScoped<PricingHandler>();
+        services.AddScoped<ICommandHandler<CreatePriceListCommand, PriceListDto>>(sp => sp.GetRequiredService<PricingHandler>());
+        services.AddScoped<ICommandHandler<ChangePriceListCommand, PriceListDto>>(sp => sp.GetRequiredService<PricingHandler>());
+        services.AddScoped<ICommandHandler<SetPricesCommand, PriceListDto>>(sp => sp.GetRequiredService<PricingHandler>());
+        services.AddScoped<ICommandHandler<SetPriceListCustomersCommand, PriceListDto>>(sp => sp.GetRequiredService<PricingHandler>());
+        services.AddScoped<IQueryHandler<ListPriceListsQuery, IReadOnlyList<PriceListDto>>>(sp => sp.GetRequiredService<PricingHandler>());
+        services.AddScoped<IQueryHandler<ItemPricesQuery, IReadOnlyList<ItemPriceDto>>>(sp => sp.GetRequiredService<PricingHandler>());
+        services.AddScoped<ISalesQuotationRepository, SalesQuotationRepository>();
+        services.AddScoped<QuotationHandler>();
+        services.AddScoped<ICommandHandler<CreateQuotationCommand, SalesQuotationDto>>(sp => sp.GetRequiredService<QuotationHandler>());
+        services.AddScoped<ICommandHandler<QuotationActionCommand, SalesQuotationDto>>(sp => sp.GetRequiredService<QuotationHandler>());
+        services.AddScoped<ICommandHandler<MarkQuotationLostCommand, SalesQuotationDto>>(sp => sp.GetRequiredService<QuotationHandler>());
+        services.AddScoped<ICommandHandler<AcceptQuotationCommand, SalesQuotationDto>>(sp => sp.GetRequiredService<QuotationHandler>());
+        services.AddScoped<IQueryHandler<ListQuotationsQuery, IReadOnlyList<SalesQuotationDto>>>(sp => sp.GetRequiredService<QuotationHandler>());
+        services.AddScoped<IQueryHandler<GetQuotationQuery, SalesQuotationDto>>(sp => sp.GetRequiredService<QuotationHandler>());
         services.AddScoped<ICommandHandler<CreateSalesOrderCommand, SalesOrderDto>>(sp => sp.GetRequiredService<SalesOrderHandler>());
         services.AddScoped<ICommandHandler<SalesOrderActionCommand, SalesOrderDto>>(sp => sp.GetRequiredService<SalesOrderHandler>());
         services.AddScoped<IQueryHandler<GetSalesOrderQuery, SalesOrderDto>>(sp => sp.GetRequiredService<SalesOrderHandler>());

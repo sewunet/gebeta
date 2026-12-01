@@ -135,6 +135,9 @@ public static class AccountingEndpoints
         acc.MapGet("/invoices/{id:guid}/match", async (Guid id, IQueryHandler<GetInvoiceMatchQuery, InvoiceMatchDto> h, CancellationToken ct) =>
                 (await h.Handle(new GetInvoiceMatchQuery(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("GetInvoiceMatch").RequirePermission(InvoicingPermissions.InvoicesRead);
+        acc.MapPut("/invoices/{id:guid}/seller", async (Guid id, VoucherSellerInput body, ICommandHandler<SetVoucherSellerCommand, InvoiceDto> h, CancellationToken ct) =>
+                (await h.Handle(new SetVoucherSellerCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("SetVoucherSeller").RequirePermission(InvoicingPermissions.InvoicesCreate);
         acc.MapPut("/invoices/{id:guid}/supplier-invoice-number", async (Guid id, SupplierInvoiceNumberBody body, ICommandHandler<SetSupplierInvoiceNumberCommand, InvoiceDto> h,
                 CancellationToken ct) =>
                 (await h.Handle(new SetSupplierInvoiceNumberCommand(id, body.SupplierInvoiceNumber), ct).ConfigureAwait(false)).ToHttp())
@@ -181,6 +184,19 @@ public static class AccountingEndpoints
         acc.MapPost("/payments", async (CreatePaymentCommand command, ICommandHandler<CreatePaymentCommand, PaymentDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("CreatePayment").RequirePermission(InvoicingPermissions.PaymentsCreate);
+        // Customer advances: received with their VAT, set against the customer's invoices.
+        acc.MapGet("/advances", async (Guid companyId, Guid? customerId, string? orderReference, IQueryHandler<ListAdvancesQuery, IReadOnlyList<CustomerAdvanceDto>> h, CancellationToken ct) =>
+                (await h.Handle(new ListAdvancesQuery(companyId, customerId, orderReference), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListCustomerAdvances").RequirePermission(InvoicingPermissions.InvoicesRead);
+        acc.MapPost("/advances", async (ReceiveAdvanceCommand command, ICommandHandler<ReceiveAdvanceCommand, CustomerAdvanceDto> h, CancellationToken ct) =>
+                (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ReceiveCustomerAdvance").RequirePermission(InvoicingPermissions.PaymentsCreate);
+        acc.MapPost("/advances/{id:guid}/apply", async (Guid id, ApplyAdvanceBody b, ICommandHandler<ApplyAdvanceCommand, CustomerAdvanceDto> h, CancellationToken ct) =>
+                (await h.Handle(new ApplyAdvanceCommand(id, b.InvoiceId, b.Amount, b.PostingDate), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ApplyCustomerAdvance").RequirePermission(InvoicingPermissions.PaymentsCreate);
+        acc.MapPost("/advances/{id:guid}/cancel", async (Guid id, ICommandHandler<CancelAdvanceCommand, CustomerAdvanceDto> h, CancellationToken ct) =>
+                (await h.Handle(new CancelAdvanceCommand(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("CancelCustomerAdvance").RequirePermission(InvoicingPermissions.PaymentsCreate);
         // Suggested supplier payments: what falls due by a date, grouped by supplier; paying the ticked invoices makes one payment per supplier.
         acc.MapGet("/payment-proposal", async (Guid companyId, DateOnly dueBy, IQueryHandler<PaymentProposalQuery, PaymentProposalDto> h, CancellationToken ct) =>
                 (await h.Handle(new PaymentProposalQuery(companyId, dueBy), ct).ConfigureAwait(false)).ToHttp())
@@ -217,6 +233,18 @@ public static class AccountingEndpoints
                     : result.ToHttp();
             })
             .WithName("WithholdingReport").RequirePermission(AccountingPermissions.ReportsRead);
+        acc.MapGet("/reports/turnover-tax", async (Guid companyId, DateOnly from, DateOnly to, string? format, IQueryHandler<TurnoverTaxReportQuery, TurnoverTaxReportDto> h,
+                CancellationToken ct) =>
+            {
+                var result = await h.Handle(new TurnoverTaxReportQuery(companyId, from, to), ct).ConfigureAwait(false);
+                return result.IsSuccess && CsvFile.Requested(format)
+                    ? CsvFile.Create($"turnover-tax-{from:yyyy-MM-dd}-{to:yyyy-MM-dd}.csv",
+                        ["Invoice No", "Date", "Buyer Name", "Buyer TIN", "Goods", "Goods Rate %", "Services", "Services Rate %", "TOT"],
+                        result.Value.Rows.Select(r => new object?[] { r.Number, r.Date, r.PartyName, r.PartyTin, r.Goods, r.GoodsRatePercent, r.Services, r.ServicesRatePercent, r.Tot })
+                            .Append(["Total", null, null, null, result.Value.Goods, null, result.Value.Services, null, result.Value.TotalTot]))
+                    : result.ToHttp();
+            })
+            .WithName("TurnoverTaxReport").RequirePermission(AccountingPermissions.ReportsRead);
 
         acc.MapGet("/periods", async (Guid companyId, IQueryHandler<ListPeriodClosingsQuery, PeriodClosingsDto> h, CancellationToken ct) =>
                 (await h.Handle(new ListPeriodClosingsQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
@@ -291,9 +319,13 @@ public static class AccountingEndpoints
         acc.MapPost("/bank-accounts/{id:guid}/match", async (Guid id, MatchBody body, ICommandHandler<MatchStatementLineCommand, ReconciliationDto> h, CancellationToken ct) =>
                 (await h.Handle(new MatchStatementLineCommand(id, body.StatementLineId, body.GlEntryIds), ct).ConfigureAwait(false)).ToHttp())
             .WithName("MatchStatementLine").RequirePermission(BankingPermissions.Manage);
-        acc.MapPost("/bank-accounts/{id:guid}/unmatch/{lineId:guid}", async (Guid id, Guid lineId, ICommandHandler<UnmatchStatementLineCommand, int> h, CancellationToken ct) =>
-                (await h.Handle(new UnmatchStatementLineCommand(id, lineId), ct).ConfigureAwait(false)).ToHttp())
+        acc.MapPost("/bank-accounts/{id:guid}/unmatch/{lineId:guid}", async (Guid id, Guid lineId, UnmatchBody? body, ICommandHandler<UnmatchStatementLineCommand, int> h,
+                CancellationToken ct) =>
+                (await h.Handle(new UnmatchStatementLineCommand(id, lineId, body?.Reason), ct).ConfigureAwait(false)).ToHttp())
             .WithName("UnmatchStatementLine").RequirePermission(BankingPermissions.Manage);
+        acc.MapGet("/bank-accounts/{id:guid}/unmatch-log", async (Guid id, IQueryHandler<BankUnmatchLogQuery, IReadOnlyList<BankUnmatchLogDto>> h, CancellationToken ct) =>
+                (await h.Handle(new BankUnmatchLogQuery(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("BankUnmatchLog").RequirePermission(BankingPermissions.Read);
         acc.MapPost("/bank-accounts/{id:guid}/lines/{lineId:guid}/post", async (Guid id, Guid lineId, PostLineBody body,
                 ICommandHandler<PostStatementLineCommand, JournalEntryDto> h, CancellationToken ct) =>
                 (await h.Handle(new PostStatementLineCommand(id, lineId, body.AccountCode, body.Remark), ct).ConfigureAwait(false)).ToHttp())
@@ -343,3 +375,7 @@ public sealed record PayVatBody(DateOnly PostingDate, string? BankAccountCode, s
 public sealed record ReasonBody(string? Reason);
 
 public sealed record BudgetLinesBody(IReadOnlyList<BudgetLineInput>? Lines);
+
+public sealed record UnmatchBody(string? Reason);
+
+public sealed record ApplyAdvanceBody(Guid InvoiceId, decimal? Amount, DateOnly? PostingDate);

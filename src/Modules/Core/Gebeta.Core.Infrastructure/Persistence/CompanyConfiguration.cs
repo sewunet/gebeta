@@ -35,5 +35,6 @@ internal sealed class CompanyConfiguration : IEntityTypeConfiguration<Company>
 
         builder.Ignore(c => c.DomainEvents);
         builder.Ignore(c => c.IsVatRegistered);
+        builder.Property(c => c.TurnoverTax).HasConversion<string>().HasMaxLength(30);
     }
 }

@@ -28,10 +28,12 @@ public sealed record InvoiceLineDto(string Description, decimal Quantity, decima
 public sealed record InvoiceDto(Guid Id, string? Number, string Kind, Guid CompanyId, Guid PartyId, string PartyName, string? PartyTin, string? SupplierInvoiceNumber,
     DateOnly PostingDate, DateOnly DueDate, string Status, IReadOnlyList<InvoiceLineDto> Lines, decimal NetTotal, decimal VatAmount, decimal GrandTotal,
     decimal WithholdingAmount, decimal PayableAmount, decimal Outstanding, bool IsReturn = false, string? ReturnAgainstNumber = null, bool IsOpening = false,
-    string? WithholdingReceiptNumber = null, string? OrderReference = null);
+    string? WithholdingReceiptNumber = null, string? OrderReference = null, bool NeedsPurchaseVoucher = false, string? PurchaseVoucherNumber = null,
+    string? SellerName = null, string? SellerIdNumber = null, string? SellerAddress = null, string? SellerPhone = null, decimal TotAmount = 0m);
 
 public sealed record PaymentDto(Guid Id, string? Number, string Kind, Guid PartyId, string PartyName, Guid InvoiceId, string? InvoiceNumber, decimal Amount,
-    string BankAccountCode, DateOnly PostingDate, string? Reference, string Status = "Submitted", IReadOnlyList<PaymentAllocationDto>? Allocations = null);
+    string BankAccountCode, DateOnly PostingDate, string? Reference, string Status = "Submitted", IReadOnlyList<PaymentAllocationDto>? Allocations = null,
+    Guid? EmployeeAdvanceId = null);
 
 public sealed record PaymentAllocationDto(Guid InvoiceId, string? InvoiceNumber, decimal Amount);
 
@@ -70,6 +72,12 @@ public sealed record WithholdingRow(string? Number, DateOnly Date, string PartyN
     string? ReceiptNumber = null, string? SupplyType = null, decimal RatePercent = 0m);
 
 /// <summary>Withholding tax deducted from suppliers in a period (to declare and pay) and withheld by customers (to claim).</summary>
+/// <summary>One sale in the turnover tax declaration: the goods and services taxed and their rates, and the TOT (credit notes negative).</summary>
+public sealed record TurnoverTaxRow(string? Number, DateOnly Date, string PartyName, string? PartyTin, decimal Goods, decimal GoodsRatePercent, decimal Services,
+    decimal ServicesRatePercent, decimal Tot);
+
+public sealed record TurnoverTaxReportDto(DateOnly From, DateOnly To, decimal Goods, decimal Services, decimal TotalTot, IReadOnlyList<TurnoverTaxRow> Rows);
+
 public sealed record WithholdingReportDto(DateOnly From, DateOnly To, decimal TotalWithheldFromSuppliers, decimal TotalWithheldByCustomers,
     IReadOnlyList<WithholdingRow> FromSuppliers, IReadOnlyList<WithholdingRow> ByCustomers);
 
@@ -99,3 +107,11 @@ public sealed record PartyStatementLine(DateOnly Date, string Type, string? Numb
 /// <summary>A statement of account for one party and a date range, with the ageing of what is open at the end (docs/requirements/competitive-features.md #4).</summary>
 public sealed record PartyStatementDto(Guid CompanyId, Guid PartyId, string PartyName, string? PartyTin, string Kind, DateOnly From, DateOnly To, decimal Opening,
     IReadOnlyList<PartyStatementLine> Lines, decimal TotalDebit, decimal TotalCredit, decimal Closing, AgeingRow Ageing);
+
+public sealed record AdvanceApplicationDto(Guid InvoiceId, string? InvoiceNumber, DateOnly Date, decimal Amount, decimal VatAmount);
+
+/// <param name="VatAmount">The VAT in the advance (due when it was received); <paramref name="Remaining"/> what is still to set against invoices.</param>
+public sealed record CustomerAdvanceDto(Guid Id, string? Number, Guid CompanyId, Guid CustomerId, string CustomerName, DateOnly PostingDate, decimal Amount, decimal VatPercent,
+    decimal VatAmount, decimal Applied, decimal Remaining, string BankAccountCode, string? Reference, string? OrderReference, string Status,
+    IReadOnlyList<AdvanceApplicationDto> Applications);
+

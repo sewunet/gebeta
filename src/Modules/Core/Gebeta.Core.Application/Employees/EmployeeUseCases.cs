@@ -176,3 +176,28 @@ internal static class EmployeeMapping
     public static EmployeeDto ToDto(Employee e) => new(e.Id, e.CompanyId, e.Number, e.FirstName, e.FatherName, e.GrandfatherName, e.FullName,
         e.Gender.ToString(), e.DateOfJoining, e.DateOfLeaving, e.Status.ToString(), e.Tin?.Value);
 }
+
+/// <summary>Records the leaving date another module asks for (<see cref="EmployeeLeavingRequested"/>).</summary>
+public sealed class EmployeeLeavingRequestedConsumer(IEmployeeRepository employees, Companies.ICoreUnitOfWork unitOfWork, TimeProvider clock)
+    : IIntegrationEventConsumer<EmployeeLeavingRequested>
+{
+    public async Task HandleAsync(EmployeeLeavingRequested request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var employee = await employees.GetAsync(request.EmployeeId, cancellationToken).ConfigureAwait(false);
+        if (employee is null || employee.Status == EmployeeStatus.Left)
+        {
+            return;
+        }
+
+        var left = employee.Leave(request.DateOfLeaving);
+        if (left.IsFailure)
+        {
+            throw new DomainException("core.employee_leaving", $"{request.SourceNumber}: {left.Error!.Message}");
+        }
+
+        employee.ModifiedAt = clock.GetUtcNow();
+        employee.ModifiedBy = "hr";
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+}

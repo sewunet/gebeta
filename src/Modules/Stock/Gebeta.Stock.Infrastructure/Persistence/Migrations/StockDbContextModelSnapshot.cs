@@ -347,6 +347,10 @@ namespace Gebeta.Stock.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("doc_status");
 
+                    b.Property<bool>("IsReturn")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_return");
+
                     b.Property<Guid?>("MaterialRequestId")
                         .HasColumnType("uuid")
                         .HasColumnName("material_request_id");
@@ -394,6 +398,14 @@ namespace Gebeta.Stock.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(300)")
                         .HasColumnName("remark");
 
+                    b.Property<Guid?>("TransferReceiptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("transfer_receipt_id");
+
+                    b.Property<bool>("ViaTransit")
+                        .HasColumnType("boolean")
+                        .HasColumnName("via_transit");
+
                     b.Property<string>("_lines")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -410,12 +422,20 @@ namespace Gebeta.Stock.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_stock_entry_party_id")
                         .HasFilter("party_id IS NOT NULL");
 
+                    b.HasIndex("TransferReceiptId")
+                        .HasDatabaseName("ix_stock_entry_transfer_receipt_id")
+                        .HasFilter("transfer_receipt_id IS NOT NULL");
+
                     b.HasIndex("CompanyId", "Name")
                         .IsUnique()
                         .HasDatabaseName("ix_stock_entry_company_id_name");
 
                     b.HasIndex("CompanyId", "PostingDate")
                         .HasDatabaseName("ix_stock_entry_company_id_posting_date");
+
+                    b.HasIndex("CompanyId", "ViaTransit")
+                        .HasDatabaseName("ix_stock_entry_company_id_via_transit")
+                        .HasFilter("via_transit");
 
                     b.ToTable("stock_entry", "stock");
                 });
@@ -588,6 +608,113 @@ namespace Gebeta.Stock.Infrastructure.Persistence.Migrations
                     b.ToTable("stock_ledger_entry", "stock");
                 });
 
+            modelBuilder.Entity("Gebeta.Stock.Domain.Ledger.TransferReceipt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AmendedFromId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("amended_from_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("DispatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("dispatch_id");
+
+                    b.Property<string>("DispatchNumber")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("dispatch_number");
+
+                    b.Property<string>("DocStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("doc_status");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("modified_by");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("name");
+
+                    b.Property<DateOnly>("PostingDate")
+                        .HasColumnType("date")
+                        .HasColumnName("posting_date");
+
+                    b.Property<Guid?>("RejectsWarehouseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rejects_warehouse_id");
+
+                    b.Property<string>("Remark")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("remark");
+
+                    b.Property<Guid?>("TransferEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("transfer_entry_id");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("WriteOffAccountCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("write_off_account_code");
+
+                    b.Property<Guid?>("WriteOffEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("write_off_entry_id");
+
+                    b.Property<string>("_lines")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("lines");
+
+                    b.HasKey("Id")
+                        .HasName("pk_transfer_receipt");
+
+                    b.HasIndex("DispatchId")
+                        .HasDatabaseName("ix_transfer_receipt_dispatch_id");
+
+                    b.HasIndex("CompanyId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_transfer_receipt_company_id_name");
+
+                    b.HasIndex("CompanyId", "PostingDate")
+                        .HasDatabaseName("ix_transfer_receipt_company_id_posting_date");
+
+                    b.ToTable("transfer_receipt", "stock");
+                });
+
             modelBuilder.Entity("Gebeta.Stock.Domain.Ledger.Warehouse", b =>
                 {
                     b.Property<Guid>("Id")
@@ -612,6 +739,10 @@ namespace Gebeta.Stock.Infrastructure.Persistence.Migrations
                         .HasMaxLength(140)
                         .HasColumnType("character varying(140)")
                         .HasColumnName("created_by");
+
+                    b.Property<bool>("IsTransit")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_transit");
 
                     b.Property<DateTimeOffset?>("ModifiedAt")
                         .HasColumnType("timestamp with time zone")
@@ -765,6 +896,104 @@ namespace Gebeta.Stock.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_material_request_company_id_posting_date");
 
                     b.ToTable("material_request", "stock");
+                });
+
+            modelBuilder.Entity("Gebeta.Stock.Domain.Requests.SupplyPlan", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AmendedFromId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("amended_from_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Department")
+                        .IsRequired()
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("department");
+
+                    b.Property<string>("DepartmentKey")
+                        .IsRequired()
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("department_key");
+
+                    b.Property<string>("DocStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("doc_status");
+
+                    b.Property<string>("FiscalYear")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("fiscal_year");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("modified_by");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("name");
+
+                    b.Property<DateOnly>("PostingDate")
+                        .HasColumnType("date")
+                        .HasColumnName("posting_date");
+
+                    b.Property<string>("Remark")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("remark");
+
+                    b.Property<DateOnly>("YearEnd")
+                        .HasColumnType("date")
+                        .HasColumnName("year_end");
+
+                    b.Property<DateOnly>("YearStart")
+                        .HasColumnType("date")
+                        .HasColumnName("year_start");
+
+                    b.Property<string>("_lines")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("lines");
+
+                    b.HasKey("Id")
+                        .HasName("pk_supply_plan");
+
+                    b.HasIndex("CompanyId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_supply_plan_company_id_name");
+
+                    b.HasIndex("CompanyId", "DepartmentKey", "YearStart")
+                        .IsUnique()
+                        .HasDatabaseName("ix_supply_plan_company_id_department_key_year_start")
+                        .HasFilter("doc_status <> 'Cancelled'");
+
+                    b.ToTable("supply_plan", "stock");
                 });
 #pragma warning restore 612, 618
         }

@@ -5,13 +5,13 @@ import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { formatMoney } from "../../lib/ethiopian";
-import { useItems } from "../../lib/queries";
-import { can, type BomDto, type WorkstationDto } from "../../lib/types";
+import { useCostCenters, useItems } from "../../lib/queries";
+import { can, type AccountDto, type BomDto, type WorkstationDto } from "../../lib/types";
 import { Dialog, DynamicPage, Fields, ListReport, MessageStrip, ObjectPage, ObjectStatus } from "../../ui/fiori";
 import { historySection } from "../../app/history";
 
 const KINDS = ["Electricity", "Labour", "Depreciation", "Maintenance", "Fuel", "Other"] as const;
-type ComponentRow = { name: string; kind: string; quantityPerHour: string; rate: string; unit: string };
+type ComponentRow = { name: string; kind: string; quantityPerHour: string; rate: string; unit: string; accountCode: string; costCenterId: string };
 
 function useWorkstations() {
   const { company } = useSession();
@@ -26,6 +26,9 @@ export function Workstations() {
   const list = useWorkstations();
   const [editing, setEditing] = useState<WorkstationDto | "new" | null>(null);
   const [rows, setRows] = useState<ComponentRow[]>([]);
+  const costCenters = useCostCenters();
+  const accounts = useQuery({ queryKey: ["accounts", company?.id], queryFn: () => api<AccountDto[]>(`/api/accounting/accounts?companyId=${company!.id}`),
+    enabled: !!company && !!editing && can(me, "accounting.accounts.read") });
   const save = useMutation({
     mutationFn: (body: object) => (editing && editing !== "new"
       ? put<WorkstationDto>(`/api/manufacturing/workstations/${editing.id}`, body)
@@ -36,8 +39,9 @@ export function Workstations() {
   const open = (w: WorkstationDto | "new") => {
     setEditing(w);
     setRows(w === "new"
-      ? [{ name: t("mfg.electricity"), kind: "Electricity", quantityPerHour: "", rate: "", unit: "kWh" }]
-      : w.components.map((c) => ({ name: c.name, kind: c.kind, quantityPerHour: String(c.quantityPerHour), rate: String(c.rate), unit: c.unit ?? "" })));
+      ? [{ name: t("mfg.electricity"), kind: "Electricity", quantityPerHour: "", rate: "", unit: "kWh", accountCode: "", costCenterId: "" }]
+      : w.components.map((c) => ({ name: c.name, kind: c.kind, quantityPerHour: String(c.quantityPerHour), rate: String(c.rate), unit: c.unit ?? "",
+        accountCode: c.accountCode ?? "", costCenterId: c.costCenterId ?? "" })));
   };
   const setRow = (i: number, patch: Partial<ComponentRow>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const hourly = rows.reduce((a, r) => a + Math.round(Number(r.quantityPerHour || 0) * Number(r.rate || 0) * 100) / 100, 0);
@@ -46,7 +50,8 @@ export function Workstations() {
     const f = new FormData(e.currentTarget);
     save.mutate({
       companyId: company.id, code: f.get("code"), name: f.get("name"), machines: Number(f.get("machines")), isActive: f.get("isActive") === "on",
-      components: rows.filter((r) => r.name).map((r) => ({ name: r.name, kind: r.kind, quantityPerHour: Number(r.quantityPerHour || 0), rate: Number(r.rate || 0), unit: r.unit || null })),
+      components: rows.filter((r) => r.name).map((r) => ({ name: r.name, kind: r.kind, quantityPerHour: Number(r.quantityPerHour || 0), rate: Number(r.rate || 0), unit: r.unit || null,
+        accountCode: r.accountCode.trim() || null, costCenterId: r.costCenterId || null })),
     });
   };
   const current = editing && editing !== "new" ? editing : null;
@@ -82,7 +87,7 @@ export function Workstations() {
           {!current && <input type="hidden" name="isActive" value="on" />}
           <h3>{t("mfg.components")}</h3>
           <table className="table edit-table">
-            <thead><tr><th>{t("fields.name")}</th><th>{t("fields.type")}</th><th className="num">{t("mfg.perHour")}</th><th>{t("mfg.unit")}</th><th className="num">{t("inv.rate")}</th><th /></tr></thead>
+            <thead><tr><th>{t("fields.name")}</th><th>{t("fields.type")}</th><th className="num">{t("mfg.perHour")}</th><th>{t("mfg.unit")}</th><th className="num">{t("inv.rate")}</th><th>{t("mfg.creditedTo")}</th><th>{t("mfg.costCentre")}</th><th /></tr></thead>
             <tbody>{rows.map((r, i) => (
               <tr key={i}>
                 <td><input value={r.name} onChange={(e) => setRow(i, { name: e.target.value })} aria-label={t("fields.name")} /></td>
@@ -90,12 +95,17 @@ export function Workstations() {
                 <td><input className="num" type="number" min={0} step="any" value={r.quantityPerHour} onChange={(e) => setRow(i, { quantityPerHour: e.target.value })} aria-label={t("mfg.perHour")} /></td>
                 <td><input value={r.unit} onChange={(e) => setRow(i, { unit: e.target.value })} aria-label={t("mfg.unit")} /></td>
                 <td><input className="num" type="number" min={0} step="any" value={r.rate} onChange={(e) => setRow(i, { rate: e.target.value })} aria-label={t("inv.rate")} /></td>
+                <td><input list="ws-accounts" className="mono" size={6} maxLength={20} value={r.accountCode} placeholder="5200" onChange={(e) => setRow(i, { accountCode: e.target.value })} aria-label={t("mfg.creditedTo")} /></td>
+                <td><select value={r.costCenterId} onChange={(e) => setRow(i, { costCenterId: e.target.value })} aria-label={t("mfg.costCentre")}><option value="">—</option>
+                  {costCenters.data?.filter((c) => c.isActive || c.id === r.costCenterId).map((c) => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</select></td>
                 <td><button type="button" className="secondary" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}>{t("ui.remove")}</button></td>
               </tr>
             ))}</tbody>
-            <tfoot><tr><td colSpan={4}><button type="button" className="secondary" onClick={() => setRows((rs) => [...rs, { name: "", kind: "Other", quantityPerHour: "1", rate: "", unit: "" }])}>{t("ui.add")}</button></td>
-              <td className="num strong">{formatMoney(hourly)}</td><td /></tr></tfoot>
+            <tfoot><tr><td colSpan={4}><button type="button" className="secondary" onClick={() => setRows((rs) => [...rs, { name: "", kind: "Other", quantityPerHour: "1", rate: "", unit: "", accountCode: "", costCenterId: "" }])}>{t("ui.add")}</button></td>
+              <td className="num strong">{formatMoney(hourly)}</td><td colSpan={3} /></tr></tfoot>
           </table>
+          <datalist id="ws-accounts">{accounts.data?.filter((a) => !a.isGroup && a.rootType === "Expense").map((a) => <option key={a.id} value={a.code}>{a.name}</option>)}</datalist>
+          <p className="muted small">{t("mfg.creditedToHint")}</p>
           {save.isError && <MessageStrip tone="negative">{save.error.message}</MessageStrip>}
         </form>
       </Dialog>

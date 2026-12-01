@@ -6,12 +6,27 @@ namespace Gebeta.Accounting.Domain.Invoicing;
 /// <summary>
 /// Ethiopian VAT and withholding rules as data (docs/ethiopia.md). Defaults: VAT 15% (VAT Proclamation
 /// 1341/2024); withholding 3% on goods above ETB 10,000 and services above ETB 3,000 per transaction
-/// (previously 2% under Proclamation 979/2016, Art. 53). VERIFY the thresholds and the date the 3% rate took effect.
+/// (previously 2% under Proclamation 979/2016, Art. 53), tested on the invoice's whole net total (the services threshold when any line is a service),
+/// and only in B2B and B2G dealings. A supplier who gives no TIN is withheld on at 30% instead (Proclamation 979/2016, Art. 92(4)).
+/// VERIFY the thresholds and the date the 3% rate took effect.
 /// </summary>
-public sealed record TaxRules(decimal VatRatePercent, decimal WithholdingRatePercent, decimal WithholdingGoodsThreshold, decimal WithholdingServicesThreshold)
+/// <param name="TotGoodsRatePercent">Turnover tax (Proclamation 308/2002, as amended) for a seller not registered for VAT: goods 2%.</param>
+/// <param name="TotServicesRatePercent">Services 10%.</param>
+/// <param name="TotLowerServicesRatePercent">Contractors, grain mills, tractors and combine harvesters: 2%. VERIFY the TOT rates in force.</param>
+public sealed record TaxRules(decimal VatRatePercent, decimal WithholdingRatePercent, decimal WithholdingGoodsThreshold, decimal WithholdingServicesThreshold,
+    decimal WithholdingNoTinRatePercent = 30m, decimal TotGoodsRatePercent = 2m, decimal TotServicesRatePercent = 10m, decimal TotLowerServicesRatePercent = 2m)
 {
-    public static TaxRules EthiopianDefault { get; } = new(15m, 3m, 10_000m, 3_000m);
+    public static TaxRules EthiopianDefault { get; } = new(15m, 3m, 10_000m, 3_000m, 30m, 2m, 10m, 2m);
 }
+
+/// <summary>The turnover tax a seller not registered for VAT charges: a rate for goods and one for services.</summary>
+public sealed record TurnoverTaxRates(decimal GoodsPercent, decimal ServicesPercent);
+
+/// <summary>
+/// The person a purchase voucher names: who actually sold the goods or services (a farmer, a casual labourer, a small trader without a TIN), when the
+/// party is a general one such as "Local farmers" or the person themselves.
+/// </summary>
+public sealed record VoucherSeller(string Name, string? IdNumber, string? Address, string? Phone);
 
 public enum InvoiceKind
 {
@@ -37,6 +52,7 @@ public sealed class Invoice : DocumentBase
     public const string WithholdingReceivableAccount = "1260";
     public const string PayableAccount = "2100";
     public const string OutputVatAccount = "2300";
+    public const string TurnoverTaxPayableAccount = "2310";
     public const string WithholdingPayableAccount = "2400";
 
     private List<InvoiceLine> _lines = [];
@@ -132,6 +148,12 @@ public sealed class Invoice : DocumentBase
     public IReadOnlyList<InvoiceLine> Lines => _lines;
     public decimal NetTotal { get; private set; }
     public decimal VatAmount { get; private set; }
+
+    /// <summary>Turnover tax charged on a sale by a company not registered for VAT (never together with VAT), and the rates used.</summary>
+    public decimal TotAmount { get; private set; }
+
+    public decimal TotGoodsRatePercent { get; private set; }
+    public decimal TotServicesRatePercent { get; private set; }
     public decimal WithholdingAmount { get; private set; }
 
     /// <summary>The amount withholding was taken on (goods and/or services above their thresholds) and the rate used, as on the receipt.</summary>
@@ -142,6 +164,61 @@ public sealed class Invoice : DocumentBase
     /// <summary>The numbered withholding receipt given to the supplier (purchases with withholding, assigned on submit).</summary>
     public string? WithholdingReceiptNumber { get; private set; }
 
+    /// <summary>
+    /// The seller on the purchase voucher (see <see cref="NeedsPurchaseVoucher"/>): name, and their ID card number or address so the purchase can be
+    /// traced, and a phone.
+    /// </summary>
+    public string? SellerName { get; private set; }
+
+    public string? SellerIdNumber { get; private set; }
+    public string? SellerAddress { get; private set; }
+    public string? SellerPhone { get; private set; }
+
+    /// <summary>The purchase voucher number (<c>PV-</c>), assigned on submit to a purchase that needs one.</summary>
+    public string? PurchaseVoucherNumber { get; private set; }
+
+    /// <summary>
+    /// A purchase from a supplier without a TIN who gives no invoice (no supplier invoice number): the company makes out a purchase voucher, signed by
+    /// the seller, as its evidence of the purchase.
+    /// </summary>
+    public bool NeedsPurchaseVoucher => Kind == InvoiceKind.Purchase && !IsReturn && !IsOpening && string.IsNullOrWhiteSpace(PartyTin) && SupplierInvoiceNumber is null;
+
+    /// <summary>Names the seller for the purchase voucher (a draft only); none means the party.</summary>
+    public void SetSeller(VoucherSeller? seller)
+    {
+        if (DocStatus != DocStatus.Draft || Kind != InvoiceKind.Purchase || IsReturn)
+        {
+            throw new DomainException("accounting.voucher_seller", "The seller is set on a draft purchase invoice.");
+        }
+
+        static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        SellerName = Clean(seller?.Name);
+        SellerIdNumber = Clean(seller?.IdNumber);
+        SellerAddress = Clean(seller?.Address);
+        SellerPhone = Clean(seller?.Phone);
+    }
+
+    /// <summary>Gives the submitted purchase its purchase voucher number.</summary>
+    public void AssignPurchaseVoucher(string number)
+    {
+        if (DocStatus != DocStatus.Submitted || !NeedsPurchaseVoucher || PurchaseVoucherNumber is not null)
+        {
+            throw new DomainException("accounting.purchase_voucher", "Only a submitted purchase from a supplier without a TIN or invoice gets one purchase voucher.");
+        }
+
+        PurchaseVoucherNumber = number;
+    }
+
+    protected override void ValidateForSubmit()
+    {
+        if (NeedsPurchaseVoucher && (SellerIdNumber is null && SellerAddress is null))
+        {
+            throw new DomainException("accounting.voucher_seller_required",
+                $"{PartyName} has no TIN and there is no supplier invoice number, so a purchase voucher is made out: give the seller's ID number or address "
+                + "(and their name, when the party is a general one), or enter the supplier's invoice number.");
+        }
+    }
+
     /// <summary>What was supplied, as the withholding declaration asks: goods, services, or both.</summary>
     public string SupplyType => (_lines.Any(l => !l.IsService), _lines.Any(l => l.IsService)) switch
     {
@@ -151,7 +228,7 @@ public sealed class Invoice : DocumentBase
     };
 
     /// <summary>Net plus VAT: the invoice total.</summary>
-    public decimal GrandTotal => NetTotal + VatAmount;
+    public decimal GrandTotal => NetTotal + VatAmount + TotAmount;
 
     /// <summary>What the buyer actually pays: the total less withholding.</summary>
     public decimal PayableAmount => GrandTotal - WithholdingAmount;
@@ -161,9 +238,10 @@ public sealed class Invoice : DocumentBase
     /// <param name="vatCharged">Sales: our company is VAT-registered. Purchases: the supplier is.</param>
     /// <param name="withholdingApplies">Purchases: we are a withholding agent. Sales: the customer withholds from us.</param>
     public static Invoice Create(InvoiceKind kind, Guid companyId, Guid partyId, string partyName, string? partyTin, DateOnly postingDate, DateOnly dueDate,
-        IReadOnlyList<InvoiceLine> lines, TaxRules rules, bool vatCharged, bool withholdingApplies, string? supplierInvoiceNumber = null) =>
+        IReadOnlyList<InvoiceLine> lines, TaxRules rules, bool vatCharged, bool withholdingApplies, string? supplierInvoiceNumber = null,
+        TurnoverTaxRates? turnoverTax = null) =>
         Build(kind, companyId, partyId, partyName, partyTin, postingDate, dueDate, lines, rules, vatCharged, withholdingApplies ? Withholding.AboveThresholds : Withholding.None,
-            supplierInvoiceNumber);
+            supplierInvoiceNumber, turnoverTax: turnoverTax);
 
     /// <summary>
     /// A credit note (sales) or debit note (purchase) for some or all of a submitted invoice. VAT follows the original;
@@ -184,7 +262,8 @@ public sealed class Invoice : DocumentBase
         }
 
         var note = Build(original.Kind, original.CompanyId, original.PartyId, original.PartyName, original.PartyTin, postingDate, postingDate, lines, rules,
-            original.VatAmount > 0m, original.WithholdingAmount > 0m ? Withholding.FlatRate : Withholding.None, original.SupplierInvoiceNumber);
+            original.VatAmount > 0m, original.WithholdingAmount > 0m ? Withholding.FlatRate : Withholding.None, original.SupplierInvoiceNumber, original.WithholdingRatePercent,
+            original.TotAmount > 0m ? new TurnoverTaxRates(original.TotGoodsRatePercent, original.TotServicesRatePercent) : null);
         if (note.PayableAmount > original.Outstanding)
         {
             throw new DomainException("accounting.return_exceeds", $"The return ({note.PayableAmount}) is more than is still owed on {original.Name} ({original.Outstanding}).");
@@ -223,7 +302,8 @@ public sealed class Invoice : DocumentBase
     }
 
     private static Invoice Build(InvoiceKind kind, Guid companyId, Guid partyId, string partyName, string? partyTin, DateOnly postingDate, DateOnly dueDate,
-        IReadOnlyList<InvoiceLine> lines, TaxRules rules, bool vatCharged, Withholding withholdingMode, string? supplierInvoiceNumber)
+        IReadOnlyList<InvoiceLine> lines, TaxRules rules, bool vatCharged, Withholding withholdingMode, string? supplierInvoiceNumber,
+        decimal? flatRatePercent = null, TurnoverTaxRates? turnoverTax = null)
     {
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(rules);
@@ -240,6 +320,16 @@ public sealed class Invoice : DocumentBase
         var net = lines.Sum(l => l.Amount);
         var vat = vatCharged ? Rounding.ToCurrency(lines.Where(l => l.VatApplicable).Sum(l => l.Amount) * rules.VatRatePercent / 100m) : 0m;
 
+        // Turnover tax, line by line like VAT (exempt lines carry neither), and never on top of VAT.
+        if (turnoverTax is not null && (vatCharged || kind != InvoiceKind.Sales))
+        {
+            throw new DomainException("accounting.turnover_tax", "Turnover tax is charged only on sales by a company not registered for VAT.");
+        }
+
+        var tot = turnoverTax is { } t
+            ? Rounding.ToCurrency(lines.Where(l => l.VatApplicable).Sum(l => l.Amount * (l.IsService ? t.ServicesPercent : t.GoodsPercent)) / 100m)
+            : 0m;
+
         var withholdingBase = 0m;
         if (withholdingMode == Withholding.FlatRate)
         {
@@ -247,19 +337,25 @@ public sealed class Invoice : DocumentBase
         }
         else if (withholdingMode == Withholding.AboveThresholds)
         {
-            var goods = lines.Where(l => !l.IsService).Sum(l => l.Amount);
-            var services = lines.Where(l => l.IsService).Sum(l => l.Amount);
-            withholdingBase = (goods > rules.WithholdingGoodsThreshold ? goods : 0m) + (services > rules.WithholdingServicesThreshold ? services : 0m);
+            // VAT is worked out line by line (only VAT-able lines); withholding on the invoice as a whole: the whole net total once it is above the
+            // threshold, the services threshold when any line is a service, the goods threshold when all are goods.
+            var threshold = lines.Any(l => l.IsService) ? rules.WithholdingServicesThreshold : rules.WithholdingGoodsThreshold;
+            withholdingBase = net > threshold ? net : 0m;
         }
 
-        var withholding = Rounding.ToCurrency(withholdingBase * rules.WithholdingRatePercent / 100m);
+        // A return takes the original's rate; a purchase from a supplier without a TIN is withheld on at the higher no-TIN rate.
+        var rate = withholdingMode == Withholding.FlatRate && flatRatePercent is { } original ? original
+            : kind == InvoiceKind.Purchase && string.IsNullOrWhiteSpace(partyTin) ? rules.WithholdingNoTinRatePercent
+            : rules.WithholdingRatePercent;
+        var withholding = Rounding.ToCurrency(withholdingBase * rate / 100m);
 
         var invoice = new Invoice(companyId, postingDate)
         {
             Kind = kind, PartyId = partyId, PartyName = partyName, PartyTin = partyTin, DueDate = dueDate,
             SupplierInvoiceNumber = string.IsNullOrWhiteSpace(supplierInvoiceNumber) ? null : supplierInvoiceNumber.Trim(),
             _lines = lines.ToList(), NetTotal = net, VatAmount = vat, WithholdingAmount = withholding,
-            WithholdingBase = withholding > 0m ? withholdingBase : 0m, WithholdingRatePercent = withholding > 0m ? rules.WithholdingRatePercent : 0m,
+            WithholdingBase = withholding > 0m ? withholdingBase : 0m, WithholdingRatePercent = withholding > 0m ? rate : 0m,
+            TotAmount = tot, TotGoodsRatePercent = tot > 0m ? turnoverTax!.GoodsPercent : 0m, TotServicesRatePercent = tot > 0m ? turnoverTax!.ServicesPercent : 0m,
         };
         invoice.Outstanding = invoice.PayableAmount;
         return invoice;
@@ -293,6 +389,11 @@ public sealed class Invoice : DocumentBase
             if (VatAmount > 0m)
             {
                 result.Add((OutputVatAccount, 0m, VatAmount, $"Output VAT {Name}"));
+            }
+
+            if (TotAmount > 0m)
+            {
+                result.Add((TurnoverTaxPayableAccount, 0m, TotAmount, $"Turnover tax {Name}"));
             }
         }
         else
@@ -439,6 +540,21 @@ public sealed class Payment : DocumentBase
     public decimal Amount { get; private set; }
     public string BankAccountCode { get; private set; }
     public string? Reference { get; private set; }
+
+    /// <summary>A supplier paid by an employee out of their advance (HR): the payment comes from 1400 Employee Advances instead of the bank.</summary>
+    public Guid? EmployeeAdvanceId { get; private set; }
+
+    public void FromEmployeeAdvance(Guid advanceId)
+    {
+        if (Kind != PaymentKind.Pay || BankAccountCode != EmployeeAdvancesAccount)
+        {
+            throw new DomainException("accounting.payment_advance", "Only a supplier payment from Employee Advances (1400) is paid out of an employee's advance.");
+        }
+
+        EmployeeAdvanceId = advanceId;
+    }
+
+    public const string EmployeeAdvancesAccount = "1400";
 
     public static Payment Create(Invoice invoice, decimal amount, DateOnly date, string bankAccountCode, string? reference) =>
         Create([(invoice, amount)], date, bankAccountCode, reference);

@@ -24,16 +24,36 @@ public static class StockPermissions
             RequestsRead, RequestsCreate, RequestsApprove];
 }
 
-public sealed record WarehouseDto(Guid Id, Guid CompanyId, string Code, string Name, string StockAccountCode);
+public sealed record WarehouseDto(Guid Id, Guid CompanyId, string Code, string Name, string StockAccountCode, bool IsTransit = false);
 
 public sealed record StockEntryLineDto(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal? Rate, Guid? SourceWarehouseId, string? SourceWarehouse,
-    Guid? TargetWarehouseId, string? TargetWarehouse, decimal Value);
+    Guid? TargetWarehouseId, string? TargetWarehouse, decimal Value, Guid? FinalWarehouseId = null, string? FinalWarehouse = null);
 
 public sealed record StockEntryDto(Guid Id, string? Number, Guid CompanyId, string Purpose, DateOnly PostingDate, string Status, string CounterAccountCode, string? Remark,
     IReadOnlyList<StockEntryLineDto> Lines, decimal TotalValue, Guid? PartyId = null, string? PartyName = null, string? Reference = null,
-    Guid? MaterialRequestId = null, string? MaterialRequestNumber = null);
+    Guid? MaterialRequestId = null, string? MaterialRequestNumber = null, bool ViaTransit = false, Guid? TransferReceiptId = null, bool IsReturn = false);
+
+public sealed record TransferReceiptLineDto(int LineIndex, Guid ItemId, string ItemCode, string ItemName, string Uom, Guid TransitWarehouseId, string? TransitWarehouse,
+    Guid WarehouseId, string? Warehouse, decimal SentQty, decimal ReceivedQty, decimal RejectedQty, string? Reason, string? Remark, bool Kept);
+
+/// <param name="Status">Draft, Submitted or Cancelled.</param>
+public sealed record TransferReceiptDto(Guid Id, string? Number, Guid CompanyId, DateOnly Date, Guid DispatchId, string DispatchNumber, string Status,
+    Guid? RejectsWarehouseId, string? RejectsWarehouse, string WriteOffAccountCode, string? Remark, IReadOnlyList<TransferReceiptLineDto> Lines, decimal TotalRejected,
+    Guid? TransferEntryId, string? TransferEntryNumber, Guid? WriteOffEntryId, string? WriteOffEntryNumber, string? CreatedBy);
 
 /// <param name="FulfilledQty">Issued or moved by submitted stock entries, or ordered by submitted purchase orders (purchase requests).</param>
+/// <param name="RequestedQty">Asked for on the department's approved material requests dated in the year.</param>
+/// <param name="RemainingQty">Planned less requested (never below zero).</param>
+public sealed record SupplyPlanLineDto(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal EstimatedRate, decimal EstimatedAmount,
+    decimal RequestedQty, decimal RemainingQty, bool OverPlan);
+
+/// <summary>An item the department requested in the year that its plan does not list.</summary>
+public sealed record UnplannedRequestDto(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal RequestedQty, IReadOnlyList<string> Requests);
+
+/// <param name="Status">Draft, Submitted or Cancelled.</param>
+public sealed record SupplyPlanDto(Guid Id, string? Number, Guid CompanyId, DateOnly Date, string Department, string FiscalYear, DateOnly YearStart, DateOnly YearEnd,
+    string Status, string? Remark, IReadOnlyList<SupplyPlanLineDto> Lines, decimal EstimatedTotal, IReadOnlyList<UnplannedRequestDto> Unplanned, string? CreatedBy);
+
 public sealed record MaterialRequestLineDto(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal FulfilledQty, decimal RemainingQty);
 
 /// <summary>A document that fulfils a material request: a stock entry or a purchase order.</summary>
@@ -47,10 +67,17 @@ public sealed record MaterialRequestDto(Guid Id, string? Number, Guid CompanyId,
     DateTimeOffset? ApprovedAt, string? RejectReason, bool IsStopped, string? StopReason, string State, IReadOnlyList<MaterialRequestLineDto> Lines,
     decimal PercentFulfilled, string? CreatedBy, IReadOnlyList<MaterialRequestFulfilmentDto> Fulfilments);
 
+/// <param name="Reserved">Held for open sales orders naming this warehouse; <see cref="Available"/> what is left to sell.</param>
 public sealed record StockBalanceRow(Guid ItemId, string ItemCode, string ItemName, string Uom, Guid WarehouseId, string Warehouse, decimal Qty, decimal Rate, decimal Value,
-    string Method);
+    string Method, decimal Reserved = 0m)
+{
+    public decimal Available => Qty - Reserved;
+}
 
-public sealed record StockBalanceDto(Guid CompanyId, DateOnly AsOf, IReadOnlyList<StockBalanceRow> Rows, decimal TotalValue);
+/// <summary>Held for open sales orders that name no warehouse.</summary>
+public sealed record ReservedWithoutWarehouse(Guid ItemId, string ItemCode, decimal Qty);
+
+public sealed record StockBalanceDto(Guid CompanyId, DateOnly AsOf, IReadOnlyList<StockBalanceRow> Rows, decimal TotalValue, IReadOnlyList<ReservedWithoutWarehouse>? ReservedElsewhere = null);
 
 public sealed record StockLedgerRow(DateOnly Date, string Voucher, string Warehouse, decimal Qty, decimal Rate, decimal ValueChange, decimal QtyAfter, decimal ValueAfter);
 

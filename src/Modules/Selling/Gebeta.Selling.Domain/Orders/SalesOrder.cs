@@ -2,8 +2,12 @@ using Gebeta.SharedKernel;
 
 namespace Gebeta.Selling.Domain.Orders;
 
-/// <summary>A line of a sales order. <see cref="WarehouseId"/> is where the goods should come from (a suggestion for the delivery).</summary>
-public sealed record SalesOrderLine(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal Rate, Guid? WarehouseId)
+/// <summary>
+/// A line of a sales order. <see cref="Rate"/> is the net rate the customer pays (after any discount); <see cref="ListRate"/> and
+/// <see cref="DiscountPercent"/> show how it was reached. <see cref="WarehouseId"/> is where the goods should come from (a suggestion for the delivery).
+/// </summary>
+public sealed record SalesOrderLine(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal Rate, Guid? WarehouseId, decimal ListRate = 0m,
+    decimal DiscountPercent = 0m)
 {
     public decimal Amount => Rounding.ToCurrency(Qty * Rate);
 }
@@ -52,7 +56,7 @@ public sealed class SalesOrder : DocumentBase
         string? remark)
     {
         ArgumentNullException.ThrowIfNull(lines);
-        if (lines.Count == 0 || lines.Any(l => l.Qty <= 0m || l.Rate < 0m))
+        if (lines.Count == 0 || lines.Any(l => l.Qty <= 0m || l.Rate < 0m || l.DiscountPercent is < 0m or > 100m))
         {
             throw new DomainException("selling.order_lines", "A sales order needs lines with a positive quantity and a rate.");
         }
@@ -132,6 +136,9 @@ public sealed class SalesOrder : DocumentBase
 
 public interface ISalesOrderRepository
 {
+    /// <summary>Submitted orders not closed, of any date: what stock is held for.</summary>
+    Task<IReadOnlyList<SalesOrder>> OpenAsync(Guid companyId, CancellationToken cancellationToken);
+
     Task<SalesOrder?> GetAsync(Guid id, CancellationToken cancellationToken);
     Task<IReadOnlyList<SalesOrder>> ListAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
 

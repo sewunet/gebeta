@@ -48,11 +48,20 @@ The journal debits accumulated depreciation and the proceeds account (bank, cash
 books the difference as a gain (4250) or loss (6950). Only a sale has proceeds. A sale invoiced to the buyer: post the
 invoice line to a clearing or receivable account and use it here as the proceeds account.
 
+**Moves and loans** (step 85). `POST /assets/{id}/transfer` (`date, location, custodian, reason?`) moves an asset in use to
+another location or custodian and keeps the move as history (`GET /assets/{id}/movements`). `POST /loans` (`assetId,
+borrowerCompanyId? | borrowerName, startDate, expectedReturnDate?, remark?`) lends it, numbered `ALN-<FY>-#####`, to a sister
+company in Gebeta (which then sees it as borrowed in, `GET /loans?companyId=`) or to an outside party. Unlike the old
+`asset_borrowing`, which moved the asset into the borrowing company, the asset stays on the owner's register and books and
+keeps depreciating there. While on loan it cannot be moved, disposed of or cancelled, and it cannot be lent twice (one open
+loan per asset, enforced in the database). `POST /loans/{id}/return` (`date, condition?`) and `/cancel` (`reason`, for a loan
+entered by mistake) close it; only people with access to the owning company do. A loan past its expected return is overdue;
+the Asset loans page lists overdue loans first.
+
 Permissions: `assets.assets.read`, `assets.assets.manage` (categories and register), `assets.depreciation.post` (runs and
 disposal). Role: Asset Accountant.
 
 ## Not yet
 
-The income tax depreciation report by pool; revaluation and impairment; transfers between locations or custodians with
-history; asset borrowing (the custom `asset_borrowing`); creating the asset from the purchase invoice line; capital work
-in progress; part-month depreciation; cancelling a disposal; collateral (`collateral_type`).
+The income tax depreciation report by pool; revaluation and impairment; creating the asset from the purchase invoice line; capital work
+in progress; part-month depreciation; cancelling a disposal; marking an asset pledged as collateral for a loan (`collateral_type` itself turned out to be the collateral of employee guarantees, built in HR, step 100).

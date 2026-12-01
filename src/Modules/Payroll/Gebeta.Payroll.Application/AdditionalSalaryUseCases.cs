@@ -162,3 +162,30 @@ public sealed class AdditionalSalaryHandler(
             d.Lines.Select(l => new AdditionalSalaryLineDto(l.EmployeeId, l.EmployeeNumber, l.EmployeeName, l.Amount, l.Note)).ToList(), d.Total,
             given?.Count(e => e.SalarySlipId is not null) ?? 0);
 }
+
+/// <summary>
+/// Final pay asked for by another module (<see cref="FinalPayRequested"/>): one submitted additional salary per amount, for the employee's slip of that month.
+/// A request that cannot be recorded fails the message, which is retried and then dead-lettered for a person to see.
+/// </summary>
+public sealed class FinalPayRequestedConsumer(IAdditionalSalaryRepository documents, IAdditionalPayRepository entries, IEmployeeDirectory employees,
+    IPayrollNumbers numbers, IPayrollUnitOfWork unitOfWork, TimeProvider clock) : IIntegrationEventConsumer<FinalPayRequested>
+{
+    public async Task HandleAsync(FinalPayRequested request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var employee = await employees.GetAsync(request.EmployeeId, cancellationToken).ConfigureAwait(false)
+            ?? throw new DomainException("payroll.final_pay_employee", $"Employee {request.EmployeeId} of {request.SourceNumber} was not found.");
+        foreach (var item in request.Items.Where(i => i.Amount > 0m))
+        {
+            var document = AdditionalSalary.Create(request.CompanyId, request.PayrollDate, item.Component, item.Abbreviation, ComponentType.Earning, item.IsTaxable,
+                [new AdditionalSalaryLine(employee.Id, employee.Number, employee.FullName, item.Amount, request.SourceNumber)], $"Final pay {request.SourceNumber}");
+            document.AssignName(await numbers.NextAsync(request.CompanyId, AdditionalSalary.Source, AdditionalSalaryHandler.DefaultPattern, request.PayrollDate,
+                cancellationToken).ConfigureAwait(false));
+            document.CreatedAt = clock.GetUtcNow();
+            documents.Add(document);
+            entries.Add(document.SubmitWithEntries());
+        }
+
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+}

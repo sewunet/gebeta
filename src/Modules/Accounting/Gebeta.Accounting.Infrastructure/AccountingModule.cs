@@ -50,6 +50,7 @@ public sealed class AccountingModule : IErpModule
         services.AddScoped<ModuleJournalPoster>();
         services.AddScoped<ICustomerExposureSource, Persistence.UnpaidInvoicesExposure>(); // unpaid sales invoices count against the credit limit
         context.Capabilities.Provide<Gebeta.Buying.Contracts.IPurchaseBillingLookup, AccountingPurchaseBilling>()
+            .Provide<Gebeta.Buying.Contracts.IPurchaseBillLookup, AccountingPurchaseBills>()
             .Provide<Gebeta.Selling.Contracts.ISalesBillingLookup, AccountingSalesBilling>()
             .Provide<Gebeta.Selling.Contracts.ISalesVatRate, AccountingSalesVatRate>()
             .UseWithFallback<Gebeta.Buying.Contracts.IPurchaseOrderLookup, NoPurchaseOrders>();
@@ -61,6 +62,15 @@ public sealed class AccountingModule : IErpModule
         services.AddSingleton(accountingOptions);
         services.AddScoped<Gebeta.Accounting.Domain.Invoicing.IInvoiceRepository, InvoiceRepository>();
         services.AddScoped<InvoicingHandler>();
+        services.AddScoped<Gebeta.Accounting.Domain.Invoicing.ICustomerAdvanceRepository, CustomerAdvanceRepository>();
+        services.AddScoped<AdvanceHandler>();
+        services.AddScoped<ICommandHandler<ReceiveAdvanceCommand, CustomerAdvanceDto>>(sp => sp.GetRequiredService<AdvanceHandler>());
+        services.AddScoped<ICommandHandler<ApplyAdvanceCommand, CustomerAdvanceDto>>(sp => sp.GetRequiredService<AdvanceHandler>());
+        services.AddScoped<ICommandHandler<CancelAdvanceCommand, CustomerAdvanceDto>>(sp => sp.GetRequiredService<AdvanceHandler>());
+        services.AddScoped<IQueryHandler<ListAdvancesQuery, IReadOnlyList<CustomerAdvanceDto>>>(sp => sp.GetRequiredService<AdvanceHandler>());
+        // HR's employee advances, when HR is installed: supplier invoices an employee paid with their advance are paid from 1400.
+        context.Capabilities.UseWithFallback<Gebeta.Hr.Contracts.IEmployeeAdvanceLookup, NoEmployeeAdvances>();
+        services.AddScoped<IEmployeeAdvances, AccountingEmployeeAdvances>();
         services.AddScoped<Gebeta.Accounting.Domain.Invoicing.IVatClosingRepository, VatClosingRepository>();
         services.AddScoped<VatClosingHandler>();
         services.AddScoped<IQueryHandler<PreviewVatClosingQuery, VatClosingDto>>(sp => sp.GetRequiredService<VatClosingHandler>());
@@ -99,6 +109,7 @@ public sealed class AccountingModule : IErpModule
         services.AddScoped<IQueryHandler<ReconciliationQuery, ReconciliationDto>>(sp => sp.GetRequiredService<BankingHandler>());
         services.AddScoped<ICommandHandler<MatchStatementLineCommand, ReconciliationDto>>(sp => sp.GetRequiredService<BankingHandler>());
         services.AddScoped<ICommandHandler<UnmatchStatementLineCommand, int>>(sp => sp.GetRequiredService<BankingHandler>());
+        services.AddScoped<IQueryHandler<BankUnmatchLogQuery, IReadOnlyList<BankUnmatchLogDto>>>(sp => sp.GetRequiredService<BankingHandler>());
         services.AddScoped<ICommandHandler<AutoMatchCommand, int>>(sp => sp.GetRequiredService<BankingHandler>());
         services.AddScoped<ICommandHandler<PostStatementLineCommand, JournalEntryDto>>(sp => sp.GetRequiredService<BankingHandler>());
         services.AddScoped<ICommandHandler<PostOpeningBalancesCommand, JournalEntryDto>>(sp => sp.GetRequiredService<OpeningAndYearEndHandler>());
@@ -115,6 +126,7 @@ public sealed class AccountingModule : IErpModule
         services.AddScoped<IQueryHandler<GeneralLedgerQuery, GeneralLedgerDto>>(sp => sp.GetRequiredService<PeriodsAndReportsHandler>());
         services.AddScoped<ICommandHandler<CreateInvoiceCommand, InvoiceDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
         services.AddScoped<ICommandHandler<SetSupplierInvoiceNumberCommand, InvoiceDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
+        services.AddScoped<ICommandHandler<SetVoucherSellerCommand, InvoiceDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
         services.AddScoped<ICommandHandler<SubmitInvoiceCommand, InvoiceDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
         services.AddScoped<ICommandHandler<CancelInvoiceCommand, InvoiceDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
         services.AddScoped<IQueryHandler<GetInvoiceQuery, InvoiceDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
@@ -122,6 +134,7 @@ public sealed class AccountingModule : IErpModule
         services.AddScoped<ICommandHandler<CreatePaymentCommand, PaymentDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
         services.AddScoped<IQueryHandler<VatReportQuery, VatReportDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
         services.AddScoped<IQueryHandler<WithholdingReportQuery, WithholdingReportDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
+        services.AddScoped<IQueryHandler<TurnoverTaxReportQuery, TurnoverTaxReportDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
         services.AddScoped<ICommandHandler<CreateReturnCommand, InvoiceDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
         services.AddScoped<ICommandHandler<CreateOpeningInvoiceCommand, InvoiceDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
         services.AddScoped<IQueryHandler<ListInvoicePaymentsQuery, IReadOnlyList<PaymentDto>>>(sp => sp.GetRequiredService<InvoicingHandler>());
@@ -144,6 +157,10 @@ public sealed class AccountingModule : IErpModule
         services.AddIntegrationEventConsumer<Gebeta.Manufacturing.Contracts.ManufacturingJournalRequested, ManufacturingJournalRequestedConsumer, AccountingDbContext>(Id);
         services.AddIntegrationEventConsumer<Gebeta.Assets.Contracts.AssetJournalRequested, AssetJournalRequestedConsumer, AccountingDbContext>(Id);
         services.AddIntegrationEventConsumer<Gebeta.Assets.Contracts.AssetJournalCancelled, AssetJournalCancelledConsumer, AccountingDbContext>(Id);
+        services.AddIntegrationEventConsumer<Gebeta.Hr.Contracts.HrJournalRequested, HrJournalRequestedConsumer, AccountingDbContext>(Id);
+        services.AddIntegrationEventConsumer<Gebeta.Buying.Contracts.BuyingJournalRequested, BuyingJournalRequestedConsumer, AccountingDbContext>(Id);
+        services.AddIntegrationEventConsumer<Gebeta.Buying.Contracts.BuyingJournalCancelled, BuyingJournalCancelledConsumer, AccountingDbContext>(Id);
+        services.AddIntegrationEventConsumer<Gebeta.Hr.Contracts.HrJournalCancelled, HrJournalCancelledConsumer, AccountingDbContext>(Id);
 
         services.AddScoped<JournalHandler>();
         services.AddScoped<IQueryHandler<ListAccountsQuery, IReadOnlyList<AccountDto>>>(sp => sp.GetRequiredService<JournalHandler>());
@@ -158,4 +175,20 @@ public sealed class AccountingModule : IErpModule
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) => AccountingEndpoints.Map(endpoints);
+}
+
+/// <summary>Asks the employee-advances capability (HR when installed, otherwise none).</summary>
+internal sealed class AccountingEmployeeAdvances([FromKeyedServices(AccountingModule.Id)] Gebeta.Hr.Contracts.IEmployeeAdvanceLookup lookup) : IEmployeeAdvances
+{
+    public Task<Gebeta.Hr.Contracts.EmployeeAdvanceInfo?> GetAsync(Guid advanceId, CancellationToken cancellationToken) => lookup.GetAsync(advanceId, cancellationToken);
+}
+
+/// <summary>Without HR there are no employee advances.</summary>
+internal sealed class NoEmployeeAdvances : Gebeta.Hr.Contracts.IEmployeeAdvanceLookup
+{
+    public Task<Gebeta.Hr.Contracts.EmployeeAdvanceInfo?> GetAsync(Guid advanceId, CancellationToken cancellationToken) =>
+        Task.FromResult<Gebeta.Hr.Contracts.EmployeeAdvanceInfo?>(null);
+
+    public Task<IReadOnlyList<Gebeta.Hr.Contracts.EmployeeAdvanceInfo>> OpenAsync(Guid companyId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Gebeta.Hr.Contracts.EmployeeAdvanceInfo>>([]);
 }

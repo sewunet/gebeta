@@ -236,7 +236,8 @@ export function MaterialRequestDetail() {
           {open && canFulfil && <button onClick={fulfil}>{t(`mr.fulfil.${r.type}`)}</button>}
           {open && can(me, "stock.requests.approve") && <button className="secondary" onClick={() => setDialog("stop")}>{t("mr.stop")}</button>}
           {r.status === "Submitted" && r.fulfilments.length === 0 && can(me, "stock.requests.create") &&
-            <button className="secondary" onClick={() => act.mutate({ action: "cancel" })} disabled={act.isPending}>{t("common.cancel")}</button>}
+            <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate({ action: "cancel" })} disabled={act.isPending}>{t("common.cancel")}</button>}
+          {r?.id && <Link to="/print/material-request/$id" params={{ id: r.id }} className="button secondary">{t("print.print")}</Link>}
         </>}
         messages={<>
           {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}

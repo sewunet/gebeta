@@ -280,6 +280,7 @@ public sealed record BankTransferQuery(Guid CompanyId, DateOnly PeriodStart, Dat
 public sealed class PayrollReportsHandler(
     ISalarySlipRepository slips,
     IPayrollProfileRepository profiles,
+    ISalaryPaymentDistributionRepository distributions,
     IEmployeeList employeeList,
     ICompanyDirectory companies,
     ICompanyAccess access,
@@ -344,6 +345,7 @@ public sealed class PayrollReportsHandler(
         }
 
         var (company, submitted, _, profileMap) = data.Value;
+        var splits = (await distributions.ListAsync(query.CompanyId, cancellationToken).ConfigureAwait(false)).Where(d => d.Status == DistributionStatus.Approved).ToList();
         var bank = new List<BankTransferRow>();
         var cash = new List<BankTransferRow>();
         var issues = new List<string>();
@@ -351,7 +353,25 @@ public sealed class PayrollReportsHandler(
         {
             var profile = profileMap.GetValueOrDefault(s.EmployeeId);
             var row = new BankTransferRow(s.EmployeeNumber, s.EmployeeName, profile?.BankName, profile?.BankAccountNumber, s.NetPay);
-            if (profile is null)
+            var split = profile?.PaymentMethod == PaymentMethod.BankTransfer
+                ? splits.FirstOrDefault(d => d.EmployeeId == s.EmployeeId && d.AppliesTo(s.PeriodStart, s.PeriodEnd))
+                : null;
+            if (split is not null && s.NetPay > 0m)
+            {
+                // The agreed cash, never more than the net pay; the rest to the bank.
+                var inCash = Math.Min(split.CashAmount, s.NetPay);
+                if (inCash < split.CashAmount)
+                {
+                    issues.Add($"{s.EmployeeName} ({s.EmployeeNumber}): net pay {s.NetPay:N2} is less than the {split.CashAmount:N2} in cash under {split.Number}; all of it is paid in cash.");
+                }
+
+                cash.Add(row with { NetPay = inCash, Distribution = split.Number });
+                if (s.NetPay - inCash > 0m)
+                {
+                    bank.Add(row with { NetPay = s.NetPay - inCash, Distribution = split.Number });
+                }
+            }
+            else if (profile is null)
             {
                 issues.Add($"{s.EmployeeName} ({s.EmployeeNumber}) has no payroll profile; paid in cash until a bank account is added.");
                 cash.Add(row);

@@ -33,5 +33,61 @@ public static class SellingEndpoints
                     (await h.Handle(new SalesOrderActionCommand(id, action), ct).ConfigureAwait(false)).ToHttp())
                 .WithName($"{action}SalesOrder").RequirePermission(SellingPermissions.OrdersSubmit);
         }
+
+        // Quotations (pro-forma invoices): sent, accepted into a sales order at the quoted net prices, or lost.
+        var qt = endpoints.MapGroup("/api/selling/quotations").WithTags("Selling");
+        qt.MapGet("/", async (Guid companyId, DateOnly from, DateOnly to, IQueryHandler<ListQuotationsQuery, IReadOnlyList<SalesQuotationDto>> h, CancellationToken ct) =>
+                (await h.Handle(new ListQuotationsQuery(companyId, from, to), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListQuotations").RequirePermission(SellingPermissions.QuotationsRead);
+        qt.MapGet("/{id:guid}", async (Guid id, IQueryHandler<GetQuotationQuery, SalesQuotationDto> h, CancellationToken ct) =>
+                (await h.Handle(new GetQuotationQuery(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("GetQuotation").RequirePermission(SellingPermissions.QuotationsRead);
+        qt.MapPost("/", async (CreateQuotationCommand command, ICommandHandler<CreateQuotationCommand, SalesQuotationDto> h, CancellationToken ct) =>
+                (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
+            .WithName("CreateQuotation").RequirePermission(SellingPermissions.QuotationsManage);
+        qt.MapPost("/{id:guid}/{action:regex(^(send|cancel)$)}", async (Guid id, string action, ICommandHandler<QuotationActionCommand, SalesQuotationDto> h, CancellationToken ct) =>
+                (await h.Handle(new QuotationActionCommand(id, action), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("QuotationAction").RequirePermission(SellingPermissions.QuotationsManage);
+        qt.MapPost("/{id:guid}/lost", async (Guid id, LostBody body, ICommandHandler<MarkQuotationLostCommand, SalesQuotationDto> h, CancellationToken ct) =>
+                (await h.Handle(new MarkQuotationLostCommand(id, body.Reason ?? string.Empty), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("MarkQuotationLost").RequirePermission(SellingPermissions.QuotationsManage);
+        qt.MapPost("/{id:guid}/accept", async (Guid id, AcceptBody body, ICommandHandler<AcceptQuotationCommand, SalesQuotationDto> h, CancellationToken ct) =>
+                (await h.Handle(new AcceptQuotationCommand(id, body.CustomerId, body.DeliveryDate), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("AcceptQuotation").RequirePermission(SellingPermissions.OrdersCreate);
+
+        endpoints.MapGet("/api/selling/analysis", async (Guid companyId, DateOnly from, DateOnly to, IQueryHandler<SalesAnalysisQuery, SalesAnalysisDto> h, CancellationToken ct) =>
+                (await h.Handle(new SalesAnalysisQuery(companyId, from, to), ct).ConfigureAwait(false)).ToHttp())
+            .WithTags("Selling").WithName("SalesAnalysis").RequirePermission(SellingPermissions.OrdersRead);
+
+        // Price lists: the default list and others (agents, wholesale), prices by quantity and date, customers on each; the lookup orders and quotations use.
+        var pl = endpoints.MapGroup("/api/selling/price-lists").WithTags("Selling");
+        pl.MapGet("/", async (Guid companyId, IQueryHandler<ListPriceListsQuery, IReadOnlyList<PriceListDto>> h, CancellationToken ct) =>
+                (await h.Handle(new ListPriceListsQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListPriceLists").RequirePermission(SellingPermissions.PricesRead);
+        pl.MapPost("/", async (CreatePriceListCommand command, ICommandHandler<CreatePriceListCommand, PriceListDto> h, CancellationToken ct) =>
+                (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
+            .WithName("CreatePriceList").RequirePermission(SellingPermissions.PricesManage);
+        pl.MapPut("/{id:guid}", async (Guid id, PriceListBody b, ICommandHandler<ChangePriceListCommand, PriceListDto> h, CancellationToken ct) =>
+                (await h.Handle(new ChangePriceListCommand(id, b.Name ?? string.Empty, b.IsDefault, b.IsActive), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ChangePriceList").RequirePermission(SellingPermissions.PricesManage);
+        pl.MapPut("/{id:guid}/prices", async (Guid id, IReadOnlyList<PriceRuleDto> rules, ICommandHandler<SetPricesCommand, PriceListDto> h, CancellationToken ct) =>
+                (await h.Handle(new SetPricesCommand(id, rules), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("SetPrices").RequirePermission(SellingPermissions.PricesManage);
+        pl.MapPut("/{id:guid}/customers", async (Guid id, IReadOnlyList<Guid> customerIds, ICommandHandler<SetPriceListCustomersCommand, PriceListDto> h, CancellationToken ct) =>
+                (await h.Handle(new SetPriceListCustomersCommand(id, customerIds), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("SetPriceListCustomers").RequirePermission(SellingPermissions.PricesManage);
+        endpoints.MapPost("/api/selling/prices", async (PriceLookupBody b, IQueryHandler<ItemPricesQuery, IReadOnlyList<ItemPriceDto>> h, CancellationToken ct) =>
+                (await h.Handle(new ItemPricesQuery(b.CompanyId, b.CustomerId, (b.Items ?? []).Select(i => (i.ItemId, i.Qty)).ToList(), b.On), ct).ConfigureAwait(false)).ToHttp())
+            .WithTags("Selling").WithName("ItemPrices").RequirePermission(SellingPermissions.OrdersRead);
     }
 }
+
+public sealed record PriceListBody(string? Name, bool IsDefault, bool IsActive);
+
+public sealed record PriceLookupItem(Guid ItemId, decimal Qty);
+
+public sealed record PriceLookupBody(Guid CompanyId, Guid? CustomerId, IReadOnlyList<PriceLookupItem>? Items, DateOnly? On);
+
+public sealed record LostBody(string? Reason);
+
+public sealed record AcceptBody(Guid? CustomerId, DateOnly? DeliveryDate);

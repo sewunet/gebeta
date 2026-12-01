@@ -35,7 +35,9 @@ public static class ManufacturingPermissions
 }
 
 /// <param name="Kind">Electricity, Labour, Depreciation, Maintenance, Fuel or Other.</param>
-public sealed record WorkstationCostComponentDto(string Name, string Kind, decimal QuantityPerHour, decimal Rate, string? Unit, decimal CostPerHour);
+/// <param name="AccountCode">Where its share of absorbed machine time is credited; null: <see cref="ProductionAccounts.OverheadAbsorbed"/>.</param>
+public sealed record WorkstationCostComponentDto(string Name, string Kind, decimal QuantityPerHour, decimal Rate, string? Unit, decimal CostPerHour,
+    string? AccountCode = null, Guid? CostCenterId = null);
 
 /// <param name="HourRate">Per machine, in birr: the sum of the components.</param>
 public sealed record WorkstationDto(Guid Id, Guid CompanyId, string Code, string Name, int Machines, bool IsActive, IReadOnlyList<WorkstationCostComponentDto> Components,
@@ -141,7 +143,7 @@ public interface IProductionStock
         IReadOnlyList<ProductionStockLine> lines, CancellationToken cancellationToken);
 }
 
-public sealed record ManufacturingJournalLine(string AccountCode, decimal Debit, decimal Credit);
+public sealed record ManufacturingJournalLine(string AccountCode, decimal Debit, decimal Credit, Guid? CostCenterId = null);
 
 /// <summary>A production journal: operating cost absorbed into work in progress, or a closed work order's variance. Accounting posts it when installed.</summary>
 public sealed record ManufacturingJournalRequested(Guid SourceId, string SourceNumber, Guid CompanyId, DateOnly PostingDate, string Remark,

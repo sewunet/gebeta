@@ -7,6 +7,7 @@ import { formatDate } from "../../lib/ethiopian";
 import type { LeaveApplicationDto, MyLeaveDto } from "../../lib/types";
 import { can } from "../../lib/types";
 import { Dialog, DynamicPage, MessageStrip, ObjectStatus, statusTone } from "../../ui/fiori";
+import { MyLeavePlan } from "../hr/LeavePlans";
 
 const TYPES = ["Annual", "Sick", "Maternity", "Paternity", "Marriage", "Bereavement", "Unpaid"] as const;
 
@@ -62,6 +63,8 @@ export function MyLeave() {
           </table>
         </section>
       ) : <div className="empty">{leave.isPending ? t("common.loading") : t("me.noLeave")}</div>}
+
+      <MyLeavePlan />
 
       <Dialog open={applying} title={t("leave.apply")} onClose={() => setApplying(false)}
         footer={<><button type="submit" form="my-leave-form" disabled={apply.isPending}>{t("leave.apply")}</button><button className="secondary" onClick={() => setApplying(false)}>{t("common.cancel")}</button></>}>

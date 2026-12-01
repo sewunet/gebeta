@@ -184,3 +184,65 @@ The UI is split into focused workspaces, not one giant menu:
 
 - OIDC Authorization Code + PKCE against Keycloak (`oidc-client-ts`).
 - Access token in memory, silent refresh; never in localStorage.
+
+## Lists with many rows
+
+Every `ListReport` searches and pages the table it renders (`useTableTools` in `web/src/ui/fiori.tsx`), so no page has to:
+a search box in the table toolbar (or the page's own `type="search"` filter, which then stays alone), "/" to jump to it,
+and a pager under the table ("1–25 of 715", 25/50/100/all rows per page, remembered per viewer in local storage). A row
+with the class `detail` (an expanded row) goes with the row above it. Lists of fewer than 10 rows show neither. The page's
+own filters (status, month, employee) still decide what the table holds; search and paging only act on what it shows.
+
+A click (or Enter) on a column header sorts the list by it, again the other way (`aria-sort` and an arrow show which).
+Amounts and quantities sort by value, dates by the day they are (Ethiopian, Gregorian or both, `web/src/lib/sortKey.ts`),
+other text in natural order (SAL-2019-00009 before SAL-2019-00010), empty cells last. In the "both" calendar a date is
+written with a line break before the Gregorian date; a list cell holding only a date shows it on two lines, the
+Gregorian one in grey, and everywhere else the break reads as a space.
+
+## Dialogs and the sidebar
+
+Every `Dialog` closes the same three ways: the × in its header, Escape, and a click outside it. A click outside first asks
+before throwing away anything typed into it (any input event in the dialog marks it changed). The ⌘K search closes on
+Escape, a click outside, or its own close button (× on a phone, where there is no Escape key).
+
+The sidebar stays where it is while the page scrolls, and never scrolls itself. One group is open at a time (an
+accordion; the group of the page you open becomes the open one, remembered in `gebeta.menu.open`), each group showing its
+icon and, folded, how many screens it holds. When the open group's screens do not fit under the groups (a short screen,
+or Accounting with 13 screens), they open in a panel beside the sidebar instead, which closes on a click outside, Escape,
+or choosing a screen. Settings is the last group of the same list; the ☰ button in the top bar shrinks the sidebar to a
+rail of icons. "Find a screen" at the top filters the whole menu; Enter opens the first match and Escape clears it. In the
+phone drawer the menu may scroll, as a drawer does.
+
+## Density
+
+Type is 14 px throughout, as in Fiori. From 1024 px wide the app uses Fiori's compact density: 32 px table rows, fields and
+buttons, tighter form, page and dialog spacing, and pages that use the whole width. Below 1024 px (tablets and phones) the
+roomier touch sizes stay. All of it is in the "Density" block at the end of `web/src/app.css`.
+
+## Print designs
+
+Every document people sign on paper prints from the shared voucher (`web/src/pages/vouchers/Vouchers.tsx`): the company
+with its TIN and VAT number, the title in English and Amharic, the number, the date in both calendars, the lines, the
+amount in words in Amharic and English when there is a money total, signature boxes, and a DRAFT or CANCELLED watermark.
+A4, one page for a short document, no menus, rows and signatures never split across pages.
+
+| Document | Route | Opened from | Signatures |
+| --- | --- | --- | --- |
+| Journal, payment, cash and purchase vouchers; withholding receipt; payslip; party statement | existing | their pages | — |
+| Goods receiving note / store issue voucher / delivery note / stock transfer voucher / count adjustment | `/print/stock-entry/$id` (by the entry's purpose and party) | stock entry | delivered by, store keeper, inspected by, approved … |
+| Purchase order | `/print/purchase-order/$id` | purchase order | prepared, approved, supplier's acceptance |
+| Sales order | `/print/sales-order/$id` | sales order | prepared, approved, customer's acceptance |
+| Store or purchase requisition | `/print/material-request/$id` | material request | requested by, head of department, approved, store keeper or purchaser |
+| Transport order and waybill | `/print/transport-order/$id` | transport order dialog | dispatched by, driver, received at destination, approved |
+| Per diem or expense claim | `/print/claim/$id` | claim | claimant, head of department, approved, cashier |
+| Advance request (with the undertaking to account for it) | `/print/advance/$id` | advance | requested by, head of department, approved, cashier |
+| Clearance certificate with the final settlement | `/print/separation/$id` | separation | HR, finance, employee |
+| Disciplinary action letter | `/print/discipline/$id` | disciplinary actions list ("Letter") | HR manager, employee's receipt |
+| Guarantor's undertaking / guarantee confirmation letter | `/print/guarantee/$id` | guarantees list | guarantor, witnesses, HR / HR and general manager |
+| Promotion or transfer letter, one page per employee | `/print/job-change/$id` | promotions and transfers | HR manager, general manager, employee |
+| Internal vacancy notice / competition ranking sheet | `/print/vacancy/$id` | internal vacancies | HR manager / committee and HR manager |
+| Education commitment agreement | `/print/training-commitment/$id` | training commitments | employee, guarantor, witnesses, HR manager, general manager |
+| Request for quotation / quotation comparison | `/print/rfq/$id` | requests for quotation | purchaser / committee and purchaser |
+| Pro-forma invoice | `/print/quotation/$id` | sales quotations | prepared, approved |
+| Customer advance receipt | `/print/customer-advance/$id` | customer advances | prepared, received |
+| Asset handover (loan) form | `/print/asset-loan/$id` | asset loans list | handed over, borrower, approved, returned and checked |

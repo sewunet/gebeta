@@ -20,7 +20,7 @@ internal static class DemoProgram
         var api = new Api(http);
         try
         {
-            var summary = await DemoScript.RunAsync(api, Console.Out);
+            var summary = await DemoScript.RunAsync(api, Console.Out, volume: args.Contains("--volume"));
             Console.WriteLine();
             Console.WriteLine(summary);
             Console.WriteLine($"{api.Calls} API calls. Start the API with RabbitMQ so it delivers the stock, production and payroll postings to the ledger.");

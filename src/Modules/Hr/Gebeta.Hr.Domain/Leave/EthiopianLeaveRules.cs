@@ -80,6 +80,17 @@ public static class EthiopianLeaveRules
             return to.DayNumber - from.DayNumber + 1;
         }
 
+        return WorkingDays(from, to, moreHolidays);
+    }
+
+    /// <summary>Working days from <paramref name="from"/> to <paramref name="to"/>, both counted: not Sundays, public holidays or <paramref name="moreHolidays"/>.</summary>
+    public static int WorkingDays(DateOnly from, DateOnly to, IReadOnlySet<DateOnly>? moreHolidays = null)
+    {
+        if (to < from)
+        {
+            return 0;
+        }
+
         var holidays = HolidaysBetween(from, to);
         var days = 0;
         for (var d = from; d <= to; d = d.AddDays(1))

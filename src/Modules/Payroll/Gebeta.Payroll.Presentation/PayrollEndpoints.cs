@@ -32,6 +32,43 @@ public static class PayrollEndpoints
                 (await h.Handle(new CancelAdditionalSalaryCommand(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("CancelAdditionalSalary").RequirePermission(PayrollPermissions.AdditionalManage);
 
+        // The salary scale: grades and steps; a revision applied from a date; the annual step increase.
+        var scale = endpoints.MapGroup("/api/payroll/salary-grades").WithTags("Payroll: Salary scale");
+        scale.MapGet("/", async (Guid companyId, IQueryHandler<ListSalaryGradesQuery, IReadOnlyList<SalaryGradeDto>> h, CancellationToken ct) =>
+                (await h.Handle(new ListSalaryGradesQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListSalaryGrades").RequirePermission(PayrollPermissions.StructuresRead);
+        scale.MapPost("/", async (CreateSalaryGradeCommand command, ICommandHandler<CreateSalaryGradeCommand, SalaryGradeDto> h, CancellationToken ct) =>
+                (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
+            .WithName("CreateSalaryGrade").RequirePermission(PayrollPermissions.ScaleManage);
+        scale.MapPut("/{id:guid}", async (Guid id, SalaryGradeInput body, ICommandHandler<UpdateSalaryGradeCommand, SalaryGradeDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateSalaryGradeCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateSalaryGrade").RequirePermission(PayrollPermissions.ScaleManage);
+        scale.MapGet("/placements", async (Guid companyId, DateOnly? asOf, IQueryHandler<ListScalePlacementsQuery, IReadOnlyList<ScalePlacementDto>> h, CancellationToken ct) =>
+                (await h.Handle(new ListScalePlacementsQuery(companyId, asOf ?? DateOnly.FromDateTime(DateTime.Today)), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListScalePlacements").RequirePermission(PayrollPermissions.StructuresRead);
+        scale.MapPost("/apply", async (ApplySalaryScaleCommand command, ICommandHandler<ApplySalaryScaleCommand, ScaleChangeDto> h, CancellationToken ct) =>
+                (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ApplySalaryScale").RequirePermission(PayrollPermissions.ScaleManage);
+        scale.MapPost("/step-increase", async (StepIncreaseCommand command, ICommandHandler<StepIncreaseCommand, ScaleChangeDto> h, CancellationToken ct) =>
+                (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
+            .WithName("StepIncrease").RequirePermission(PayrollPermissions.ScaleManage);
+
+        // Part of net pay in cash, the rest by bank transfer, for an approved period.
+        var distributions = endpoints.MapGroup("/api/payroll/distributions").WithTags("Payroll: Salary payment distribution");
+        distributions.MapGet("/", async (Guid companyId, IQueryHandler<ListSalaryDistributionsQuery, IReadOnlyList<SalaryPaymentDistributionDto>> h, CancellationToken ct) =>
+                (await h.Handle(new ListSalaryDistributionsQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListSalaryDistributions").RequirePermission(PayrollPermissions.DistributionsRead);
+        distributions.MapPost("/", async (RequestSalaryDistributionCommand command, ICommandHandler<RequestSalaryDistributionCommand, SalaryPaymentDistributionDto> h,
+                CancellationToken ct) => (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
+            .WithName("RequestSalaryDistribution").RequirePermission(PayrollPermissions.DistributionsManage);
+        distributions.MapPost("/{id:guid}/cancel", async (Guid id, ICommandHandler<DecideSalaryDistributionCommand, SalaryPaymentDistributionDto> h, CancellationToken ct) =>
+                (await h.Handle(new DecideSalaryDistributionCommand(id, "cancel"), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("CancelSalaryDistribution").RequirePermission(PayrollPermissions.DistributionsManage);
+        distributions.MapPost("/{id:guid}/{action:regex(^(approve|reject)$)}", async (Guid id, string action, DecisionBody? body,
+                ICommandHandler<DecideSalaryDistributionCommand, SalaryPaymentDistributionDto> h, CancellationToken ct) =>
+                (await h.Handle(new DecideSalaryDistributionCommand(id, action, body?.Reason), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("DecideSalaryDistribution").RequirePermission(PayrollPermissions.DistributionsApprove);
+
         var loans = endpoints.MapGroup("/api/payroll/loans").WithTags("Payroll: Loans and standing deductions");
         loans.MapGet("/", async (Guid companyId, Guid? employeeId, IQueryHandler<ListEmployeeLoansQuery, IReadOnlyList<EmployeeLoanDto>> h, CancellationToken ct) =>
                 (await h.Handle(new ListEmployeeLoansQuery(companyId, employeeId), ct).ConfigureAwait(false)).ToHttp())
@@ -229,3 +266,5 @@ public sealed record PieceRateBody(string Operation, string Uom, decimal Rate, b
 public sealed record PieceworkBody(DateOnly PayrollDate, IReadOnlyList<PieceworkLineInput>? Lines, string? Remark);
 
 public sealed record OvertimeBody(DateOnly PayrollDate, IReadOnlyList<OvertimeLineInput>? Lines, string? Remark);
+
+public sealed record DecisionBody(string? Reason);

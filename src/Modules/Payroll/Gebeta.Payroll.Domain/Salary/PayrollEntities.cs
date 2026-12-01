@@ -112,11 +112,16 @@ public sealed class SalaryStructureAssignment : Entity, IAudited
     public decimal Base { get; private set; }
     public DateOnly FromDate { get; private set; }
 
+    /// <summary>The grade and step of the salary scale the base comes from; none when the base is set by hand.</summary>
+    public Guid? GradeId { get; private set; }
+    public string? GradeCode { get; private set; }
+    public int? Step { get; private set; }
+
     /// <summary>The structure's pay values for this employee from <see cref="FromDate"/>; a change is a new assignment, like a raise.</summary>
     public IReadOnlyDictionary<string, decimal> Values => _values.ToDictionary(v => v.Name, v => v.Amount, StringComparer.Ordinal);
 
     public static Result<SalaryStructureAssignment> Create(Guid companyId, Guid employeeId, Guid structureId, decimal baseAmount, DateOnly fromDate,
-        IReadOnlyDictionary<string, decimal>? values = null)
+        IReadOnlyDictionary<string, decimal>? values = null, ScalePlacement? placement = null)
     {
         if (baseAmount < 0m)
         {
@@ -130,6 +135,7 @@ public sealed class SalaryStructureAssignment : Entity, IAudited
 
         return new SalaryStructureAssignment(companyId, employeeId, structureId, baseAmount, fromDate)
         {
+            GradeId = placement?.GradeId, GradeCode = placement?.GradeCode, Step = placement?.Step,
             _values = (values ?? new Dictionary<string, decimal>()).OrderBy(v => v.Key, StringComparer.Ordinal).Select(v => new PayValue(v.Key, v.Value)).ToList(),
         };
     }

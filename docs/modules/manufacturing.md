@@ -52,6 +52,17 @@ Runs alone on Core; Stock and Accounting make it much richer (see below).
 >   remain, and no journals are made.
 > - `ProductionStockTests` follows sugar through the general ledger: 1350 back to zero, 5200 and 5300 as expected.
 >
+> **Absorbed cost by account** (step 101, replaces `component_expense_account`): each cost component of a workstation
+> may name the account its share of absorbed machine time is credited to, and a cost centre (`accountCode`,
+> `costCenterId` on the component; the cost centre must be an active one of the company). Electricity credited back to
+> 6300 Utilities on the mill's cost centre leaves the period's electricity expense net of what went into stock, so the
+> remainder is the under- or over-absorption per cost. A component without an account goes to 5200 as before. A job
+> card's cost (minutes × hour rate, rounded as a whole) is shared over the accounts by cost per hour, the largest share
+> taking the cent; the work order keeps what each account has absorbed on its movements (`Overhead` movements carry the
+> account and cost centre), so a later absorption journals only the difference per account: Dr 1350 / Cr each account.
+> The account code is not checked against the chart when the workstation is saved (as for asset categories); an
+> unknown code fails when Accounting posts the journal.
+>
 > **Not built:** a WIP warehouse (stock in process is not counted); reserving materials for an order; issuing with
 > batch or serial numbers; additional costs on the manufacture (freight into the factory); cancelling a receipt from
 > the order (cancel the stock entry in Stock, then the order no longer agrees). **VERIFY** with the factory's

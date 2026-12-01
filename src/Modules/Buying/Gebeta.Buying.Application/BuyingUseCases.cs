@@ -29,8 +29,15 @@ public interface IMaterialRequests
 }
 
 public sealed record CreatePurchaseOrderCommand(Guid CompanyId, Guid SupplierId, DateOnly OrderDate, DateOnly? RequiredBy, IReadOnlyList<PurchaseOrderLineInput> Lines, string? Remark,
-    Guid? AgreementId = null, string? MaterialRequestNumber = null)
+    Guid? AgreementId = null, string? MaterialRequestNumber = null, string? RfqNumber = null)
     : ICommand<PurchaseOrderDto>;
+
+/// <summary>The approver's decision on an order waiting for approval: approve (it is submitted) or reject with a reason.</summary>
+public sealed record DecidePurchaseOrderCommand(Guid Id, bool Approve, string? Reason) : ICommand<PurchaseOrderDto>;
+
+public sealed record GetApprovalPolicyQuery(Guid CompanyId) : IQuery<ApprovalPolicyDto>;
+
+public sealed record SetApprovalPolicyCommand(Guid CompanyId, decimal? Threshold) : ICommand<ApprovalPolicyDto>;
 
 public enum PurchaseOrderAction
 {
@@ -62,7 +69,10 @@ public sealed class PurchaseOrderHandler(
     : ICommandHandler<CreatePurchaseOrderCommand, PurchaseOrderDto>,
       ICommandHandler<PurchaseOrderActionCommand, PurchaseOrderDto>,
       IQueryHandler<GetPurchaseOrderQuery, PurchaseOrderDto>,
-      IQueryHandler<ListPurchaseOrdersQuery, IReadOnlyList<PurchaseOrderDto>>
+      IQueryHandler<ListPurchaseOrdersQuery, IReadOnlyList<PurchaseOrderDto>>,
+      ICommandHandler<DecidePurchaseOrderCommand, PurchaseOrderDto>,
+      IQueryHandler<GetApprovalPolicyQuery, ApprovalPolicyDto>,
+      ICommandHandler<SetApprovalPolicyCommand, ApprovalPolicyDto>
 {
     public const string DefaultPattern = "PO-.FY.-.#####";
 
@@ -138,6 +148,11 @@ public sealed class PurchaseOrderHandler(
             }
         }
 
+        if (!string.IsNullOrWhiteSpace(command.RfqNumber))
+        {
+            order.FromRfq(command.RfqNumber.Trim());
+        }
+
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         order.AssignName(await numbers.NextAsync(command.CompanyId, order.DocumentType, DefaultPattern, command.OrderDate, cancellationToken).ConfigureAwait(false));
         order.CreatedAt = clock.GetUtcNow();
@@ -180,7 +195,16 @@ public sealed class PurchaseOrderHandler(
                         }
                     }
 
-                    order.Submit();
+                    var policy = await orders.ApprovalPolicyAsync(order.CompanyId, cancellationToken).ConfigureAwait(false);
+                    if (policy?.Requires(order.NetTotal) == true && order.Approval != ApprovalStatus.Approved)
+                    {
+                        order.RequestApproval(currentUser.Username ?? "unknown"); // stays a draft until someone else approves it
+                    }
+                    else
+                    {
+                        order.Submit();
+                    }
+
                     break;
                 case PurchaseOrderAction.Close: order.Close(); break;
                 case PurchaseOrderAction.Reopen: order.Reopen(); break;
@@ -219,6 +243,109 @@ public sealed class PurchaseOrderHandler(
         }
 
         return (await ToDtosAsync([order], cancellationToken).ConfigureAwait(false))[0];
+    }
+
+    public async Task<Result<PurchaseOrderDto>> Handle(DecidePurchaseOrderCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var order = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (order is null)
+        {
+            return Error.NotFound("Purchase order", command.Id);
+        }
+
+        await using var transaction = command.Approve && order.AgreementId is not null ? await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false) : null;
+        try
+        {
+            if (command.Approve)
+            {
+                if (order.AgreementId is { } agreementId)
+                {
+                    var agreement = await agreements.GetLockedAsync(agreementId, cancellationToken).ConfigureAwait(false);
+                    if (agreement is null)
+                    {
+                        return Error.Validation("The agreement of this order no longer exists.");
+                    }
+
+                    if (await CheckCallOffAsync(agreement, order, cancellationToken).ConfigureAwait(false) is { } refusal)
+                    {
+                        return Error.Validation(refusal);
+                    }
+                }
+
+                order.Approve(currentUser.Username ?? "unknown", clock.GetUtcNow());
+            }
+            else
+            {
+                order.Reject(currentUser.Username ?? "unknown", command.Reason ?? string.Empty);
+            }
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        order.ModifiedAt = clock.GetUtcNow();
+        order.ModifiedBy = currentUser.Username;
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        // Whoever sent the order for approval hears the decision.
+        if (order.ApprovalRequestedBy is { Length: > 0 } requester)
+        {
+            await (notifier ?? NoNotifier.Instance).NotifyUserAsync(order.CompanyId, requester, new NotificationMessage(
+                command.Approve ? $"Purchase order {order.Name} approved" : $"Purchase order {order.Name} rejected",
+                command.Approve ? $"{currentUser.Username} approved the order to {order.SupplierName}; it is submitted." : $"{currentUser.Username}: {order.RejectReason}",
+                "PurchaseOrder", order.Id, command.Approve ? NotificationSeverity.Info : NotificationSeverity.Warning), cancellationToken).ConfigureAwait(false);
+        }
+
+        return (await ToDtosAsync([order], cancellationToken).ConfigureAwait(false))[0];
+    }
+
+    public async Task<Result<ApprovalPolicyDto>> Handle(GetApprovalPolicyQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (!await access.CanAccessAsync(query.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Company", query.CompanyId);
+        }
+
+        return new ApprovalPolicyDto((await orders.ApprovalPolicyAsync(query.CompanyId, cancellationToken).ConfigureAwait(false))?.Threshold);
+    }
+
+    public async Task<Result<ApprovalPolicyDto>> Handle(SetApprovalPolicyCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if (!await access.CanAccessAsync(command.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Company", command.CompanyId);
+        }
+
+        var policy = await orders.ApprovalPolicyAsync(command.CompanyId, cancellationToken).ConfigureAwait(false);
+        if (policy is null)
+        {
+            policy = PurchaseApprovalPolicy.For(command.CompanyId);
+            policy.CreatedAt = clock.GetUtcNow();
+            policy.CreatedBy = currentUser.Username;
+            orders.Add(policy);
+        }
+
+        try
+        {
+            policy.Change(command.Threshold);
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        policy.ModifiedAt = clock.GetUtcNow();
+        policy.ModifiedBy = currentUser.Username;
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return new ApprovalPolicyDto(policy.Threshold);
     }
 
     public async Task<Result<PurchaseOrderDto>> Handle(GetPurchaseOrderQuery query, CancellationToken cancellationToken)
@@ -302,7 +429,8 @@ public sealed class PurchaseOrderHandler(
                 o.Lines.Select(l => new PurchaseOrderLineDto(l.ItemId, l.ItemCode, l.ItemName, l.Uom, l.Qty, l.Rate, l.Amount, l.WarehouseId,
                     r.GetValueOrDefault(l.ItemId), b.GetValueOrDefault(l.ItemId))).ToList(),
                 o.NetTotal, o.PercentOf(r), o.PercentOf(b), o.Remark, o.AgreementId, o.AgreementId is { } a ? agreementNumbers.GetValueOrDefault(a) : null,
-                o.Lines.Any(l => goods.Contains(l.ItemId) && b.GetValueOrDefault(l.ItemId) > r.GetValueOrDefault(l.ItemId)), o.MaterialRequestNumber);
+                o.Lines.Any(l => goods.Contains(l.ItemId) && b.GetValueOrDefault(l.ItemId) > r.GetValueOrDefault(l.ItemId)), o.MaterialRequestNumber,
+                o.Approval.ToString(), o.ApprovalRequestedBy, o.ApprovedBy, o.ApprovedAt, o.RejectReason, o.RfqNumber, o.CreatedBy);
         }).ToList();
     }
 }

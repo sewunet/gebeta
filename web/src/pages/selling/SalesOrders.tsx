@@ -261,7 +261,7 @@ export function SalesOrderDetail() {
             <tfoot><tr><td colSpan={3}>{t("common.total")}</td><td className="num">{formatMoney(o.netTotal)}</td><td /><td /></tr></tfoot>
           </table>
         ) },
-        ...(advances.data && (advances.data.length > 0 || (o.status === "Submitted" && can(me, "accounting.payments.create"))) ? [{ id: "advances", title: t("nav.advances"), content: (
+        ...(advances.data && (advances.data.length > 0 || (o.status === "Submitted" && can(me, "accounting.payments.create"))) ? [{ id: "advances", title: t("nav.customerAdvances"), content: (
           <>
             {advances.data.length ? <table className="table">
               <thead><tr><th>{t("fields.number")}</th><th>{t("attendance.date")}</th><th className="num">{t("cash.amount")}</th><th className="num">{t("adv.remaining")}</th></tr></thead>

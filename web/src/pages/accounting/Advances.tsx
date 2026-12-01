@@ -46,7 +46,7 @@ export function Advances() {
 
   return (
     <>
-      <ListReport title={t("nav.advances")}
+      <ListReport title={t("nav.customerAdvances")}
         filters={<FilterBar>
           <FilterField label={t("inv.customer")}><select value={customer} onChange={(e) => setCustomer(e.target.value)}><option value="">{t("ui.all")}</option>
             {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></FilterField>
@@ -56,7 +56,7 @@ export function Advances() {
           <p className="muted small">{t("adv.hint")}</p>
           {held > 0 && <div className="kpis kpis-gap"><div className="kpi"><div className="kpi-label">{t("adv.held")}</div><div className="kpi-value">{formatMoney(held)}</div></div></div>}
         </>}
-        tableTitle={t("nav.advances")} count={rows.length}
+        tableTitle={t("nav.customerAdvances")} count={rows.length}
         toolbar={manage && <button onClick={() => { receive.reset(); setReceiving(true); }}>{t("adv.receive")}</button>}>
         {rows.length ? (
           <table className="table responsive">

@@ -124,6 +124,7 @@ public sealed class HrModule : IErpModule
 
         // Payment days for Payroll; only used when Payroll is installed.
         context.Capabilities.Provide<IPaymentDaysProvider, HrPaymentDays>();
+        context.Capabilities.Provide<IAttendanceExtraHoursLookup, HrAttendanceExtraHours>(); // time-clock extra hours for overtime sheets
 
         // Employee advances for Accounting, which pays supplier invoices out of them and tells HR.
         context.Capabilities.Provide<IEmployeeAdvanceLookup, HrEmployeeAdvances>();

@@ -62,8 +62,10 @@ public sealed class PayrollModule : IErpModule
 
         // Payment days: HR provides them from attendance when installed; otherwise joining/leaving dates.
         context.Capabilities.UseWithFallback<IPaymentDaysProvider, NoAttendanceData>()
-            .UseWithFallback<IShopFloorTimeLookup, NoShopFloorTime>();
+            .UseWithFallback<IShopFloorTimeLookup, NoShopFloorTime>()
+            .UseWithFallback<IAttendanceExtraHoursLookup, NoAttendanceExtraHours>();
         services.AddScoped<IShopFloorTime, ShopFloorTimeAccess>();
+        services.AddScoped<IAttendanceOvertime, AttendanceOvertimeAccess>();
         services.AddScoped<Gebeta.Payroll.Domain.Piecework.IPieceworkRepository, PieceworkRepository>();
         services.AddScoped<PieceworkHandler>();
         services.AddScoped<ICommandHandler<CreatePieceRateCommand, PieceRateDto>>(sp => sp.GetRequiredService<PieceworkHandler>());

@@ -190,8 +190,16 @@ overtime: on a working day the hours after the first 8 (a night shift is normal 
 the part between 22:00 and 6:00 at the night rate; every hour on Sunday or a public holiday (Core's `IHolidayCalendar`:
 fixed, Orthodox Easter, announced and company days). The suggestion is not saved; it fills a sheet to check and edit.
 
-**Not built:** overtime from HR attendance (clock-in times); a night-shift allowance (not overtime, and not in the
-Proclamation).
+**From the time clock** (step 118): `&source=Attendance` takes the extra hours HR reads from the punches (HR provides
+`IAttendanceExtraHoursLookup`; without HR the source is refused): on a working day the hours beyond the company's
+normal hours that day (its attendance policy, less the lunch break), split into day and night overtime (the extra hours
+are the last ones worked, so the part of them after 22:00 is at the night rate); every hour on Sunday or a public
+holiday. Lines are marked "Time clock". The time clock's **Overtime sheet** button opens a new sheet already filled for
+the period on screen. For both sources, hours already on another sheet that is not cancelled (same employee, day and
+kind) are left out, so a day is not paid twice; `exceptSheetId` is the sheet being edited.
+
+**Not built:** a night-shift allowance (not overtime, and not in the Proclamation); shifts other than the company's one
+working time, so a night shift read from the time clock counts as extra hours.
 
 ## Piece work (step 76)
 

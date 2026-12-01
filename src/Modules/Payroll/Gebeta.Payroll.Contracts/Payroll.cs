@@ -315,6 +315,18 @@ public interface IShopFloorTimeLookup
     Task<IReadOnlyList<ShopFloorTime>> TimeAsync(Guid companyId, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken);
 }
 
+/// <summary>Extra hours one employee worked on one day by the punches: <paramref name="Kind"/> is Day, Night, RestDay or Holiday (Art. 68).</summary>
+public sealed record AttendanceExtraHours(Guid EmployeeId, DateOnly Date, string Kind, decimal Hours);
+
+/// <summary>
+/// The extra hours HR reads from the time clock between two dates (inclusive), for overtime. Provided by HR (its attendance days); without it, overtime comes
+/// from the shop floor or is entered by hand.
+/// </summary>
+public interface IAttendanceExtraHoursLookup
+{
+    Task<IReadOnlyList<AttendanceExtraHours>> ExtraHoursAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
+}
+
 /// <param name="Kind">Day (× 1.5), Night (× 1.75), RestDay (× 2) or Holiday (× 2.5).</param>
 public sealed record OvertimeLineDto(Guid EmployeeId, string EmployeeNumber, string EmployeeName, DateOnly Date, string Kind, decimal Hours, decimal HourlyRate, decimal Multiplier,
     decimal Amount, string? Source);

@@ -81,7 +81,7 @@
     "assetLoans": "Asset loans",
     "claims": "Per diem and expenses",
     "perDiemGrades": "Per diem grades",
-    "advances": "Customer advances",
+    "advances": "Employee advances",
     "separations": "Separations",
     "discipline": "Disciplinary actions",
     "appraisals": "Appraisals",
@@ -107,7 +107,8 @@
     "quotations": "Quotations",
     "priceLists": "Price lists",
     "salesAnalysis": "Sales analysis",
-    "purchaseAnalysis": "Purchase analysis"
+    "purchaseAnalysis": "Purchase analysis",
+    "customerAdvances": "Customer advances"
   },
   "common": {
     "company": "Company",
@@ -662,7 +663,7 @@
     "assetLoans": "Assets lent to sister companies or outside parties, and borrowed in",
     "claims": "Field trips and expenses: approve and pay",
     "perDiemGrades": "Daily rates, hotel and monthly expense limits",
-    "advances": "Deposits before the invoice, with their VAT; set against invoices",
+    "advances": "Cash advanced to employees, accounted for by claims, cash returned or salary deduction",
     "separations": "Employees leaving: severance, leave pay and clearance",
     "discipline": "Warnings, suspensions and dismissals under the work rules",
     "appraisals": "Weighted criteria, self assessment and review",
@@ -688,7 +689,8 @@
     "quotations": "Pro-forma invoices to customers; accepted into orders",
     "priceLists": "Default, agents' and wholesale prices by quantity and date",
     "salesAnalysis": "Orders by customer, item and month; delivery and quotations",
-    "purchaseAnalysis": "Orders by supplier and item; late orders, approvals, savings"
+    "purchaseAnalysis": "Orders by supplier and item; late orders, approvals, savings",
+    "customerAdvances": "Deposits before the invoice, with their VAT; set against invoices"
   },
   "ui": {
     "search": "Search",
@@ -1724,7 +1726,21 @@
     "paidBy": "Paid by additional salary",
     "limitsIntro": "Over the limits of the Proclamation (Art. 67: 4 hours a day, 12 a week; verify):",
     "dayOver": "{{name}} {{hours}} h on {{date}}",
-    "weekOver": "{{name}} {{hours}} h in the week of {{date}}"
+    "weekOver": "{{name}} {{hours}} h in the week of {{date}}",
+    "fromRecorded": "From recorded time",
+    "sources": {
+      "JobCards": "Job cards",
+      "Attendance": "Time clock"
+    },
+    "suggestFrom": {
+      "JobCards": "Fill from job cards",
+      "Attendance": "Fill from the time clock"
+    },
+    "suggestHintClock": "Extra hours read from the punches: on a working day the hours beyond the normal hours of the company's working time (after 22:00 at the night rate); every hour on Sunday or a public holiday. Lines already here for the same day and kind are replaced.",
+    "notTwice": "Hours already on another overtime sheet that is not cancelled are left out.",
+    "nothingFoundClock": "No extra hours in the punches of that period, or they are already on a sheet.",
+    "filled_one": "{{count}} line filled in; check it and save.",
+    "filled_other": "{{count}} lines filled in; check them and save."
   },
   "mp": {
     "none": "No maintenance plans yet.",
@@ -3008,7 +3024,9 @@
       "In": "In",
       "Out": "Out",
       "Unknown": "—"
-    }
+    },
+    "toOvertime": "Overtime sheet",
+    "toOvertimeHint": "A new overtime sheet filled with the extra hours of this period"
   },
   "training": {
     "tabs": {

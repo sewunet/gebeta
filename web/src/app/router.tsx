@@ -155,7 +155,10 @@ const pieceworkList = createRoute({ getParentRoute: () => root, path: "/payroll/
 const pieceworkNew = createRoute({ getParentRoute: () => root, path: "/payroll/piecework/new", component: lazyRouteComponent(() => import("../pages/payroll/Piecework"), "PieceworkCreate") });
 const pieceworkOne = createRoute({ getParentRoute: () => root, path: "/payroll/piecework/$id", component: lazyRouteComponent(() => import("../pages/payroll/Piecework"), "PieceworkDetail") });
 const overtimeList = createRoute({ getParentRoute: () => root, path: "/payroll/overtime", component: lazyRouteComponent(() => import("../pages/payroll/Overtime"), "OvertimeList") });
-const overtimeNew = createRoute({ getParentRoute: () => root, path: "/payroll/overtime/new", component: lazyRouteComponent(() => import("../pages/payroll/Overtime"), "OvertimeCreate") });
+const overtimeNew = createRoute({ getParentRoute: () => root, path: "/payroll/overtime/new", component: lazyRouteComponent(() => import("../pages/payroll/Overtime"), "OvertimeCreate"),
+  validateSearch: (s: Record<string, unknown>): { from?: string; to?: string; source?: "JobCards" | "Attendance" } => ({
+    from: typeof s.from === "string" ? s.from : undefined, to: typeof s.to === "string" ? s.to : undefined,
+    source: s.source === "Attendance" || s.source === "JobCards" ? s.source : undefined }) });
 const overtimeOne = createRoute({ getParentRoute: () => root, path: "/payroll/overtime/$id", component: lazyRouteComponent(() => import("../pages/payroll/Overtime"), "OvertimeDetail") });
 const downtime = createRoute({ getParentRoute: () => root, path: "/manufacturing/downtime", component: lazyRouteComponent(() => import("../pages/manufacturing/Downtime"), "DowntimeReport") });
 const jobCard = createRoute({ getParentRoute: () => root, path: "/manufacturing/job-cards/$id", component: lazyRouteComponent(() => import("../pages/manufacturing/WorkOrders"), "JobCardDetail") });

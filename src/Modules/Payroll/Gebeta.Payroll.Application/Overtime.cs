@@ -14,6 +14,21 @@ public interface IShopFloorTime
     Task<IReadOnlyList<ShopFloorTime>> TimeAsync(Guid companyId, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken);
 }
 
+/// <summary>Extra hours from HR's time clock (its capability), or none without HR.</summary>
+public interface IAttendanceOvertime
+{
+    bool Available { get; }
+
+    Task<IReadOnlyList<AttendanceExtraHours>> ExtraHoursAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
+}
+
+/// <summary>Where suggested overtime comes from: job-card time on the shop floor, or the time clock's extra hours.</summary>
+public enum OvertimeSource
+{
+    JobCards,
+    Attendance,
+}
+
 public sealed record OvertimeLineInput(Guid EmployeeId, DateOnly Date, OvertimeKind Kind, decimal Hours, string? Source);
 
 public sealed record CreateOvertimeSheetCommand(Guid CompanyId, DateOnly PayrollDate, IReadOnlyList<OvertimeLineInput> Lines, string? Remark) : ICommand<OvertimeSheetDto>;
@@ -28,18 +43,23 @@ public sealed record GetOvertimeSheetQuery(Guid Id) : IQuery<OvertimeSheetDto>;
 
 public sealed record ListOvertimeSheetsQuery(Guid CompanyId, DateOnly From, DateOnly To) : IQuery<IReadOnlyList<OvertimeSheetDto>>;
 
-/// <summary>Overtime worked out from shop-floor time between two dates (not saved): the lines to start a sheet from.</summary>
-public sealed record SuggestOvertimeQuery(Guid CompanyId, DateOnly From, DateOnly To) : IQuery<IReadOnlyList<OvertimeLineDto>>;
+/// <summary>
+/// Overtime worked out from shop-floor time or the time clock between two dates (not saved): the lines to start a sheet from. Hours already on another sheet
+/// that is not cancelled are left out (<paramref name="ExceptSheetId"/> is the sheet being edited).
+/// </summary>
+public sealed record SuggestOvertimeQuery(Guid CompanyId, DateOnly From, DateOnly To, OvertimeSource Source = OvertimeSource.JobCards, Guid? ExceptSheetId = null)
+    : IQuery<IReadOnlyList<OvertimeLineDto>>;
 
 /// <summary>
 /// Overtime (Labour Proclamation 1156/2019, Art. 68): sheets of hours per employee, priced at the hourly rate of the salary in force that day × the legal
-/// multiplier, paid as a taxable additional salary with the month's slip. Hours can be suggested from job-card time on the shop floor.
+/// multiplier, paid as a taxable additional salary with the month's slip. Hours can be suggested from job-card time on the shop floor or HR's time clock.
 /// </summary>
 public sealed class OvertimeHandler(
     IOvertimeRepository sheets,
     ISalaryStructureAssignmentRepository assignments,
     IEmployeeDirectory employees,
     IShopFloorTime shopFloor,
+    IAttendanceOvertime timeClock,
     IHolidayCalendar holidays,
     ICommandHandler<CreateAdditionalSalaryCommand, AdditionalSalaryDto> createPay,
     ICommandHandler<SubmitAdditionalSalaryCommand, AdditionalSalaryDto> submitPay,
@@ -220,20 +240,42 @@ public sealed class OvertimeHandler(
             return Error.Validation("Choose a period of at most two months.");
         }
 
-        if (!shopFloor.Available)
+        IReadOnlyList<OvertimeHours> hours;
+        string source;
+        if (query.Source == OvertimeSource.Attendance)
         {
-            return Error.Validation("Manufacturing is not installed: there is no shop-floor time to suggest overtime from; enter the hours by hand.");
+            if (!timeClock.Available)
+            {
+                return Error.Validation("HR is not installed: there is no time clock to suggest overtime from; enter the hours by hand.");
+            }
+
+            source = "Time clock";
+            hours = (await timeClock.ExtraHoursAsync(query.CompanyId, query.From, query.To, cancellationToken).ConfigureAwait(false))
+                .Where(h => h.Hours > 0m && Enum.TryParse<OvertimeKind>(h.Kind, out _))
+                .Select(h => new OvertimeHours(h.EmployeeId, h.Date, Enum.Parse<OvertimeKind>(h.Kind), Math.Min(24m, decimal.Round(h.Hours, 2)))).ToList();
+        }
+        else
+        {
+            if (!shopFloor.Available)
+            {
+                return Error.Validation("Manufacturing is not installed: there is no shop-floor time to suggest overtime from; enter the hours by hand.");
+            }
+
+            source = "Job cards";
+            var from = new DateTimeOffset(query.From.ToDateTime(TimeOnly.MinValue), Addis);
+            var to = new DateTimeOffset(query.To.AddDays(1).ToDateTime(TimeOnly.MinValue), Addis);
+            var time = await shopFloor.TimeAsync(query.CompanyId, from, to, cancellationToken).ConfigureAwait(false);
+            var days = await holidays.HolidaysAsync(query.CompanyId, query.From, query.To, cancellationToken).ConfigureAwait(false);
+            // Clipped to the period, in the factory's local time.
+            var periods = time.Select(t => new WorkPeriod(t.EmployeeId, (t.From < from ? from : t.From).ToOffset(Addis).DateTime, (t.To > to ? to : t.To).ToOffset(Addis).DateTime)).ToList();
+            hours = OvertimeCalculator.FromWork(periods, days.Contains);
         }
 
-        var from = new DateTimeOffset(query.From.ToDateTime(TimeOnly.MinValue), Addis);
-        var to = new DateTimeOffset(query.To.AddDays(1).ToDateTime(TimeOnly.MinValue), Addis);
-        var time = await shopFloor.TimeAsync(query.CompanyId, from, to, cancellationToken).ConfigureAwait(false);
-        var days = await holidays.HolidaysAsync(query.CompanyId, query.From, query.To, cancellationToken).ConfigureAwait(false);
-        // Clipped to the period, in the factory's local time.
-        var periods = time.Select(t => new WorkPeriod(t.EmployeeId, (t.From < from ? from : t.From).ToOffset(Addis).DateTime, (t.To > to ? to : t.To).ToOffset(Addis).DateTime)).ToList();
-        var hours = OvertimeCalculator.FromWork(periods, days.Contains);
-        var lines = await LinesAsync(query.CompanyId, hours.Select(h => new OvertimeLineInput(h.EmployeeId, h.Date, h.Kind, h.Hours, "Job cards")).ToList(), cancellationToken)
-            .ConfigureAwait(false);
+        // Hours already on a sheet (draft or paid) are not suggested again, so the same day is not paid twice.
+        var taken = (await sheets.WithLinesBetweenAsync(query.CompanyId, query.From, query.To, cancellationToken).ConfigureAwait(false))
+            .Where(s => s.Id != query.ExceptSheetId).SelectMany(s => s.Lines).Select(l => (l.EmployeeId, l.Date, l.Kind)).ToHashSet();
+        var lines = await LinesAsync(query.CompanyId, hours.Where(h => !taken.Contains((h.EmployeeId, h.Date, h.Kind)))
+            .Select(h => new OvertimeLineInput(h.EmployeeId, h.Date, h.Kind, h.Hours, source)).ToList(), cancellationToken).ConfigureAwait(false);
         return lines.IsFailure ? lines.Error! : Result.Success<IReadOnlyList<OvertimeLineDto>>(lines.Value.Select(ToLineDto).ToList());
     }
 

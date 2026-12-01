@@ -53,7 +53,7 @@ export const APPS: AppEntry[] = [
   { id: "warehouses", group: "stock", path: "/stock/warehouses", title: "nav.warehouses", subtitle: "tiles.warehouses", permission: "stock.warehouses.read", module: "stock" },
 
   { id: "invoices", group: "accounting", path: "/accounting/invoices", title: "nav.invoices", subtitle: "tiles.invoices", permission: "accounting.invoices.read", module: "accounting" },
-  { id: "advances", group: "accounting", path: "/accounting/advances", title: "nav.advances", subtitle: "tiles.advances", permission: "accounting.invoices.read", module: "accounting" },
+  { id: "customerAdvances", group: "accounting", path: "/accounting/advances", title: "nav.customerAdvances", subtitle: "tiles.customerAdvances", permission: "accounting.invoices.read", module: "accounting" },
   { id: "parties", group: "accounting", path: "/accounting/parties", title: "nav.parties", subtitle: "tiles.parties", permission: "core.parties.read", module: "accounting" },
   { id: "banking", group: "accounting", path: "/accounting/banking", title: "nav.banking", subtitle: "tiles.banking", permission: "accounting.banking.read", module: "accounting" },
   { id: "journals", group: "accounting", path: "/accounting/journals", title: "nav.journals", subtitle: "tiles.journals", permission: "accounting.journals.read", module: "accounting" },

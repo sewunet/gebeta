@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
@@ -51,18 +51,23 @@ export function OvertimeList() {
   );
 }
 
-/** The sheet editor: hours by employee, day and kind; filled from the shop floor or entered by hand. */
-function OvertimeEditor({ sheet, onSaved, onCancel }: { sheet?: OvertimeSheetDto; onSaved: (s: OvertimeSheetDto) => void; onCancel: () => void }) {
+type Source = "JobCards" | "Attendance";
+type Fill = { from?: string; to?: string; source?: Source };
+
+/** The sheet editor: hours by employee, day and kind; filled from job cards or the time clock, or entered by hand. */
+function OvertimeEditor({ sheet, fill, onSaved, onCancel }: { sheet?: OvertimeSheetDto; fill?: Fill; onSaved: (s: OvertimeSheetDto) => void; onCancel: () => void }) {
   const { t } = useTranslation();
   const { company, modules } = useSession();
   const employees = useEmployees();
   const [payrollDate, setPayrollDate] = useState(sheet?.payrollDate ?? todayIso());
   const [remark, setRemark] = useState(sheet?.remark ?? "");
   const [rows, setRows] = useState<Row[]>(sheet?.lines.map((l) => ({ employeeId: l.employeeId, date: l.date, kind: l.kind, hours: String(l.hours), source: l.source ?? "" })) ?? []);
-  const [from, setFrom] = useState(`${todayIso().slice(0, 8)}01`);
-  const [to, setTo] = useState(todayIso());
+  const [from, setFrom] = useState(fill?.from ?? `${todayIso().slice(0, 8)}01`);
+  const [to, setTo] = useState(fill?.to ?? todayIso());
+  const sources: Source[] = [...(modules.some((m) => m.id === "hr") ? ["Attendance" as const] : []), ...(modules.some((m) => m.id === "manufacturing") ? ["JobCards" as const] : [])];
+  const [source, setSource] = useState<Source | undefined>(fill?.source && sources.includes(fill.source) ? fill.source : sources[0]);
   const suggest = useMutation({
-    mutationFn: () => api<OvertimeLineDto[]>(`/api/payroll/overtime/suggest?companyId=${company!.id}&from=${from}&to=${to}`),
+    mutationFn: () => api<OvertimeLineDto[]>(`/api/payroll/overtime/suggest?companyId=${company!.id}&from=${from}&to=${to}&source=${source}${sheet ? `&exceptSheetId=${sheet.id}` : ""}`),
     onSuccess: (lines) => setRows((rs) => [
       ...rs.filter((r) => !lines.some((l) => l.employeeId === r.employeeId && l.date === r.date && l.kind === r.kind)),
       ...lines.map((l) => ({ employeeId: l.employeeId, date: l.date, kind: l.kind, hours: String(l.hours), source: l.source ?? "" })),
@@ -77,7 +82,14 @@ function OvertimeEditor({ sheet, onSaved, onCancel }: { sheet?: OvertimeSheetDto
     onSuccess: onSaved,
   });
   const setRow = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
-  const hasShopFloor = modules.some((m) => m.id === "manufacturing");
+  // Opened from the time clock with a period: fill once, straight away.
+  const filled = useRef(false);
+  useEffect(() => {
+    if (!filled.current && fill?.from && fill.to && source && company) {
+      filled.current = true;
+      suggest.mutate();
+    }
+  }, [fill, source, company, suggest]);
 
   return (
     <>
@@ -89,17 +101,22 @@ function OvertimeEditor({ sheet, onSaved, onCancel }: { sheet?: OvertimeSheetDto
         </div>
         <p className="muted small">{t("ot.payrollHint")}</p>
       </section>
-      {hasShopFloor && (
+      {source && (
         <section className="object-section">
-          <h2>{t("ot.fromShopFloor")}</h2>
+          <h2>{t("ot.fromRecorded")}</h2>
           <div className="inline-form">
+            {sources.length > 1 && (
+              <label>{t("ot.source")} <select value={source} onChange={(e) => { setSource(e.target.value as Source); suggest.reset(); }}>
+                {sources.map((s) => <option key={s} value={s}>{t(`ot.sources.${s}`)}</option>)}</select></label>
+            )}
             <label>{t("wo.from")} <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
             <label>{t("wo.to")} <input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-            <button type="button" className="secondary" onClick={() => suggest.mutate()} disabled={suggest.isPending}>{t("ot.suggest")}</button>
+            <button type="button" className="secondary" onClick={() => suggest.mutate()} disabled={suggest.isPending}>{t(`ot.suggestFrom.${source}`)}</button>
           </div>
-          <p className="muted small">{t("ot.suggestHint")}</p>
+          <p className="muted small">{t(source === "Attendance" ? "ot.suggestHintClock" : "ot.suggestHint")} {t("ot.notTwice")}</p>
           {suggest.isError && <MessageStrip tone="negative">{suggest.error.message}</MessageStrip>}
-          {suggest.data && suggest.data.length === 0 && <MessageStrip tone="information">{t("ot.nothingFound")}</MessageStrip>}
+          {suggest.data && suggest.data.length === 0 && <MessageStrip tone="information">{t(source === "Attendance" ? "ot.nothingFoundClock" : "ot.nothingFound")}</MessageStrip>}
+          {suggest.data && suggest.data.length > 0 && <MessageStrip tone="positive">{t("ot.filled", { count: suggest.data.length })}</MessageStrip>}
         </section>
       )}
       <section className="object-section">
@@ -136,9 +153,10 @@ export function OvertimeCreate() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const fill = useSearch({ from: "/payroll/overtime/new" });
   return (
     <DynamicPage title={t("ot.new")} breadcrumb={<Link to="/payroll/overtime">{t("nav.overtime")}</Link>}>
-      <OvertimeEditor onCancel={() => void navigate({ to: "/payroll/overtime" })}
+      <OvertimeEditor fill={fill} onCancel={() => void navigate({ to: "/payroll/overtime" })}
         onSaved={(s) => { void queryClient.invalidateQueries({ queryKey: ["overtime"] }); void navigate({ to: "/payroll/overtime/$id", params: { id: s.id } }); }} />
     </DynamicPage>
   );

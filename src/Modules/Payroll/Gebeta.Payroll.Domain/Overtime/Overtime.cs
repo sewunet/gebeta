@@ -217,4 +217,7 @@ public interface IOvertimeRepository
     Task<OvertimeSheet?> GetAsync(Guid id, CancellationToken cancellationToken);
     Task<IReadOnlyList<OvertimeSheet>> ListAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
     void Add(OvertimeSheet sheet);
+
+    /// <summary>Sheets, not cancelled, with a line dated in the period (to keep hours from being paid twice).</summary>
+    Task<IReadOnlyList<OvertimeSheet>> WithLinesBetweenAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
 }

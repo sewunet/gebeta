@@ -167,9 +167,10 @@
 > (× 2) or a holiday (× 2.5) too (Art. 68), shown for approving overtime in Payroll. **Record absences**
 > (`/api/hr/attendance-days/process`, days up to yesterday): absent days and half days become attendance records,
 > which reduce payment days in payroll; days on approved leave and days HR already recorded are left alone, and
-> someone who never punches is never marked absent. Permissions `hr.attendance.read|manage`. Not yet: pulling logs
-> from the device over the network, shifts other than the company's one working time (night shifts), and extra
-> hours turned into an overtime request in one click.
+> someone who never punches is never marked absent. **To overtime** (step 118): the **Overtime sheet** button opens a
+> new Payroll overtime sheet filled with the period's extra hours (day and night split, rest day, holiday) for checking,
+> leaving out hours already on a sheet (docs/modules/payroll.md). Permissions `hr.attendance.read|manage`. Not yet:
+> pulling logs from the device over the network, and shifts other than the company's one working time (night shifts).
 
 > **Leave plans and lapse** (step 107, replaces `leave_plan`, `leave_allocation_auto_increment` and
 > `leave_auto_increment_employees`). The old "auto increment" (adding days to last year's allocation by hand) is not

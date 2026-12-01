@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
@@ -15,7 +16,9 @@ const time = (iso?: string | null) => (iso ? iso.slice(11, 16) : "—");
 /** Punches from fingerprint devices and by hand, read into days against the company's working time; absences recorded for payroll. */
 export function TimeClock() {
   const { t, i18n } = useTranslation();
-  const { me, company } = useSession();
+  const { me, company, modules } = useSession();
+  const navigate = useNavigate();
+  const toOvertime = can(me, "payroll.overtime.manage") && modules.some((m) => m.id === "payroll");
   const queryClient = useQueryClient();
   const employees = useEmployees();
   const am = i18n.language === "am";
@@ -84,11 +87,15 @@ export function TimeClock() {
             saturday: policy.data.saturdayHours, week: policy.data.weeklyHours, lunch: policy.data.breakMinutes })}</p>}
         </>}
         tableTitle={t("clock.summary")} count={rows.length}
-        toolbar={manage && <>
+        toolbar={(manage || toOvertime) && <>
+          {toOvertime && <button className="secondary" title={t("clock.toOvertimeHint")}
+            onClick={() => void navigate({ to: "/payroll/overtime/new", search: { from, to, source: "Attendance" } })}>{t("clock.toOvertime")}</button>}
+          {manage && <>
           <button onClick={() => { importLog.reset(); setImported(null); setDialog("import"); }}>{t("clock.import")}</button>
           <button className="secondary" onClick={() => { punch.reset(); setDialog("punch"); }}>{t("clock.punch")}</button>
           <button className="secondary" onClick={() => { process.reset(); setDialog("process"); }}>{t("clock.process")}</button>
           <button className="secondary" onClick={() => { savePolicy.reset(); setDialog("policy"); }}>{t("clock.policy")}</button>
+          </>}
         </>}>
         {rows.length ? (
           <table className="table responsive">

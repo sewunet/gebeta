@@ -558,7 +558,7 @@ export function CustomerAdvancePrint() {
   const a = list.data.find((x) => x.id === id);
   if (!a) return <MessageStrip tone="negative">{t("voucher.notFound")}</MessageStrip>;
   return (
-    <Voucher back={<Link to="/accounting/advances" className="back">← {t("nav.advances")}</Link>} model={{
+    <Voucher back={<Link to="/accounting/advances" className="back">← {t("nav.customerAdvances")}</Link>} model={{
       title: t("print.advance"), subtitle: t("print.advanceAm"), number: a.number, date: a.postingDate, status: a.status, total: a.amount,
       party: { label: t("inv.customer"), name: a.customerName, tin },
       fields: [

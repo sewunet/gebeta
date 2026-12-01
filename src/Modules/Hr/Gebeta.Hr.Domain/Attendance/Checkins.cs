@@ -252,6 +252,25 @@ public static class AttendanceReader
         return new AttendanceDay(employeeId, date, first.Time, last.Time, ordered.Count, hours, normal, late, extra, kind, read);
     }
 
+    /// <summary>
+    /// The part of a working day's extra hours worked between 22:00 and 6:00 (night overtime, Art. 68: × 1.75). Extra hours are the last ones worked, so
+    /// they run back from the last out; the part of that span at night is night overtime. Not for rest days and holidays, whose rate does not change by night.
+    /// </summary>
+    public static decimal NightExtraHours(AttendanceDay day)
+    {
+        ArgumentNullException.ThrowIfNull(day);
+        if (day.ExtraKind != "Day" || day.ExtraHours <= 0m || day.LastOut is not { } end)
+        {
+            return 0m;
+        }
+
+        var start = end.AddMinutes(-(double)(day.ExtraHours * 60m));
+        var midnight = day.Date.ToDateTime(TimeOnly.MinValue);
+        double Overlap(DateTime a, DateTime b) => Math.Max(0, ((end < b ? end : b) - (start > a ? start : a)).TotalMinutes);
+        var minutes = Overlap(midnight, midnight.AddHours(6)) + Overlap(midnight.AddHours(22), midnight.AddHours(30));
+        return Math.Min(day.ExtraHours, Math.Round((decimal)minutes / 60m, 2));
+    }
+
     private static int LateMinutes(DateTime firstIn, DateOnly date, AttendancePolicy policy, decimal normal)
     {
         if (normal == 0)

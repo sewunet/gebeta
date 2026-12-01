@@ -83,4 +83,46 @@ public class OvertimeApiTests(GebetaApiFactory factory)
         Assert.Equal("Cancelled", sheet.Status);
         Assert.Equal("Cancelled", (await admin.GetFromJsonAsync<AdditionalSalaryDto>(U($"/api/payroll/additional-salaries/{sheet.AdditionalSalaryId}"), Ct))!.Status);
     }
+
+    [Fact]
+    public async Task Time_clock_extra_hours_become_overtime_lines_split_into_day_and_night_and_are_not_suggested_twice()
+    {
+        using var admin = factory.ClientFor(GebetaApiFactory.AdminUser);
+        var company = await admin.NewCompanyAsync("Overtime Clock PLC", Ct);
+        var id = company.Id;
+        var hana = await OkAsync<EmployeeDto>(await admin.PostAsJsonAsync(U("/api/core/employees"),
+            new { companyId = id, firstName = "Hana", fatherName = "Tesfaye", gender = "Female", dateOfJoining = "2025-01-01" }, Ct));
+        var structure = await OkAsync<SalaryStructureDto>(await admin.PostAsJsonAsync(U("/api/payroll/structures"), new { companyId = id, name = "Plant" }, Ct));
+        (await admin.PostAsJsonAsync(U("/api/payroll/assignments"), new { employeeId = hana.Id, structureId = structure.Id, @base = 20_800m, fromDate = "2025-01-01" }, Ct))
+            .EnsureSuccessStatusCode(); // 100 birr an hour
+        await OkAsync<Gebeta.Hr.Contracts.AttendancePolicyDto>(await admin.PutAsJsonAsync(U("/api/hr/attendance-policy"),
+            new { companyId = id, startTime = "07:00", graceMinutes = 15, weekdayHours = 8m, saturdayHours = 8m, breakMinutes = 60 }, Ct));
+
+        var log = string.Join('\n',
+            $"{hana.Number},2026-11-18 07:00,IN", $"{hana.Number},2026-11-18 23:00,OUT",  // Wednesday 16 h less lunch = 15: 7 extra, 22:00–23:00 at night
+            $"{hana.Number},2026-11-22 08:00,IN", $"{hana.Number},2026-11-22 12:00,OUT"); // Sunday 4 h: rest day
+        await OkAsync<Gebeta.Hr.Contracts.PunchImportDto>(await admin.PostAsJsonAsync(U("/api/hr/checkins/import"), new { companyId = id, text = log, device = "Gate" }, Ct));
+
+        async Task<List<OvertimeLineDto>> Suggest(string extra = "") => await OkAsync<List<OvertimeLineDto>>(
+            await admin.GetAsync(U($"/api/payroll/overtime/suggest?companyId={id}&from=2026-11-16&to=2026-11-22&source=Attendance{extra}"), Ct));
+        var suggested = await Suggest();
+        Assert.Equal([("2026-11-18", "Day", 6m, 900m), ("2026-11-18", "Night", 1m, 175m), ("2026-11-22", "RestDay", 4m, 800m)],
+            suggested.Select(l => (l.Date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), l.Kind, l.Hours, l.Amount))
+                .OrderBy(l => l.Item1, StringComparer.Ordinal).ThenBy(l => l.Kind, StringComparer.Ordinal));
+        Assert.All(suggested, l => Assert.Equal("Time clock", l.Source));
+
+        // Sunday goes on a sheet; it is not suggested again, except to the sheet that holds it.
+        var sunday = suggested.Single(l => l.Kind == "RestDay");
+        var sheet = await OkAsync<OvertimeSheetDto>(await admin.PostAsJsonAsync(U("/api/payroll/overtime"), new
+        {
+            companyId = id, payrollDate = "2026-11-30", lines = new[] { new { employeeId = sunday.EmployeeId, date = sunday.Date, kind = sunday.Kind, hours = sunday.Hours, source = sunday.Source } },
+        }, Ct));
+        Assert.DoesNotContain(await Suggest(), l => l.Kind == "RestDay");
+        Assert.Contains(await Suggest($"&exceptSheetId={sheet.Id}"), l => l.Kind == "RestDay");
+
+        // Once cancelled, the hours are free to go on another sheet.
+        await OkAsync<OvertimeSheetDto>(await admin.PostAsync(U($"/api/payroll/overtime/{sheet.Id}/submit"), null, Ct));
+        await OkAsync<OvertimeSheetDto>(await admin.PostAsync(U($"/api/payroll/overtime/{sheet.Id}/cancel"), null, Ct));
+        Assert.Equal(3, (await Suggest()).Count);
+    }
 }

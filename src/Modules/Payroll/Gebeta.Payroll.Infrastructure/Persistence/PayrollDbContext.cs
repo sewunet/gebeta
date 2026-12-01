@@ -540,6 +540,12 @@ internal sealed class OvertimeRepository(PayrollDbContext db) : Gebeta.Payroll.D
             .ToListAsync(cancellationToken).ConfigureAwait(false);
 
     public void Add(Gebeta.Payroll.Domain.Overtime.OvertimeSheet sheet) => db.Set<Gebeta.Payroll.Domain.Overtime.OvertimeSheet>().Add(sheet);
+
+    public async Task<IReadOnlyList<Gebeta.Payroll.Domain.Overtime.OvertimeSheet>> WithLinesBetweenAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        // Lines are JSON: sheets dated from two months before to four after the period hold any line in it (a sheet is dated for the payroll month after the work).
+        (await db.Set<Gebeta.Payroll.Domain.Overtime.OvertimeSheet>().AsNoTracking()
+            .Where(s => s.CompanyId == companyId && s.DocStatus != Gebeta.SharedKernel.DocStatus.Cancelled && s.PostingDate >= from.AddDays(-62) && s.PostingDate <= to.AddDays(124))
+            .ToListAsync(cancellationToken).ConfigureAwait(false)).Where(s => s.Lines.Any(l => l.Date >= from && l.Date <= to)).ToList();
 }
 
 /// <summary>Shop-floor time through the capability Manufacturing provides (or the fallback below).</summary>
@@ -556,6 +562,22 @@ internal sealed class NoShopFloorTime : IShopFloorTimeLookup
 {
     public Task<IReadOnlyList<ShopFloorTime>> TimeAsync(Guid companyId, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<ShopFloorTime>>([]);
+}
+
+/// <summary>Time-clock extra hours through the capability HR provides (or the fallback below).</summary>
+internal sealed class AttendanceOvertimeAccess([FromKeyedServices(PayrollModule.Id)] IAttendanceExtraHoursLookup lookup) : IAttendanceOvertime
+{
+    public bool Available => lookup is not NoAttendanceExtraHours;
+
+    public Task<IReadOnlyList<AttendanceExtraHours>> ExtraHoursAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        lookup.ExtraHoursAsync(companyId, from, to, cancellationToken);
+}
+
+/// <summary>Without HR: no time clock; overtime comes from the shop floor or by hand.</summary>
+internal sealed class NoAttendanceExtraHours : IAttendanceExtraHoursLookup
+{
+    public Task<IReadOnlyList<AttendanceExtraHours>> ExtraHoursAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<AttendanceExtraHours>>([]);
 }
 
 internal sealed class PieceRateConfiguration : IEntityTypeConfiguration<Gebeta.Payroll.Domain.Piecework.PieceRate>

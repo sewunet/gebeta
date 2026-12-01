@@ -203,8 +203,9 @@ public static class PayrollEndpoints
         ot.MapGet("/", async (Guid companyId, DateOnly from, DateOnly to, IQueryHandler<ListOvertimeSheetsQuery, IReadOnlyList<OvertimeSheetDto>> h, CancellationToken ct) =>
                 (await h.Handle(new ListOvertimeSheetsQuery(companyId, from, to), ct).ConfigureAwait(false)).ToHttp())
             .WithName("ListOvertimeSheets").RequirePermission(PayrollPermissions.OvertimeRead);
-        ot.MapGet("/suggest", async (Guid companyId, DateOnly from, DateOnly to, IQueryHandler<SuggestOvertimeQuery, IReadOnlyList<OvertimeLineDto>> h, CancellationToken ct) =>
-                (await h.Handle(new SuggestOvertimeQuery(companyId, from, to), ct).ConfigureAwait(false)).ToHttp())
+        ot.MapGet("/suggest", async (Guid companyId, DateOnly from, DateOnly to, OvertimeSource? source, Guid? exceptSheetId,
+                    IQueryHandler<SuggestOvertimeQuery, IReadOnlyList<OvertimeLineDto>> h, CancellationToken ct) =>
+                (await h.Handle(new SuggestOvertimeQuery(companyId, from, to, source ?? OvertimeSource.JobCards, exceptSheetId), ct).ConfigureAwait(false)).ToHttp())
             .WithName("SuggestOvertime").RequirePermission(PayrollPermissions.OvertimeManage);
         ot.MapGet("/{id:guid}", async (Guid id, IQueryHandler<GetOvertimeSheetQuery, OvertimeSheetDto> h, CancellationToken ct) =>
                 (await h.Handle(new GetOvertimeSheetQuery(id), ct).ConfigureAwait(false)).ToHttp())

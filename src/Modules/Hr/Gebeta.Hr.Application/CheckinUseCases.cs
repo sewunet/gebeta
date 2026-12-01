@@ -2,6 +2,7 @@ using Gebeta.Application;
 using Gebeta.Hr.Contracts;
 using Gebeta.Hr.Domain.Attendance;
 using Gebeta.Hr.Domain.Leave;
+using Gebeta.Payroll.Contracts;
 using Gebeta.SharedKernel;
 
 namespace Gebeta.Hr.Application;
@@ -319,6 +320,40 @@ public sealed class CheckinHandler(
         return new AttendanceProcessDto(command.From, to, absent, half, kept, read.Value.Days.Count(d => d.Status == AttendanceDayStatus.MissingPunch));
     }
 
+    /// <summary>
+    /// Extra hours by the punches between two dates (for Payroll's overtime), read a month at a time: on working days split into day and night overtime,
+    /// on Sundays and holidays every hour. Company access is the caller's to check.
+    /// </summary>
+    public async Task<IReadOnlyList<AttendanceExtraHours>> ExtraHoursAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken)
+    {
+        var result = new List<AttendanceExtraHours>();
+        for (var start = from; start <= to; start = start.AddDays(31))
+        {
+            var end = start.AddDays(30) < to ? start.AddDays(30) : to;
+            var read = await ReadAsync(companyId, start, end, null, cancellationToken).ConfigureAwait(false);
+            if (read.IsFailure)
+            {
+                break;
+            }
+
+            foreach (var day in read.Value.Days.Where(d => d.ExtraHours > 0m && d.ExtraKind is not null))
+            {
+                var night = AttendanceReader.NightExtraHours(day);
+                if (day.ExtraHours - night > 0m)
+                {
+                    result.Add(new AttendanceExtraHours(day.EmployeeId, day.Date, day.ExtraKind!, day.ExtraHours - night));
+                }
+
+                if (night > 0m)
+                {
+                    result.Add(new AttendanceExtraHours(day.EmployeeId, day.Date, "Night", night));
+                }
+            }
+        }
+
+        return result;
+    }
+
     /// <summary>Reads every day of the employees who punched in the period (someone who never punches is not marked absent for it).</summary>
     private async Task<Result<(IReadOnlyList<AttendanceDay> Days, IReadOnlyList<Checkin> Punches, IReadOnlyDictionary<Guid, EmployeeInfo> Names)>> ReadAsync(Guid companyId,
         DateOnly from, DateOnly to, Guid? employeeId, CancellationToken cancellationToken)
@@ -369,4 +404,11 @@ public sealed class CheckinHandler(
 
     private static AttendancePolicyDto ToDto(AttendancePolicy p) => new(p.StartTime, p.GraceMinutes, p.WeekdayHours, p.SaturdayHours, p.BreakMinutes,
         (5 * p.WeekdayHours) + p.SaturdayHours);
+}
+
+/// <summary>HR's time-clock extra hours for Payroll's overtime sheets (docs/plugin-architecture.md).</summary>
+public sealed class HrAttendanceExtraHours(CheckinHandler checkins) : IAttendanceExtraHoursLookup
+{
+    public Task<IReadOnlyList<AttendanceExtraHours>> ExtraHoursAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        checkins.ExtraHoursAsync(companyId, from, to, cancellationToken);
 }

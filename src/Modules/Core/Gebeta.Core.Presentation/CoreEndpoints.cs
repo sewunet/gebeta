@@ -314,6 +314,10 @@ public static class CoreEndpoints
     private static void MapUsersAndRoles(IEndpointRouteBuilder endpoints)
     {
         var users = endpoints.MapGroup("/api/core/users").WithTags("Core: Users");
+        users.MapGet("/limits", async (IQueryHandler<UserLimitsQuery, IReadOnlyList<UserLimitDto>> handler, CancellationToken ct) =>
+                (await handler.Handle(new UserLimitsQuery(), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UserLimits")
+            .RequirePermission(CorePermissions.UsersRead);
 
         users.MapGet("/", async (IQueryHandler<ListUsersQuery, IReadOnlyList<UserDto>> handler, CancellationToken ct) =>
                 (await handler.Handle(new ListUsersQuery(), ct).ConfigureAwait(false)).ToHttp())

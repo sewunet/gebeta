@@ -32,6 +32,8 @@ export const APPS: AppEntry[] = [
   { id: "quotations", group: "selling", path: "/selling/quotations", title: "nav.quotations", subtitle: "tiles.quotations", permission: "selling.quotations.read", module: "selling" },
   { id: "sales-orders", group: "selling", path: "/selling/orders", title: "nav.salesOrders", subtitle: "tiles.salesOrders", permission: "selling.orders.read", module: "selling" },
   { id: "price-lists", group: "selling", path: "/selling/price-lists", title: "nav.priceLists", subtitle: "tiles.priceLists", permission: "selling.prices.read", module: "selling" },
+  { id: "margins", group: "selling", path: "/selling/margins", title: "nav.margins", subtitle: "tiles.margins", permission: "selling.quotations.read", module: "selling" },
+  { id: "sales-guarantees", group: "selling", path: "/selling/guarantees", title: "nav.salesGuarantees", subtitle: "tiles.salesGuarantees", permission: "selling.guarantees.read", module: "selling" },
   { id: "sales-analysis", group: "selling", path: "/selling/analysis", title: "nav.salesAnalysis", subtitle: "tiles.salesAnalysis", permission: "selling.orders.read", module: "selling" },
 
   { id: "rfqs", group: "buying", path: "/buying/rfqs", title: "nav.rfqs", subtitle: "tiles.rfqs", permission: "buying.rfq.read", module: "buying" },
@@ -88,6 +90,7 @@ export const APPS: AppEntry[] = [
   { id: "leave-plans", group: "hr", path: "/hr/leave-plans", title: "nav.leavePlans", subtitle: "tiles.leavePlans", permission: "hr.leave-plans.read", module: "hr" },
   { id: "claims", group: "hr", path: "/hr/claims", title: "nav.claims", subtitle: "tiles.claims", permission: "hr.claims.read", module: "hr" },
   { id: "advances", group: "hr", path: "/hr/advances", title: "nav.advances", subtitle: "tiles.advances", permission: "hr.claims.read", module: "hr" },
+  { id: "branch-offices", group: "hr", path: "/hr/branch-offices", title: "nav.branchOffices", subtitle: "tiles.branchOffices", permission: "hr.jobs.read", module: "hr" },
   { id: "job-changes", group: "hr", path: "/hr/job-changes", title: "nav.jobChanges", subtitle: "tiles.jobChanges", permission: "hr.jobs.read", module: "hr" },
   { id: "vacancies", group: "hr", path: "/hr/vacancies", title: "nav.vacancies", subtitle: "tiles.vacancies", permission: "hr.vacancies.read", module: "hr" },
   { id: "separations", group: "hr", path: "/hr/separations", title: "nav.separations", subtitle: "tiles.separations", permission: "hr.separations.read", module: "hr" },

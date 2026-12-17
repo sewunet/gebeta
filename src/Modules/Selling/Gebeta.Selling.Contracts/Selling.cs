@@ -17,7 +17,18 @@ public static class SellingPermissions
     /// <summary>Submit an order for more than is available (on hand less what other open orders hold): a back order.</summary>
     public const string OrdersOvercommit = "selling.orders.overcommit";
 
-    public static IReadOnlyList<string> All { get; } = [OrdersRead, OrdersCreate, OrdersSubmit, QuotationsRead, QuotationsManage, PricesRead, PricesManage, OrdersOvercommit];
+    /// <summary>Keep the company's minimum margins per item group.</summary>
+    public const string MarginsManage = "selling.margins.manage";
+
+    /// <summary>Approve (or reject) a quotation or tender bid priced under the minimum margin. Never one's own.</summary>
+    public const string MarginsApprove = "selling.margins.approve";
+
+    /// <summary>Bid bonds and performance guarantees given to buyers: see them; record, extend, return and forfeit them.</summary>
+    public const string GuaranteesRead = "selling.guarantees.read";
+    public const string GuaranteesManage = "selling.guarantees.manage";
+
+    public static IReadOnlyList<string> All { get; } =
+        [OrdersRead, OrdersCreate, OrdersSubmit, QuotationsRead, QuotationsManage, PricesRead, PricesManage, OrdersOvercommit, MarginsManage, MarginsApprove, GuaranteesRead, GuaranteesManage];
 }
 
 /// <param name="Rate">The net rate the customer pays; <paramref name="ListRate"/> less <paramref name="DiscountPercent"/>.</param>
@@ -59,13 +70,41 @@ public interface ISalesVatRate
     Task<decimal> VatPercentAsync(Guid companyId, CancellationToken cancellationToken);
 }
 
+/// <param name="UnitCost">What a unit stands at in Stock when the line was priced (read-only; null when not known).</param>
+/// <param name="MinMarginPercent">The minimum margin for the item's group, when the company's policy sets one.</param>
+/// <param name="BelowMinimum">Under the minimum, or the cost is not known: the quotation needs a manager's approval.</param>
 public sealed record QuotationLineDto(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal Rate, decimal DiscountPercent, decimal NetRate, decimal Amount,
-    Guid? WarehouseId);
+    Guid? WarehouseId, decimal? UnitCost = null, decimal? MarginPercent = null, decimal? MinMarginPercent = null, bool BelowMinimum = false, string? ItemGroup = null);
+
+public sealed record QuotationApprovalEventDto(string Action, string By, DateTimeOffset At, int Revision, decimal? MarginPercent, string? Comment);
 
 /// <param name="State">Draft, Sent, Expired (sent and past its validity), Accepted, Lost or Cancelled.</param>
+/// <param name="Approval">NotRequired, Pending, Approved or Rejected: approval of a margin under the minimum.</param>
+/// <param name="BidBondHeld">Active bid bonds recorded for this bid that run at least until the tender closes.</param>
 public sealed record SalesQuotationDto(Guid Id, string? Number, Guid CompanyId, DateOnly Date, Guid? CustomerId, string? CustomerName, string? ProspectName, string? Tin,
     DateOnly ValidUntil, string State, IReadOnlyList<QuotationLineDto> Lines, decimal DiscountTotal, decimal NetTotal, decimal VatPercent, decimal VatAmount, decimal GrandTotal,
-    string? DeliveryTerms, string? PaymentTerms, string? Remark, string? LostReason, Guid? OrderId, string? OrderNumber, string? CreatedBy);
+    string? DeliveryTerms, string? PaymentTerms, string? Remark, string? LostReason, Guid? OrderId, string? OrderNumber, string? CreatedBy,
+    string? TenderReference = null, DateOnly? TenderClosingDate = null, string? ProductLine = null, decimal? BidBondRequired = null, string? SalesOwner = null,
+    int Revision = 0, decimal? CostTotal = null, decimal? MarginPercent = null, bool NeedsApproval = false, string Approval = "NotRequired", string? ApprovedBy = null,
+    IReadOnlyList<QuotationApprovalEventDto>? Approvals = null, decimal BidBondHeld = 0m, IReadOnlyList<SalesGuaranteeDto>? Guarantees = null);
+
+public sealed record MarginRuleDto(string ItemGroup, decimal MinMarginPercent);
+
+/// <param name="DefaultMinPercent">The minimum for items in no group with a rule; null: not checked.</param>
+/// <param name="ItemGroups">The item groups the company's items use, to choose from.</param>
+public sealed record MarginPolicyDto(Guid CompanyId, decimal? DefaultMinPercent, IReadOnlyList<MarginRuleDto> Rules, IReadOnlyList<string> ItemGroups);
+
+/// <param name="Kind">BidBond, Performance or AdvancePayment.</param>
+/// <param name="Form">Cpo, BankGuarantee, InsuranceBond or Cash.</param>
+/// <param name="State">Active, Expired (active and past its expiry date), Returned or Forfeited.</param>
+public sealed record SalesGuaranteeDto(Guid Id, string? Number, Guid CompanyId, string Kind, string Form, Guid? QuotationId, string? QuotationNumber, string Beneficiary,
+    decimal Amount, string Issuer, string? Reference, DateOnly IssueDate, DateOnly ExpiryDate, int DaysToExpiry, string State, DateOnly? SettledOn, string? Remark);
+
+/// <summary>
+/// An item in a store as a salesperson sees it while pricing: on hand, held for open orders, and what is left to promise. The item's own row (no
+/// warehouse) also carries its unit cost and the minimum margin for its group, so the margin can be shown as prices are typed.
+/// </summary>
+public sealed record AvailabilityDto(Guid ItemId, Guid? WarehouseId, decimal OnHand, decimal Held, decimal Available, decimal? UnitCost = null, decimal? MinMarginPercent = null);
 
 public sealed record PriceRuleDto(Guid ItemId, string? ItemCode, decimal MinQty, decimal Rate, DateOnly? From, DateOnly? To);
 
@@ -88,6 +127,15 @@ public sealed record SalesAnalysisDto(DateOnly From, DateOnly To, int Orders, de
     IReadOnlyList<AnalysisRowDto> ByCustomer, IReadOnlyList<AnalysisRowDto> ByItem, IReadOnlyList<MonthRowDto> ByMonth);
 
 public sealed record StockOnHand(Guid ItemId, Guid WarehouseId, decimal Qty);
+
+/// <summary>
+/// What a unit of each item stands at today (value over quantity across the company's stores), for the cost and margin of quotations. Provided by Stock;
+/// without it, or for an item with nothing in stock, the cost is not known.
+/// </summary>
+public interface ISalesItemCosts
+{
+    Task<IReadOnlyDictionary<Guid, decimal>> UnitCostsAsync(Guid companyId, IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken);
+}
 
 /// <summary>What is on hand, per item and warehouse, for checking an order against stock. Provided by Stock; without it, stock is not checked.</summary>
 public interface ISalesStockLookup

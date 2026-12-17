@@ -34,6 +34,35 @@
 > sent, won and lost with the value won and the commonest reasons lost; the top 20 customers and items with their
 > share, and every Ethiopian month. Page: Sales → Sales analysis, defaulting to the fiscal year so far.
 
+> **Tender bids, cost and margin, minimum margin approval, bid bonds** (step 121; SevenPlus RFP SA-02, 03, 05, 06, 07, 09).
+> A quotation with the buyer's **tender reference** is a tender bid: it needs the tender's closing date, stays valid at least
+> until then (90 days after closing unless another date is given; VERIFY against the tender's own bid validity), cannot be
+> sent after the closing date, and may name the **bid bond** the tender asks for. Every quotation keeps its **sales owner**
+> (whoever made it) and a **product line** (chosen, or the item group when all lines share one). Each line keeps the item's
+> **unit cost** from Stock when it was priced (`ISalesItemCosts`: value over quantity across the company's stores today;
+> never typed in; unknown for an item with nothing in stock, and without Stock) and shows its **margin** on the net selling
+> price, (net rate − cost) ÷ net rate; the quotation shows the cost and margin of its costed lines. **Minimum margins**
+> (`/api/selling/margin-policy`, permission `selling.margins.manage`): a default and a minimum per item group. A stock item
+> under its minimum, or whose cost is not known, makes the quotation **need approval**: it cannot be sent (`send`) until it
+> is submitted for approval (`request-approval`; the role Sales Manager is notified) and approved (`approve`, with an optional
+> comment, or `reject` with a reason; permission `selling.margins.approve`) by someone other than its sales owner, who made
+> it or who asked; the asker hears the decision. Services (non-stock items) are not checked. A company without a policy
+> checks nothing, as before. A draft is changed with `PUT /api/selling/quotations/{id}` (not while waiting): lines are
+> costed again, the **revision** goes up and an approval falls away; the history keeps every request, decision and change
+> with the margin at the time. **Bid bonds and guarantees** (`/api/selling/guarantees`, `BG-<FY>-#####`, permissions
+> `selling.guarantees.read|manage`): bid bond, performance or advance payment guarantee; CPO, bank guarantee, insurance
+> bond or cash; the issuer and its number, the amount, issue and expiry dates; optionally the bid it secures (the buyer
+> then defaults to its customer or prospect). Active until returned or forfeited (with the reason); extended to a later
+> date. A tender asking for a bid bond is submitted only with active bid bonds for it of at least that much expiring no
+> earlier than the closing date. The alert condition `selling.guarantees-expiring` (default 14 days) warns of active ones
+> expiring or expired, again after an extension. **Live stock** while pricing (`/api/selling/availability`): per item and
+> store, on hand, held for open orders and available, with the unit cost and minimum that the line will get. The Sales
+> Manager system role has the new permissions; the Sales Officer manages guarantees. Not yet: quoting in foreign currency
+> (needs a central exchange-rate table), approval levels by amount, the bid bond's CPO posted to the ledger (money tied up
+> at the bank), a cost for items out of stock from the last purchase price, the tender cover letter and price schedule
+> printed from templates, AI summaries of the tender notice, and turning a won tender into a contract with milestone
+> invoices.
+
 > **Stock held for orders** (step 117): every submitted, not closed sales order holds what it still has to deliver
 > (ordered less delivered, net of returns) in the warehouse its line names. Submitting an order checks each stock
 > line against what is available there: on hand today (from Stock, `ISalesStockLookup`; goods in transit not

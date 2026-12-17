@@ -178,4 +178,8 @@ public interface IJobRepository
     Task<IReadOnlyList<JobChange>> ListChangesAsync(Guid companyId, CancellationToken cancellationToken);
     void Add(JobChange change);
     void Remove(JobChange change);
+
+    Task<IReadOnlyList<BranchOffice>> BranchesAsync(Guid companyId, CancellationToken cancellationToken);
+    Task<BranchOffice?> GetBranchAsync(Guid id, CancellationToken cancellationToken);
+    void Add(BranchOffice branch);
 }

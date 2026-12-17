@@ -44,6 +44,7 @@ public sealed class StockModule : IErpModule
         context.Capabilities.Provide<Gebeta.Buying.Contracts.IPurchaseReceiptLookup, StockPurchaseReceipts>()
             .Provide<Gebeta.Selling.Contracts.ISalesDeliveryLookup, StockSalesDeliveries>()
             .Provide<Gebeta.Manufacturing.Contracts.IItemCostLookup, Persistence.StockItemCosts>()
+            .Provide<Gebeta.Selling.Contracts.ISalesItemCosts, Persistence.StockItemCosts>()
             .Provide<Gebeta.Manufacturing.Contracts.IProductionStock, Persistence.StockProductionMovements>()
             .Provide<Gebeta.Buying.Contracts.IMaterialRequestLookup, Persistence.StockMaterialRequests>()
             .UseWithFallback<Gebeta.Buying.Contracts.IMaterialRequestOrders, Persistence.NoRequestOrders>()

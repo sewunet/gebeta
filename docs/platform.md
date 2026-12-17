@@ -53,6 +53,19 @@ refer to. Each module adds its own details in its own extension tables.
   check on every load.
 - Checks happen in one place: an `IAuthorizationService` used by every endpoint, and EF global
   query filters for record restrictions. Never rely on the UI hiding a button.
+- **Companies of a user** (replaces `user_company_assignment`): each user holds a list of
+  companies (Users → a user → Companies); a role with `core.companies.access-all` sees all of
+  them. A user without any company sees no company's records.
+- **User limit per company** (step 120, replaces `max_user_restriction`): a licence limit set in
+  the deployment's configuration, never on a screen, so a customer's administrator cannot raise
+  it. `Users:MaxPerCompany` is the default (none: no limit) and `Users:Companies:<abbreviation>`
+  sets one company's, for example `"Users": { "Companies": { "WSF": 25 } }`. Every active user
+  holding the company counts, invited ones too; users who see every company through their role
+  but do not hold it in their list do not. Inviting a user with the company, giving it to an
+  active user, linking a user to one of its employees, and reactivating a user are refused once
+  it is full. `GET /api/core/users/limits` lists each company's active users and limit; the Users
+  screen shows it. Unlike the old system, deactivating a user keeps their companies (so
+  reactivating restores them) and a user without a company is not disabled.
 
 ## Naming series
 

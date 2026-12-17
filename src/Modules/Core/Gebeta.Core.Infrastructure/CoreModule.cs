@@ -54,6 +54,11 @@ public sealed class CoreModule : IErpModule
         var security = new SecurityOptions();
         context.Configuration.GetSection(SecurityOptions.Section).Bind(security);
         services.AddSingleton(security);
+        var userLimits = new UserLimitOptions();
+        context.Configuration.GetSection(UserLimitOptions.Section).Bind(userLimits);
+        services.AddSingleton(userLimits);
+        services.AddScoped<UserLimits>();
+        services.AddScoped<IQueryHandler<UserLimitsQuery, IReadOnlyList<UserLimitDto>>>(sp => sp.GetRequiredService<UserLimits>());
         services.AddScoped<UserContext>();
         services.AddScoped<IPermissionChecker>(sp => sp.GetRequiredService<UserContext>());
         services.AddScoped<ICompanyAccess>(sp => sp.GetRequiredService<UserContext>());

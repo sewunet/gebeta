@@ -23,6 +23,8 @@ export const RECORD_PAGE: Record<string, string> = {
   PurchaseOrder: "/buying/orders/$id",
   BlanketAgreement: "/buying/agreements/$id",
   SalesOrder: "/selling/orders/$id",
+  SalesQuotation: "/selling/quotations/$id",
+  SalesGuarantee: "/selling/guarantees",
   StockEntry: "/stock/entries/$id",
   Item: "/items/$id",
 };

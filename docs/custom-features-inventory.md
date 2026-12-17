@@ -96,8 +96,8 @@ Source: `customized_forcommon` (and `cash_management`) on the Sugar bench, Novem
 ### → Platform
 | Doctype | Status |
 |---|---|
-| branch_office | ☐ |
-| user_company_assignment, max_user_restriction | ☐ |
+| branch_office | ☑ HR: branch offices per company with address and phone; work locations of jobs, transfers and vacancies chosen from them; staff counted per branch (step 120) |
+| user_company_assignment, max_user_restriction | ☑ Core: each user's companies (built with users); limit of active users per company set in the deployment's configuration, checked on invite, grant, link to an employee and reactivation, shown on Users (step 120) |
 | brand_theme app (Branding Settings, workspace order, login, spinner) | — not rebuilt by decision |
 
 Also review the custom fields, client scripts, server scripts and overrides in each app (not

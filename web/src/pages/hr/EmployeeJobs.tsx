@@ -6,6 +6,7 @@ import { api, post } from "../../lib/api";
 import { formatDate, todayIso } from "../../lib/ethiopian";
 import { can, type EmployeeJobDto } from "../../lib/types";
 import { Dialog, MessageStrip } from "../../ui/fiori";
+import { BranchOptions } from "./BranchOffices";
 
 /** An employee's job: designation, department and location from each date, the change that made it; and recording it on hiring or putting it right. */
 export function EmployeeJobs({ employeeId, joined }: { employeeId: string; joined: string }) {
@@ -51,7 +52,7 @@ export function EmployeeJobs({ employeeId, joined }: { employeeId: string; joine
           <label>{t("structures.from")}<span className="required" aria-hidden>*</span><input type="date" name="fromDate" min={joined} defaultValue={rows[0]?.fromDate ?? joined ?? todayIso()} required /></label>
           <label>{t("jobs.designation")}<span className="required" aria-hidden>*</span><input name="designation" maxLength={140} required defaultValue={rows[0]?.designation} /></label>
           <label>{t("jobs.department")}<span className="required" aria-hidden>*</span><input name="department" maxLength={140} required defaultValue={rows[0]?.department} /></label>
-          <label>{t("jobs.location")}<input name="location" maxLength={140} defaultValue={rows[0]?.location ?? ""} /></label>
+          <label>{t("jobs.location")}<input list="branch-offices" name="location" maxLength={140} defaultValue={rows[0]?.location ?? ""} /><BranchOptions /></label>
           <label>{t("guarantees.remark")}<input name="remark" maxLength={500} /></label>
           {record.isError && <MessageStrip tone="negative">{record.error.message}</MessageStrip>}
         </form>

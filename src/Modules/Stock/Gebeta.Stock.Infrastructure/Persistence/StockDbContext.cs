@@ -393,9 +393,15 @@ internal sealed class StockDbContextDesignTimeFactory : IDesignTimeDbContextFact
     }
 }
 
-/// <summary>Current valuation rates for Manufacturing's BOM costing: value over quantity of each item across the company's warehouses, today.</summary>
-internal sealed class StockItemCosts(IStockRepository stock, TimeProvider clock) : Gebeta.Manufacturing.Contracts.IItemCostLookup
+/// <summary>
+/// Current valuation rates for Manufacturing's BOM costing and Selling's quotation margins: value over quantity of each item across the company's
+/// warehouses, today. An item with nothing on hand has no rate.
+/// </summary>
+internal sealed class StockItemCosts(IStockRepository stock, TimeProvider clock) : Gebeta.Manufacturing.Contracts.IItemCostLookup, Gebeta.Selling.Contracts.ISalesItemCosts
 {
+    public Task<IReadOnlyDictionary<Guid, decimal>> UnitCostsAsync(Guid companyId, IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken) =>
+        ValuationRatesAsync(companyId, itemIds, cancellationToken);
+
     public async Task<IReadOnlyDictionary<Guid, decimal>> ValuationRatesAsync(Guid companyId, IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken)
     {
         var wanted = itemIds.ToHashSet();

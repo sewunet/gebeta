@@ -20,4 +20,7 @@ public sealed record MeDto(
 public sealed record UserDto(Guid Id, string Username, string? Email, string? FullName, bool IsActive, IReadOnlyList<string> Roles, IReadOnlyList<Guid> CompanyIds,
     bool IsInvited = false, Guid? EmployeeId = null);
 
+/// <summary>A company's active users against its limit (none: no limit).</summary>
+public sealed record UserLimitDto(Guid CompanyId, string CompanyName, int ActiveUsers, int? MaxUsers);
+
 public sealed record RoleDto(Guid Id, string Name, string? Description, bool IsSystem, IReadOnlyList<string> Permissions);

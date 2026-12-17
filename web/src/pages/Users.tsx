@@ -1,12 +1,12 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../app/context";
 import { api, post, put } from "../lib/api";
 import { useEmployees } from "../lib/hooks";
 import { seesAllCompanies, useRoles, useUsers } from "../lib/queries";
-import { can, type UserDto } from "../lib/types";
+import { can, type UserDto, type UserLimitDto } from "../lib/types";
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus } from "../ui/fiori";
 import { userStatus } from "./userStatus";
 import { historySection } from "../app/history";
@@ -20,6 +20,8 @@ export function Users() {
   const queryClient = useQueryClient();
   const users = useUsers();
   const roles = useRoles();
+  const limits = useQuery({ queryKey: ["users", "limits"], queryFn: () => api<UserLimitDto[]>("/api/core/users/limits") });
+  const capped = (limits.data ?? []).filter((l) => l.maxUsers != null);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [inviting, setInviting] = useState(false);
@@ -53,7 +55,12 @@ export function Users() {
       }
       tableTitle={t("nav.users")}
       count={rows.length}
-      messages={message && <MessageStrip tone="positive" onClose={() => setMessage(null)}>{message}</MessageStrip>}
+      messages={<>
+        {message && <MessageStrip tone="positive" onClose={() => setMessage(null)}>{message}</MessageStrip>}
+        {capped.length > 0 && <MessageStrip tone={capped.some((l) => l.activeUsers >= l.maxUsers!) ? "critical" : "information"}>
+          {t("users.limits")} {capped.map((l) => t("users.limitOf", { company: l.companyName, active: l.activeUsers, max: l.maxUsers })).join(" · ")}
+        </MessageStrip>}
+      </>}
       toolbar={can(me, "core.users.manage") && <button onClick={() => { invite.reset(); setPicked({ roles: [], companies: [] }); setInviting(true); }}>{t("users.invite")}</button>}
     >
       {rows.length ? (

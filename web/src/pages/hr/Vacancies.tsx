@@ -8,6 +8,7 @@ import { formatDate, todayIso } from "../../lib/ethiopian";
 import { useEmployees } from "../../lib/hooks";
 import { can, type SalaryGradeDto, type VacancyDto } from "../../lib/types";
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus, type Tone } from "../../ui/fiori";
+import { BranchOptions } from "./BranchOffices";
 
 const TONE: Record<string, Tone> = { Draft: "critical", Open: "information", Closed: "critical", Awarded: "positive", Cancelled: "neutral" };
 const DEFAULT_CRITERIA = [{ name: "Written test", weight: "40" }, { name: "Interview", weight: "30" }, { name: "Experience", weight: "15" }, { name: "Last appraisal", weight: "15" }];
@@ -93,7 +94,7 @@ export function Vacancies() {
           <div className="form-columns">
             <label>{t("jobs.designation")}<span className="required" aria-hidden>*</span><input name="designation" maxLength={140} required /></label>
             <label>{t("jobs.department")}<span className="required" aria-hidden>*</span><input name="department" maxLength={140} required /></label>
-            <label>{t("jobs.location")}<input name="location" maxLength={140} /></label>
+            <label>{t("jobs.location")}<input list="branch-offices" name="location" maxLength={140} /><BranchOptions /></label>
             <label>{t("scale.grade")}<select name="gradeId" defaultValue=""><option value="">—</option>
               {grades.data?.filter((g) => g.isActive).map((g) => <option key={g.id} value={g.id}>{g.code} · {g.name}</option>)}</select></label>
             <label>{t("vacancies.positions")}<span className="required" aria-hidden>*</span><input type="number" name="positions" min={1} max={100} defaultValue={1} required /></label>

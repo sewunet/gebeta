@@ -188,6 +188,13 @@
 > leaving out hours already on a sheet (docs/modules/payroll.md). Permissions `hr.attendance.read|manage`. Not yet:
 > pulling logs from the device over the network, and shifts other than the company's one working time (night shifts).
 
+> **Branch offices** (step 120, replaces `branch_office` and the employee's custom branch field): HR → Branch
+> offices (`/api/hr/branch-offices`): name, address, phone, active, with how many employees work there today (their
+> job in force). Once a company lists any, the work location of a job, a promotion or transfer, and a vacancy must be
+> one of its active branches (any spelling of the name is put right); before that it stays free text. A branch people
+> work at is not renamed (jobs keep the location as its name): transfer them, or add the new branch and make this one
+> inactive. Permissions `hr.jobs.read|manage`.
+
 > **Leave plans and lapse** (step 107, replaces `leave_plan`, `leave_allocation_auto_increment` and
 > `leave_auto_increment_employees`). The old "auto increment" (adding days to last year's allocation by hand) is not
 > needed: the annual allocation already gives 16 working days plus one for every two further years of service

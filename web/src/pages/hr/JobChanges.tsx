@@ -9,6 +9,7 @@ import { useEmployees } from "../../lib/hooks";
 import { useCostCenters } from "../../lib/queries";
 import { can, type EmployeeJobDto, type JobChangeDto, type SalaryGradeDto } from "../../lib/types";
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus } from "../../ui/fiori";
+import { BranchOptions } from "./BranchOffices";
 
 type Kind = "Promotion" | "Transfer";
 
@@ -99,7 +100,7 @@ export function JobChanges() {
             </>}
             {creating === "Transfer" && <>
               <label>{t("jobs.newDepartment")}<input name="toDepartment" maxLength={140} list="job-departments" /></label>
-              <label>{t("jobs.newLocation")}<input name="toLocation" maxLength={140} /></label>
+              <label>{t("jobs.newLocation")}<input list="branch-offices" name="toLocation" maxLength={140} /><BranchOptions /></label>
               <label>{t("jobs.costCentre")}<select name="costCenterId" defaultValue=""><option value="">{t("jobs.keepCostCentre")}</option>
                 {costCenters.data?.filter((c) => c.isActive).map((c) => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</select></label>
             </>}

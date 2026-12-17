@@ -169,6 +169,9 @@ public sealed record EmployeeGuaranteeDto(Guid Id, string? Number, Guid CompanyI
     string Status, string State, DateOnly? ReleasedOn, string? ReleaseReason, string? ReleasedBy);
 
 /// <param name="Reason">Hire, Promotion, Transfer, Demotion or Correction.</param>
+/// <param name="Employees">Employees whose job in force today is at this branch.</param>
+public sealed record BranchOfficeDto(Guid Id, Guid CompanyId, string Name, string? Address, string? Phone, bool IsActive, int Employees);
+
 public sealed record EmployeeJobDto(Guid Id, Guid EmployeeId, DateOnly FromDate, string Designation, string Department, string? Location, string Reason, string? SourceNumber,
     string? Remark);
 

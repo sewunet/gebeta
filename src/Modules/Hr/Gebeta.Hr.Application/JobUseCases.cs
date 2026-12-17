@@ -35,6 +35,15 @@ public sealed record GetJobChangeQuery(Guid Id) : IQuery<JobChangeDto>;
 /// <param name="Action">approve or discard (a draft).</param>
 public sealed record JobChangeActionCommand(Guid Id, string Action) : ICommand<JobChangeDto>;
 
+public sealed record BranchOfficeInput(string Name, string? Address, string? Phone, bool IsActive = true);
+
+public sealed record CreateBranchOfficeCommand(Guid CompanyId, BranchOfficeInput Branch) : ICommand<BranchOfficeDto>;
+
+public sealed record UpdateBranchOfficeCommand(Guid Id, BranchOfficeInput Branch) : ICommand<BranchOfficeDto>;
+
+/// <summary>The company's branch offices, with how many employees work at each today.</summary>
+public sealed record ListBranchOfficesQuery(Guid CompanyId) : IQuery<IReadOnlyList<BranchOfficeDto>>;
+
 /// <summary>Employees' jobs, promotions and transfers (docs/modules/hr.md).</summary>
 public sealed class JobHandler(
     IJobRepository jobs,
@@ -52,10 +61,111 @@ public sealed class JobHandler(
       ICommandHandler<CreateJobChangeCommand, JobChangeDto>,
       IQueryHandler<ListJobChangesQuery, IReadOnlyList<JobChangeDto>>,
       IQueryHandler<GetJobChangeQuery, JobChangeDto>,
-      ICommandHandler<JobChangeActionCommand, JobChangeDto>
+      ICommandHandler<JobChangeActionCommand, JobChangeDto>,
+      ICommandHandler<CreateBranchOfficeCommand, BranchOfficeDto>,
+      ICommandHandler<UpdateBranchOfficeCommand, BranchOfficeDto>,
+      IQueryHandler<ListBranchOfficesQuery, IReadOnlyList<BranchOfficeDto>>
 {
     public const string PromotionPattern = "PRM-.FY.-.#####";
     public const string TransferPattern = "TRF-.FY.-.#####";
+
+    public async Task<Result<BranchOfficeDto>> Handle(CreateBranchOfficeCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if (!await access.CanAccessAsync(command.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Company", command.CompanyId);
+        }
+
+        BranchOffice branch;
+        try
+        {
+            branch = BranchOffice.Create(command.CompanyId, command.Branch.Name, command.Branch.Address, command.Branch.Phone);
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        if ((await jobs.BranchesAsync(command.CompanyId, cancellationToken).ConfigureAwait(false)).Any(b => string.Equals(b.Name, branch.Name, StringComparison.OrdinalIgnoreCase)))
+        {
+            return Error.Conflict($"Branch {branch.Name} already exists.");
+        }
+
+        branch.CreatedAt = clock.GetUtcNow();
+        branch.CreatedBy = currentUser.Username;
+        jobs.Add(branch);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return new BranchOfficeDto(branch.Id, branch.CompanyId, branch.Name, branch.Address, branch.Phone, branch.IsActive, 0);
+    }
+
+    public async Task<Result<BranchOfficeDto>> Handle(UpdateBranchOfficeCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var branch = await jobs.GetBranchAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (branch is null || !await access.CanAccessAsync(branch.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Branch office", command.Id);
+        }
+
+        if (!string.Equals(branch.Name, command.Branch.Name?.Trim(), StringComparison.Ordinal))
+        {
+            // Jobs keep the location as text: a renamed branch would leave them pointing at the old name.
+            var staffed = (await jobs.InForceAsync(branch.CompanyId, Today(), cancellationToken).ConfigureAwait(false))
+                .Any(j => string.Equals(j.Location, branch.Name, StringComparison.OrdinalIgnoreCase));
+            if (staffed && !string.Equals(branch.Name, command.Branch.Name?.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                return Error.Conflict($"Employees work at {branch.Name}; transfer them before renaming it, or add the new branch and make this one inactive.");
+            }
+        }
+
+        try
+        {
+            branch.Update(command.Branch.Name ?? string.Empty, command.Branch.Address, command.Branch.Phone, command.Branch.IsActive);
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        if ((await jobs.BranchesAsync(branch.CompanyId, cancellationToken).ConfigureAwait(false))
+            .Any(b => b.Id != branch.Id && string.Equals(b.Name, branch.Name, StringComparison.OrdinalIgnoreCase)))
+        {
+            return Error.Conflict($"Branch {branch.Name} already exists.");
+        }
+
+        branch.ModifiedAt = clock.GetUtcNow();
+        branch.ModifiedBy = currentUser.Username;
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return (await Handle(new ListBranchOfficesQuery(branch.CompanyId), cancellationToken).ConfigureAwait(false)).Value!.First(b => b.Id == branch.Id);
+    }
+
+    public async Task<Result<IReadOnlyList<BranchOfficeDto>>> Handle(ListBranchOfficesQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (!await access.CanAccessAsync(query.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Company", query.CompanyId);
+        }
+
+        var staff = (await jobs.InForceAsync(query.CompanyId, Today(), cancellationToken).ConfigureAwait(false))
+            .Where(j => j.Location is not null).GroupBy(j => j.Location!, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+        return (await jobs.BranchesAsync(query.CompanyId, cancellationToken).ConfigureAwait(false))
+            .Select(b => new BranchOfficeDto(b.Id, b.CompanyId, b.Name, b.Address, b.Phone, b.IsActive, staff.GetValueOrDefault(b.Name))).ToList();
+    }
+
+    /// <summary>The work location as one of the company's branch offices (any text while it lists none).</summary>
+    public async Task<Result<string?>> LocationAsync(Guid companyId, string? location, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return BranchOffice.Location(await jobs.BranchesAsync(companyId, cancellationToken).ConfigureAwait(false), location);
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+    }
 
     public async Task<Result<EmployeeJobDto>> Handle(RecordJobCommand command, CancellationToken cancellationToken)
     {
@@ -64,6 +174,12 @@ public sealed class JobHandler(
         if (employee is null || !await access.CanAccessAsync(employee.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return Error.NotFound("Employee", command.EmployeeId);
+        }
+
+        var location = await LocationAsync(employee.CompanyId, command.Location, cancellationToken).ConfigureAwait(false);
+        if (location.IsFailure)
+        {
+            return location.Error!;
         }
 
         if (command.Reason is not (JobChangeReason.Hire or JobChangeReason.Correction))
@@ -75,7 +191,7 @@ public sealed class JobHandler(
         try
         {
             job = EmployeeJob.Record(employee.CompanyId, employee.Id, command.FromDate, command.Designation ?? string.Empty, command.Department ?? string.Empty,
-                command.Location, command.Reason, null, command.Remark);
+                location.Value, command.Reason, null, command.Remark);
         }
         catch (DomainException ex)
         {
@@ -130,6 +246,12 @@ public sealed class JobHandler(
         if (!await access.CanAccessAsync(command.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return Error.NotFound("Company", command.CompanyId);
+        }
+
+        var toLocation = await LocationAsync(command.CompanyId, command.ToLocation, cancellationToken).ConfigureAwait(false);
+        if (toLocation.IsFailure)
+        {
+            return toLocation.Error!;
         }
 
         if (command.CostCenterId is { } centreId)
@@ -199,7 +321,7 @@ public sealed class JobHandler(
             }
 
             lines.Add(new JobChangeLine(id, employee.FullName, job?.Designation, job?.Department, job?.Location, toDesignation, toDepartment,
-                Clean(command.ToLocation) ?? job?.Location, pay?.GradeCode, pay?.Step, pay?.Base, grade?.Id, grade?.Code, toStep, toBase));
+                toLocation.Value ?? job?.Location, pay?.GradeCode, pay?.Step, pay?.Base, grade?.Id, grade?.Code, toStep, toBase));
         }
 
         JobChange change;

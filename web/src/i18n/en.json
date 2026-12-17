@@ -108,7 +108,10 @@
     "priceLists": "Price lists",
     "salesAnalysis": "Sales analysis",
     "purchaseAnalysis": "Purchase analysis",
-    "customerAdvances": "Customer advances"
+    "customerAdvances": "Customer advances",
+    "branchOffices": "Branch offices",
+    "margins": "Minimum margins",
+    "salesGuarantees": "Bid bonds and guarantees"
   },
   "common": {
     "company": "Company",
@@ -690,7 +693,10 @@
     "priceLists": "Default, agents' and wholesale prices by quantity and date",
     "salesAnalysis": "Orders by customer, item and month; delivery and quotations",
     "purchaseAnalysis": "Orders by supplier and item; late orders, approvals, savings",
-    "customerAdvances": "Deposits before the invoice, with their VAT; set against invoices"
+    "customerAdvances": "Deposits before the invoice, with their VAT; set against invoices",
+    "branchOffices": "Where employees work; jobs, transfers and vacancies take their location from here",
+    "margins": "Lowest margin per product line; below it a manager approves",
+    "salesGuarantees": "Bid bonds and performance guarantees with the buyer, and their expiry"
   },
   "ui": {
     "search": "Search",
@@ -966,7 +972,9 @@
     "pickEmployee": "Choose an employee…",
     "link": "Link",
     "unlink": "Unlink",
-    "otherCompanyEmployee": "An employee of another company"
+    "otherCompanyEmployee": "An employee of another company",
+    "limits": "Active users under the licence:",
+    "limitOf": "{{company}} {{active}} of {{max}}"
   },
   "roles": {
     "description": "Description",
@@ -3355,7 +3363,57 @@
       "Accepted": "Accepted",
       "Lost": "Lost",
       "Cancelled": "Cancelled"
-    }
+    },
+    "awaitingApproval": "Waiting for margin approval",
+    "tender": "Tender",
+    "closes": "closes {{date}}",
+    "margin": "Margin",
+    "unitCost": "Unit cost",
+    "kindQuotation": "Quotation",
+    "kindTender": "Tender bid",
+    "change": "Change {{number}}",
+    "saveDraft": "Save draft",
+    "salesOwner": "Sales owner",
+    "tenderReference": "Tender reference",
+    "closingDate": "Closing date",
+    "bidBondRequired": "Bid bond asked for",
+    "productLine": "Product line",
+    "productLineAuto": "From the items (when all of one group)",
+    "bidValidityHint": "Empty: 90 days after the tender closes.",
+    "availableNow": "{{available}} available ({{onHand}} on hand, {{held}} held)",
+    "noCost": "cost not known",
+    "minimum": "min. {{min}}%",
+    "belowWarning": "Some lines are under their minimum margin (or their cost is not known). Saved, it can be sent only after a manager approves the prices.",
+    "submitBid": "Submit bid",
+    "requestApproval": "Submit for approval",
+    "approve": "Approve margin",
+    "reject": "Reject",
+    "edit": "Change",
+    "recordBond": "Record bid bond",
+    "revision": "revision {{n}}",
+    "bondStatus": "bid bond {{required}} asked, {{held}} held",
+    "bondMissing": "The tender asks for a bid bond: record an active one, running at least until the closing date, before submitting the bid.",
+    "approvalNote": {
+      "NotRequired": "Under the minimum margin: submit it for approval, or change the prices.",
+      "Pending": "Waiting for a sales manager to approve the margin.",
+      "Approved": "Margin approved by {{by}}; it can be sent.",
+      "Rejected": "Margin not approved: change the prices, or submit it again with a reason."
+    },
+    "approval": {
+      "Pending": "Approval pending",
+      "Approved": "Margin approved",
+      "Rejected": "Margin rejected"
+    },
+    "history": "Approval and revision history",
+    "events": {
+      "Requested": "Sent for approval",
+      "Approved": "Approved",
+      "Rejected": "Rejected",
+      "Revised": "Changed"
+    },
+    "decideHint": "{{number}} is at {{margin}} overall. Lines under their minimum:",
+    "comment": "Comment",
+    "rejectReason": "Why not? (the salesperson sees this)"
   },
   "prices": {
     "hint": "Prices exclude VAT. Customers on a list get its prices; everyone else, and items a list does not price, get the default list's. Orders and quotations fill the rate from the list when an item is entered; it can still be changed there.",
@@ -3450,5 +3508,71 @@
     "lateCol": "Late",
     "rateRange": "Price paid",
     "rateRangeHint": "Prices in red ranged more than 20% in the period: worth a look at who bought from whom."
+  },
+  "branches": {
+    "hint": "Once a company lists its branch offices, the work location of a job, a transfer or a vacancy must be one of the active ones.",
+    "address": "Address",
+    "phone": "Phone",
+    "employees": "Employees",
+    "none": "No branch offices yet: work locations are free text.",
+    "new": "New branch office",
+    "example": "e.g. Head Office, Wonji factory, Adama branch",
+    "renameHint_one": "{{count}} employee works here: to rename it, transfer them first, or add the new branch and make this one inactive.",
+    "renameHint_other": "{{count}} employees work here: to rename it, transfer them first, or add the new branch and make this one inactive."
+  },
+  "margins": {
+    "hint": "A quotation or tender bid with a stock item priced under its group's minimum margin, or whose cost Stock does not know, is sent only after a sales manager (not the salesperson) approves it. Margin is on the net selling price: (price − cost) ÷ price. With no default and no groups, nothing is checked.",
+    "byGroup": "Minimum per item group",
+    "default": "Default minimum for other items (%)",
+    "none": "none (not checked)",
+    "group": "Item group (product line)",
+    "minimum": "Minimum margin",
+    "noRules": "No item group has its own minimum.",
+    "unruled": "Groups using the default: {{groups}}"
+  },
+  "bg": {
+    "kind": "Kind",
+    "form": "Form",
+    "issuer": "Bank or insurer",
+    "issuerHint": "e.g. Commercial Bank of Ethiopia",
+    "reference": "Its number",
+    "issueDate": "Issued",
+    "expiryDate": "Expires",
+    "expires": "expires {{date}}",
+    "beneficiary": "Given to",
+    "bid": "Bid",
+    "coverHint": "A bid bond counts for the bid when it is active and expires no earlier than the tender's closing date.",
+    "withBuyer": "With the buyer",
+    "outstanding": "With buyers",
+    "expiringSoon": "Expiring within 14 days or expired",
+    "daysLeft_one": "{{count}} day left",
+    "daysLeft_other": "{{count}} days left",
+    "daysAgo_one": "expired {{count}} day ago",
+    "daysAgo_other": "expired {{count}} days ago",
+    "newExpiry": "New expiry date",
+    "forfeitReason": "Why did the buyer keep it?",
+    "none": "No guarantees with buyers.",
+    "kinds": {
+      "BidBond": "Bid bond",
+      "Performance": "Performance guarantee",
+      "AdvancePayment": "Advance payment guarantee"
+    },
+    "forms": {
+      "Cpo": "CPO",
+      "BankGuarantee": "Bank guarantee",
+      "InsuranceBond": "Insurance bond",
+      "Cash": "Cash"
+    },
+    "states": {
+      "Active": "Active",
+      "Expired": "Expired",
+      "Returned": "Returned",
+      "Forfeited": "Forfeited"
+    },
+    "actions": {
+      "extend": "Extend",
+      "return": "Returned",
+      "forfeit": "Forfeited"
+    }
   }
 }

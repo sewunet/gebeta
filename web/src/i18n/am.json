@@ -108,7 +108,10 @@
     "priceLists": "የዋጋ ዝርዝሮች",
     "salesAnalysis": "የሽያጭ ትንተና",
     "purchaseAnalysis": "የግዢ ትንተና",
-    "customerAdvances": "የደንበኞች ቅድሚያ"
+    "customerAdvances": "የደንበኞች ቅድሚያ",
+    "branchOffices": "ቅርንጫፍ ቢሮዎች",
+    "margins": "ዝቅተኛ የትርፍ ህዳግ",
+    "salesGuarantees": "የጨረታ ዋስትናዎች"
   },
   "common": {
     "company": "ኩባንያ",
@@ -690,7 +693,10 @@
     "priceLists": "መደበኛ፣ የወኪልና የጅምላ ዋጋዎች በብዛትና በቀን",
     "salesAnalysis": "ትዕዛዞች በደንበኛ፣ በዕቃና በወር",
     "purchaseAnalysis": "ትዕዛዞች በአቅራቢና በዕቃ፤ መዘግየት፣ ማጽደቅ፣ ቁጠባ",
-    "customerAdvances": "ከደረሰኝ በፊት የሚከፈል ቅድሚያ ከተ.እ.ታው ጋር"
+    "customerAdvances": "ከደረሰኝ በፊት የሚከፈል ቅድሚያ ከተ.እ.ታው ጋር",
+    "branchOffices": "ሠራተኞች የሚሠሩበት ቦታ፤ ሥራ፣ ዝውውርና ክፍት የሥራ ቦታ ቦታቸውን ከዚህ ይወስዳሉ",
+    "margins": "ለእያንዳንዱ የምርት መስመር ዝቅተኛ ህዳግ፤ ከዚያ በታች ሥራ አስኪያጅ ያጸድቃል",
+    "salesGuarantees": "ለገዢ የተሰጡ የጨረታ ማስከበሪያና የውል ማስፈጸሚያ ዋስትናዎች እና የማብቂያ ቀናቸው"
   },
   "ui": {
     "search": "ፈልግ",
@@ -966,7 +972,9 @@
     "pickEmployee": "ሠራተኛ ይምረጡ…",
     "link": "አገናኝ",
     "unlink": "ግንኙነቱን አቋርጥ",
-    "otherCompanyEmployee": "የሌላ ኩባንያ ሠራተኛ"
+    "otherCompanyEmployee": "የሌላ ኩባንያ ሠራተኛ",
+    "limits": "በፈቃዱ መሠረት ንቁ ተጠቃሚዎች፦",
+    "limitOf": "{{company}} ከ{{max}} {{active}}"
   },
   "roles": {
     "description": "መግለጫ",
@@ -3355,7 +3363,57 @@
       "Accepted": "የተቀበለ",
       "Lost": "ያልተሳካ",
       "Cancelled": "የተሰረዘ"
-    }
+    },
+    "awaitingApproval": "የህዳግ ማጽደቅ የሚጠብቁ",
+    "tender": "ጨረታ",
+    "closes": "የሚዘጋው {{date}}",
+    "margin": "ህዳግ",
+    "unitCost": "የአንዱ ወጪ",
+    "kindQuotation": "የዋጋ ማቅረቢያ",
+    "kindTender": "የጨረታ ሰነድ",
+    "change": "{{number}} ቀይር",
+    "saveDraft": "እንደ ረቂቅ አስቀምጥ",
+    "salesOwner": "ሽያጭ ባለቤት",
+    "tenderReference": "የጨረታ ቁጥር",
+    "closingDate": "የመዝጊያ ቀን",
+    "bidBondRequired": "የተጠየቀ የጨረታ ማስከበሪያ",
+    "productLine": "የምርት መስመር",
+    "productLineAuto": "ከዕቃዎቹ (ሁሉም አንድ ምድብ ሲሆኑ)",
+    "bidValidityHint": "ባዶ ከሆነ፡ ጨረታው ከተዘጋ 90 ቀን።",
+    "availableNow": "{{available}} ይገኛል ({{onHand}} በእጅ፣ {{held}} ተይዟል)",
+    "noCost": "ወጪው አይታወቅም",
+    "minimum": "ዝቅ. {{min}}%",
+    "belowWarning": "አንዳንድ መስመሮች ከዝቅተኛው ህዳግ በታች ናቸው (ወይም ወጪያቸው አይታወቅም)። ከተቀመጠ በኋላ ሥራ አስኪያጅ ዋጋውን ሲያጸድቅ ብቻ ይላካል።",
+    "submitBid": "ጨረታውን አስገባ",
+    "requestApproval": "ለማጽደቅ ላክ",
+    "approve": "ህዳጉን አጽድቅ",
+    "reject": "አትቀበል",
+    "edit": "ቀይር",
+    "recordBond": "የጨረታ ማስከበሪያ መዝግብ",
+    "revision": "ማሻሻያ {{n}}",
+    "bondStatus": "የጨረታ ማስከበሪያ {{required}} ተጠይቋል፣ {{held}} ተይዟል",
+    "bondMissing": "ጨረታው የጨረታ ማስከበሪያ ይጠይቃል፤ ሰነዱን ከማስገባትዎ በፊት እስከ መዝጊያው ቀን የሚቆይ ንቁ ማስከበሪያ ይመዝግቡ።",
+    "approvalNote": {
+      "NotRequired": "ከዝቅተኛው ህዳግ በታች ነው፤ ለማጽደቅ ይላኩ ወይም ዋጋውን ይቀይሩ።",
+      "Pending": "የሽያጭ ሥራ አስኪያጅ ህዳጉን እስኪያጸድቅ እየጠበቀ ነው።",
+      "Approved": "ህዳጉ በ{{by}} ጸድቋል፤ መላክ ይቻላል።",
+      "Rejected": "ህዳጉ አልጸደቀም፤ ዋጋውን ይቀይሩ ወይም ከምክንያት ጋር እንደገና ይላኩ።"
+    },
+    "approval": {
+      "Pending": "ማጽደቅ በመጠባበቅ ላይ",
+      "Approved": "ህዳግ ጸድቋል",
+      "Rejected": "ህዳግ አልጸደቀም"
+    },
+    "history": "የማጽደቅና የማሻሻያ ታሪክ",
+    "events": {
+      "Requested": "ለማጽደቅ ተልኳል",
+      "Approved": "ጸድቋል",
+      "Rejected": "አልጸደቀም",
+      "Revised": "ተቀይሯል"
+    },
+    "decideHint": "{{number}} በአጠቃላይ {{margin}} ላይ ነው። ከዝቅተኛው በታች ያሉ መስመሮች፡",
+    "comment": "አስተያየት",
+    "rejectReason": "ለምን? (ሻጩ ያየዋል)"
   },
   "prices": {
     "hint": "ዋጋዎች ተ.እ.ታ አያካትቱም። በዝርዝር ላይ ያሉ ደንበኞች የዝርዝሩን ዋጋ ያገኛሉ፤ ሌሎች፣ እና ዝርዝሩ ዋጋ ያልሰጣቸው ዕቃዎች፣ የመደበኛውን ዝርዝር ዋጋ ያገኛሉ። ትዕዛዝና የዋጋ ማቅረቢያ ዕቃ ሲገባ ዋጋውን ከዝርዝሩ ይሞላሉ፤ ሊቀየር ይችላል።",
@@ -3450,5 +3508,71 @@
     "lateCol": "የዘገየ",
     "rateRange": "የተከፈለ ዋጋ",
     "rateRangeHint": "በቀይ የሆኑ ዋጋዎች በጊዜው ከ20% በላይ ተለዋውጠዋል፡ ማን ከማን እንደገዛ መመልከት ያስፈልጋል።"
+  },
+  "branches": {
+    "hint": "ኩባንያው ቅርንጫፍ ቢሮዎቹን ከመዘገበ በኋላ የሥራ፣ የዝውውር ወይም የክፍት የሥራ ቦታ የሥራ ቦታ ከንቁዎቹ አንዱ መሆን አለበት።",
+    "address": "አድራሻ",
+    "phone": "ስልክ",
+    "employees": "ሠራተኞች",
+    "none": "እስካሁን ቅርንጫፍ ቢሮ የለም፤ የሥራ ቦታ በነጻ ጽሑፍ ይገባል።",
+    "new": "አዲስ ቅርንጫፍ ቢሮ",
+    "example": "ለምሳሌ ዋና መሥሪያ ቤት፣ ወንጂ ፋብሪካ፣ አዳማ ቅርንጫፍ",
+    "renameHint_one": "{{count}} ሠራተኛ እዚህ ይሠራል፤ ስሙን ለመቀየር መጀመሪያ ያዛውሩ፣ ወይም አዲሱን ቅርንጫፍ ጨምረው ይህን ያቦዝኑ።",
+    "renameHint_other": "{{count}} ሠራተኞች እዚህ ይሠራሉ፤ ስሙን ለመቀየር መጀመሪያ ያዛውሩ፣ ወይም አዲሱን ቅርንጫፍ ጨምረው ይህን ያቦዝኑ።"
+  },
+  "margins": {
+    "hint": "የክምችት ዕቃ ከምድቡ ዝቅተኛ ህዳግ በታች የተሸጠበት ወይም ወጪው በክምችት የማይታወቅበት የዋጋ ማቅረቢያ ወይም የጨረታ ሰነድ የሚላከው የሽያጭ ሥራ አስኪያጅ (ሻጩ ሳይሆን) ሲያጸድቀው ብቻ ነው። ህዳግ በተጣራው የመሸጫ ዋጋ ላይ ነው፡ (ዋጋ − ወጪ) ÷ ዋጋ። ነባሪም ምድብም ከሌለ ምንም አይፈተሽም።",
+    "byGroup": "ለእያንዳንዱ የዕቃ ምድብ ዝቅተኛ",
+    "default": "ለሌሎች ዕቃዎች ነባሪ ዝቅተኛ (%)",
+    "none": "የለም (አይፈተሽም)",
+    "group": "የዕቃ ምድብ (የምርት መስመር)",
+    "minimum": "ዝቅተኛ ህዳግ",
+    "noRules": "የራሱ ዝቅተኛ ያለው የዕቃ ምድብ የለም።",
+    "unruled": "ነባሪውን የሚጠቀሙ ምድቦች፡ {{groups}}"
+  },
+  "bg": {
+    "kind": "ዓይነት",
+    "form": "ቅጽ",
+    "issuer": "ባንክ ወይም መድን ድርጅት",
+    "issuerHint": "ለምሳሌ የኢትዮጵያ ንግድ ባንክ",
+    "reference": "ቁጥሩ",
+    "issueDate": "የተሰጠበት",
+    "expiryDate": "የሚያበቃበት",
+    "expires": "የሚያበቃው {{date}}",
+    "beneficiary": "የተሰጠው ለ",
+    "bid": "ጨረታ",
+    "coverHint": "የጨረታ ማስከበሪያ ለጨረታው የሚቆጠረው ንቁ ሲሆንና ከጨረታው መዝጊያ ቀን በፊት ሳያበቃ ነው።",
+    "withBuyer": "በገዢ እጅ ያሉ",
+    "outstanding": "በገዢዎች እጅ",
+    "expiringSoon": "በ14 ቀን ውስጥ የሚያበቁ ወይም ያበቁ",
+    "daysLeft_one": "{{count}} ቀን ቀርቷል",
+    "daysLeft_other": "{{count}} ቀናት ቀርተዋል",
+    "daysAgo_one": "ከ{{count}} ቀን በፊት አብቅቷል",
+    "daysAgo_other": "ከ{{count}} ቀናት በፊት አብቅቷል",
+    "newExpiry": "አዲስ የማብቂያ ቀን",
+    "forfeitReason": "ገዢው ለምን ያዘው?",
+    "none": "በገዢ እጅ ያለ ዋስትና የለም።",
+    "kinds": {
+      "BidBond": "የጨረታ ማስከበሪያ",
+      "Performance": "የውል ማስፈጸሚያ ዋስትና",
+      "AdvancePayment": "የቅድሚያ ክፍያ ዋስትና"
+    },
+    "forms": {
+      "Cpo": "ሲፒኦ",
+      "BankGuarantee": "የባንክ ዋስትና",
+      "InsuranceBond": "የመድን ዋስትና",
+      "Cash": "ጥሬ ገንዘብ"
+    },
+    "states": {
+      "Active": "ንቁ",
+      "Expired": "ያበቃ",
+      "Returned": "ተመልሷል",
+      "Forfeited": "ተወርሷል"
+    },
+    "actions": {
+      "extend": "አራዝም",
+      "return": "ተመልሷል",
+      "forfeit": "ተወርሷል"
+    }
   }
 }

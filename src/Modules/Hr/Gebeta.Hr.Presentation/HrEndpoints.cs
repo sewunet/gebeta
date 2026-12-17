@@ -201,6 +201,15 @@ public static class HrEndpoints
         hr.MapGet("/jobs", async (Guid companyId, DateOnly? asOf, IQueryHandler<CurrentJobsQuery, IReadOnlyList<EmployeeJobDto>> h, CancellationToken ct) =>
                 (await h.Handle(new CurrentJobsQuery(companyId, asOf), ct).ConfigureAwait(false)).ToHttp())
             .WithName("CurrentJobs").RequirePermission(HrPermissions.JobsRead);
+        hr.MapGet("/branch-offices", async (Guid companyId, IQueryHandler<ListBranchOfficesQuery, IReadOnlyList<BranchOfficeDto>> h, CancellationToken ct) =>
+                (await h.Handle(new ListBranchOfficesQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListBranchOffices").RequirePermission(HrPermissions.JobsRead);
+        hr.MapPost("/branch-offices", async (CreateBranchOfficeCommand command, ICommandHandler<CreateBranchOfficeCommand, BranchOfficeDto> h, CancellationToken ct) =>
+                (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
+            .WithName("CreateBranchOffice").RequirePermission(HrPermissions.JobsManage);
+        hr.MapPut("/branch-offices/{id:guid}", async (Guid id, BranchOfficeInput body, ICommandHandler<UpdateBranchOfficeCommand, BranchOfficeDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateBranchOfficeCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateBranchOffice").RequirePermission(HrPermissions.JobsManage);
         hr.MapGet("/job-changes", async (Guid companyId, IQueryHandler<ListJobChangesQuery, IReadOnlyList<JobChangeDto>> h, CancellationToken ct) =>
                 (await h.Handle(new ListJobChangesQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
             .WithName("ListJobChanges").RequirePermission(HrPermissions.JobsRead);

@@ -33,6 +33,7 @@ public sealed class HrDbContext(DbContextOptions<HrDbContext> options, TimeProvi
     public DbSet<EmployeePerDiemGrade> EmployeeGrades => Set<EmployeePerDiemGrade>();
     public DbSet<PerDiemClaim> Claims => Set<PerDiemClaim>();
     public DbSet<ExpenseCategory> ExpenseCategories => Set<ExpenseCategory>();
+    public DbSet<BranchOffice> BranchOffices => Set<BranchOffice>();
     public DbSet<EmployeeAdvance> Advances => Set<EmployeeAdvance>();
     public DbSet<ClearanceTemplate> ClearanceTemplates => Set<ClearanceTemplate>();
     public DbSet<Separation> Separations => Set<Separation>();
@@ -194,6 +195,23 @@ internal sealed class PerDiemGradeConfiguration : IEntityTypeConfiguration<PerDi
         builder.Property(g => g.CreatedBy).HasMaxLength(140);
         builder.Property(g => g.ModifiedBy).HasMaxLength(140);
         builder.Ignore(g => g.DomainEvents);
+    }
+}
+
+internal sealed class BranchOfficeConfiguration : IEntityTypeConfiguration<BranchOffice>
+{
+    public void Configure(EntityTypeBuilder<BranchOffice> builder)
+    {
+        builder.ToTable("branch_office");
+        builder.HasKey(b => b.Id);
+        builder.Property(b => b.Id).ValueGeneratedNever();
+        builder.HasIndex(b => new { b.CompanyId, b.Name }).IsUnique();
+        builder.Property(b => b.Name).HasMaxLength(140).IsRequired();
+        builder.Property(b => b.Address).HasMaxLength(300);
+        builder.Property(b => b.Phone).HasMaxLength(30);
+        builder.Property(b => b.CreatedBy).HasMaxLength(140);
+        builder.Property(b => b.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(b => b.DomainEvents);
     }
 }
 
@@ -840,6 +858,13 @@ internal sealed class JobRepository(HrDbContext db) : IJobRepository
     public void Add(EmployeeJob job) => db.Jobs.Add(job);
 
     public void Remove(EmployeeJob job) => db.Jobs.Remove(job);
+
+    public async Task<IReadOnlyList<BranchOffice>> BranchesAsync(Guid companyId, CancellationToken cancellationToken) =>
+        await db.BranchOffices.Where(b => b.CompanyId == companyId).OrderBy(b => b.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public Task<BranchOffice?> GetBranchAsync(Guid id, CancellationToken cancellationToken) => db.BranchOffices.FirstOrDefaultAsync(b => b.Id == id, cancellationToken);
+
+    public void Add(BranchOffice branch) => db.BranchOffices.Add(branch);
 
     public Task<JobChange?> GetChangeAsync(Guid id, CancellationToken cancellationToken) => db.JobChanges.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
 

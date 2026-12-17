@@ -76,11 +76,17 @@ public sealed class VacancyHandler(
             }
         }
 
+        var location = await promotions.LocationAsync(command.CompanyId, command.Location, cancellationToken).ConfigureAwait(false);
+        if (location.IsFailure)
+        {
+            return location.Error!;
+        }
+
         var date = command.Date ?? Today();
         InternalVacancy vacancy;
         try
         {
-            vacancy = InternalVacancy.Announce(command.CompanyId, date, command.Designation ?? string.Empty, command.Department ?? string.Empty, command.Location, grade?.Id,
+            vacancy = InternalVacancy.Announce(command.CompanyId, date, command.Designation ?? string.Empty, command.Department ?? string.Empty, location.Value, grade?.Id,
                 grade?.Code, grade?.Rank ?? 0, command.Positions, command.ClosingDate, command.PassMark, command.Requirements,
                 (command.Criteria ?? []).Select(c => new VacancyCriterion(c.Name, c.Weight)).ToList());
         }

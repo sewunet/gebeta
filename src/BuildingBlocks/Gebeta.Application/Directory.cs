@@ -50,8 +50,8 @@ public interface IPartyDirectory
     Task<PartyInfo?> GetAsync(Guid partyId, CancellationToken cancellationToken);
 }
 
-/// <summary>The item facts every module needs (provided by Core).</summary>
-public sealed record ItemInfo(Guid Id, Guid CompanyId, string Code, string Name, string Uom, bool IsStockItem, bool IsActive);
+/// <summary>The item facts every module needs (provided by Core). <paramref name="Group"/> is the item group (Selling's product line).</summary>
+public sealed record ItemInfo(Guid Id, Guid CompanyId, string Code, string Name, string Uom, bool IsStockItem, bool IsActive, string? Group = null);
 
 public interface IItemDirectory
 {

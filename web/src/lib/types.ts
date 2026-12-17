@@ -275,6 +275,8 @@ export type PerDiemGradeDto = {
 };
 export type ExpenseCategoryDto = { id: string; companyId: string; name: string; accountCode: string; isActive: boolean };
 export type PerDiemLineDto = { name: string; sharePercent: number; rate: number; days: number; providedFree: number; tripRuleOff: number; amount: number };
+export type BranchOfficeDto = { id: string; companyId: string; name: string; address?: string | null; phone?: string | null; isActive: boolean; employees: number };
+export type UserLimitDto = { companyId: string; companyName: string; activeUsers: number; maxUsers?: number | null };
 export type EmployeeGradeDto = { employeeId: string; gradeId: string; gradeCode: string };
 export type PerDiemClaimDto = {
   id: string; number?: string; companyId: string; kind: "PerDiem" | "Expense"; employeeId: string; employeeName: string; gradeCode: string; date: string; purpose: string;
@@ -619,10 +621,30 @@ export type RfqDto = {
 export type SalesQuotationDto = {
   id: string; number?: string; companyId: string; date: string; customerId?: string | null; customerName?: string | null; prospectName?: string | null; tin?: string | null;
   validUntil: string; state: string;
-  lines: { itemId: string; itemCode: string; itemName: string; uom: string; qty: number; rate: number; discountPercent: number; netRate: number; amount: number; warehouseId?: string | null }[];
+  lines: { itemId: string; itemCode: string; itemName: string; uom: string; qty: number; rate: number; discountPercent: number; netRate: number; amount: number; warehouseId?: string | null;
+    unitCost?: number | null; marginPercent?: number | null; minMarginPercent?: number | null; belowMinimum: boolean; itemGroup?: string | null }[];
   discountTotal: number; netTotal: number; vatPercent: number; vatAmount: number; grandTotal: number; deliveryTerms?: string | null; paymentTerms?: string | null; remark?: string | null;
   lostReason?: string | null; orderId?: string | null; orderNumber?: string | null; createdBy?: string | null;
+  /** A tender bid when it has the buyer's tender reference. */
+  tenderReference?: string | null; tenderClosingDate?: string | null; productLine?: string | null; bidBondRequired?: number | null; salesOwner?: string | null;
+  revision: number; costTotal?: number | null; marginPercent?: number | null; needsApproval: boolean;
+  /** NotRequired, Pending, Approved or Rejected: a manager's approval of a margin under the minimum. */
+  approval: string; approvedBy?: string | null;
+  approvals?: { action: string; by: string; at: string; revision: number; marginPercent?: number | null; comment?: string | null }[] | null;
+  bidBondHeld: number; guarantees?: SalesGuaranteeDto[] | null;
 };
+
+export type SalesGuaranteeDto = {
+  id: string; number?: string | null; companyId: string; kind: string; form: string; quotationId?: string | null; quotationNumber?: string | null; beneficiary: string;
+  amount: number; issuer: string; reference?: string | null; issueDate: string; expiryDate: string; daysToExpiry: number;
+  /** Active, Expired (active and past its expiry), Returned or Forfeited. */
+  state: string; settledOn?: string | null; remark?: string | null;
+};
+
+export type MarginPolicyDto = { companyId: string; defaultMinPercent?: number | null; rules: { itemGroup: string; minMarginPercent: number }[]; itemGroups: string[] };
+
+/** Per item (warehouseId null, with its cost and minimum margin) and per store. */
+export type AvailabilityDto = { itemId: string; warehouseId?: string | null; onHand: number; held: number; available: number; unitCost?: number | null; minMarginPercent?: number | null };
 
 export type PriceListDto = {
   id: string; companyId: string; name: string; isDefault: boolean; isActive: boolean;

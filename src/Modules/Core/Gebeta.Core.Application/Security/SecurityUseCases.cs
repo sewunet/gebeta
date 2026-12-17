@@ -82,7 +82,7 @@ public sealed record SetUserActiveCommand(Guid UserId, bool Active) : ICommand<U
 
 public sealed record RemoveRoleCommand(Guid UserId, Guid RoleId) : ICommand<UserDto>;
 
-public sealed class UserRoleHandler(IUserRepository users, IRoleRepository roles, ICoreUnitOfWork unitOfWork, UserContext context, TimeProvider clock)
+public sealed class UserRoleHandler(IUserRepository users, IRoleRepository roles, ICoreUnitOfWork unitOfWork, UserContext context, UserLimits limits, TimeProvider clock)
     : ICommandHandler<AssignRoleCommand, UserDto>, ICommandHandler<RemoveRoleCommand, UserDto>, ICommandHandler<SetUserActiveCommand, UserDto>
 {
     public async Task<Result<UserDto>> Handle(SetUserActiveCommand command, CancellationToken cancellationToken)
@@ -101,6 +101,11 @@ public sealed class UserRoleHandler(IUserRepository users, IRoleRepository roles
 
         if (command.Active)
         {
+            if (!user.IsActive && await limits.CheckAsync(user, user.CompanyIds, cancellationToken).ConfigureAwait(false) is { } full)
+            {
+                return full;
+            }
+
             user.Activate();
         }
         else
@@ -165,7 +170,7 @@ public sealed class UserRoleHandler(IUserRepository users, IRoleRepository roles
 /// </summary>
 public sealed record InviteUserCommand(string Username, string Email, string? FullName, IReadOnlyList<string>? Roles, IReadOnlyList<Guid>? CompanyIds) : ICommand<UserDto>;
 
-public sealed class InviteUserHandler(IUserRepository users, IRoleRepository roles, ICompanyRepository companies, UserRoleHandler saver)
+public sealed class InviteUserHandler(IUserRepository users, IRoleRepository roles, ICompanyRepository companies, UserLimits limits, UserRoleHandler saver)
     : ICommandHandler<InviteUserCommand, UserDto>
 {
     public async Task<Result<UserDto>> Handle(InviteUserCommand command, CancellationToken cancellationToken)
@@ -203,6 +208,11 @@ public sealed class InviteUserHandler(IUserRepository users, IRoleRepository rol
             user.GrantCompany(companyId);
         }
 
+        if (await limits.CheckAsync(user, user.CompanyIds, cancellationToken).ConfigureAwait(false) is { } full)
+        {
+            return full;
+        }
+
         users.Add(user);
         return await saver.SaveUserAsync(user, cancellationToken).ConfigureAwait(false);
     }
@@ -212,7 +222,7 @@ public sealed record GrantCompanyAccessCommand(Guid UserId, Guid CompanyId) : IC
 
 public sealed record RevokeCompanyAccessCommand(Guid UserId, Guid CompanyId) : ICommand<UserDto>;
 
-public sealed class CompanyAccessHandler(IUserRepository users, ICompanyRepository companies, UserRoleHandler roleHandler)
+public sealed class CompanyAccessHandler(IUserRepository users, ICompanyRepository companies, UserLimits limits, UserRoleHandler roleHandler)
     : ICommandHandler<GrantCompanyAccessCommand, UserDto>, ICommandHandler<RevokeCompanyAccessCommand, UserDto>
 {
     public async Task<Result<UserDto>> Handle(GrantCompanyAccessCommand command, CancellationToken cancellationToken)
@@ -227,6 +237,12 @@ public sealed class CompanyAccessHandler(IUserRepository users, ICompanyReposito
         if (await companies.GetAsync(command.CompanyId, cancellationToken).ConfigureAwait(false) is null)
         {
             return Error.NotFound("Company", command.CompanyId);
+        }
+
+        if (user.IsActive && !user.CompanyIds.Contains(command.CompanyId)
+            && await limits.CheckAsync(user, [command.CompanyId], cancellationToken).ConfigureAwait(false) is { } full)
+        {
+            return full;
         }
 
         user.GrantCompany(command.CompanyId);
@@ -300,7 +316,7 @@ internal static class RoleMapping
 /// <summary>Links a user to the employee they are (or unlinks, with no employee), for self-service. They get the employee's company too.</summary>
 public sealed record LinkUserEmployeeCommand(Guid UserId, Guid? EmployeeId) : ICommand<UserDto>;
 
-public sealed class LinkUserEmployeeHandler(IUserRepository users, Domain.Employees.IEmployeeRepository employees, UserRoleHandler saver)
+public sealed class LinkUserEmployeeHandler(IUserRepository users, Domain.Employees.IEmployeeRepository employees, UserLimits limits, UserRoleHandler saver)
     : ICommandHandler<LinkUserEmployeeCommand, UserDto>
 {
     public async Task<Result<UserDto>> Handle(LinkUserEmployeeCommand command, CancellationToken cancellationToken)
@@ -323,6 +339,12 @@ public sealed class LinkUserEmployeeHandler(IUserRepository users, Domain.Employ
             if (await users.GetByEmployeeAsync(employeeId, cancellationToken).ConfigureAwait(false) is { } other && other.Id != user.Id)
             {
                 return Error.Conflict($"{employee.FullName} is already linked to user {other.Username}.");
+            }
+
+            if (user.IsActive && !user.CompanyIds.Contains(employee.CompanyId)
+                && await limits.CheckAsync(user, [employee.CompanyId], cancellationToken).ConfigureAwait(false) is { } full)
+            {
+                return full;
             }
 
             user.GrantCompany(employee.CompanyId);

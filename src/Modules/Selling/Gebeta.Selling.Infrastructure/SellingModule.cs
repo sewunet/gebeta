@@ -1,6 +1,8 @@
 using Gebeta.Application;
 using Gebeta.Selling.Application;
 using Gebeta.Selling.Contracts;
+using Gebeta.Selling.Domain.Guarantees;
+using Gebeta.Selling.Domain.Margins;
 using Gebeta.Selling.Domain.Orders;
 using Gebeta.Selling.Domain.Pricing;
 using Gebeta.Selling.Domain.Quotations;
@@ -48,11 +50,14 @@ public sealed class SellingModule : IErpModule
             .UseWithFallback<ISalesBillingLookup, NoBilling>()
             .UseWithFallback<ISalesVatRate, NoVat>()
             .UseWithFallback<ISalesStockLookup, NoStock>()
+            .UseWithFallback<ISalesItemCosts, NoCosts>()
             .Provide<ISalesReservations, SalesReservations>();
         services.AddScoped<IStockAvailability, StockAvailability>();
         services.AddScoped<SalesReservations>();
         services.AddScoped<IOrderFulfilment, OrderFulfilment>();
         services.AddScoped<IOrderVat, OrderVatRate>();
+        services.AddScoped<IQuotationCosts, QuotationCosts>();
+        services.AddScoped<IAlertCondition, GuaranteesExpiringCondition>(); // saved condition for alert rules
 
         services.AddScoped<SalesOrderHandler>();
         services.AddScoped<IQueryHandler<SalesAnalysisQuery, SalesAnalysisDto>, SalesAnalysisHandler>();
@@ -68,6 +73,18 @@ public sealed class SellingModule : IErpModule
         services.AddScoped<QuotationHandler>();
         services.AddScoped<ICommandHandler<CreateQuotationCommand, SalesQuotationDto>>(sp => sp.GetRequiredService<QuotationHandler>());
         services.AddScoped<ICommandHandler<QuotationActionCommand, SalesQuotationDto>>(sp => sp.GetRequiredService<QuotationHandler>());
+        services.AddScoped<ICommandHandler<ReviseQuotationCommand, SalesQuotationDto>>(sp => sp.GetRequiredService<QuotationHandler>());
+        services.AddScoped<ICommandHandler<DecideQuotationMarginCommand, SalesQuotationDto>>(sp => sp.GetRequiredService<QuotationHandler>());
+        services.AddScoped<IMarginPolicyRepository, MarginPolicyRepository>();
+        services.AddScoped<MarginPolicyHandler>();
+        services.AddScoped<IQueryHandler<GetMarginPolicyQuery, MarginPolicyDto>>(sp => sp.GetRequiredService<MarginPolicyHandler>());
+        services.AddScoped<ICommandHandler<SetMarginPolicyCommand, MarginPolicyDto>>(sp => sp.GetRequiredService<MarginPolicyHandler>());
+        services.AddScoped<ISalesGuaranteeRepository, SalesGuaranteeRepository>();
+        services.AddScoped<GuaranteeHandler>();
+        services.AddScoped<IQueryHandler<ListGuaranteesQuery, IReadOnlyList<SalesGuaranteeDto>>>(sp => sp.GetRequiredService<GuaranteeHandler>());
+        services.AddScoped<ICommandHandler<CreateGuaranteeCommand, SalesGuaranteeDto>>(sp => sp.GetRequiredService<GuaranteeHandler>());
+        services.AddScoped<ICommandHandler<GuaranteeActionCommand, SalesGuaranteeDto>>(sp => sp.GetRequiredService<GuaranteeHandler>());
+        services.AddScoped<IQueryHandler<AvailabilityQuery, IReadOnlyList<AvailabilityDto>>, AvailabilityHandler>();
         services.AddScoped<ICommandHandler<MarkQuotationLostCommand, SalesQuotationDto>>(sp => sp.GetRequiredService<QuotationHandler>());
         services.AddScoped<ICommandHandler<AcceptQuotationCommand, SalesQuotationDto>>(sp => sp.GetRequiredService<QuotationHandler>());
         services.AddScoped<IQueryHandler<ListQuotationsQuery, IReadOnlyList<SalesQuotationDto>>>(sp => sp.GetRequiredService<QuotationHandler>());

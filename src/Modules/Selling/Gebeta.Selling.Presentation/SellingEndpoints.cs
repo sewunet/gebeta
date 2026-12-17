@@ -45,7 +45,15 @@ public static class SellingEndpoints
         qt.MapPost("/", async (CreateQuotationCommand command, ICommandHandler<CreateQuotationCommand, SalesQuotationDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("CreateQuotation").RequirePermission(SellingPermissions.QuotationsManage);
-        qt.MapPost("/{id:guid}/{action:regex(^(send|cancel)$)}", async (Guid id, string action, ICommandHandler<QuotationActionCommand, SalesQuotationDto> h, CancellationToken ct) =>
+        qt.MapPut("/{id:guid}", async (Guid id, ReviseQuotationBody b, ICommandHandler<ReviseQuotationCommand, SalesQuotationDto> h, CancellationToken ct) =>
+                (await h.Handle(new ReviseQuotationCommand(id, b.ValidUntil, b.Lines ?? [], b.DeliveryTerms, b.PaymentTerms, b.Remark, b.TenderReference, b.TenderClosingDate,
+                    b.ProductLine, b.BidBondRequired), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ReviseQuotation").RequirePermission(SellingPermissions.QuotationsManage);
+        qt.MapPost("/{id:guid}/{action:regex(^(approve|reject)$)}", async (Guid id, string action, DecisionBody body, ICommandHandler<DecideQuotationMarginCommand, SalesQuotationDto> h,
+                CancellationToken ct) =>
+                (await h.Handle(new DecideQuotationMarginCommand(id, action == "approve", body.Comment), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("DecideQuotationMargin").RequirePermission(SellingPermissions.MarginsApprove);
+        qt.MapPost("/{id:guid}/{action:regex(^(send|cancel|request-approval)$)}", async (Guid id, string action, ICommandHandler<QuotationActionCommand, SalesQuotationDto> h, CancellationToken ct) =>
                 (await h.Handle(new QuotationActionCommand(id, action), ct).ConfigureAwait(false)).ToHttp())
             .WithName("QuotationAction").RequirePermission(SellingPermissions.QuotationsManage);
         qt.MapPost("/{id:guid}/lost", async (Guid id, LostBody body, ICommandHandler<MarkQuotationLostCommand, SalesQuotationDto> h, CancellationToken ct) =>
@@ -54,6 +62,30 @@ public static class SellingEndpoints
         qt.MapPost("/{id:guid}/accept", async (Guid id, AcceptBody body, ICommandHandler<AcceptQuotationCommand, SalesQuotationDto> h, CancellationToken ct) =>
                 (await h.Handle(new AcceptQuotationCommand(id, body.CustomerId, body.DeliveryDate), ct).ConfigureAwait(false)).ToHttp())
             .WithName("AcceptQuotation").RequirePermission(SellingPermissions.OrdersCreate);
+
+        // Live stock while pricing; the company's minimum margins; bid bonds and performance guarantees.
+        endpoints.MapGet("/api/selling/availability", async (Guid companyId, string? itemIds, IQueryHandler<AvailabilityQuery, IReadOnlyList<AvailabilityDto>> h, CancellationToken ct) =>
+                (await h.Handle(new AvailabilityQuery(companyId, (itemIds ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Select(x => Guid.TryParse(x, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToList()), ct).ConfigureAwait(false)).ToHttp())
+            .WithTags("Selling").WithName("SalesAvailability").RequirePermission(SellingPermissions.QuotationsRead);
+        var mp = endpoints.MapGroup("/api/selling/margin-policy").WithTags("Selling");
+        mp.MapGet("/", async (Guid companyId, IQueryHandler<GetMarginPolicyQuery, MarginPolicyDto> h, CancellationToken ct) =>
+                (await h.Handle(new GetMarginPolicyQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("GetMarginPolicy").RequirePermission(SellingPermissions.QuotationsRead);
+        mp.MapPut("/", async (SetMarginPolicyCommand command, ICommandHandler<SetMarginPolicyCommand, MarginPolicyDto> h, CancellationToken ct) =>
+                (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
+            .WithName("SetMarginPolicy").RequirePermission(SellingPermissions.MarginsManage);
+        var bg = endpoints.MapGroup("/api/selling/guarantees").WithTags("Selling");
+        bg.MapGet("/", async (Guid companyId, IQueryHandler<ListGuaranteesQuery, IReadOnlyList<SalesGuaranteeDto>> h, CancellationToken ct) =>
+                (await h.Handle(new ListGuaranteesQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListSalesGuarantees").RequirePermission(SellingPermissions.GuaranteesRead);
+        bg.MapPost("/", async (CreateGuaranteeCommand command, ICommandHandler<CreateGuaranteeCommand, SalesGuaranteeDto> h, CancellationToken ct) =>
+                (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
+            .WithName("CreateSalesGuarantee").RequirePermission(SellingPermissions.GuaranteesManage);
+        bg.MapPost("/{id:guid}/{action:regex(^(extend|return|forfeit)$)}", async (Guid id, string action, GuaranteeActionBody body,
+                ICommandHandler<GuaranteeActionCommand, SalesGuaranteeDto> h, CancellationToken ct) =>
+                (await h.Handle(new GuaranteeActionCommand(id, action, body.Date, body.Remark), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("SalesGuaranteeAction").RequirePermission(SellingPermissions.GuaranteesManage);
 
         endpoints.MapGet("/api/selling/analysis", async (Guid companyId, DateOnly from, DateOnly to, IQueryHandler<SalesAnalysisQuery, SalesAnalysisDto> h, CancellationToken ct) =>
                 (await h.Handle(new SalesAnalysisQuery(companyId, from, to), ct).ConfigureAwait(false)).ToHttp())
@@ -91,3 +123,10 @@ public sealed record PriceLookupBody(Guid CompanyId, Guid? CustomerId, IReadOnly
 public sealed record LostBody(string? Reason);
 
 public sealed record AcceptBody(Guid? CustomerId, DateOnly? DeliveryDate);
+
+public sealed record DecisionBody(string? Comment);
+
+public sealed record GuaranteeActionBody(DateOnly? Date, string? Remark);
+
+public sealed record ReviseQuotationBody(DateOnly? ValidUntil, IReadOnlyList<QuotationLineInput>? Lines, string? DeliveryTerms, string? PaymentTerms, string? Remark,
+    string? TenderReference, DateOnly? TenderClosingDate, string? ProductLine, decimal? BidBondRequired);

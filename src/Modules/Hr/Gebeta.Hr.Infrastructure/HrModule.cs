@@ -80,6 +80,9 @@ public sealed class HrModule : IErpModule
         services.AddScoped<IQueryHandler<ListJobChangesQuery, IReadOnlyList<JobChangeDto>>>(sp => sp.GetRequiredService<JobHandler>());
         services.AddScoped<IQueryHandler<GetJobChangeQuery, JobChangeDto>>(sp => sp.GetRequiredService<JobHandler>());
         services.AddScoped<ICommandHandler<JobChangeActionCommand, JobChangeDto>>(sp => sp.GetRequiredService<JobHandler>());
+        services.AddScoped<ICommandHandler<CreateBranchOfficeCommand, BranchOfficeDto>>(sp => sp.GetRequiredService<JobHandler>());
+        services.AddScoped<ICommandHandler<UpdateBranchOfficeCommand, BranchOfficeDto>>(sp => sp.GetRequiredService<JobHandler>());
+        services.AddScoped<IQueryHandler<ListBranchOfficesQuery, IReadOnlyList<BranchOfficeDto>>>(sp => sp.GetRequiredService<JobHandler>());
         services.AddScoped<Gebeta.Hr.Domain.Jobs.IVacancyRepository, VacancyRepository>();
         services.AddScoped<ILeavePlanRepository, LeavePlanRepository>();
         services.AddScoped<LeavePlanHandler>();

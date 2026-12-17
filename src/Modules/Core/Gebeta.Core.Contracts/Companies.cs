@@ -11,7 +11,9 @@ public sealed record CompanyDto(
     string? TradeLicenseNumber,
     string DefaultCurrency,
     string FiscalYearType,
-    string TimeZone);
+    string TimeZone,
+    string TurnoverTax = "NotCharged",
+    bool IsImporter = false);
 
 /// <summary>Published when a company is created, so other modules can set up their defaults.</summary>
 public sealed record CompanyCreated(Guid CompanyId, string Name, string Abbreviation, string DefaultCurrency, DateTimeOffset OccurredAt);

@@ -27,12 +27,19 @@ service would change how its events are delivered.
    modules; each container enables its modules by configuration. Docker Compose for development
    and single-server customers, Kubernetes for large ones ([deployment.md](../deployment.md)).
 
+   *Amended 2026-12-17:* **Kafka** is offered as a second transport for large customers, chosen per
+   installation with `Messaging:Transport` (default `RabbitMq`). It sits behind the same outbox and inbox
+   (`IEventPublisher`, `EventHandling`), so modules and their tests do not change, and the same behaviour is
+   tested end to end against both brokers. RabbitMQ stays the default: lighter on one server and with routing,
+   retries and dead letters built in. Kafka is for installations with many sites or replicas, high volumes,
+   or a data platform that replays events ([messaging.md](../messaging.md#choosing-the-transport)).
+
 ## Alternatives considered
 
 - **In-process events with an optional broker**: fewer containers, but two code paths and
   surprises when a module is split out.
-- **Kafka**: strong for very high event volumes and replay, but heavier to run on customer
-  premises; ERP event volumes do not need it.
+- **Kafka only**: strong for very high event volumes and replay, but heavier to run on customer
+  premises; most customers' event volumes do not need it. (Since 2026-12-17 an option, not the default.)
 - **MassTransit**: mature, but new major versions need a commercial licence.
 - **Wolverine**: capable and MIT-licensed, but brings its own hosting model and code generation;
   more than Gebeta needs for per-module outboxes.

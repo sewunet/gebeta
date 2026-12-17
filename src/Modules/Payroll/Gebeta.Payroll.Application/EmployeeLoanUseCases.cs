@@ -180,3 +180,27 @@ public sealed class EmployeeLoanHandler(
             l.Repayments.Select(r => new LoanRepaymentDto(r.Date, r.Amount, r.Source, r.Reference, r.EntryId is { } id && inSlip.Contains(id))).ToList());
     }
 }
+
+/// <summary>
+/// A salary deduction asked for by another module (<see cref="SalaryDeductionRequested"/>): recorded as a submitted loan, deducted from the start month.
+/// A request that cannot be recorded (the employee left, a bad instalment) fails the message, which is retried and then dead-lettered for a person to see.
+/// </summary>
+public sealed class SalaryDeductionRequestedConsumer(IEmployeeLoanRepository loans, IEmployeeDirectory employees, IPayrollNumbers numbers, IPayrollUnitOfWork unitOfWork,
+    TimeProvider clock) : IIntegrationEventConsumer<SalaryDeductionRequested>
+{
+    public async Task HandleAsync(SalaryDeductionRequested request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var employee = await employees.GetAsync(request.EmployeeId, cancellationToken).ConfigureAwait(false)
+            ?? throw new DomainException("payroll.deduction_employee", $"Employee {request.EmployeeId} of {request.SourceNumber} was not found.");
+        var loan = EmployeeLoan.Create(request.CompanyId, employee.Id, employee.Number, employee.FullName, LoanKind.Loan, request.Component, null, request.Amount,
+            Math.Min(request.Instalment, request.Amount), request.StartMonth, null, request.Remark ?? request.SourceNumber);
+        loan.AssignName(await numbers.NextAsync(request.CompanyId, EmployeeLoan.Source, EmployeeLoanHandler.DefaultPattern, request.StartMonth, cancellationToken)
+            .ConfigureAwait(false));
+        loan.Submit();
+        loan.CreatedAt = clock.GetUtcNow();
+        loan.CreatedBy = "hr";
+        loans.Add(loan);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+}

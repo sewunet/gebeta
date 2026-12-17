@@ -13,11 +13,24 @@
 > now; shadcn/ui and Tailwind can come later. The OpenAPI client is hand-typed in `src/lib/types.ts`
 > until client generation is set up.
 >
-> **UI pattern: SAP Fiori floorplans** (chosen over Odoo and NetSuite styles; layout and interaction only, with
-> Gebeta's own colors, type and icons; no SAP fonts, icons or branding). Building blocks in `src/ui/fiori.tsx`:
-> - **Shell bar** across the top (menu, Gebeta, current app, company, user menu with language, calendar and
->   sign-out) and a **navigation menu** that opens over the page; both, and the home tiles, come from the app
->   registry `src/app/apps.ts`.
+> **UI pattern: SAP Fiori floorplans in the Fiori Horizon visual system** (chosen over Odoo and NetSuite styles; Gebeta's
+> name and mark, no SAP fonts or branding). **Tokens** in `src/app.css` `:root`: canvas `#F5F6F7`, white cards and
+> tables, navigation rail `#F9FAFB`, hairline borders `rgba(0,0,0,.08)`, Horizon blue `#0070F2` (hover `#0058C4`,
+> active tint `#EBF5FF`) as the one accent, slate ink `#1D2D3E` and muted `#556B82`; `tabular-nums` on codes,
+> numbers and dates. Icons: `lucide-react`. Building blocks in `src/ui/fiori.tsx`:
+> - **Shell bar** (52 px, white): menu, Gebeta, a breadcrumb (home › group › screen), the **search** pill (⌘K /
+>   Ctrl+K, `src/app/CommandPalette.tsx`: screens by name, a document by its number through `GET /api/documents/find`
+>   for a user who may read it, items, customers and suppliers), the **company** pill, notifications (a dot when
+>   unread), help (shortcuts) and the user menu (language, calendar, sign-out).
+> - **Sidebar** (`<aside>` + `<nav aria-label="Main navigation">`, `src/app/Layout.tsx`): from 1024 px always
+>   beside the page, 240 px or a 64 px rail of group icons with tooltips (200 ms), remembered in the browser; below
+>   1024 px an off-canvas drawer over a 40% backdrop, with focus kept inside, Escape to close and the rest inert.
+>   Settings and the collapse toggle are pinned at the bottom; the active page is a `#EBF5FF` pill in Horizon blue
+>   with `aria-current="page"`. The menu and the home tiles come from the app registry `src/app/apps.ts`.
+> - **Status** pills: tinted background, matching border and an icon per tone (emerald posted, amber open or in
+>   approval, crimson blocked or overdue, blue information, grey neutral).
+> - **Not adopted from the Horizon brief:** a slide-over drawer instead of object pages (object pages stay full pages:
+>   they are linked to from search, notifications and related documents, and carry history and attachments).
 > - **Launchpad** home: tiles grouped by area, key tiles with a live figure (receivables, payables, VAT this
 >   month, lock date, bank accounts, employees).
 > - **List report**: filter bar in the page header, a table card with its own toolbar (title with count,
@@ -49,6 +62,66 @@
 >
 > **Sales orders** (step 33): the same pattern; Deliver goods and Create sales invoice open the stock issue and the
 > sales invoice pre-filled from the order (`?so=<id>`).
+>
+> **Reorder** (step 64): reorder levels on the item page and Stock, Reorder (`/stock/reorder`); ticked rows open a
+> new purchase order pre-filled with them (`?reorder=itemId~qty~warehouseId,...`).
+>
+> **Credit limits** (step 65): the limit and a Credit section on the customer page (edited only with
+> `core.parties.credit-control`); `CreditWarning` (`src/app/credit.tsx`) on new and draft sales orders and draft sales
+> invoices.
+>
+> **Copy** (step 66): `?copy=<id>` on the invoice, sales order, purchase order and journal create pages fills them
+> from the original (see docs/requirements/competitive-features.md #8 for what is left out).
+>
+> **Recurring documents** (step 67): `/accounting/recurring` (due now, make drafts; all templates) and
+> `/accounting/recurring/$id`; **Repeat** on journals and invoices (`src/app/recurring.tsx`); the supplier's invoice
+> number on a draft purchase invoice.
+>
+> **Three-way match** (step 68): the Order and goods received section and "Submit, accepting the differences" on
+> purchase invoices that name an order; the billed-beyond-received warning on purchase orders.
+>
+> **Budgets** (step 69): `/accounting/budgets` and `/accounting/budgets/$id` (paste lines, approve, the budget
+> against actual report by month and cost centre); the paste parser is `pages/accounting/budgetPaste.ts`.
+>
+> **Manufacturing** (step 70): a Manufacturing group: `/manufacturing/boms` (list, `new`, `$id` with the cost
+> breakdown and the editor for drafts) and `/manufacturing/workstations` (list and an editor with cost components).
+> Step 71: `/manufacturing/work-orders` (list, `new`, `$id` with job cards, operations and materials, plan against
+> actual) and `/manufacturing/job-cards` (the shop floor; Log time takes an employee or a name, in Addis Ababa time).
+> Step 72: with Stock, the work order page has Issue materials and Receive production (instead of recording them on the
+> order) and a Work in progress section with each movement, linked to its stock entry.
+> Step 73: `/manufacturing/maintenance` (open requests, most urgent first, or all in a period; Raise a request;
+> Departments) and `/manufacturing/maintenance/$id` (log hours, use spare parts, complete with the time the machine ran
+> again).
+>
+> **Every API has a screen** (after step 73): Payroll, Back payments (`/payroll/back-payments`: list, new, page with
+> the arrears month by month, each month's tax by its own table; submit, cancel) and Income tax tables
+> (`/payroll/tax-tables`); Settings, Naming series (`/settings/naming-series`) and Public holidays
+> (`/settings/holidays`, by Ethiopian year; add an announced or company holiday); Leave rules from the leave page;
+> Manufacturing, Job card page (`/manufacturing/job-cards/$id`: time logs with operator, Addis Ababa times and units, Log
+> time, Complete, history; job-card numbers link to it); Payroll run reopens the month's run (`GET /api/payroll/runs`)
+> and lists recent runs, and a second run for the same month is refused (409);
+> Accounting, Fixed assets (`/assets`: register with totals; new asset; asset page with the schedule posted and to
+> come, Put in use, Dispose of), Depreciation (`/assets/depreciation`: preview a month, post it, cancel the latest),
+> Asset categories (`/assets/categories`) (step 81);
+> Stock, Material requests (`/stock/material-requests`: list by state; new store, transfer or purchase request; object
+> page with Send for approval, Approve, Reject, Stop the rest, and Issue / Transfer / Create purchase order opening a
+> prefilled stock entry or order; the reorder list opens a purchase request) (step 80);
+> Accounting, VAT closing (`/accounting/vat-closing`: VAT months with output, input, credit brought and carried
+> forward, payable and due date; Close a VAT month with a preview, Record payment with the MoR receipt, Cancel the
+> latest) (step 79);
+> Accounting, Payments due (`/accounting/payment-proposal`: open supplier invoices due by a date, grouped by supplier,
+> ticked by supplier or invoice, Pay ticked makes one payment per supplier) (step 78);
+> Manufacturing, Downtime (`/manufacturing/downtime`: Ethiopian month or fiscal year, per-machine breakdown and planned
+> hours, MTTR, MTBF, availability, labour, parts) (step 77); `lib/ethiopian.ts` gains `fromEthiopian`, `fiscalYearOf`
+> and `ethiopianMonthOf`;
+> Manufacturing, Maintenance plans (`/manufacturing/maintenance-plans`: progress by days or running hours, Raise due
+> requests, plan editor) (step 75);
+> Payroll, Piece work (`/payroll/piecework`: list, new with Fill from job cards and unrated operations, page with units
+> and pay per employee) and Piece rates (`/payroll/piece-rates`) (step 76);
+> Payroll, Overtime (`/payroll/overtime`: list, new with Fill from job cards, page with per-employee totals and the
+> legal-limit warnings; submit pays it with the month's slips) (step 74);
+> Cash settings from the cashiers page (new `GET /api/cash/companies/{id}/settings`); maintenance departments edited in
+> place.
 > Data hooks shared between screens (parties, items, warehouses, bank accounts, cashiers, orders) live in
 > `src/lib/queries.ts`; screens never import each other.
 
@@ -111,3 +184,65 @@ The UI is split into focused workspaces, not one giant menu:
 
 - OIDC Authorization Code + PKCE against Keycloak (`oidc-client-ts`).
 - Access token in memory, silent refresh; never in localStorage.
+
+## Lists with many rows
+
+Every `ListReport` searches and pages the table it renders (`useTableTools` in `web/src/ui/fiori.tsx`), so no page has to:
+a search box in the table toolbar (or the page's own `type="search"` filter, which then stays alone), "/" to jump to it,
+and a pager under the table ("1–25 of 715", 25/50/100/all rows per page, remembered per viewer in local storage). A row
+with the class `detail` (an expanded row) goes with the row above it. Lists of fewer than 10 rows show neither. The page's
+own filters (status, month, employee) still decide what the table holds; search and paging only act on what it shows.
+
+A click (or Enter) on a column header sorts the list by it, again the other way (`aria-sort` and an arrow show which).
+Amounts and quantities sort by value, dates by the day they are (Ethiopian, Gregorian or both, `web/src/lib/sortKey.ts`),
+other text in natural order (SAL-2019-00009 before SAL-2019-00010), empty cells last. In the "both" calendar a date is
+written with a line break before the Gregorian date; a list cell holding only a date shows it on two lines, the
+Gregorian one in grey, and everywhere else the break reads as a space.
+
+## Dialogs and the sidebar
+
+Every `Dialog` closes the same three ways: the × in its header, Escape, and a click outside it. A click outside first asks
+before throwing away anything typed into it (any input event in the dialog marks it changed). The ⌘K search closes on
+Escape, a click outside, or its own close button (× on a phone, where there is no Escape key).
+
+The sidebar stays where it is while the page scrolls, and never scrolls itself. One group is open at a time (an
+accordion; the group of the page you open becomes the open one, remembered in `gebeta.menu.open`), each group showing its
+icon and, folded, how many screens it holds. When the open group's screens do not fit under the groups (a short screen,
+or Accounting with 13 screens), they open in a panel beside the sidebar instead, which closes on a click outside, Escape,
+or choosing a screen. Settings is the last group of the same list; the ☰ button in the top bar shrinks the sidebar to a
+rail of icons. "Find a screen" at the top filters the whole menu; Enter opens the first match and Escape clears it. In the
+phone drawer the menu may scroll, as a drawer does.
+
+## Density
+
+Type is 14 px throughout, as in Fiori. From 1024 px wide the app uses Fiori's compact density: 32 px table rows, fields and
+buttons, tighter form, page and dialog spacing, and pages that use the whole width. Below 1024 px (tablets and phones) the
+roomier touch sizes stay. All of it is in the "Density" block at the end of `web/src/app.css`.
+
+## Print designs
+
+Every document people sign on paper prints from the shared voucher (`web/src/pages/vouchers/Vouchers.tsx`): the company
+with its TIN and VAT number, the title in English and Amharic, the number, the date in both calendars, the lines, the
+amount in words in Amharic and English when there is a money total, signature boxes, and a DRAFT or CANCELLED watermark.
+A4, one page for a short document, no menus, rows and signatures never split across pages.
+
+| Document | Route | Opened from | Signatures |
+| --- | --- | --- | --- |
+| Journal, payment, cash and purchase vouchers; withholding receipt; payslip; party statement | existing | their pages | — |
+| Goods receiving note / store issue voucher / delivery note / stock transfer voucher / count adjustment | `/print/stock-entry/$id` (by the entry's purpose and party) | stock entry | delivered by, store keeper, inspected by, approved … |
+| Purchase order | `/print/purchase-order/$id` | purchase order | prepared, approved, supplier's acceptance |
+| Sales order | `/print/sales-order/$id` | sales order | prepared, approved, customer's acceptance |
+| Store or purchase requisition | `/print/material-request/$id` | material request | requested by, head of department, approved, store keeper or purchaser |
+| Transport order and waybill | `/print/transport-order/$id` | transport order dialog | dispatched by, driver, received at destination, approved |
+| Per diem or expense claim | `/print/claim/$id` | claim | claimant, head of department, approved, cashier |
+| Advance request (with the undertaking to account for it) | `/print/advance/$id` | advance | requested by, head of department, approved, cashier |
+| Clearance certificate with the final settlement | `/print/separation/$id` | separation | HR, finance, employee |
+| Disciplinary action letter | `/print/discipline/$id` | disciplinary actions list ("Letter") | HR manager, employee's receipt |
+| Guarantor's undertaking / guarantee confirmation letter | `/print/guarantee/$id` | guarantees list | guarantor, witnesses, HR / HR and general manager |
+| Promotion or transfer letter, one page per employee | `/print/job-change/$id` | promotions and transfers | HR manager, general manager, employee |
+| Internal vacancy notice / competition ranking sheet | `/print/vacancy/$id` | internal vacancies | HR manager / committee and HR manager |
+| Education commitment agreement | `/print/training-commitment/$id` | training commitments | employee, guarantor, witnesses, HR manager, general manager |
+| Request for quotation / quotation comparison | `/print/rfq/$id` | requests for quotation | purchaser / committee and purchaser |
+| Pro-forma invoice | `/print/quotation/$id` | sales quotations | prepared, approved |
+| Customer advance receipt | `/print/customer-advance/$id` | customer advances | prepared, received |
+| Asset handover (loan) form | `/print/asset-loan/$id` | asset loans list | handed over, borrower, approved, returned and checked |

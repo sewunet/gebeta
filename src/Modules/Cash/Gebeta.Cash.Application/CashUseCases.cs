@@ -9,6 +9,8 @@ public interface ICashUnitOfWork : IUnitOfWork;
 
 public interface ICashNumbers : IDocumentNumbers;
 
+public sealed record GetCashSettingsQuery(Guid CompanyId) : IQuery<CashSettingsDto>;
+
 public sealed record UpdateCashSettingsCommand(Guid CompanyId, bool EnableAutoRequest, decimal MinimumBalance, decimal TargetBalance,
     string? DefaultCashAccountCode, string? DefaultSourceAccountCode) : ICommand<CashSettingsDto>;
 
@@ -47,6 +49,7 @@ public sealed class CashHandler(
     ICashUnitOfWork unitOfWork,
     TimeProvider clock)
     : ICommandHandler<UpdateCashSettingsCommand, CashSettingsDto>,
+      IQueryHandler<GetCashSettingsQuery, CashSettingsDto>,
       ICommandHandler<CreateCashierCommand, CashierDto>,
       IQueryHandler<ListCashiersQuery, IReadOnlyList<CashierDto>>,
       IQueryHandler<CashierLedgerQuery, IReadOnlyList<CashLedgerEntryDto>>,
@@ -84,6 +87,18 @@ public sealed class CashHandler(
 
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return ToDto(settings);
+    }
+
+    /// <summary>The company's cash settings, or the defaults when none were saved yet.</summary>
+    public async Task<Result<CashSettingsDto>> Handle(GetCashSettingsQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (!await access.CanAccessAsync(query.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Company", query.CompanyId);
+        }
+
+        return ToDto(await cash.GetSettingsAsync(query.CompanyId, cancellationToken).ConfigureAwait(false) ?? CashSettings.Create(query.CompanyId));
     }
 
     public async Task<Result<CashierDto>> Handle(CreateCashierCommand command, CancellationToken cancellationToken)

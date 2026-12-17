@@ -4,6 +4,104 @@
 > (quantity, rate, suggested warehouse), a required-by date, submit, close or reopen (nothing more expected), and
 > cancel (only before anything is received or billed). Each order shows, per line and in total, what has been
 > received and billed, and its state: draft, to receive and bill, to receive, to bill, completed, closed, cancelled.
+>
+> **Orders for material requests** (step 80): an order may name a purchase request (`materialRequestNumber`); Stock
+> answers whether it is approved and open (`IMaterialRequestLookup`), and Buying tells Stock what submitted orders
+> ordered against each request (`IMaterialRequestOrders`). Without Stock, an order cannot name a request.
+
+> **Import letters of credit** (step 93, replaces `lc_master`, its linked-document tables and `cif_value_accounts`):
+> only for a company set up as an importer (`isImporter` on the company; the Letters of credit tile shows only for
+> importers and opening an LC is refused otherwise). `/api/buying/letters-of-credit`, numbered by the bank's LC number (unique per company), for one submitted purchase
+> order of the supplier (one LC per order). Amount in the LC's currency and the bank's rate give the FOB value in birr.
+> Costs are recorded as paid (`/costs`, permission `buying.lc.manage`, also given to accountants): each posts a journal
+> through Accounting (`BuyingJournalRequested`): freight, insurance, customs duty, excise, surtax, clearing and
+> forwarding, LC bank charges, inland transport and other costs to **1360 Goods in Transit (Import LC)**; import VAT to
+> 1250 (input VAT, claimed back); the withholding collected at customs to 1260 (a tax credit); the LC margin to **1365
+> LC Margin Deposits**; each against the cash or bank account paid from. A cost removed while open reverses its journal.
+> CIF = FOB + freight + insurance (the base customs works duty out on); the landed value adds every cost that is part of
+> the goods. Closing the LC on a submitted receipt of its order asks Stock (`ImportLandedCostRequested`) to add those
+> costs to the receipt as a submitted landed cost shared by value and credited to 1360, so the goods' cost includes them
+> and Goods in Transit is cleared. An LC past its expiry while open shows as expired. Not yet: foreign-currency invoices
+> and payments (the LC amount is converted at the opening rate), settling the supplier's invoice from the margin, and
+> LCs covering several orders.
+
+> **Tenders** (step 94, replaces `tender_bidding_settings`, `tender_specification` and `supplier_specification_score`):
+> `/api/buying/tenders` (`TND-<FY>-#####`): the items and quantities asked for, technical criteria with merit points,
+> the committee (usernames; empty: anyone with `buying.tenders.evaluate`), a technical and a price weight adding up to
+> 100%, the minimum technical score to qualify, and one or two envelopes. Draft → publish → bids recorded (one per
+> supplier, on or before the closing date; a unit price per line and the specification offered per criterion) → close
+> bidding → the committee scores every bid (each criterion from 0 to its merit points) → award. Technical score = points
+> awarded over points possible; a bid qualifies at the minimum. Price score = lowest qualified total over the bid's
+> total; with two envelopes the price of a bid that did not qualify is never weighed. Combined = technical × its weight
+> + price × its weight; qualified bids are ranked by it. The award (the best ranked, or a chosen qualified bid, once all
+> are scored) makes the winner's draft purchase order at its unit prices through the ordinary order rules. Not yet:
+> per-item awards to several suppliers, a printed bid evaluation report, and bid security.
+>
+> **Bid types and bid documents** (step 95): a tender is **technical** (proposals only, scored on the criteria; no prices;
+> the best technical score wins and no purchase order is made, the prices being agreed with the winner), **technical and
+> commercial** (both, weighed as above, one or two envelopes) or **commercial** (prices only, no criteria and no scoring;
+> the lowest total ranks first). A tender has a **bid document price** (zero for a free document). A supplier must buy
+> (collect) the bid document while the tender is published and before it closes (`POST /tenders/{id}/documents`: supplier,
+> date, receipt number, and the cash or bank account paid into), once; only a supplier with the document may bid. The
+> price received posts Dr that account / Cr 4200 Other Income through Accounting (`BuyingJournalRequested`). VERIFY the VAT
+> treatment of bid document sales for a VAT-registered company.
+>
+> **Specification templates** (step 98, replaces `item_specification_template` and its criteria table):
+> `/api/buying/specifications` keeps one standard specification per item: the components it is judged on (fabric weight,
+> strength, print), the specification wanted and the merit points, with the total. `PUT` with no components removes it.
+> The rules match a tender's criteria: unique component names, positive points. `GET /specifications/criteria?itemIds=`
+> turns the templates of a tender's items into criteria. With one item they keep the component names; with several,
+> each name starts with the item code (`PP-BAG-50: Fabric weight`) so the names stay unique. Items without a template
+> add nothing. The new-tender form's **Fill from specifications** adds those criteria to whatever was already typed,
+> and they can still be changed before saving. A tender keeps its own copy, so changing a template later never
+> changes a published tender. Reading needs `buying.tenders.read`, keeping templates `buying.tenders.manage`. The old
+> app allowed several templates per item, with one marked standard, and used only the standard one; Gebeta keeps just
+> that one.
+
+> **Transport orders** (step 97, replaces `transport_order`, `transport_order_item`, `transport_order_warehouse_change` and
+> `warehouse_distance`): `/api/buying/transport` (`TO-<FY>-#####`, permissions `buying.transport.read` and
+> `buying.transport.manage`). **Route distances** (`PUT /routes`) keep the road kilometres between two of our warehouses,
+> either direction. A transport order hires a transporter (a supplier) to carry goods from one of our warehouses or a
+> named place (the supplier's store, a port) to one of our warehouses: truck plate, driver and phone, the items and
+> quantities carried, and the goods it carries, which are either a submitted purchase order or a stock dispatch (by
+> number), not both. Freight is priced the Ethiopian way: **quintals × kilometres × rate per quintal per km**. The
+> distance comes from the route, or must be given when no route is kept (always the case from a place). When the weight
+> is not known at loading, the freight stays at zero until the truck is weighed on arrival. Draft → submit (on the road)
+> → deliver (date, quantity delivered per line, the weight if not known yet) → billed. While on the road the
+> **destination can change**: give a reason, and the new route's distance prices the freight again. Each change keeps the
+> old and new warehouse, distance and amount, who changed it and when. The transporter's bill is an ordinary purchase
+> invoice in Accounting (VAT and withholding as for any service), linked with `POST /orders/{id}/bill`. It must be from
+> the same transporter, and draft or submitted. The order suggests the account: **6450 Freight and Transport** for goods
+> moved between our stores or sold, **2150 Stock Received But Not Billed** for goods bought, so their freight joins
+> their cost through a landed cost on the receipt. A billed order cannot be cancelled until its bill is. A cancelled
+> bill frees the order for a new one. Not yet: making the bill from the order in one step, the landed cost on the
+> receipt made automatically, several trucks for one dispatch, and freight rates kept per transporter and route.
+
+> **Requests for quotation** (step 111; the pro-forma collection done on paper): `/api/buying/rfqs` (`RFQ-<FY>-#####`,
+> permissions `buying.rfq.read|manage`). The items and quantities wanted (optionally for an approved purchase request),
+> a closing date, the date wanted, terms, and the suppliers invited. Draft → sent (printed request for each supplier to
+> sign and stamp) → quotations recorded (reference or pro-forma number, date, valid until, delivery days, payment terms,
+> a unit price excluding VAT per item; an item left empty was not quoted; a supplier not invited is added when their
+> quotation is recorded) → closed → awarded, or cancelled. The comparison shows every supplier's price per line with the
+> lowest valid one marked, totals, and which quotations are partial or expired. Award goes line by line: the lowest
+> valid price unless another supplier is chosen; a line awarded to someone else, or with fewer than three valid
+> quotations (the practice below the tender threshold; VERIFY for private companies), needs a reason. A line nobody
+> quoted is not bought here. The award makes one **draft purchase order per supplier** at the quoted prices, through
+> the ordinary order rules, naming the request; the comparison sheet prints for the committee to sign.
+>
+> **Purchase order approval** (step 111): a company's approval threshold (`/api/buying/approval-policy`, net amount
+> excluding VAT; empty for none). Submitting an order at or above it sends it for approval instead: it stays a draft,
+> marked waiting. Someone with `buying.orders.approve` who neither made nor sent it approves (the order is submitted,
+> with the framework-agreement check under its lock) or rejects with a reason (back to draft, to be changed and sent
+> again). Whoever sent it is notified of the decision. Not yet: several approval levels by amount, and notifying
+> approvers when an order arrives (they filter the list by "Awaiting approval").
+
+> **Purchase analysis** (step 116): `GET /api/buying/analysis?companyId&from&to`. Net ordered and received (net of
+> returns), late orders (open, past their required date, goods still to come) and their value, orders awaiting and
+> given approval, orders made from quotations and from agreements, requests awarded with the saving against the
+> average price quoted for each awarded line, and lines awarded on fewer than three quotations; the top 20 suppliers
+> (with their late orders) and items (with the lowest and highest price paid, flagged when they differ by more than
+> 20%), and every Ethiopian month. Page: Purchasing → Purchase analysis.
 
 ## Fulfilment without reaching into other modules
 
@@ -77,5 +175,5 @@ Scheduled releases (delivery dates and quantities within an agreement), price br
 of an agreement, an expiry warning, agreement terms and a tender that issues one (Phase 5), and the selling-side mirror.
 Also:
 
-Material requests, supplier quotations, approval rules, over-receipt tolerance, returns to supplier against an order,
+Over-receipt tolerance (supplier quotations, approval and returns: steps 111 and 115),
 price lists, and the matching mirror on the selling side (sales orders, deliveries, sales invoices).

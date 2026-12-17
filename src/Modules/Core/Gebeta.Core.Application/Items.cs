@@ -92,7 +92,7 @@ public sealed class ItemHandler(IItemRepository items, ICompanyAccess access, Co
         return item is not null && await access.CanAccessAsync(item.CompanyId, cancellationToken).ConfigureAwait(false) ? item : null;
     }
 
-    private static ItemInfo ToInfo(Item i) => new(i.Id, i.CompanyId, i.Code, i.Name, i.Uom, i.IsStockItem, i.IsActive);
+    private static ItemInfo ToInfo(Item i) => new(i.Id, i.CompanyId, i.Code, i.Name, i.Uom, i.IsStockItem, i.IsActive, i.Group);
 
     private static ItemDto ToDto(Item i) => new(i.Id, i.CompanyId, i.Code, i.Name, i.Uom, i.Group, i.IsStockItem, i.IsActive);
 }

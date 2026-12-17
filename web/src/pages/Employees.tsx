@@ -12,6 +12,9 @@ import { historySection } from "../app/history";
 import { attachmentsSection } from "../app/attachments";
 
 // Payroll's part of the employee page, loaded only when shown (and only when Payroll is installed).
+const EmployeeTraining = lazy(() => import("./hr/Training").then((m) => ({ default: m.EmployeeTraining })));
+const EmployeeRecord = lazy(() => import("./hr/Records").then((m) => ({ default: m.EmployeeRecord })));
+const EmployeeJobs = lazy(() => import("./hr/EmployeeJobs").then((m) => ({ default: m.EmployeeJobs })));
 const EmployeeSalary = lazy(() => import("./payroll/EmployeeSalary").then((m) => ({ default: m.EmployeeSalary })));
 const EmployeePayment = lazy(() => import("./payroll/EmployeePayment").then((m) => ({ default: m.EmployeePayment })));
 
@@ -168,6 +171,18 @@ export function EmployeeDetail() {
             { label: t("fields.tin"), value: e.tin && <span className="mono">{e.tin}</span> },
           ]} />
         ) },
+        ...(modules.some((m) => m.id === "hr") && can(me, "hr.records.read") ? [{
+          id: "record", title: t("records.title"),
+          content: <Suspense fallback={<p className="muted">{t("common.loading")}</p>}><EmployeeRecord employeeId={e.id} /></Suspense>,
+        }] : []),
+        ...(modules.some((m) => m.id === "hr") && can(me, "hr.jobs.read") ? [{
+          id: "job", title: t("jobs.title"),
+          content: <Suspense fallback={<p className="muted">{t("common.loading")}</p>}><EmployeeJobs employeeId={e.id} joined={e.dateOfJoining} /></Suspense>,
+        }] : []),
+        ...(modules.some((m) => m.id === "hr") && can(me, "hr.training.read") ? [{
+          id: "training", title: t("nav.training"),
+          content: <Suspense fallback={<p className="muted">{t("common.loading")}</p>}><EmployeeTraining employeeId={e.id} /></Suspense>,
+        }] : []),
         ...(modules.some((m) => m.id === "payroll") && can(me, "payroll.assignments.read") ? [{
           id: "salary", title: t("ui.salary"),
           content: <Suspense fallback={<p className="muted">{t("common.loading")}</p>}><EmployeeSalary employeeId={e.id} joined={e.dateOfJoining} /></Suspense>,

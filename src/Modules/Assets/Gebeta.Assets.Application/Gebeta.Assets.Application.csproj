@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Gebeta.Assets.Application</RootNamespace>
+    <Description>Assets use cases (categories, register, depreciation runs, disposal).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\Gebeta.Application\Gebeta.Application.csproj" />
+    <ProjectReference Include="..\Gebeta.Assets.Domain\Gebeta.Assets.Domain.csproj" />
+    <ProjectReference Include="..\Gebeta.Assets.Contracts\Gebeta.Assets.Contracts.csproj" />
+  </ItemGroup>
+</Project>

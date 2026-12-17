@@ -25,3 +25,7 @@ public sealed record MatchSuggestionDto(Guid StatementLineId, Guid GlEntryId);
 public sealed record ReconciliationDto(Guid BankAccountId, DateOnly From, DateOnly To, IReadOnlyList<StatementLineDto> StatementLines,
     IReadOnlyList<BookEntryDto> BookEntries, IReadOnlyList<MatchSuggestionDto> Suggestions, decimal BookBalance, decimal UnmatchedStatement,
     decimal UnmatchedBook, decimal ExpectedStatementBalance, decimal? StatementBalance, decimal? Difference);
+
+/// <summary>A reconciliation match undone: the statement line, the vouchers it was matched to, who matched it, and who undid it and why.</summary>
+public sealed record BankUnmatchLogDto(Guid Id, Guid StatementLineId, DateOnly StatementDate, string StatementDescription, decimal StatementAmount, string Vouchers,
+    string? MatchedBy, DateTimeOffset MatchedAt, string Reason, string UnmatchedBy, DateTimeOffset UnmatchedAt);

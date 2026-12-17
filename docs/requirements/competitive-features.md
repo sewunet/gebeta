@@ -527,6 +527,24 @@ against the same span of FY 2018 (8 Jul – 9 Dec 2025).
 - **Effort: S.** It is two fields on Stock's item settings, one report and one prefill. Automatic material
   requests wait for Material Requests (Phase 5).
 
+> **Built (step 64).** `GET/PUT /api/stock/items/{id}/reorder-levels` (one level and reorder quantity per
+> warehouse; the PUT replaces the whole set, an empty list removes them) and
+> `GET /api/stock/reports/reorder?companyId&asOf&warehouseId`: active stock items whose quantity in a warehouse is
+> at or below the level, with the shortfall and a suggested quantity (the reorder quantity, or the shortfall if that
+> is more). Web: a Reorder levels section on the item page (edit needs `stock.warehouses.manage`) and Stock,
+> Reorder (`/stock/reorder`), where ticked rows open a new purchase order with the items, suggested quantities and
+> warehouses filled in; the buyer picks the supplier and the rates.
+>
+> Differences from this note:
+> - **A separate table, not item settings:** `stock.reorder_level` (company, item, warehouse unique), because a
+>   level belongs to a warehouse and item settings are per item.
+> - **Also an alert:** the saved condition `stock.below-reorder-level` (docs/requirements/sap-features.md, "Alerts")
+>   tells the rule's people once per item and warehouse; again only after stock has risen above the level and fallen
+>   back. The report and the alert share one query so they always agree.
+> - **Not built:** quantities on open purchase orders are not subtracted (Odoo's "forecast"), so an item already
+>   ordered still shows until it is received; automatic material requests; a lead time or a maximum level.
+>   English and Amharic texts; not opened in a browser by the author.
+
 ### 7. Customer credit limit warning (S, value 3)
 
 - **Feature:** a credit limit on the customer. On a sales order or sales invoice, show a warning when
@@ -546,6 +564,37 @@ against the same span of FY 2018 (8 Jul – 9 Dec 2025).
 - **VERIFY with the customer** how much sugar is sold on credit. If sales are cash or prepaid through the
   Group, this drops down the list.
 
+> **Built (step 65).** A credit limit on the customer (`creditLimit` on `/api/core/parties`, birr, empty for no
+> limit) and `GET /api/core/parties/{id}/credit?companyId&amount&againstOrder`, which gives what the customer owes
+> or has on order, split by module, and the position with one more document. Submitting a sales order or a sales
+> invoice that takes the customer over the limit is refused, with the figures, unless the user holds
+> `core.parties.credit-control`. Web: the limit on the customer page with a Credit section (owed, on order,
+> still available) and a "Credit used" figure; a warning on the new sales order page and on draft sales orders and
+> draft sales invoices.
+>
+> Differences from this note:
+> - **What counts:** unpaid sales invoices (Accounting: outstanding on submitted invoices, opening ones included,
+>   credit notes already deducted) plus sales orders not yet billed (Selling: open submitted orders, the unbilled
+>   quantity of each line at its rate, **with VAT** when the company is VAT-registered: 15% by Accounting's
+>   configured rate, so 90,000 net counts as 103,500, what the customer will actually pay). A turnover-tax company
+>   (not VAT-registered) counts orders net. Selling's `/api/selling/sales-orders/credit-check?companyId&customerId&netAmount`
+>   does the same for the order screens. Each module adds its part through `ICustomerExposureSource`
+>   (`Gebeta.Application`), so either works without the other. An invoice for an order adds only what goes beyond
+>   the order's unbilled amount, so billing an approved order is never stopped.
+> - **Refused, not only warned:** for whoever is not a credit controller. The same permission is needed to set or
+>   change a limit, since the Sales Officer role may edit customers. A new system role **Credit Controller** holds
+>   it.
+> - **Withholding is not deducted** from orders: a customer who is a withholding agent pays 3% less in cash (goods
+>   above 10,000 birr, services above 3,000) but hands over a withholding receipt for it, so the full amount is
+>   counted. Orders cannot mark VAT-exempt goods, so every line counts with VAT.
+> - **Not built (Ethiopian practice):** credit secured by a **bank guarantee** or **CPO** (common for distributors
+>   of sugar, cement and other allocated goods: the limit should follow the guarantee amount and expire with it); a
+>   rule on invoices overdue by more than N days (e.g. stop credit after 30 days unpaid); post-dated cheques
+>   received but not yet cleared; unapplied advance payments do not reduce the amount owed; reopening a closed
+>   order is not checked; overrides are not recorded beyond the change history; two submits at the same moment can
+>   both pass. **VERIFY with the customer** how credit sales are secured today.
+>   English and Amharic texts; not opened in a browser by the author.
+
 ### 8. Copy document (S, value 3)
 
 - **Feature:** **Copy** on an invoice, order or journal opens a new draft with the same party, lines and
@@ -560,6 +609,27 @@ against the same span of FY 2018 (8 Jul – 9 Dec 2025).
 - **Builds on:** the existing create forms, which already accept prefill (*Record supplier invoice*, *Create
   sales invoice*).
 - **Effort: S.** It is front-end prefill plus a "copied from" reference.
+
+> **Built (step 66).** **Copy** on a sales or purchase invoice, a sales or purchase order and a manual journal
+> opens the create page (`?copy=<id>`) with the same party, lines, accounts, rates, warehouses and cost centres,
+> dated today, with a note "Copied from …" to check the date, quantities and rates. Credit and debit notes, opening
+> invoices and journals made by other documents (invoices, payroll, cash) cannot be copied.
+>
+> Made for Ethiopian invoices:
+> - **Not copied:** the supplier's invoice number, the order the original billed, the due date (30 days again) and
+>   the withholding receipt. VAT and withholding are worked out again on save from the party as it is now (a
+>   supplier who has since registered for VAT gets VAT; the TIN printed is the current one). "Customer withholds"
+>   is ticked when the original had withholding.
+> - **A supplier's tax invoice is recorded once:** the server now refuses a purchase invoice whose supplier invoice
+>   number (ignoring case and spaces) is already on another draft or submitted invoice of the same supplier, and
+>   checks again on submit; a cancelled one frees the number. Recording it twice would claim its input VAT twice in
+>   the VAT declaration to the Ministry of Revenue, and pay it twice. Another supplier may use the same number.
+>
+> **Not built:** the "copied from" link is not stored on the new document (the change history shows who created
+> it); a copied purchase invoice keeps 2150 on stock lines, which only clears against goods received; copying many
+> documents at once (recurring documents are #9); making the supplier invoice number required on purchase
+> invoices with VAT (needed for the input VAT claim; **VERIFY** with the customer's accountant before enforcing).
+> English and Amharic texts; not opened in a browser by the author.
 
 ### 9. Recurring journals and invoices (M, value 4)
 
@@ -582,6 +652,42 @@ against the same span of FY 2018 (8 Jul – 9 Dec 2025).
 - **Effort: M.** It needs a new template table and a generator. Ethiopian month arithmetic already exists in
   `EthiopianDate`.
 
+> **Built (step 67).** `RecurringDocument` (`accounting.recurring_document`) and `/api/accounting/recurring`
+> (list with the dates due, get, create, update, pause, resume, delete, and `POST /generate {companyId, asOf,
+> templateIds}`), with the permissions `accounting.recurring.read` and `.manage`. Making the drafts also needs the
+> right to create journals or invoices. Web: **Repeat** on a manual journal or a sales or purchase invoice saves it
+> as a template with a schedule; Accounting, **Recurring documents** (`/accounting/recurring`) lists what is due
+> (ticked, made as drafts in one click) and every template; each template has a page to change its schedule,
+> pause, resume or delete it.
+>
+> Made for Ethiopian companies:
+> - **Ethiopian months by default:** day 1–30 of each month (every Ethiopian month has 30 days, so no month lacks
+>   the day). Pagume is never a month of its own, as in the fiscal periods: the entry after day 30 of Nehase is day
+>   30 of Meskerem. Quarterly and yearly schedules started on Hamle 1 follow the fiscal year (Hamle, Tikimt, Tir,
+>   Miyazia). Gregorian months are a choice; a day the month lacks (31, or 29–30 in February) becomes its last day.
+> - **The month in the text:** `{month}` in a description or remark becomes the period ("Office rent Hidar 2019",
+>   or "November 2026" for a Gregorian schedule), so a landlord's or customer's invoice says which month it is for.
+>   Repeat adds it by default.
+> - **Taxes as on any invoice:** the drafts go through the ordinary invoice handler, so 15% VAT (when the seller is
+>   VAT-registered) and withholding (3% on goods above 10,000 birr and services above 3,000, e.g. rent) are worked
+>   out on each one from the party as it is then.
+> - **The supplier's invoice number comes later:** a recurring purchase invoice is made before the landlord's or
+>   supplier's tax invoice arrives, so a draft purchase invoice now takes its number
+>   (`PUT /invoices/{id}/supplier-invoice-number`, with the once-per-supplier check of step 66).
+> - **Alert:** the condition `accounting.recurring-due` reminds the rule's people of each template and date due,
+>   up to 30 days ahead (the threshold), once per month, and clears when the draft is made.
+>
+> Differences and limits:
+> - **Drafts, never posted:** each draft is checked and submitted by hand. A month missed is made too (up to 12 at
+>   a time), oldest first; a template that fails (a closed period, an account made a group) stops at that date and
+>   says why, and the others go on.
+> - **Lines are not edited on the template:** to change the amount or accounts, correct a document and Repeat it
+>   (then delete the old template); the schedule, name, remark and days to pay can be changed.
+> - **Not built:** a template link on the documents made (the list shows the last number); depreciation (waits for
+>   Assets); recurring sales orders; a reminder by email or SMS; changing the rate on a set date (rent increases
+>   written into a lease).
+>   English and Amharic texts; not opened in a browser by the author.
+
 ### 10. Purchase invoice check against order and goods received: three-way match (M, value 4)
 
 - **Feature:** when a purchase invoice names a purchase order, warn when the billed quantity is more than
@@ -596,6 +702,27 @@ against the same span of FY 2018 (8 Jul – 9 Dec 2025).
   `IPurchaseBillingLookup`, `docs/modules/buying.md`), and account 2150 Stock Received But Not Billed.
 - **Effort: M.** Accounting must ask Buying through a new capability (Accounting must not depend on Buying),
   with a fallback when Buying is not installed.
+
+> **Built (step 68).** `GET /api/accounting/invoices/{id}/match` checks a purchase invoice that
+> names an order: goods are billed up to what the goods received note shows (all invoices of the order together,
+> debit notes deducted), services up to what was ordered, no rate above the order's, the order's own supplier, the
+> order submitted. Buying provides the order through `IPurchaseOrderLookup` (Accounting falls back to "not
+> checked" without Buying; without Stock, goods are checked against the order). Submitting with differences is
+> refused unless the user holds `accounting.invoices.accept-differences` **and** submits with
+> `?acceptMatchDifferences=true`. The invoice then records who accepted the differences and when, which is what an
+> auditor of an Ethiopian public enterprise asks for. (The seeded Accountant role holds the permission through
+> `accounting.*`, so for accountants this is a deliberate confirmation, not a block.) The purchase order shows
+> `BilledBeyondReceived`.
+>
+> Web: a purchase invoice naming an order shows **Order and goods received** (ordered, received on the GRN, billed
+> before, this invoice, rates, and what differs); a draft with differences shows them and, for someone allowed,
+> **Submit, accepting the differences** in place of Submit; a submitted one shows who accepted them. The purchase
+> order shows a warning when more has been billed than received. English and Amharic texts; not opened in a
+> browser by the author.
+>
+> **Not built:** lines without an item (freight, charges) are not matched; no tolerance on rates or quantities; the
+> "Goods Received Note" is the stock receipt naming the order (a public body's own receiving form, e.g. Model 19,
+> is not printed yet; **VERIFY** which form the customer's stores use).
 
 ### 11. Budget vs actual report (M, value 4)
 
@@ -615,6 +742,34 @@ against the same span of FY 2018 (8 Jul – 9 Dec 2025).
 - **Effort: M.** It needs a new budget table, paste import (as additional salary does), and one report.
   Checks on purchase orders are a later L item.
 
+> **Built (step 69).** `Budget` (`accounting.budget`) and `/api/accounting/budgets` (list, get, create for the
+> fiscal year containing a date, `PUT /{id}/lines`, approve, reopen, delete a draft, and
+> `GET /{id}/report?period&costCenterId`), with `accounting.budgets.read`, `.manage` and `.approve`. Web: Reports,
+> **Budgets** (`/accounting/budgets`): create, paste lines from Excel, approve or reopen, and the report by month
+> with a cost centre filter.
+>
+> Made for Ethiopian companies, public enterprises first:
+> - **The Ethiopian fiscal year:** a budget is for "FY 2019 E.C." (Hamle 1, 2018 – Sene 30, 2019) in its 12 periods,
+>   Nehase taking the Pagume days, exactly as the books close. A company on the Gregorian year gets January to
+>   December.
+> - **Approved and revised budgets:** a year may have several budgets by name (the board-approved one, a revised
+>   or supplementary one), each reported on its own. Approval records who and when; an approved budget is locked
+>   until reopened, and the change history keeps the earlier approval.
+> - **Recurrent and capital:** the report groups lines into income, recurrent expenses and capital (asset
+>   accounts), as a public enterprise reports budget use to its owner.
+> - **Paste from Excel:** account code, optional cost centre code, then the annual amount (split into 12 equal
+>   months to the santim, what rounding leaves in Sene) or 12 monthly amounts from Hamle.
+> - **The report:** for the month asked for and the year to date: budget, actual (posted, year-end closing left
+>   out; debits for expenses and assets, credits for income), variance, the whole year's budget, what remains and
+>   the percent used. Rows over budget to date (income: behind) are marked. **Spending without a budget** is listed:
+>   expense accounts posted with no line, and, for an account budgeted only for some cost centres, what the others
+>   spent.
+>
+> **Not built:** stopping or warning on purchase orders and journals over budget (the later L item); a budget
+> column in the profit and loss (#3); quarterly budgets; CSV or print of the report; budgets in Amharic account
+> names (the chart's names are shown as kept).
+> English and Amharic texts; not opened in a browser by the author.
+
 ### 12. Suggested supplier payments by due date (M, value 3)
 
 - **Feature:** a "due by <date>" list of open purchase invoices grouped by supplier, with tick boxes. **Pay
@@ -626,6 +781,24 @@ against the same span of FY 2018 (8 Jul – 9 Dec 2025).
 - **Builds on:** `/reports/ageing?kind=Purchase` and payments with `allocations` (step 24).
 - **Effort: M.** It is a list screen plus bulk creation. A bank file per bank waits for bank formats
   (`docs/ethiopia.md` §5).
+
+> **Built (step 78).** `GET /api/accounting/payment-proposal?companyId&dueBy` and `POST /payment-proposal/pay`
+> (`accounting.invoices.read` and `accounting.payments.create`). Web: Accounting, **Payments due**
+> (`/accounting/payment-proposal`): due by a date (a week ahead to start with), invoices grouped by supplier, all
+> ticked to start with, a tick per supplier and per invoice, the ticked total, and **Pay ticked**: date, reference
+> and bank, one payment per supplier.
+>
+> Made for Ethiopian practice:
+> - **Withholding:** amounts are what the supplier is owed after withholding (3% by default; the withheld tax goes to the
+>   Ministry of Revenue with its receipt, not to the supplier).
+> - **Never twice:** an invoice paid by someone else in the meantime (another run, a cheque entered on the invoice)
+>   is refused with "already paid; refresh the list" and nothing of the run is made. Payments lock their invoices,
+>   so two runs at the same moment cannot both pay.
+> - **Supplier's own invoice number** is shown, as the supplier quotes it when asking to be paid.
+>
+> **Not built:** a bank transfer file per bank (CBE, Awash, Dashen…), waiting for their formats; part payments in a
+> run; payment terms and early-payment discounts; an approval step before paying (needs the workflow engine).
+> English and Amharic texts; not opened in a browser by the author.
 
 ---
 

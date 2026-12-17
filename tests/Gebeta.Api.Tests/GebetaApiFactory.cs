@@ -15,25 +15,31 @@ namespace Gebeta.Api.Tests;
 /// Starts the real API against a real, throw-away PostgreSQL in Docker (same major version as
 /// production), applies every module's migrations, and replaces Keycloak with a test sign-in:
 /// the <c>X-Test-User</c> header names the signed-in user. "admin" is a bootstrap System Manager.
+/// Without Docker, set <c>GEBETA_TEST_DB</c> to the connection string of an empty PostgreSQL database instead (it is used as it is, not created).
 /// </summary>
 public sealed class GebetaApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public const string AdminUser = "admin";
 
-    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:18.3")
-        .WithDatabase("gebeta_test")
-        .WithUsername("gebeta")
-        .WithPassword("gebeta_test")
-        .Build();
+    private static readonly string? ExistingDatabase = Environment.GetEnvironmentVariable("GEBETA_TEST_DB") is { Length: > 0 } db ? db : null;
+
+    // Building the container already talks to Docker, so it is made only when no database is given.
+    private readonly PostgreSqlContainer? _postgres = ExistingDatabase is null
+        ? new PostgreSqlBuilder("postgres:18.3").WithDatabase("gebeta_test").WithUsername("gebeta").WithPassword("gebeta_test").Build()
+        : null;
 
     public async ValueTask InitializeAsync()
     {
-        await _postgres.StartAsync();
+        if (_postgres is not null)
+        {
+            await _postgres.StartAsync();
+        }
+
         _ = Server; // build the host once, before test classes start using it in parallel (it migrates and seeds on startup)
     }
 
     /// <summary>The test database, for tools that run next to the API (the migration).</summary>
-    public string ConnectionString => _postgres.GetConnectionString();
+    public string ConnectionString => ExistingDatabase ?? _postgres!.GetConnectionString();
 
     /// <summary>An HTTP client signed in as <paramref name="username"/>, or anonymous when null.</summary>
     public HttpClient ClientFor(string? username)
@@ -50,10 +56,11 @@ public sealed class GebetaApiFactory : WebApplicationFactory<Program>, IAsyncLif
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
-        builder.UseSetting("ConnectionStrings:Main", _postgres.GetConnectionString());
+        builder.UseSetting("ConnectionStrings:Main", ConnectionString);
         builder.UseSetting("Database:MigrateOnStartup", "true");
         builder.UseSetting("Security:BootstrapAdmins:0", AdminUser);
-        builder.UseSetting("RabbitMq:Enabled", "false"); // events stay in the outbox; delivery is tested in Gebeta.Messaging.Tests
+        builder.UseSetting("Messaging:Enabled", "false"); // events stay in the outbox; delivery is tested in Gebeta.Messaging.Tests
+        builder.UseSetting("Users:Companies:CAPT", "3"); // the user limit of the company UserLimitTests makes
         builder.UseSetting("Alerts:Enabled", "false");   // the daily alert schedule stays off so it cannot run a rule in the middle of a test; "run now" is tested
 
         builder.ConfigureTestServices(services =>
@@ -73,7 +80,10 @@ public sealed class GebetaApiFactory : WebApplicationFactory<Program>, IAsyncLif
     public override async ValueTask DisposeAsync()
     {
         await base.DisposeAsync();
-        await _postgres.DisposeAsync();
+        if (_postgres is not null)
+        {
+            await _postgres.DisposeAsync();
+        }
     }
 }
 

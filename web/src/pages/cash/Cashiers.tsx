@@ -7,6 +7,7 @@ import { post } from "../../lib/api";
 import { formatMoney } from "../../lib/ethiopian";
 import { formData } from "../../lib/hooks";
 import { can, type CashierDto } from "../../lib/types";
+import { CashSettingsButton } from "./CashSettings";
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus, statusTone } from "../../ui/fiori";
 import { useCashiers } from "../../lib/queries";
 
@@ -45,7 +46,10 @@ export function Cashiers() {
       }
       tableTitle={t("nav.cashiers")}
       count={rows.length}
-      toolbar={can(me, "cash.cashiers.manage") && <button onClick={() => setAdding(true)}>{t("ui.create")}</button>}
+      toolbar={<>
+        {can(me, "cash.cashiers.manage") && <button onClick={() => setAdding(true)}>{t("ui.create")}</button>}
+        {can(me, "cash.settings.manage") && <CashSettingsButton />}
+      </>}
     >
       {rows.length ? (
         <table className="table responsive">

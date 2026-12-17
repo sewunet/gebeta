@@ -31,7 +31,7 @@ public sealed class LeaveApplication : DocumentBase
     public string? ApprovedBy { get; private set; }
 
     public static LeaveApplication Create(Guid companyId, Guid employeeId, string employeeName, LeaveType type, DateOnly from, DateOnly to,
-        string? reason, DateOnly today)
+        string? reason, DateOnly today, IReadOnlySet<DateOnly>? moreHolidays = null)
     {
         if (to < from)
         {
@@ -39,7 +39,7 @@ public sealed class LeaveApplication : DocumentBase
         }
 
         var rule = EthiopianLeaveRules.Rules[type];
-        var days = EthiopianLeaveRules.CountDays(type, from, to);
+        var days = EthiopianLeaveRules.CountDays(type, from, to, moreHolidays);
         if (days <= 0)
         {
             throw new DomainException("hr.leave_no_days", "The chosen dates contain no working days (Sundays and public holidays are not counted).");
@@ -93,6 +93,9 @@ public enum LeaveLedgerSource
 
     /// <summary>The balance brought from the previous system at cut-over (docs/data-migration.md step 6).</summary>
     Opening,
+
+    /// <summary>Annual leave postponed beyond what the law allows, taken off the balance (<see cref="LeaveExpiry"/>).</summary>
+    Expiry,
 }
 
 /// <summary>Append-only leave ledger (ADR 0004): allocations add days, approved leave takes them.</summary>
@@ -178,6 +181,9 @@ public interface ILeaveRepository
     Task<IReadOnlyList<LeaveApplication>> ForEmployeeAsync(Guid employeeId, CancellationToken cancellationToken);
     Task<IReadOnlyList<LeaveLedgerEntry>> LedgerAsync(Guid employeeId, CancellationToken cancellationToken);
     Task<bool> AllocatedAsync(Guid employeeId, LeaveType type, int fiscalYear, CancellationToken cancellationToken);
+
+    /// <summary>The company's ledger of one leave type, every employee.</summary>
+    Task<IReadOnlyList<LeaveLedgerEntry>> CompanyLedgerAsync(Guid companyId, LeaveType type, CancellationToken cancellationToken);
     void Add(LeaveApplication application);
     void Add(LeaveLedgerEntry entry);
 }

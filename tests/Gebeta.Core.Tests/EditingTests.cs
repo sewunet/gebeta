@@ -64,4 +64,38 @@ public class EditingTests
         Assert.True(party.Update("Merkato Traders PLC", PartyType.Both, "bad", null, null).IsFailure);
         Assert.Equal("0800000012", party.Tin?.Value);
     }
+
+    [Fact]
+    public void Only_customers_have_a_credit_limit_and_it_is_never_negative()
+    {
+        Assert.Equal(500_000m, Party.Create(CompanyId, "Merkato Traders", PartyType.Customer, null, null, null, 500_000m).Value.CreditLimit);
+        Assert.Equal(0m, Party.Create(CompanyId, "Cash only", PartyType.Both, null, null, null, 0m).Value.CreditLimit);
+        Assert.True(Party.Create(CompanyId, "Awash Chemicals", PartyType.Supplier, null, null, null, 1m).IsFailure);
+        Assert.True(Party.Create(CompanyId, "Merkato Traders", PartyType.Customer, null, null, null, -1m).IsFailure);
+        Assert.True(Party.Create(CompanyId, "Merkato Traders", PartyType.Customer, null, null, null, 10.005m).IsFailure);
+
+        var party = Party.Create(CompanyId, "Merkato Traders", PartyType.Customer, null, null, null, 100m).Value;
+        Assert.True(party.Update("Merkato Traders", PartyType.Customer, null, null, null).IsSuccess);
+        Assert.Null(party.CreditLimit); // editing sends the whole party; no limit given removes it
+    }
+
+    [Theory]
+    [InlineData(100, 50, 30, 30, false)] // 80 after, within 100
+    [InlineData(100, 90, 30, 30, true)] // 120 after
+    [InlineData(100, 100, 0, 0, false)] // adds nothing: at the limit is not over
+    [InlineData(100, 150, 0, 0, false)] // already over, but billing an order already counted adds nothing
+    public void A_document_is_over_when_what_it_adds_takes_the_customer_above_the_limit(int limit, int exposure, int amount, int adds, bool over)
+    {
+        Assert.Equal(adds, CreditPosition.Adds(amount, 0m));
+        Assert.Equal(over, CreditPosition.IsOver(limit, exposure, CreditPosition.Adds(amount, 0m)));
+        Assert.False(CreditPosition.IsOver(null, exposure, amount)); // no limit, never over
+    }
+
+    [Fact]
+    public void An_invoice_for_an_order_adds_only_what_goes_beyond_the_order()
+    {
+        Assert.Equal(0m, CreditPosition.Adds(30m, 60m)); // the order's 60 not yet billed already counts
+        Assert.Equal(10m, CreditPosition.Adds(70m, 60m)); // billed more than was left on the order
+        Assert.Equal(70m, CreditPosition.Adds(70m, 0m));
+    }
 }

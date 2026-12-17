@@ -19,7 +19,9 @@ public sealed record ReconciliationQuery(Guid BankAccountId, DateOnly From, Date
 
 public sealed record MatchStatementLineCommand(Guid BankAccountId, Guid StatementLineId, IReadOnlyList<Guid> GlEntryIds) : ICommand<ReconciliationDto>;
 
-public sealed record UnmatchStatementLineCommand(Guid BankAccountId, Guid StatementLineId) : ICommand<int>;
+public sealed record UnmatchStatementLineCommand(Guid BankAccountId, Guid StatementLineId, string? Reason = null) : ICommand<int>;
+
+public sealed record BankUnmatchLogQuery(Guid BankAccountId) : IQuery<IReadOnlyList<BankUnmatchLogDto>>;
 
 /// <summary>
 /// Books an unmatched statement line the books do not have yet (bank charges, interest, a standing order) against
@@ -31,6 +33,7 @@ public sealed record AutoMatchCommand(Guid BankAccountId, DateOnly From, DateOnl
 
 public sealed class BankingHandler(
     IBankRepository banks,
+    IPeriodClosingRepository closings,
     IAccountRepository accounts,
     IJournalRepository journals,
     ChartSetup chart,
@@ -46,6 +49,7 @@ public sealed class BankingHandler(
       IQueryHandler<ReconciliationQuery, ReconciliationDto>,
       ICommandHandler<MatchStatementLineCommand, ReconciliationDto>,
       ICommandHandler<UnmatchStatementLineCommand, int>,
+      IQueryHandler<BankUnmatchLogQuery, IReadOnlyList<BankUnmatchLogDto>>,
       ICommandHandler<AutoMatchCommand, int>
 {
     public async Task<Result<IReadOnlyList<BankAccountDto>>> Handle(ListBankAccountsQuery query, CancellationToken cancellationToken)
@@ -230,9 +234,39 @@ public sealed class BankingHandler(
             return Error.NotFound("Match", command.StatementLineId);
         }
 
+        var line = await banks.GetLineAsync(command.StatementLineId, cancellationToken).ConfigureAwait(false);
+        var ids = matches.Select(m => m.GlEntryId).ToHashSet();
+        var entries = (await journals.EntriesAsync(bank.CompanyId, bank.LedgerAccountId, DateOnly.MinValue, DateOnly.MaxValue, cancellationToken).ConfigureAwait(false))
+            .Where(e => ids.Contains(e.Id)).ToList();
+        var lockDate = (await closings.LatestClosedAsync(bank.CompanyId, cancellationToken).ConfigureAwait(false))?.End;
+        try
+        {
+            banks.Add(BankUnmatchLog.Record(line!, matches, entries.Select(e => e.VoucherNumber).ToList(), entries.Count > 0 ? entries.Min(e => e.PostingDate) : null,
+                command.Reason ?? string.Empty, lockDate, currentUser.Username ?? "system", clock.GetUtcNow()));
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
         banks.Remove(matches);
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return matches.Count;
+    }
+
+    public async Task<Result<IReadOnlyList<BankUnmatchLogDto>>> Handle(BankUnmatchLogQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var bank = await AccessibleAsync(query.BankAccountId, cancellationToken).ConfigureAwait(false);
+        if (bank is null)
+        {
+            return Error.NotFound("Bank account", query.BankAccountId);
+        }
+
+        return (await banks.UnmatchLogAsync(bank.Id, cancellationToken).ConfigureAwait(false))
+            .Select(l => new BankUnmatchLogDto(l.Id, l.StatementLineId, l.StatementDate, l.StatementDescription, l.StatementAmount, l.Vouchers, l.MatchedBy, l.MatchedAt,
+                l.Reason, l.UnmatchedBy, l.UnmatchedAt))
+            .ToList();
     }
 
     public async Task<Result<JournalEntryDto>> Handle(PostStatementLineCommand command, CancellationToken cancellationToken)

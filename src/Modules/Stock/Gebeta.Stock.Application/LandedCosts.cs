@@ -99,9 +99,27 @@ public sealed class LandedCostHandler(
             return Error.Validation(cost.PostingDate > today ? "A landed cost cannot be dated in the future." : $"{receipt.Name} is not a submitted receipt.");
         }
 
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var applied = await ApplyInTransactionAsync(cost, receipt, submit, cancellationToken).ConfigureAwait(false);
+        if (applied.IsFailure)
+        {
+            return applied; // the transaction is rolled back
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return applied;
+    }
+
+    /// <summary>
+    /// Submits or cancels <paramref name="cost"/> in the caller's transaction: the charges go onto the receipt's ledger rows, later movements are reposted,
+    /// and the adjustment journal is asked for. Used by the handler and by the import landed cost consumer (no user: no company access check).
+    /// </summary>
+    public async Task<Result<LandedCostDto>> ApplyInTransactionAsync(LandedCost cost, StockEntry receipt, bool submit, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(cost);
+        ArgumentNullException.ThrowIfNull(receipt);
         var warehouses = (await stock.ListWarehousesAsync(cost.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(w => w.Id);
         var pairs = StockHandler.Pairs(receipt);
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await stock.LockAsync(pairs, cancellationToken).ConfigureAwait(false);
         try
         {
@@ -154,11 +172,10 @@ public sealed class LandedCostHandler(
         }
         catch (DomainException ex)
         {
-            return Error.Validation(ex.Message); // the transaction is rolled back
+            return Error.Validation(ex.Message);
         }
 
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return ToDto(cost);
     }
 

@@ -105,10 +105,24 @@ public class BankingFlowTests(GebetaApiFactory factory)
         Assert.All(rec!.StatementLines, l => Assert.True(l.Matched));
         Assert.Equal(86_850m, rec.BookBalance);
 
-        // Unmatching changes nothing in the ledger.
-        Assert.Equal(1, await (await admin.PostAsync(U($"/api/accounting/bank-accounts/{main.Id}/unmatch/{charge.Id}"), null, Ct)).Content.ReadFromJsonAsync<int>(Ct));
+        // Unmatching needs a reason, changes nothing in the ledger, and is kept in the log.
+        var unmatchUrl = U($"/api/accounting/bank-accounts/{main.Id}/unmatch/{charge.Id}");
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsync(unmatchUrl, null, Ct)).StatusCode);
+        Assert.Equal(1, await (await admin.PostAsJsonAsync(unmatchUrl, new { reason = "Matched to the wrong fee" }, Ct)).Content.ReadFromJsonAsync<int>(Ct));
         rec = await admin.GetFromJsonAsync<ReconciliationDto>(recUrl, Ct);
         Assert.False(LineOn(rec!, "2026-11-16").Matched);
         Assert.Equal(86_850m, rec!.BookBalance);
+        var log = Assert.Single((await admin.GetFromJsonAsync<List<BankUnmatchLogDto>>(U($"/api/accounting/bank-accounts/{main.Id}/unmatch-log"), Ct))!);
+        Assert.Equal(("Matched to the wrong fee", "admin", "admin", -150m), (log.Reason, log.MatchedBy, log.UnmatchedBy, log.StatementAmount));
+        Assert.StartsWith("JV-", log.Vouchers, StringComparison.Ordinal);
+
+        // Matched again and Hidar closed: the reconciliation stays as signed off.
+        Assert.Equal(1, await (await admin.PostAsync(U($"/api/accounting/bank-accounts/{main.Id}/auto-match?from=2026-11-01&to=2026-11-30"), null, Ct))
+            .Content.ReadFromJsonAsync<int>(Ct));
+        var close = await admin.PostAsJsonAsync(U("/api/accounting/periods/close"), new { companyId = id, date = "2026-11-20" }, Ct);
+        Assert.True(close.IsSuccessStatusCode, await close.Content.ReadAsStringAsync(Ct));
+        var locked = await admin.PostAsJsonAsync(unmatchUrl, new { reason = "Second thoughts" }, Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, locked.StatusCode);
+        Assert.Contains("closed", await locked.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
     }
 }

@@ -81,9 +81,15 @@ public static class EthiopianChartOfAccounts
         new("1200", "Accounts Receivable", RootType.Asset, false, "1000"),
         new("1250", "VAT Receivable (Input VAT)", RootType.Asset, false, "1000"),
         new("1260", "Withholding Tax Receivable", RootType.Asset, false, "1000"),
+        new("1290", "Claims Receivable (Transporters and Insurers)", RootType.Asset, false, "1000"),
         new("1300", "Inventories", RootType.Asset, false, "1000"),
+        new("1360", "Goods in Transit (Import LC)", RootType.Asset, false, "1000"),
+        new("1365", "LC Margin Deposits", RootType.Asset, false, "1000"),
+        new("1370", "Stock in Transit (Between Our Stores)", RootType.Asset, false, "1000"),
+        new("1350", "Work in Progress", RootType.Asset, false, "1000"),
         new(EmployeeAdvances, "Employee Advances", RootType.Asset, false, "1000"),
         new("1500", "Property, Plant and Equipment", RootType.Asset, false, "1000"),
+        new("1590", "Accumulated Depreciation", RootType.Asset, false, "1000"),
         new("2000", "Liabilities", RootType.Liability, true, null),
         new("2100", "Accounts Payable", RootType.Liability, false, "2000"),
         new(StockReceivedNotBilled, "Stock Received But Not Billed", RootType.Liability, false, "2000"),
@@ -93,7 +99,9 @@ public static class EthiopianChartOfAccounts
         new(PensionPayable, "Pension Contributions Payable", RootType.Liability, false, "2200"),
         new(OtherPayrollDeductions, "Other Payroll Deductions Payable", RootType.Liability, false, "2200"),
         new("2300", "VAT Payable", RootType.Liability, false, "2000"),
+        new("2310", "Turnover Tax Payable", RootType.Liability, false, "2000"),
         new("2400", "Withholding Tax Payable", RootType.Liability, false, "2000"),
+        new("2120", "Customer Advances", RootType.Liability, false, "2000"),
         new("3000", "Equity", RootType.Equity, true, null),
         new("3100", "Capital", RootType.Equity, false, "3000"),
         new(RetainedEarnings, "Retained Earnings", RootType.Equity, false, "3000"),
@@ -102,16 +110,24 @@ public static class EthiopianChartOfAccounts
         new("4100", "Sales", RootType.Income, false, "4000"),
         new("4200", "Other Income", RootType.Income, false, "4000"),
         new(InterestIncome, "Interest Income", RootType.Income, false, "4000"),
+        new("4250", "Gain on Disposal of Assets", RootType.Income, false, "4000"),
         new("5000", "Cost of Sales", RootType.Expense, false, null),
         new("5100", "Stock Adjustment", RootType.Expense, false, null),
+        new("5200", "Manufacturing Overhead Absorbed", RootType.Expense, false, null),
+        new("5300", "Production Variance", RootType.Expense, false, null),
         new("6000", "Operating Expenses", RootType.Expense, true, null),
         new("6100", "Employee Costs", RootType.Expense, true, "6000"),
         new(SalaryExpense, "Salaries and Wages", RootType.Expense, false, "6100"),
         new(EmployerPensionExpense, "Employer Pension Contribution", RootType.Expense, false, "6100"),
         new("6200", "Rent", RootType.Expense, false, "6000"),
         new("6300", "Utilities", RootType.Expense, false, "6000"),
+        new("6450", "Freight and Transport", RootType.Expense, false, "6000"),
+        new("6500", "Repairs and Maintenance", RootType.Expense, false, "6000"),
         new(BankCharges, "Bank Charges", RootType.Expense, false, "6000"),
+        new("6600", "Depreciation", RootType.Expense, false, "6000"),
+        new("6700", "Travel and Per Diem", RootType.Expense, false, "6000"),
         new("6900", "Other Expenses", RootType.Expense, false, "6000"),
+        new("6950", "Loss on Disposal of Assets", RootType.Expense, false, "6000"),
     ];
 }
 
@@ -141,6 +157,21 @@ public enum JournalSource
 
     /// <summary>The value of a stock entry (perpetual inventory), requested by Stock.</summary>
     Stock,
+
+    /// <summary>Production: operating cost absorbed into work in progress, or a work order's variance, requested by Manufacturing.</summary>
+    Manufacturing,
+
+    /// <summary>A month's VAT closing (output VAT set off against input VAT) or its payment to the Ministry of Revenue; the source is the VAT closing.</summary>
+    VatClosing,
+
+    /// <summary>A month's depreciation or an asset disposal, requested by Assets.</summary>
+    Assets,
+
+    /// <summary>A per diem or expense claim paid to an employee, requested by HR.</summary>
+    Hr,
+
+    /// <summary>A cost paid on an import letter of credit, requested by Buying.</summary>
+    Buying,
 }
 
 /// <summary>
@@ -287,8 +318,9 @@ public interface IJournalRepository
     /// <summary>Debit and credit totals per account posted from <paramref name="from"/> to <paramref name="to"/>.</summary>
     /// <param name="excludeYearEnd">Leave out year-end closing journals (profit and loss shows the year's result, not its closing).</param>
     /// <param name="costCenter">Only rows of this cost centre; with <c>IncludeUnassigned</c> (the Main cost centre) also the rows that name none.</param>
+    /// <param name="excludeSource">Leave out journals of this source too (e.g. VAT closings and payments when working out a month's VAT).</param>
     Task<IReadOnlyList<(Guid AccountId, decimal Debit, decimal Credit)>> TotalsBetweenAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken,
-        bool excludeYearEnd = false, (Guid Id, bool IncludeUnassigned)? costCenter = null);
+        bool excludeYearEnd = false, (Guid Id, bool IncludeUnassigned)? costCenter = null, JournalSource? excludeSource = null);
 
     /// <summary>The submitted journal of a source type posted on a date, if any (e.g. the year-end closing of a fiscal year).</summary>
     Task<JournalEntry?> FindSubmittedAsync(Guid companyId, JournalSource source, DateOnly postingDate, CancellationToken cancellationToken);

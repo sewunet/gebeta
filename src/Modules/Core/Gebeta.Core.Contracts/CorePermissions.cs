@@ -37,6 +37,12 @@ public static class CorePermissions
     public const string AlertsRead = "core.alerts.read";
     public const string AlertsManage = "core.alerts.manage";
 
+    /// <summary>
+    /// A credit controller: set or change a customer's credit limit, and submit a sales order or sales invoice that takes a customer over it.
+    /// <see cref="PartiesManage"/> alone cannot change a limit, so whoever sells cannot raise their own customer's.
+    /// </summary>
+    public const string CreditControl = "core.parties.credit-control";
+
     public static IReadOnlyList<string> All { get; } =
-        [CompaniesRead, CompaniesCreate, CompaniesManage, CompaniesAccessAll, UsersRead, UsersManage, RolesRead, RolesManage, NamingSeriesRead, NamingSeriesManage, HolidaysRead, HolidaysManage, EmployeesRead, EmployeesManage, PartiesRead, PartiesManage, ItemsRead, ItemsManage, CostCentersRead, CostCentersManage, HistoryRead, AttachmentsRead, AttachmentsManage, AlertsRead, AlertsManage];
+        [CompaniesRead, CompaniesCreate, CompaniesManage, CompaniesAccessAll, UsersRead, UsersManage, RolesRead, RolesManage, NamingSeriesRead, NamingSeriesManage, HolidaysRead, HolidaysManage, EmployeesRead, EmployeesManage, PartiesRead, PartiesManage, CreditControl, ItemsRead, ItemsManage, CostCentersRead, CostCentersManage, HistoryRead, AttachmentsRead, AttachmentsManage, AlertsRead, AlertsManage];
 }

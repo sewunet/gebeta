@@ -53,3 +53,33 @@ internal sealed class OverduePurchaseInvoicesCondition(AccountingDbContext db) :
     public override string Name => "Overdue purchase invoices";
     public override string Description => "Supplier invoices we have not paid by the due date plus the threshold's days.";
 }
+
+/// <summary>
+/// Recurring journals and invoices due (docs/requirements/competitive-features.md #9): one item per template and due date, so each month is told once and
+/// clears when its draft is made. The threshold reminds that many days ahead, before month close.
+/// </summary>
+internal sealed class RecurringDueCondition(AccountingDbContext db) : IAlertCondition
+{
+    public string Id => "accounting.recurring-due";
+    public string Name => "Recurring journals and invoices due";
+    public string Description => "Rent, accruals and other recurring documents whose date has come (or comes within the threshold's days) and are not made yet.";
+    public string RequiredPermission => RecurringPermissions.Read;
+    public AlertThreshold? Threshold { get; } = new("days ahead", 0, 0, 30);
+
+    public async Task<IReadOnlyList<AlertItem>> EvaluateAsync(AlertContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var until = context.Today.AddDays(context.Threshold);
+        var templates = await db.Set<Gebeta.Accounting.Domain.Recurring.RecurringDocument>().AsNoTracking()
+            .Where(t => t.CompanyId == context.CompanyId && t.IsActive && t.NextDate != null && t.NextDate <= until)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return templates
+            .SelectMany(t => t.DueDates(until).Select(d => (Template: t, Date: d)))
+            .OrderBy(x => x.Date).ThenBy(x => x.Template.Name, StringComparer.Ordinal).Take(AlertLimits.MaxItems)
+            .Select(x => new AlertItem(string.Create(CultureInfo.InvariantCulture, $"{x.Template.Id:N}:{x.Date:yyyy-MM-dd}"),
+                string.Create(CultureInfo.InvariantCulture, $"{x.Template.Name}: due {x.Date:yyyy-MM-dd} ({Gebeta.Accounting.Domain.Recurring.RecurrenceSchedule.PeriodName(x.Date, x.Template.Calendar)})"),
+                x.Template.PartyName is { } party ? $"{x.Template.Kind} for {party}; make it from Recurring documents." : "Journal; make it from Recurring documents.",
+                "RecurringDocument", x.Template.Id))
+            .ToList();
+    }
+}

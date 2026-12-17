@@ -19,8 +19,11 @@ internal sealed class PartyConfiguration : IEntityTypeConfiguration<Party>
             .HasMaxLength(TaxpayerIdentificationNumber.Length).IsFixedLength();
         builder.Property(p => p.VatRegistrationNumber).HasMaxLength(30);
         builder.Property(p => p.Phone).HasMaxLength(30);
+        builder.Property(p => p.CreditLimit).HasPrecision(18, 2);
         builder.HasIndex(p => new { p.CompanyId, p.Name });
         builder.Ignore(p => p.IsVatRegistered);
+        builder.Property(p => p.TransactionType).HasConversion<string>().HasMaxLength(10);
+        builder.Ignore(p => p.IsSubjectToWithholding);
         builder.Property(p => p.CreatedBy).HasMaxLength(140);
         builder.Property(p => p.ModifiedBy).HasMaxLength(140);
         builder.Ignore(p => p.DomainEvents);

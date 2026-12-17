@@ -33,6 +33,7 @@ TIN, Ethiopian tax, pension and labour rules as dated configuration, English and
 | [Frontend](docs/frontend.md) | React app structure, forms, lists, theming |
 | [ERPNext coexistence](docs/erpnext-integration.md) | How the new system and ERPNext run together during the move |
 | [Data migration](docs/data-migration.md) | Moving data from ERPNext and proving it matches |
+| [Demo data](docs/demo-data.md) | Loading a demonstration Ethiopian company (flour and pasta factory) into a database |
 | [Roadmap](docs/roadmap.md) | Phases, order of modules, exit criteria |
 | [Custom features inventory](docs/custom-features-inventory.md) | Every custom doctype in the current system and where it goes |
 
@@ -43,6 +44,7 @@ TIN, Ethiopian tax, pension and labour rules as dated configuration, English and
 | Accounting | [docs/modules/accounting.md](docs/modules/accounting.md) |
 | Stock | [docs/modules/stock.md](docs/modules/stock.md) |
 | Manufacturing | [docs/modules/manufacturing.md](docs/modules/manufacturing.md) |
+| Assets | [docs/modules/assets.md](docs/modules/assets.md) |
 | HR | [docs/modules/hr.md](docs/modules/hr.md) |
 | Payroll | [docs/modules/payroll.md](docs/modules/payroll.md) |
 | Cash Management | [docs/modules/cash-management.md](docs/modules/cash-management.md) |
@@ -77,6 +79,7 @@ gebeta/
 │  │  ├─ Accounting/
 │  │  ├─ Stock/
 │  │  ├─ Manufacturing/
+│  │  ├─ Assets/
 │  │  ├─ Hr/
 │  │  ├─ Payroll/
 │  │  └─ CashManagement/

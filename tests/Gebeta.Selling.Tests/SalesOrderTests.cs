@@ -57,4 +57,19 @@ public class SalesOrderTests
         Assert.Throws<DomainException>(() => SalesOrder.Create(Company, Guid.Empty, "S", Day, Day.AddDays(-1), [line], null));
         Assert.Throws<DomainException>(() => SalesOrder.Create(Company, Guid.Empty, "S", Day, Day, [line with { Qty = 0m }], null));
     }
+
+    [Fact]
+    public void What_is_not_yet_billed_counts_against_the_credit_limit_only_while_the_order_is_open()
+    {
+        var o = Order();
+        Assert.Equal(0m, o.UnbilledAmount(Q(0, 0))); // a draft commits nothing
+        o.Submit();
+        Assert.Equal(56_000m, o.UnbilledAmount(Q(0, 0)));
+        Assert.Equal(31_000m, o.UnbilledAmount(Q(50, 0))); // 50 bags of cement at 500 billed
+        Assert.Equal(0m, o.UnbilledAmount(Q(120, 25))); // billing more than ordered never goes below zero
+        o.Close();
+        Assert.Equal(0m, o.UnbilledAmount(Q(0, 0)));
+        o.Reopen();
+        Assert.Equal(6_000m, o.UnbilledAmount(Q(100, 0)));
+    }
 }

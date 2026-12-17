@@ -38,6 +38,53 @@
 > (the forwarder's invoice clears it). A receipt with live landed costs cannot be cancelled. Details and limits:
 > docs/requirements/sap-features.md ("Landed costs").
 >
+> **Reorder levels** (step 64): a level and reorder quantity per item and warehouse (`stock.reorder_level`), the
+> report `/api/stock/reports/reorder` of what is at or below them, a purchase order prefilled from that list, and the
+> alert condition `stock.below-reorder-level`. Details and limits: docs/requirements/competitive-features.md #6.
+>
+> **Material requests** (step 80, `MRQ-<FY>-#####` (maintenance requests are `MR-`), `/api/stock/material-requests`): a department asks for items to be
+> issued from a store (store requisition), moved between warehouses, or bought (purchase requisition). Draft → submitted
+> (awaiting approval) → approved or rejected with a reason by `stock.requests.approve` (department head or store manager);
+> writing, submitting and cancelling need `stock.requests.create`. Only an approved request is fulfilled: an issue or
+> transfer naming it (`materialRequestId` on the stock entry) must match its type and items, and cannot move more than is
+> left; the check runs when the draft is made and again on submit under a row lock on the request, so two issues at
+> once cannot hand out more than was approved. A purchase request is fulfilled by purchase orders naming it
+> (`materialRequestNumber`); Buying checks the request is approved and open and that every item is on it, and allows
+> ordering more than requested (pack sizes, minimum order). Fulfilled quantities are worked out from submitted entries
+> and orders, so cancelling one gives the quantity back. Stop closes what is left; a request with anything fulfilled
+> cannot be cancelled. The reorder list opens a purchase request filled with the items below their level. Not yet:
+> approval by amount or by a chain of approvers (needs the workflow engine), notifying the approver, a request per cost
+> centre or work order, and requests made automatically from reorder levels.
+>
+> **Supply plans** (step 99, `SPL-<FY>-#####`, `/api/stock/supply-plans`; replaces `item_supply` and `supply_items`): a
+> department's annual plan of the items it expects to need over a fiscal year, each with a quantity and an estimated
+> price (zero if not known), and the plan's estimated value. The year is the company's: Hamle–Sene for an Ethiopian fiscal
+> year, otherwise January–December. It is named by any date in it (`inYear`), so next year's plan can be prepared in
+> Sene, and it is numbered in the year it covers. Draft → approved (submit) → cancelled. A plan is revised by cancelling
+> it and making a new one: one live plan per department and year, held by a unique index. The department is matched
+> to material requests without case or surrounding spaces. Making one needs `stock.requests.create`; approving or
+> cancelling needs `stock.requests.approve`; reading needs `stock.requests.read`. Each plan line shows what the
+> department has **requested**: the quantities on its approved, not cancelled material requests (any type) dated in the
+> year, with what remains and whether it is **over plan**. Items requested but not in the plan are listed as
+> unplanned, with the request numbers. The old app checked only that no item appeared twice. Not yet: a quarterly split,
+> stopping or flagging a request beyond the plan when it is approved, a company-wide procurement plan rolled up from the
+> departments, and measuring purchases (orders and receipts) rather than requests.
+>
+> **Transfers through transit** (step 96, `TRR-<FY>-#####`, `/api/stock/transfer-receipts`, `/api/stock/in-transit`; replaces Material
+> Receipt for Transfer): a warehouse can be marked a **transit warehouse** (goods on the road between our stores; its stock account
+> defaults to 1370 Stock in Transit). A transfer into it is a **dispatch**: every line goes into transit and names its destination
+> (`finalWarehouseId`); a dispatch cannot mix transit and direct lines. Nothing is received, issued or counted in a transit warehouse
+> directly. The receiving store records a **transfer receipt** against the dispatch: for each line the quantity received and the
+> quantity rejected with a reason (damaged, missing, wrong item, other); received plus rejected must equal what was sent (as the old
+> app checked). Submitting posts, in one transaction, a transfer from transit to each destination (and of rejected goods that did
+> arrive to a rejects warehouse, when one is named) and an issue writing off the rest (always the missing goods) against the
+> write-off account: 5100 Stock Adjustment, or 1290 Claims Receivable when the transporter or insurer will pay. One live receipt
+> per dispatch, under a row lock on the dispatch. The receipt's entries are cancelled only by cancelling the receipt, which puts the
+> goods back in transit; the dispatch cannot be cancelled while a receipt stands. Permissions: `stock.entries.create` to record,
+> `stock.entries.submit` to submit or cancel. The Goods in transit page lists dispatches still on the road with their days on the
+> road. The truck, driver and freight of a dispatch are a transport order in Buying (step 97). Not yet: partial receipts of one dispatch over several days and a claim
+> follow-up for what was written off to 1290.
+>
 > Not yet: batches and serial numbers, units of measure conversions, automatic matching of invoices to goods received.
 
 ## Scope
@@ -116,3 +163,14 @@ are kept for export.
 - Golden tests: sequences of receipts/issues with known FIFO and moving-average results.
 - Backdated receipt → all later rates and GL adjustments are correct.
 - Stock ledger value per account equals GL balance of the stock account (daily check job too).
+
+> **Returns against orders** (step 115): a stock receipt or issue can be marked `isReturn`, naming the party and the
+> order number as its reference. **Back from a customer**: a receipt against the sales order, at most what the order
+> delivered less what already came back, valued at the average cost it went out at (unless a rate is given), against
+> 5000 Cost of Sales, so the cost of sales is reversed. **Back to a supplier**: an issue against the purchase order, at
+> most what was received less what already went back, against 2150 Stock Received But Not Billed, which the debit note
+> or the supplier's credit then clears. The orders net returns out of what they show as delivered or received, so an
+> order expects the returned quantity again until it is closed. The sales and purchase order pages open the return
+> form filled from the order, and link to the invoices for the credit or debit note. Not yet: a returned-goods column
+> on the orders, making the credit or debit note in the same step, and refunds of paid invoices.
+

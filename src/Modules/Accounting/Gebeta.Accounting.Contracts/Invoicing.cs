@@ -6,7 +6,21 @@ public static class InvoicingPermissions
     public const string InvoicesCreate = "accounting.invoices.create";
     public const string InvoicesSubmit = "accounting.invoices.submit";
     public const string PaymentsCreate = "accounting.payments.create";
+
+    /// <summary>Submit a purchase invoice that bills more than was received or ordered, or above the order rate, accepting the differences (recorded on it).</summary>
+    public const string AcceptMatchDifferences = "accounting.invoices.accept-differences";
 }
+
+/// <param name="Issues">NotOnOrder, MoreThanReceived, MoreThanOrdered, RateAboveOrder.</param>
+/// <param name="AgainstReceipts">Goods with receipts tracked: limited to what was received; otherwise to what was ordered.</param>
+public sealed record InvoiceMatchLineDto(Guid ItemId, string ItemCode, decimal OrderedQty, decimal OrderRate, decimal ReceivedQty, decimal BilledBefore, decimal InvoiceQty,
+    decimal InvoiceRate, bool AgainstReceipts, decimal Limit, IReadOnlyList<string> Issues);
+
+/// <summary>A purchase invoice checked against its order and the goods received (three-way match).</summary>
+/// <param name="Result">NoOrder (the invoice names none), NotChecked (Buying is not installed), Matched or Differences.</param>
+/// <param name="Problems">Plain-language differences, the order's own first (not found, not submitted, another supplier), then per item.</param>
+public sealed record InvoiceMatchDto(Guid InvoiceId, string? OrderNumber, string Result, IReadOnlyList<string> Problems, IReadOnlyList<InvoiceMatchLineDto> Lines,
+    bool CanAccept, string? AcceptedBy, DateTimeOffset? AcceptedAt);
 
 public sealed record InvoiceLineDto(string Description, decimal Quantity, decimal Rate, decimal Amount, string AccountCode, bool IsService, bool VatApplicable,
     Guid? ItemId = null, string? ItemCode = null);
@@ -14,12 +28,40 @@ public sealed record InvoiceLineDto(string Description, decimal Quantity, decima
 public sealed record InvoiceDto(Guid Id, string? Number, string Kind, Guid CompanyId, Guid PartyId, string PartyName, string? PartyTin, string? SupplierInvoiceNumber,
     DateOnly PostingDate, DateOnly DueDate, string Status, IReadOnlyList<InvoiceLineDto> Lines, decimal NetTotal, decimal VatAmount, decimal GrandTotal,
     decimal WithholdingAmount, decimal PayableAmount, decimal Outstanding, bool IsReturn = false, string? ReturnAgainstNumber = null, bool IsOpening = false,
-    string? WithholdingReceiptNumber = null, string? OrderReference = null);
+    string? WithholdingReceiptNumber = null, string? OrderReference = null, bool NeedsPurchaseVoucher = false, string? PurchaseVoucherNumber = null,
+    string? SellerName = null, string? SellerIdNumber = null, string? SellerAddress = null, string? SellerPhone = null, decimal TotAmount = 0m);
 
 public sealed record PaymentDto(Guid Id, string? Number, string Kind, Guid PartyId, string PartyName, Guid InvoiceId, string? InvoiceNumber, decimal Amount,
-    string BankAccountCode, DateOnly PostingDate, string? Reference, string Status = "Submitted", IReadOnlyList<PaymentAllocationDto>? Allocations = null);
+    string BankAccountCode, DateOnly PostingDate, string? Reference, string Status = "Submitted", IReadOnlyList<PaymentAllocationDto>? Allocations = null,
+    Guid? EmployeeAdvanceId = null);
 
 public sealed record PaymentAllocationDto(Guid InvoiceId, string? InvoiceNumber, decimal Amount);
+
+/// <summary>An open purchase invoice due by the proposal's date; <see cref="Outstanding"/> is what is still to pay, after withholding.</summary>
+/// <param name="DaysOverdue">Days past the due date on the proposal's date; zero or less when not yet due.</param>
+public sealed record ProposedInvoiceDto(Guid InvoiceId, string? Number, string? SupplierInvoiceNumber, DateOnly PostingDate, DateOnly DueDate, int DaysOverdue,
+    decimal PayableAmount, decimal Outstanding);
+
+public sealed record ProposedSupplierDto(Guid PartyId, string PartyName, string? PartyTin, decimal Total, IReadOnlyList<ProposedInvoiceDto> Invoices);
+
+/// <summary>Suggested supplier payments: every open purchase invoice due by <see cref="DueBy"/>, grouped by supplier, earliest due first.</summary>
+public sealed record PaymentProposalDto(DateOnly DueBy, IReadOnlyList<ProposedSupplierDto> Suppliers, decimal Total);
+
+/// <summary>The payments made by paying a proposal: one per supplier.</summary>
+public sealed record PaymentRunDto(IReadOnlyList<PaymentDto> Payments, decimal Total);
+
+/// <summary>
+/// A month's VAT closing, or the preview of one (<see cref="Status"/> "Preview", no id). Output less input VAT less the credit brought forward is
+/// <see cref="Payable"/> to the Ministry of Revenue by <see cref="DueDate"/>, or a <see cref="CreditCarriedForward"/> to the next month.
+/// </summary>
+/// <param name="Offset">Output VAT set off against input VAT by the closing journal.</param>
+/// <param name="InvoiceOutputVat">Output VAT on the month's invoices (the VAT report); a difference from <see cref="OutputVat"/> was posted by journal.</param>
+/// <param name="InvoiceInputVat">Input VAT on the month's invoices; a difference from <see cref="InputVat"/> is e.g. VAT paid at customs.</param>
+/// <param name="Status">Preview, Closed, Paid or Cancelled.</param>
+public sealed record VatClosingDto(Guid? Id, Guid CompanyId, string Label, DateOnly Start, DateOnly End, DateOnly DueDate, decimal OutputVat, decimal InputVat,
+    decimal CreditBroughtForward, decimal Offset, decimal Payable, decimal CreditCarriedForward, decimal InvoiceOutputVat, decimal InvoiceInputVat, string Status,
+    Guid? JournalId, string? JournalNumber, DateOnly? PaidOn, string? BankAccountCode, string? PaymentReference, Guid? PaymentJournalId, string? PaymentJournalNumber,
+    string? CancelReason, DateTimeOffset? ClosedAt, string? ClosedBy);
 
 public sealed record VatReportRow(string Kind, string? Number, DateOnly Date, string PartyName, string? PartyTin, decimal Net, decimal Vat);
 
@@ -30,6 +72,12 @@ public sealed record WithholdingRow(string? Number, DateOnly Date, string PartyN
     string? ReceiptNumber = null, string? SupplyType = null, decimal RatePercent = 0m);
 
 /// <summary>Withholding tax deducted from suppliers in a period (to declare and pay) and withheld by customers (to claim).</summary>
+/// <summary>One sale in the turnover tax declaration: the goods and services taxed and their rates, and the TOT (credit notes negative).</summary>
+public sealed record TurnoverTaxRow(string? Number, DateOnly Date, string PartyName, string? PartyTin, decimal Goods, decimal GoodsRatePercent, decimal Services,
+    decimal ServicesRatePercent, decimal Tot);
+
+public sealed record TurnoverTaxReportDto(DateOnly From, DateOnly To, decimal Goods, decimal Services, decimal TotalTot, IReadOnlyList<TurnoverTaxRow> Rows);
+
 public sealed record WithholdingReportDto(DateOnly From, DateOnly To, decimal TotalWithheldFromSuppliers, decimal TotalWithheldByCustomers,
     IReadOnlyList<WithholdingRow> FromSuppliers, IReadOnlyList<WithholdingRow> ByCustomers);
 
@@ -59,3 +107,11 @@ public sealed record PartyStatementLine(DateOnly Date, string Type, string? Numb
 /// <summary>A statement of account for one party and a date range, with the ageing of what is open at the end (docs/requirements/competitive-features.md #4).</summary>
 public sealed record PartyStatementDto(Guid CompanyId, Guid PartyId, string PartyName, string? PartyTin, string Kind, DateOnly From, DateOnly To, decimal Opening,
     IReadOnlyList<PartyStatementLine> Lines, decimal TotalDebit, decimal TotalCredit, decimal Closing, AgeingRow Ageing);
+
+public sealed record AdvanceApplicationDto(Guid InvoiceId, string? InvoiceNumber, DateOnly Date, decimal Amount, decimal VatAmount);
+
+/// <param name="VatAmount">The VAT in the advance (due when it was received); <paramref name="Remaining"/> what is still to set against invoices.</param>
+public sealed record CustomerAdvanceDto(Guid Id, string? Number, Guid CompanyId, Guid CustomerId, string CustomerName, DateOnly PostingDate, decimal Amount, decimal VatPercent,
+    decimal VatAmount, decimal Applied, decimal Remaining, string BankAccountCode, string? Reference, string? OrderReference, string Status,
+    IReadOnlyList<AdvanceApplicationDto> Applications);
+

@@ -18,3 +18,9 @@ public sealed record EmployeeDto(
 public sealed record EmployeeCreated(Guid EmployeeId, Guid CompanyId, string Number, string FullName, DateOnly DateOfJoining, DateTimeOffset OccurredAt);
 
 public sealed record EmployeeLeft(Guid EmployeeId, Guid CompanyId, string Number, DateOnly DateOfLeaving, DateTimeOffset OccurredAt);
+
+/// <summary>
+/// Another module asks Core to record that an employee left (HR, when a separation is completed): the leaving date is set and the employee becomes Left.
+/// An employee already left is left as is.
+/// </summary>
+public sealed record EmployeeLeavingRequested(Guid EmployeeId, DateOnly DateOfLeaving, string SourceNumber, DateTimeOffset OccurredAt);

@@ -20,6 +20,10 @@ public static class CashEndpoints
                     .ConfigureAwait(false)).ToHttp())
             .WithName("UpdateCashSettings").RequirePermission(CashPermissions.SettingsManage);
 
+        cash.MapGet("/companies/{companyId:guid}/settings", async (Guid companyId, IQueryHandler<GetCashSettingsQuery, CashSettingsDto> h, CancellationToken ct) =>
+                (await h.Handle(new GetCashSettingsQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("GetCashSettings").RequirePermission(CashPermissions.SettingsManage);
+
         cash.MapGet("/cashiers", async (Guid companyId, IQueryHandler<ListCashiersQuery, IReadOnlyList<CashierDto>> h, CancellationToken ct) =>
                 (await h.Handle(new ListCashiersQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
             .WithName("ListCashiers").RequirePermission(CashPermissions.CashiersRead);

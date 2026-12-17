@@ -23,7 +23,7 @@ public sealed class PayrollModule : IErpModule
 
     public ModuleInfo Info { get; } = new(Id, "Payroll", new Version(0, 2, 0));
     public IReadOnlyList<string> Requires { get; } = [ModuleLoader.CoreModuleId];
-    public IReadOnlyList<string> Enhances { get; } = ["hr", "accounting", "cash"];
+    public IReadOnlyList<string> Enhances { get; } = ["hr", "accounting", "cash", "manufacturing"];
 
     public void Register(ModuleRegistrationContext context)
     {
@@ -54,9 +54,40 @@ public sealed class PayrollModule : IErpModule
         services.AddScoped<IQueryHandler<PayrollChecksQuery, PayrollChecksDto>, PayrollChecksHandler>();
         services.AddScoped<IModuleMigrator, PayrollMigrator>();
         services.AddOutboxDispatcher<PayrollDbContext>(Id, PayrollDbContext.SchemaName);
+        services.AddIntegrationEventConsumer<SalaryDeductionRequested, SalaryDeductionRequestedConsumer, PayrollDbContext>(Id);
+        services.AddIntegrationEventConsumer<PromotionApproved, PromotionApprovedConsumer, PayrollDbContext>(Id); // HR's promotions onto the salary scale
+        services.AddIntegrationEventConsumer<EmployeeCostCenterChanged, EmployeeCostCenterChangedConsumer, PayrollDbContext>(Id);
+        context.Capabilities.Provide<IPayScale, PayrollPayScale>(); // the salary scale for HR's promotions // HR advances not accounted for
+        services.AddIntegrationEventConsumer<FinalPayRequested, FinalPayRequestedConsumer, PayrollDbContext>(Id); // HR separations: severance and leave pay
+        services.AddIntegrationEventConsumer<SalaryEarningRequested, SalaryEarningRequestedConsumer, PayrollDbContext>(Id); // HR claims paid with salary
 
         // Payment days: HR provides them from attendance when installed; otherwise joining/leaving dates.
-        context.Capabilities.UseWithFallback<IPaymentDaysProvider, NoAttendanceData>();
+        context.Capabilities.UseWithFallback<IPaymentDaysProvider, NoAttendanceData>()
+            .UseWithFallback<IShopFloorTimeLookup, NoShopFloorTime>()
+            .UseWithFallback<IAttendanceExtraHoursLookup, NoAttendanceExtraHours>();
+        services.AddScoped<IShopFloorTime, ShopFloorTimeAccess>();
+        services.AddScoped<IAttendanceOvertime, AttendanceOvertimeAccess>();
+        services.AddScoped<Gebeta.Payroll.Domain.Piecework.IPieceworkRepository, PieceworkRepository>();
+        services.AddScoped<PieceworkHandler>();
+        services.AddScoped<ICommandHandler<CreatePieceRateCommand, PieceRateDto>>(sp => sp.GetRequiredService<PieceworkHandler>());
+        services.AddScoped<ICommandHandler<UpdatePieceRateCommand, PieceRateDto>>(sp => sp.GetRequiredService<PieceworkHandler>());
+        services.AddScoped<IQueryHandler<ListPieceRatesQuery, IReadOnlyList<PieceRateDto>>>(sp => sp.GetRequiredService<PieceworkHandler>());
+        services.AddScoped<ICommandHandler<CreatePieceworkSheetCommand, PieceworkSheetDto>>(sp => sp.GetRequiredService<PieceworkHandler>());
+        services.AddScoped<ICommandHandler<UpdatePieceworkSheetCommand, PieceworkSheetDto>>(sp => sp.GetRequiredService<PieceworkHandler>());
+        services.AddScoped<ICommandHandler<SubmitPieceworkSheetCommand, PieceworkSheetDto>>(sp => sp.GetRequiredService<PieceworkHandler>());
+        services.AddScoped<ICommandHandler<CancelPieceworkSheetCommand, PieceworkSheetDto>>(sp => sp.GetRequiredService<PieceworkHandler>());
+        services.AddScoped<IQueryHandler<GetPieceworkSheetQuery, PieceworkSheetDto>>(sp => sp.GetRequiredService<PieceworkHandler>());
+        services.AddScoped<IQueryHandler<ListPieceworkSheetsQuery, IReadOnlyList<PieceworkSheetDto>>>(sp => sp.GetRequiredService<PieceworkHandler>());
+        services.AddScoped<IQueryHandler<SuggestPieceworkQuery, PieceworkSuggestionDto>>(sp => sp.GetRequiredService<PieceworkHandler>());
+        services.AddScoped<Gebeta.Payroll.Domain.Overtime.IOvertimeRepository, OvertimeRepository>();
+        services.AddScoped<OvertimeHandler>();
+        services.AddScoped<ICommandHandler<CreateOvertimeSheetCommand, OvertimeSheetDto>>(sp => sp.GetRequiredService<OvertimeHandler>());
+        services.AddScoped<ICommandHandler<UpdateOvertimeSheetCommand, OvertimeSheetDto>>(sp => sp.GetRequiredService<OvertimeHandler>());
+        services.AddScoped<ICommandHandler<SubmitOvertimeSheetCommand, OvertimeSheetDto>>(sp => sp.GetRequiredService<OvertimeHandler>());
+        services.AddScoped<ICommandHandler<CancelOvertimeSheetCommand, OvertimeSheetDto>>(sp => sp.GetRequiredService<OvertimeHandler>());
+        services.AddScoped<IQueryHandler<GetOvertimeSheetQuery, OvertimeSheetDto>>(sp => sp.GetRequiredService<OvertimeHandler>());
+        services.AddScoped<IQueryHandler<ListOvertimeSheetsQuery, IReadOnlyList<OvertimeSheetDto>>>(sp => sp.GetRequiredService<OvertimeHandler>());
+        services.AddScoped<IQueryHandler<SuggestOvertimeQuery, IReadOnlyList<OvertimeLineDto>>>(sp => sp.GetRequiredService<OvertimeHandler>());
         services.AddScoped<IPayrollPaymentDays, PayrollPaymentDays>();
 
         services.AddScoped<IQueryHandler<CalculateSalaryQuery, SalaryCalculationDto>, CalculateSalaryHandler>();
@@ -73,6 +104,19 @@ public sealed class PayrollModule : IErpModule
         services.AddScoped<SalarySlipHandler>();
         services.AddScoped<PayrollSelfServiceHandler>();
         services.AddScoped<IAdditionalSalaryRepository, AdditionalSalaryRepository>();
+        services.AddScoped<ISalaryPaymentDistributionRepository, SalaryPaymentDistributionRepository>();
+        services.AddScoped<ISalaryGradeRepository, SalaryGradeRepository>();
+        services.AddScoped<SalaryScaleHandler>();
+        services.AddScoped<ICommandHandler<CreateSalaryGradeCommand, SalaryGradeDto>>(sp => sp.GetRequiredService<SalaryScaleHandler>());
+        services.AddScoped<ICommandHandler<UpdateSalaryGradeCommand, SalaryGradeDto>>(sp => sp.GetRequiredService<SalaryScaleHandler>());
+        services.AddScoped<IQueryHandler<ListSalaryGradesQuery, IReadOnlyList<SalaryGradeDto>>>(sp => sp.GetRequiredService<SalaryScaleHandler>());
+        services.AddScoped<ICommandHandler<ApplySalaryScaleCommand, ScaleChangeDto>>(sp => sp.GetRequiredService<SalaryScaleHandler>());
+        services.AddScoped<ICommandHandler<StepIncreaseCommand, ScaleChangeDto>>(sp => sp.GetRequiredService<SalaryScaleHandler>());
+        services.AddScoped<IQueryHandler<ListScalePlacementsQuery, IReadOnlyList<ScalePlacementDto>>>(sp => sp.GetRequiredService<SalaryScaleHandler>());
+        services.AddScoped<SalaryDistributionHandler>();
+        services.AddScoped<ICommandHandler<RequestSalaryDistributionCommand, SalaryPaymentDistributionDto>>(sp => sp.GetRequiredService<SalaryDistributionHandler>());
+        services.AddScoped<ICommandHandler<DecideSalaryDistributionCommand, SalaryPaymentDistributionDto>>(sp => sp.GetRequiredService<SalaryDistributionHandler>());
+        services.AddScoped<IQueryHandler<ListSalaryDistributionsQuery, IReadOnlyList<SalaryPaymentDistributionDto>>>(sp => sp.GetRequiredService<SalaryDistributionHandler>());
         services.AddScoped<IEmployeeLoanRepository, EmployeeLoanRepository>();
         services.AddScoped<EmployeeLoanHandler>();
         services.AddScoped<ICommandHandler<CreateEmployeeLoanCommand, EmployeeLoanDto>>(sp => sp.GetRequiredService<EmployeeLoanHandler>());
@@ -110,6 +154,7 @@ public sealed class PayrollModule : IErpModule
         services.AddScoped<ICommandHandler<GeneratePayrollRunCommand, PayrollRunDto>>(sp => sp.GetRequiredService<PayrollRunHandler>());
         services.AddScoped<ICommandHandler<SubmitPayrollRunCommand, PayrollRunDto>>(sp => sp.GetRequiredService<PayrollRunHandler>());
         services.AddScoped<IQueryHandler<GetPayrollRunQuery, PayrollRunDto>>(sp => sp.GetRequiredService<PayrollRunHandler>());
+        services.AddScoped<IQueryHandler<ListPayrollRunsQuery, IReadOnlyList<PayrollRunDto>>>(sp => sp.GetRequiredService<PayrollRunHandler>());
         services.AddScoped<PayrollReportsHandler>();
         services.AddScoped<IQueryHandler<IncomeTaxDeclarationQuery, IncomeTaxDeclarationDto>>(sp => sp.GetRequiredService<PayrollReportsHandler>());
         services.AddScoped<IQueryHandler<PensionScheduleQuery, PensionScheduleDto>>(sp => sp.GetRequiredService<PayrollReportsHandler>());

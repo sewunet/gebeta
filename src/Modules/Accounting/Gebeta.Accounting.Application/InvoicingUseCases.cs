@@ -1,3 +1,4 @@
+using System.Globalization;
 using Gebeta.Accounting.Contracts;
 using Gebeta.Accounting.Domain.Invoicing;
 using Gebeta.Accounting.Domain.Ledger;
@@ -16,22 +17,41 @@ public sealed class AccountingOptions
     public decimal WithholdingGoodsThreshold { get; set; } = TaxRules.EthiopianDefault.WithholdingGoodsThreshold;
     public decimal WithholdingServicesThreshold { get; set; } = TaxRules.EthiopianDefault.WithholdingServicesThreshold;
 
+    /// <summary>The rate withheld from a supplier (B2B or B2G) who gives no TIN.</summary>
+    public decimal WithholdingNoTinRatePercent { get; set; } = TaxRules.EthiopianDefault.WithholdingNoTinRatePercent;
+
+    public decimal TotGoodsRatePercent { get; set; } = TaxRules.EthiopianDefault.TotGoodsRatePercent;
+    public decimal TotServicesRatePercent { get; set; } = TaxRules.EthiopianDefault.TotServicesRatePercent;
+    public decimal TotLowerServicesRatePercent { get; set; } = TaxRules.EthiopianDefault.TotLowerServicesRatePercent;
+
     /// <summary>Whether this company withholds tax from its suppliers (designated withholding agent).</summary>
     public bool IsWithholdingAgent { get; set; } = true;
 
-    public TaxRules Rules => new(VatRatePercent, WithholdingRatePercent, WithholdingGoodsThreshold, WithholdingServicesThreshold);
+    public TaxRules Rules => new(VatRatePercent, WithholdingRatePercent, WithholdingGoodsThreshold, WithholdingServicesThreshold, WithholdingNoTinRatePercent,
+        TotGoodsRatePercent, TotServicesRatePercent, TotLowerServicesRatePercent);
 }
 
 /// <param name="ItemId">Optional Core item; the line keeps its code. For purchases of stock items the account is usually 2150 (cleared against goods received).</param>
 public sealed record InvoiceLineInput(string Description, decimal Quantity, decimal Rate, string AccountCode, bool IsService, bool VatApplicable = true, Guid? ItemId = null);
 
 /// <param name="CustomerWithholds">Sales only: the customer is a withholding agent and deducts withholding tax.</param>
+/// <param name="Seller">Purchases from a supplier without a TIN and without their invoice: who sold, for the purchase voucher.</param>
 public sealed record CreateInvoiceCommand(InvoiceKind Kind, Guid CompanyId, Guid PartyId, DateOnly PostingDate, DateOnly? DueDate,
-    IReadOnlyList<InvoiceLineInput> Lines, string? SupplierInvoiceNumber, bool CustomerWithholds = false, string? OrderReference = null) : ICommand<InvoiceDto>;
+    IReadOnlyList<InvoiceLineInput> Lines, string? SupplierInvoiceNumber, bool CustomerWithholds = false, string? OrderReference = null, VoucherSellerInput? Seller = null)
+    : ICommand<InvoiceDto>;
 
-public sealed record SubmitInvoiceCommand(Guid InvoiceId) : ICommand<InvoiceDto>;
+public sealed record VoucherSellerInput(string? Name, string? IdNumber, string? Address, string? Phone);
+
+/// <summary>Names the seller of a draft purchase for its purchase voucher.</summary>
+public sealed record SetVoucherSellerCommand(Guid InvoiceId, VoucherSellerInput? Seller) : ICommand<InvoiceDto>;
+
+/// <param name="AcceptMatchDifferences">A purchase invoice that differs from its order and the goods received is submitted only with this, by someone allowed.</param>
+public sealed record SubmitInvoiceCommand(Guid InvoiceId, bool AcceptMatchDifferences = false) : ICommand<InvoiceDto>;
 
 public sealed record CancelInvoiceCommand(Guid InvoiceId) : ICommand<InvoiceDto>;
+
+/// <summary>Enters (or corrects) the supplier's tax invoice number on a draft purchase invoice.</summary>
+public sealed record SetSupplierInvoiceNumberCommand(Guid InvoiceId, string? SupplierInvoiceNumber) : ICommand<InvoiceDto>;
 
 public sealed record GetInvoiceQuery(Guid InvoiceId) : IQuery<InvoiceDto>;
 
@@ -40,8 +60,15 @@ public sealed record ListInvoicesQuery(Guid CompanyId, InvoiceKind? Kind, DateOn
 public sealed record PaymentAllocationInput(Guid InvoiceId, decimal Amount);
 
 /// <summary>A payment for one invoice (<see cref="InvoiceId"/> and <see cref="Amount"/>) or several of the same party (<see cref="Allocations"/>).</summary>
+/// <param name="EmployeeAdvanceId">Purchase invoices the employee paid with their advance (HR): paid from 1400 Employee Advances, and recorded on the advance.</param>
 public sealed record CreatePaymentCommand(Guid? InvoiceId, decimal? Amount, DateOnly PostingDate, string? BankAccountCode, string? Reference,
-    IReadOnlyList<PaymentAllocationInput>? Allocations = null) : ICommand<PaymentDto>;
+    IReadOnlyList<PaymentAllocationInput>? Allocations = null, Guid? EmployeeAdvanceId = null) : ICommand<PaymentDto>;
+
+/// <summary>HR's employee advances when HR is installed; none otherwise (provided in Infrastructure from the capability).</summary>
+public interface IEmployeeAdvances
+{
+    Task<Gebeta.Hr.Contracts.EmployeeAdvanceInfo?> GetAsync(Guid advanceId, CancellationToken cancellationToken);
+}
 
 /// <summary>A credit note (sales) or debit note (purchase) against a submitted invoice; without lines, the whole invoice.</summary>
 public sealed record CreateReturnCommand(Guid InvoiceId, DateOnly PostingDate, IReadOnlyList<InvoiceLineInput>? Lines) : ICommand<InvoiceDto>;
@@ -60,7 +87,18 @@ public sealed record GetWithholdingReceiptQuery(Guid InvoiceId) : IQuery<Withhol
 
 public sealed record AgeingReportQuery(Guid CompanyId, InvoiceKind Kind, DateOnly AsOf) : IQuery<AgeingReportDto>;
 
+public sealed record PaymentProposalQuery(Guid CompanyId, DateOnly DueBy) : IQuery<PaymentProposalDto>;
+
+/// <summary>Pays the ticked invoices of a payment proposal in full, one payment per supplier, from one bank or cash account.</summary>
+public sealed record PayProposalCommand(Guid CompanyId, DateOnly PostingDate, string? BankAccountCode, string? Reference, IReadOnlyList<Guid> InvoiceIds)
+    : ICommand<PaymentRunDto>
+{
+    public const int MaxInvoices = 500;
+}
+
 public sealed record VatReportQuery(Guid CompanyId, DateOnly From, DateOnly To) : IQuery<VatReportDto>;
+
+public sealed record TurnoverTaxReportQuery(Guid CompanyId, DateOnly From, DateOnly To) : IQuery<TurnoverTaxReportDto>;
 
 public sealed record WithholdingReportQuery(Guid CompanyId, DateOnly From, DateOnly To) : IQuery<WithholdingReportDto>;
 
@@ -72,29 +110,70 @@ public sealed class InvoicingHandler(
     IPartyDirectory parties,
     IItemDirectory items,
     ICompanyDirectory companies,
+    ICustomerCredit credit,
+    InvoiceMatcher matcher,
     ICompanyAccess access,
     ICurrentUser currentUser,
     IAccountingNumbers numbers,
     IAccountingUnitOfWork unitOfWork,
     AccountingOptions options,
-    TimeProvider clock)
+    TimeProvider clock,
+    IEmployeeAdvances employeeAdvances,
+    ICustomerAdvanceRepository advanceRecords)
     : ICommandHandler<CreateInvoiceCommand, InvoiceDto>,
       ICommandHandler<SubmitInvoiceCommand, InvoiceDto>,
       ICommandHandler<CancelInvoiceCommand, InvoiceDto>,
+      ICommandHandler<SetSupplierInvoiceNumberCommand, InvoiceDto>,
+      ICommandHandler<SetVoucherSellerCommand, InvoiceDto>,
       IQueryHandler<GetInvoiceQuery, InvoiceDto>,
       IQueryHandler<ListInvoicesQuery, IReadOnlyList<InvoiceDto>>,
       ICommandHandler<CreatePaymentCommand, PaymentDto>,
       IQueryHandler<VatReportQuery, VatReportDto>,
       IQueryHandler<WithholdingReportQuery, WithholdingReportDto>,
+      IQueryHandler<TurnoverTaxReportQuery, TurnoverTaxReportDto>,
       ICommandHandler<CreateReturnCommand, InvoiceDto>,
       ICommandHandler<CreateOpeningInvoiceCommand, InvoiceDto>,
       IQueryHandler<ListInvoicePaymentsQuery, IReadOnlyList<PaymentDto>>,
       IQueryHandler<GetPaymentQuery, PaymentDto>,
       ICommandHandler<CancelPaymentCommand, PaymentDto>,
       IQueryHandler<AgeingReportQuery, AgeingReportDto>,
+      IQueryHandler<PaymentProposalQuery, PaymentProposalDto>,
+      ICommandHandler<PayProposalCommand, PaymentRunDto>,
       IQueryHandler<GetWithholdingReceiptQuery, WithholdingReceiptDto>
 {
     public const string WithholdingReceiptType = "Withholding Receipt";
+    public const string PurchaseVoucherType = "Purchase Voucher";
+
+    public async Task<Result<InvoiceDto>> Handle(SetVoucherSellerCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var invoice = await AccessibleAsync(command.InvoiceId, cancellationToken).ConfigureAwait(false);
+        if (invoice is null)
+        {
+            return Error.NotFound("Invoice", command.InvoiceId);
+        }
+
+        try
+        {
+            invoice.SetSeller(command.Seller is { } s ? new VoucherSeller(s.Name ?? string.Empty, s.IdNumber, s.Address, s.Phone) : null);
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        invoice.ModifiedAt = clock.GetUtcNow();
+        invoice.ModifiedBy = currentUser.Username;
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return ToDto(invoice);
+    }
+
+    /// <summary>
+    /// One supplier's tax invoice is recorded once: entering it twice would claim its input VAT twice in the VAT declaration to the Ministry of Revenue
+    /// (and pay it twice).
+    /// </summary>
+    private static Error SupplierInvoiceTaken(string number, string supplier, string existing) =>
+        Error.Validation($"{supplier}'s invoice {number} is already recorded as {existing}; a supplier's tax invoice can be recorded only once (its input VAT is claimed once).");
 
     public async Task<Result<InvoiceDto>> Handle(CreateInvoiceCommand command, CancellationToken cancellationToken)
     {
@@ -123,6 +202,12 @@ public sealed class InvoicingHandler(
             return Error.Validation($"Account {bad.AccountCode} is not a postable account of this company.");
         }
 
+        if (command.Kind == InvoiceKind.Purchase && !string.IsNullOrWhiteSpace(command.SupplierInvoiceNumber)
+            && await invoices.SameSupplierInvoiceAsync(command.CompanyId, party.Id, command.SupplierInvoiceNumber, null, false, cancellationToken).ConfigureAwait(false) is { } taken)
+        {
+            return SupplierInvoiceTaken(command.SupplierInvoiceNumber.Trim(), party.Name, taken);
+        }
+
         var itemCodes = new Dictionary<Guid, string>();
         foreach (var itemId in (command.Lines ?? []).Where(l => l.ItemId is not null).Select(l => l.ItemId!.Value).Distinct())
         {
@@ -138,12 +223,20 @@ public sealed class InvoicingHandler(
         try
         {
             var vatCharged = command.Kind == InvoiceKind.Sales ? company.IsVatRegistered : party.IsVatRegistered;
-            var withholding = command.Kind == InvoiceKind.Purchase ? options.IsWithholdingAgent : command.CustomerWithholds;
+            // Withholding only between businesses and government bodies (B2B, B2G); never in B2C or G2C dealings.
+            var withholding = party.IsSubjectToWithholding && (command.Kind == InvoiceKind.Purchase ? options.IsWithholdingAgent : command.CustomerWithholds);
             invoice = Invoice.Create(command.Kind, command.CompanyId, party.Id, party.Name, party.Tin, command.PostingDate, command.DueDate ?? command.PostingDate.AddDays(30),
                 (command.Lines ?? []).Select(l => new InvoiceLine(l.Description, l.Quantity, l.Rate, l.AccountCode, l.IsService, l.VatApplicable, l.ItemId,
                     l.ItemId is { } item ? itemCodes[item] : null)).ToList(),
-                options.Rules, vatCharged, withholding, command.SupplierInvoiceNumber);
+                options.Rules, vatCharged, withholding, command.SupplierInvoiceNumber,
+                command.Kind == InvoiceKind.Sales && !company.IsVatRegistered && company.ChargesTurnoverTax
+                    ? new TurnoverTaxRates(options.TotGoodsRatePercent, company.TotServicesAtLowerRate ? options.TotLowerServicesRatePercent : options.TotServicesRatePercent)
+                    : null);
             invoice.SetOrderReference(command.OrderReference);
+            if (command.Kind == InvoiceKind.Purchase && command.Seller is { } seller)
+            {
+                invoice.SetSeller(new VoucherSeller(seller.Name ?? string.Empty, seller.IdNumber, seller.Address, seller.Phone));
+            }
         }
         catch (DomainException ex)
         {
@@ -170,6 +263,34 @@ public sealed class InvoicingHandler(
             return Error.NotFound("Invoice", command.InvoiceId);
         }
 
+        if (invoice is { Kind: InvoiceKind.Sales, IsReturn: false, IsOpening: false, DocStatus: DocStatus.Draft }
+            && await credit.EnsureWithinLimitAsync(invoice.CompanyId, invoice.PartyId, invoice.PayableAmount, invoice.OrderReference, cancellationToken)
+                .ConfigureAwait(false) is { IsFailure: true } over)
+        {
+            return over.Error!;
+        }
+
+        if (invoice is { Kind: InvoiceKind.Purchase, IsReturn: false, IsOpening: false, OrderReference: not null, DocStatus: DocStatus.Draft })
+        {
+            var match = await matcher.MatchAsync(invoice, cancellationToken).ConfigureAwait(false);
+            if (match.Result == InvoiceMatcher.Differences)
+            {
+                if (!command.AcceptMatchDifferences || !match.CanAccept)
+                {
+                    return Error.Validation($"{invoice.Name} differs from order {invoice.OrderReference}: {string.Join("; ", match.Problems)}. "
+                        + (match.CanAccept ? "Submit it accepting the differences, or correct it." : "Correct it, or ask someone allowed to accept the differences."));
+                }
+
+                invoice.AcceptMatchDifferences(currentUser.Username, clock.GetUtcNow());
+            }
+        }
+
+        if (invoice is { Kind: InvoiceKind.Purchase, IsReturn: false, SupplierInvoiceNumber: { } supplierNumber, DocStatus: DocStatus.Draft }
+            && await invoices.SameSupplierInvoiceAsync(invoice.CompanyId, invoice.PartyId, supplierNumber, invoice.Id, true, cancellationToken).ConfigureAwait(false) is { } used)
+        {
+            return SupplierInvoiceTaken(supplierNumber, invoice.PartyName, used);
+        }
+
         try
         {
             invoice.Submit();
@@ -182,6 +303,12 @@ public sealed class InvoicingHandler(
             }
 
             await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            if (invoice.NeedsPurchaseVoucher)
+            {
+                invoice.AssignPurchaseVoucher(await numbers.NextAsync(invoice.CompanyId, PurchaseVoucherType, "PV-.FY.-.#####", invoice.PostingDate, cancellationToken)
+                    .ConfigureAwait(false));
+            }
+
             if (invoice.NeedsWithholdingReceipt)
             {
                 invoice.AssignWithholdingReceipt(await numbers.NextAsync(invoice.CompanyId, WithholdingReceiptType, "WHT-.FY.-.#####", invoice.PostingDate, cancellationToken)
@@ -203,6 +330,37 @@ public sealed class InvoicingHandler(
             return Error.Validation(ex.Message);
         }
 
+        return ToDto(invoice);
+    }
+
+    public async Task<Result<InvoiceDto>> Handle(SetSupplierInvoiceNumberCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var invoice = await AccessibleAsync(command.InvoiceId, cancellationToken).ConfigureAwait(false);
+        if (invoice is null)
+        {
+            return Error.NotFound("Invoice", command.InvoiceId);
+        }
+
+        if (!string.IsNullOrWhiteSpace(command.SupplierInvoiceNumber)
+            && await invoices.SameSupplierInvoiceAsync(invoice.CompanyId, invoice.PartyId, command.SupplierInvoiceNumber, invoice.Id, false, cancellationToken)
+                .ConfigureAwait(false) is { } taken)
+        {
+            return SupplierInvoiceTaken(command.SupplierInvoiceNumber.Trim(), invoice.PartyName, taken);
+        }
+
+        try
+        {
+            invoice.SetSupplierInvoiceNumber(command.SupplierInvoiceNumber);
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        invoice.ModifiedAt = clock.GetUtcNow();
+        invoice.ModifiedBy = currentUser.Username;
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return ToDto(invoice);
     }
 
@@ -269,10 +427,12 @@ public sealed class InvoicingHandler(
             return Error.Validation("Say which invoice or invoices the payment is for.");
         }
 
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var locked = (await invoices.LockAsync(requested.Select(r => r.InvoiceId).ToList(), cancellationToken).ConfigureAwait(false)).ToDictionary(i => i.Id);
         var shares = new List<(Invoice, decimal)>();
         foreach (var r in requested)
         {
-            if (await AccessibleAsync(r.InvoiceId, cancellationToken).ConfigureAwait(false) is not { } found)
+            if (!locked.TryGetValue(r.InvoiceId, out var found) || !await access.CanAccessAsync(found.CompanyId, cancellationToken).ConfigureAwait(false))
             {
                 return Error.NotFound("Invoice", r.InvoiceId);
             }
@@ -282,23 +442,46 @@ public sealed class InvoicingHandler(
 
         var invoice = shares[0].Item1;
         var bankCode = string.IsNullOrWhiteSpace(command.BankAccountCode) ? EthiopianChartOfAccounts.Bank : command.BankAccountCode.Trim();
-        var bankAccount = (await accounts.ListAsync(invoice.CompanyId, cancellationToken).ConfigureAwait(false)).FirstOrDefault(a => a.Code == bankCode);
-        if (bankAccount is null || bankAccount.IsGroup || bankAccount.RootType != RootType.Asset)
+        Gebeta.Hr.Contracts.EmployeeAdvanceInfo? advance = null;
+        if (command.EmployeeAdvanceId is { } advanceId)
         {
-            return Error.Validation($"Account {bankCode} is not a cash or bank account of this company.");
+            // The employee paid the supplier with their advance: the money comes out of 1400 Employee Advances, within what is outstanding on it.
+            advance = await employeeAdvances.GetAsync(advanceId, cancellationToken).ConfigureAwait(false);
+            if (advance is null || advance.CompanyId != invoice.CompanyId)
+            {
+                return Error.Validation("The employee advance was not found in this company.");
+            }
+
+            if (shares.Any(s => s.Item1.Kind != InvoiceKind.Purchase))
+            {
+                return Error.Validation("Only supplier invoices are paid out of an employee's advance.");
+            }
+
+            var total = shares.Sum(s => s.Item2);
+            if (total > advance.Outstanding)
+            {
+                return Error.Validation(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"{advance.Number} of {advance.EmployeeName} has {advance.Outstanding:N2} outstanding, less than the {total:N2} to pay."));
+            }
+
+            bankCode = Payment.EmployeeAdvancesAccount;
+        }
+
+        if (await BankAccountErrorAsync(invoice.CompanyId, bankCode, cancellationToken).ConfigureAwait(false) is { } bankError)
+        {
+            return bankError;
         }
 
         try
         {
-            var payment = Payment.Create(shares, command.PostingDate, bankCode, command.Reference);
-            await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            payment.AssignName(await numbers.NextAsync(invoice.CompanyId, payment.DocumentType, "PAY-.FY.-.#####", command.PostingDate, cancellationToken).ConfigureAwait(false));
-            payment.Submit();
-            payment.CreatedAt = clock.GetUtcNow();
-            payment.CreatedBy = currentUser.Username;
-            invoices.Add(payment);
-            await PostAsync(invoice.CompanyId, command.PostingDate, $"Payment {payment.Name} · {invoice.PartyName} · {invoice.Name}", payment.JournalLines(),
-                JournalSource.Payment, payment.Id, payment.Name!, cancellationToken).ConfigureAwait(false);
+            var payment = await PayAsync(shares, command.PostingDate, bankCode, command.Reference ?? advance?.Number, cancellationToken).ConfigureAwait(false);
+            if (advance is not null)
+            {
+                payment.FromEmployeeAdvance(advance.Id);
+                unitOfWork.Publish(new Gebeta.Hr.Contracts.AdvanceSpentOnInvoice(advance.Id, payment.Id, payment.Name!, string.Join(", ", payment.Allocations.Select(a => a.InvoiceNumber)),
+                    payment.PartyName, payment.PostingDate, payment.Amount, clock.GetUtcNow()));
+            }
+
             await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             return ToDto(payment);
@@ -307,6 +490,129 @@ public sealed class InvoicingHandler(
         {
             return Error.Validation(ex.Message);
         }
+    }
+
+    /// <summary>
+    /// Suggested supplier payments (docs/requirements/competitive-features.md #12): every purchase invoice with something still to pay that falls due by
+    /// <see cref="PaymentProposalQuery.DueBy"/>, grouped by supplier with the most overdue first. Amounts are after withholding, which is paid to the
+    /// Ministry of Revenue, not to the supplier.
+    /// </summary>
+    public async Task<Result<PaymentProposalDto>> Handle(PaymentProposalQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (!await access.CanAccessAsync(query.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Company", query.CompanyId);
+        }
+
+        var open = await invoices.OpenPurchasesDueAsync(query.CompanyId, query.DueBy, cancellationToken).ConfigureAwait(false);
+        var suppliers = open.GroupBy(i => i.PartyId)
+            .Select(g => new ProposedSupplierDto(g.Key, g.First().PartyName, g.First().PartyTin, g.Sum(i => i.Outstanding),
+                g.Select(i => new ProposedInvoiceDto(i.Id, i.Name, i.SupplierInvoiceNumber, i.PostingDate, i.DueDate, query.DueBy.DayNumber - i.DueDate.DayNumber,
+                    i.PayableAmount, i.Outstanding)).ToList()))
+            .OrderBy(s => s.Invoices.Min(i => i.DueDate)).ThenBy(s => s.PartyName, StringComparer.CurrentCultureIgnoreCase).ToList();
+        return new PaymentProposalDto(query.DueBy, suppliers, suppliers.Sum(s => s.Total));
+    }
+
+    /// <summary>
+    /// Pays the chosen invoices of a proposal in full: one payment per supplier through the multi-invoice payment, all or none. Each invoice is paid
+    /// what is outstanding when the run is made (read under a row lock), so an invoice paid in the meantime is refused rather than paid twice.
+    /// </summary>
+    public async Task<Result<PaymentRunDto>> Handle(PayProposalCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if (!await access.CanAccessAsync(command.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Company", command.CompanyId);
+        }
+
+        var ids = (command.InvoiceIds ?? []).Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return Error.Validation("Tick the invoices to pay.");
+        }
+
+        if (ids.Count > PayProposalCommand.MaxInvoices)
+        {
+            return Error.Validation($"One run pays at most {PayProposalCommand.MaxInvoices} invoices; split it.");
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var locked = (await invoices.LockAsync(ids, cancellationToken).ConfigureAwait(false)).ToDictionary(i => i.Id);
+        var chosen = new List<Invoice>();
+        foreach (var id in ids)
+        {
+            if (!locked.TryGetValue(id, out var invoice) || invoice.CompanyId != command.CompanyId)
+            {
+                return Error.NotFound("Invoice", id);
+            }
+
+            if (invoice.Kind != InvoiceKind.Purchase || invoice.IsReturn || invoice.DocStatus != DocStatus.Submitted)
+            {
+                return Error.Validation($"{invoice.Name} is not a submitted purchase invoice.");
+            }
+
+            if (invoice.Outstanding <= 0m)
+            {
+                return Error.Validation($"{invoice.Name} of {invoice.PartyName} is already paid; refresh the list.");
+            }
+
+            chosen.Add(invoice);
+        }
+
+        var bankCode = string.IsNullOrWhiteSpace(command.BankAccountCode) ? EthiopianChartOfAccounts.Bank : command.BankAccountCode.Trim();
+        if (await BankAccountErrorAsync(command.CompanyId, bankCode, cancellationToken).ConfigureAwait(false) is { } bankError)
+        {
+            return bankError;
+        }
+
+        try
+        {
+            var made = new List<Payment>();
+            foreach (var supplier in chosen.GroupBy(i => i.PartyId).OrderBy(g => g.First().PartyName, StringComparer.CurrentCultureIgnoreCase))
+            {
+                var shares = supplier.OrderBy(i => i.DueDate).ThenBy(i => i.Name).Select(i => (i, i.Outstanding)).ToList();
+                made.Add(await PayAsync(shares, command.PostingDate, bankCode, command.Reference, cancellationToken).ConfigureAwait(false));
+            }
+
+            await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return new PaymentRunDto(made.Select(ToDto).ToList(), made.Sum(p => p.Amount));
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+    }
+
+    /// <summary>Creates, numbers and posts one payment for the shares (invoices already loaded under lock); the caller saves and commits.</summary>
+    private async Task<Payment> PayAsync(IReadOnlyList<(Invoice Invoice, decimal Amount)> shares, DateOnly postingDate, string bankCode, string? reference,
+        CancellationToken cancellationToken)
+    {
+        var invoice = shares[0].Invoice;
+        var payment = Payment.Create(shares, postingDate, bankCode, reference);
+        payment.AssignName(await numbers.NextAsync(invoice.CompanyId, payment.DocumentType, "PAY-.FY.-.#####", postingDate, cancellationToken).ConfigureAwait(false));
+        payment.Submit();
+        payment.CreatedAt = clock.GetUtcNow();
+        payment.CreatedBy = currentUser.Username;
+        foreach (var (paid, _) in shares)
+        {
+            paid.ModifiedAt = payment.CreatedAt;
+        }
+
+        invoices.Add(payment);
+        var paidFor = shares.Count == 1 ? invoice.Name : $"{invoice.Name} and {shares.Count - 1} more";
+        await PostAsync(invoice.CompanyId, postingDate, $"Payment {payment.Name} · {invoice.PartyName} · {paidFor}",
+            payment.JournalLines(), JournalSource.Payment, payment.Id, payment.Name!, cancellationToken).ConfigureAwait(false);
+        return payment;
+    }
+
+    private async Task<Error?> BankAccountErrorAsync(Guid companyId, string bankCode, CancellationToken cancellationToken)
+    {
+        var bankAccount = (await accounts.ListAsync(companyId, cancellationToken).ConfigureAwait(false)).FirstOrDefault(a => a.Code == bankCode);
+        return bankAccount is null || bankAccount.IsGroup || bankAccount.RootType != RootType.Asset
+            ? Error.Validation($"Account {bankCode} is not a cash or bank account of this company.")
+            : null;
     }
 
     public async Task<Result<VatReportDto>> Handle(VatReportQuery query, CancellationToken cancellationToken)
@@ -321,9 +627,43 @@ public sealed class InvoicingHandler(
             .Where(i => i.DocStatus == DocStatus.Submitted && i.VatAmount != 0m).ToList();
         static decimal Sign(Invoice i) => i.IsReturn ? -1m : 1m;
         var rows = submitted.Select(i => new VatReportRow(i.Kind.ToString(), i.Name, i.PostingDate, i.PartyName, i.PartyTin, Sign(i) * i.NetTotal, Sign(i) * i.VatAmount)).ToList();
-        var output = submitted.Where(i => i.Kind == InvoiceKind.Sales).Sum(i => Sign(i) * i.VatAmount);
+        // VAT on customer advances is due when received, and taken back when the advance is set against the invoice that charges it in full.
+        foreach (var adv in (await advanceRecords.ReceivedBetweenAsync(query.CompanyId, query.From, query.To, cancellationToken).ConfigureAwait(false)).Where(a => a.VatAmount != 0m))
+        {
+            if (adv.PostingDate >= query.From && adv.PostingDate <= query.To)
+            {
+                rows.Add(new VatReportRow("Advance", adv.Name, adv.PostingDate, adv.CustomerName, null, adv.Amount - adv.VatAmount, adv.VatAmount));
+            }
+
+            rows.AddRange(adv.Applications.Where(x => x.Date >= query.From && x.Date <= query.To && x.VatAmount != 0m)
+                .Select(x => new VatReportRow("AdvanceApplied", $"{adv.Name} → {x.InvoiceNumber}", x.Date, adv.CustomerName, null, -(x.Amount - x.VatAmount), -x.VatAmount)));
+        }
+
+        var output = submitted.Where(i => i.Kind == InvoiceKind.Sales).Sum(i => Sign(i) * i.VatAmount) + rows.Where(r => r.Kind.StartsWith("Advance", StringComparison.Ordinal)).Sum(r => r.Vat);
         var input = submitted.Where(i => i.Kind == InvoiceKind.Purchase).Sum(i => Sign(i) * i.VatAmount);
         return new VatReportDto(query.From, query.To, output, input, output - input, rows);
+    }
+
+    /// <summary>The turnover tax declaration: each sale with TOT in the period (credit notes negative), split into goods and services.</summary>
+    public async Task<Result<TurnoverTaxReportDto>> Handle(TurnoverTaxReportQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (!await access.CanAccessAsync(query.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Company", query.CompanyId);
+        }
+
+        var sales = (await invoices.ListAsync(query.CompanyId, InvoiceKind.Sales, query.From, query.To, cancellationToken).ConfigureAwait(false))
+            .Where(i => i.DocStatus == DocStatus.Submitted && i.TotAmount != 0m).ToList();
+        var rows = sales.Select(i =>
+        {
+            var sign = i.IsReturn ? -1m : 1m;
+            var goods = i.Lines.Where(l => l.VatApplicable && !l.IsService).Sum(l => l.Amount);
+            var services = i.Lines.Where(l => l.VatApplicable && l.IsService).Sum(l => l.Amount);
+            return new TurnoverTaxRow(i.Name, i.PostingDate, i.PartyName, i.PartyTin, sign * goods, i.TotGoodsRatePercent, sign * services, i.TotServicesRatePercent,
+                sign * i.TotAmount);
+        }).ToList();
+        return new TurnoverTaxReportDto(query.From, query.To, rows.Sum(r => r.Goods), rows.Sum(r => r.Services), rows.Sum(r => r.Tot), rows);
     }
 
     public async Task<Result<WithholdingReportDto>> Handle(WithholdingReportQuery query, CancellationToken cancellationToken)
@@ -366,7 +706,8 @@ public sealed class InvoicingHandler(
     private static InvoiceDto ToDto(Invoice i) => new(i.Id, i.Name, i.Kind.ToString(), i.CompanyId, i.PartyId, i.PartyName, i.PartyTin, i.SupplierInvoiceNumber,
         i.PostingDate, i.DueDate, i.DocStatus.ToString(),
         i.Lines.Select(l => new InvoiceLineDto(l.Description, l.Quantity, l.Rate, l.Amount, l.AccountCode, l.IsService, l.VatApplicable, l.ItemId, l.ItemCode)).ToList(),
-        i.NetTotal, i.VatAmount, i.GrandTotal, i.WithholdingAmount, i.PayableAmount, i.Outstanding, i.IsReturn, i.ReturnAgainstNumber, i.IsOpening, i.WithholdingReceiptNumber, i.OrderReference);
+        i.NetTotal, i.VatAmount, i.GrandTotal, i.WithholdingAmount, i.PayableAmount, i.Outstanding, i.IsReturn, i.ReturnAgainstNumber, i.IsOpening, i.WithholdingReceiptNumber, i.OrderReference,
+        i.NeedsPurchaseVoucher, i.PurchaseVoucherNumber, i.SellerName ?? (i.NeedsPurchaseVoucher ? i.PartyName : null), i.SellerIdNumber, i.SellerAddress, i.SellerPhone, i.TotAmount);
 
     public async Task<Result<WithholdingReceiptDto>> Handle(GetWithholdingReceiptQuery query, CancellationToken cancellationToken)
     {
@@ -385,7 +726,7 @@ public sealed class InvoicingHandler(
 
     private static PaymentDto ToDto(Payment p) => new(p.Id, p.Name, p.Kind.ToString(), p.PartyId, p.PartyName, p.Allocations[0].InvoiceId,
         string.Join(", ", p.Allocations.Select(a => a.InvoiceNumber)), p.Amount, p.BankAccountCode, p.PostingDate, p.Reference, p.DocStatus.ToString(),
-        p.Allocations.Select(a => new PaymentAllocationDto(a.InvoiceId, a.InvoiceNumber, a.Amount)).ToList());
+        p.Allocations.Select(a => new PaymentAllocationDto(a.InvoiceId, a.InvoiceNumber, a.Amount)).ToList(), p.EmployeeAdvanceId);
 
     private async Task<Result<InvoiceDto>> NumberAndSaveAsync(Invoice invoice, string pattern, CancellationToken cancellationToken)
     {
@@ -503,6 +844,10 @@ public sealed class InvoicingHandler(
             }
 
             payment.CancelAgainst(settled);
+            if (payment.EmployeeAdvanceId is { } advanceId)
+            {
+                unitOfWork.Publish(new Gebeta.Hr.Contracts.AdvanceInvoicePaymentCancelled(advanceId, payment.Id, clock.GetUtcNow())); // outstanding on the advance again
+            }
             if (await journals.FindBySourceAsync(payment.Id, cancellationToken).ConfigureAwait(false) is { DocStatus: DocStatus.Submitted } journal)
             {
                 journals.Add(journal.Reverse());
@@ -563,5 +908,101 @@ public sealed class InvoicingHandler(
             .Select(g => Row(g.Key, g.First().Invoice.PartyName, g.First().Invoice.PartyTin, g))
             .OrderByDescending(r => r.Total).ToList();
         return new AgeingReportDto(query.Kind.ToString(), query.AsOf, rows, Row(Guid.Empty, "Total", null, open));
+    }
+}
+
+/// <summary>An order as the three-way match needs it (from Buying, through a capability), and whether Buying is there to ask at all.</summary>
+public interface IPurchaseOrders
+{
+    bool Available { get; }
+
+    Task<OrderForMatch?> FindAsync(Guid companyId, string orderNumber, CancellationToken cancellationToken);
+}
+
+/// <param name="Status">Draft, Submitted or Cancelled.</param>
+public sealed record OrderForMatch(string Number, Guid SupplierId, string SupplierName, string Status, bool ReceiptsTracked,
+    IReadOnlyList<(Guid ItemId, string ItemCode, decimal Qty, decimal Rate, decimal ReceivedQty)> Lines);
+
+public sealed record GetInvoiceMatchQuery(Guid InvoiceId) : IQuery<InvoiceMatchDto>;
+
+/// <summary>
+/// The three-way match of a purchase invoice that names a purchase order (docs/requirements/competitive-features.md #10): goods billed up to what was
+/// received, services up to what was ordered, never above the order rate, from the order's own supplier.
+/// </summary>
+public sealed class InvoiceMatcher(IInvoiceRepository invoices, IPurchaseOrders orders, IItemDirectory items, ICompanyAccess access, IPermissionChecker permissions)
+    : IQueryHandler<GetInvoiceMatchQuery, InvoiceMatchDto>
+{
+    public const string NoOrder = "NoOrder";
+    public const string NotChecked = "NotChecked";
+    public const string Matched = "Matched";
+    public const string Differences = "Differences";
+
+    public async Task<Result<InvoiceMatchDto>> Handle(GetInvoiceMatchQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var invoice = await invoices.GetAsync(query.InvoiceId, cancellationToken).ConfigureAwait(false);
+        return invoice is null || !await access.CanAccessAsync(invoice.CompanyId, cancellationToken).ConfigureAwait(false)
+            ? Error.NotFound("Invoice", query.InvoiceId)
+            : await MatchAsync(invoice, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<InvoiceMatchDto> MatchAsync(Invoice invoice, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(invoice);
+        var canAccept = await permissions.HasPermissionAsync(InvoicingPermissions.AcceptMatchDifferences, cancellationToken).ConfigureAwait(false);
+        InvoiceMatchDto Result(string result, IReadOnlyList<string> problems, IReadOnlyList<InvoiceMatchLineDto> lines) =>
+            new(invoice.Id, invoice.OrderReference, result, problems, lines, canAccept, invoice.MatchAcceptedBy, invoice.MatchAcceptedAt);
+        if (invoice.Kind != InvoiceKind.Purchase || invoice.IsReturn || invoice.OrderReference is null)
+        {
+            return Result(NoOrder, [], []);
+        }
+
+        if (!orders.Available)
+        {
+            return Result(NotChecked, [], []);
+        }
+
+        var order = await orders.FindAsync(invoice.CompanyId, invoice.OrderReference, cancellationToken).ConfigureAwait(false);
+        if (order is null)
+        {
+            return Result(Differences, [$"order {invoice.OrderReference} was not found"], []);
+        }
+
+        var problems = new List<string>();
+        if (order.Status != "Submitted")
+        {
+            problems.Add($"order {order.Number} is {order.Status.ToLowerInvariant()}, not submitted");
+        }
+
+        if (order.SupplierId != invoice.PartyId)
+        {
+            problems.Add($"the order is from {order.SupplierName}, not {invoice.PartyName}");
+        }
+
+        var stock = (await items.ListAsync(invoice.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(i => i.Id, i => i.IsStockItem);
+        var billedBefore = await invoices.BilledAgainstOrderAsync(invoice.CompanyId, order.Number, invoice.Id, cancellationToken).ConfigureAwait(false);
+        var results = ThreeWayMatch.Check(
+            order.Lines.Select(l => new MatchOrderLine(l.ItemId, l.ItemCode, l.Qty, l.Rate, l.ReceivedQty, stock.GetValueOrDefault(l.ItemId, true))).ToList(),
+            billedBefore,
+            invoice.Lines.Where(l => l.ItemId is not null).Select(l => (l.ItemId!.Value, l.ItemCode, l.Quantity, l.Rate)),
+            order.ReceiptsTracked);
+        foreach (var r in results)
+        {
+            foreach (var issue in r.Issues)
+            {
+                problems.Add(issue switch
+                {
+                    MatchIssue.NotOnOrder => $"{r.ItemCode} is not on the order",
+                    MatchIssue.MoreThanReceived => string.Create(CultureInfo.InvariantCulture,
+                        $"{r.ItemCode}: billed {r.BilledBefore + r.InvoiceQty:0.###} in all, but {r.ReceivedQty:0.###} received"),
+                    MatchIssue.MoreThanOrdered => string.Create(CultureInfo.InvariantCulture, $"{r.ItemCode}: billed {r.BilledBefore + r.InvoiceQty:0.###} in all, but {r.OrderedQty:0.###} ordered"),
+                    _ => string.Create(CultureInfo.InvariantCulture, $"{r.ItemCode}: rate {r.InvoiceRate:N2} above the order's {r.OrderRate:N2}"),
+                });
+            }
+        }
+
+        return Result(problems.Count == 0 ? Matched : Differences, problems,
+            results.Select(r => new InvoiceMatchLineDto(r.ItemId, r.ItemCode, r.OrderedQty, r.OrderRate, r.ReceivedQty, r.BilledBefore, r.InvoiceQty, r.InvoiceRate,
+                r.AgainstReceipts, r.Limit, r.Issues.Select(i => i.ToString()).ToList())).ToList());
     }
 }

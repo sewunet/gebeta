@@ -10,15 +10,45 @@ namespace Gebeta.Messaging;
 
 public static class MessagingServiceCollectionExtensions
 {
-    /// <summary>RabbitMQ connection, event consumers and health check. Called once by the host.</summary>
+    /// <summary>
+    /// The broker chosen by <c>Messaging:Transport</c> (<c>RabbitMq</c>, the default, or <c>Kafka</c>): its connection, the event consumers and a
+    /// health check. Called once by the host. Modules never see the difference: they publish through their outbox and handle events with
+    /// <see cref="IIntegrationEventConsumer{TEvent}"/> either way.
+    /// </summary>
     public static IServiceCollection AddGebetaMessaging(this IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        services.Configure<RabbitMqOptions>(configuration.GetSection(RabbitMqOptions.Section));
+        var section = configuration.GetSection(MessagingOptions.Section);
+        var transport = section.Get<MessagingOptions>()?.Transport ?? MessageTransport.RabbitMq;
+        services.Configure<MessagingOptions>(section);
+        services.PostConfigure<MessagingOptions>(o =>
+        {
+            // Existing configurations switch messaging off with RabbitMq:Enabled=false.
+            if (string.Equals(configuration[$"{RabbitMqOptions.Section}:Enabled"], "false", StringComparison.OrdinalIgnoreCase))
+            {
+                o.Enabled = false;
+            }
+        });
         services.TryAddSingleton(TimeProvider.System);
-        services.TryAddSingleton<RabbitMqConnection>();
-        services.AddHostedService<EventConsumerService>();
-        services.AddHealthChecks().AddCheck<RabbitMqHealthCheck>("rabbitmq");
+        services.TryAddSingleton<EventHandling>();
+        switch (transport)
+        {
+            case MessageTransport.Kafka:
+                services.Configure<KafkaOptions>(configuration.GetSection(KafkaOptions.Section));
+                services.TryAddSingleton<KafkaClients>();
+                services.TryAddSingleton<IEventPublisherFactory, KafkaPublisherFactory>();
+                services.AddHostedService<KafkaConsumerService>();
+                services.AddHealthChecks().AddCheck<KafkaHealthCheck>("kafka");
+                break;
+            default:
+                services.Configure<RabbitMqOptions>(configuration.GetSection(RabbitMqOptions.Section));
+                services.TryAddSingleton<RabbitMqConnection>();
+                services.TryAddSingleton<IEventPublisherFactory, RabbitMqPublisherFactory>();
+                services.AddHostedService<EventConsumerService>();
+                services.AddHealthChecks().AddCheck<RabbitMqHealthCheck>("rabbitmq");
+                break;
+        }
+
         return services;
     }
 
@@ -30,7 +60,8 @@ public static class MessagingServiceCollectionExtensions
             moduleId,
             schema,
             sp.GetRequiredService<IServiceScopeFactory>(),
-            sp.GetRequiredService<RabbitMqConnection>(),
+            sp.GetRequiredService<IEventPublisherFactory>(),
+            sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<MessagingOptions>>().Value.Enabled,
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<ILogger<OutboxDispatcher<TDbContext>>>()));
         return services;

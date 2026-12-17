@@ -65,7 +65,7 @@ export function LandedCosts({ receipt }: { receipt: StockEntryDto }) {
               <td className="num">{formatMoney(l.allocated)}</td><td className="num">{formatMoney(l.receivedValue + l.allocated)}</td></tr>)}</tbody>
           </table>
           {submit && c.status === "Draft" && <button onClick={() => act.mutate({ id: c.id, action: "submit" })} disabled={act.isPending}>{t("landed.post")}</button>}
-          {submit && c.status === "Submitted" && <button className="secondary" onClick={() => act.mutate({ id: c.id, action: "cancel" })} disabled={act.isPending}>{t("landed.cancel")}</button>}
+          {submit && c.status === "Submitted" && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate({ id: c.id, action: "cancel" })} disabled={act.isPending}>{t("landed.cancel")}</button>}
         </div>
       ))}
       {manage && !adding && <button className="secondary" onClick={() => setAdding(true)}>{t("landed.add")}</button>}

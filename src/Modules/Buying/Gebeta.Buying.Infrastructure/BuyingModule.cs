@@ -3,6 +3,7 @@ using Gebeta.Buying.Application;
 using Gebeta.Buying.Contracts;
 using Gebeta.Buying.Domain.Agreements;
 using Gebeta.Buying.Domain.Orders;
+using Gebeta.Buying.Domain.Quotations;
 using Gebeta.Buying.Infrastructure.Persistence;
 using Gebeta.Buying.Presentation;
 using Gebeta.Messaging;
@@ -46,14 +47,70 @@ public sealed class BuyingModule : IErpModule
         services.AddOutboxDispatcher<BuyingDbContext>(Id, BuyingDbContext.SchemaName);
         context.Capabilities
             .UseWithFallback<IPurchaseReceiptLookup, NoReceipts>()
-            .UseWithFallback<IPurchaseBillingLookup, NoBilling>();
+            .UseWithFallback<IPurchaseBillingLookup, NoBilling>()
+            .UseWithFallback<IPurchaseBillLookup, NoBills>()
+            .UseWithFallback<IMaterialRequestLookup, NoMaterialRequests>()
+            .Provide<IMaterialRequestOrders, Persistence.PurchaseOrdersForRequests>()
+            .Provide<IPurchaseOrderLookup, Persistence.PurchaseOrderLookup>();
         services.AddScoped<IOrderFulfilment, OrderFulfilment>();
+        services.AddScoped<IMaterialRequests, Persistence.MaterialRequestsFromStock>();
 
         services.AddScoped<PurchaseOrderHandler>();
+        services.AddScoped<ICommandHandler<DecidePurchaseOrderCommand, PurchaseOrderDto>>(sp => sp.GetRequiredService<PurchaseOrderHandler>());
+        services.AddScoped<IQueryHandler<GetApprovalPolicyQuery, ApprovalPolicyDto>>(sp => sp.GetRequiredService<PurchaseOrderHandler>());
+        services.AddScoped<ICommandHandler<SetApprovalPolicyCommand, ApprovalPolicyDto>>(sp => sp.GetRequiredService<PurchaseOrderHandler>());
+        services.AddScoped<IQueryHandler<PurchaseAnalysisQuery, PurchaseAnalysisDto>, PurchaseAnalysisHandler>();
+        services.AddScoped<IRfqRepository, RfqRepository>();
+        services.AddScoped<RfqHandler>();
+        services.AddScoped<ICommandHandler<CreateRfqCommand, RfqDto>>(sp => sp.GetRequiredService<RfqHandler>());
+        services.AddScoped<ICommandHandler<RfqActionCommand, RfqDto>>(sp => sp.GetRequiredService<RfqHandler>());
+        services.AddScoped<ICommandHandler<InviteSupplierCommand, RfqDto>>(sp => sp.GetRequiredService<RfqHandler>());
+        services.AddScoped<ICommandHandler<RecordQuotationCommand, RfqDto>>(sp => sp.GetRequiredService<RfqHandler>());
+        services.AddScoped<ICommandHandler<AwardRfqCommand, RfqDto>>(sp => sp.GetRequiredService<RfqHandler>());
+        services.AddScoped<IQueryHandler<ListRfqsQuery, IReadOnlyList<RfqDto>>>(sp => sp.GetRequiredService<RfqHandler>());
+        services.AddScoped<IQueryHandler<GetRfqQuery, RfqDto>>(sp => sp.GetRequiredService<RfqHandler>());
         services.AddScoped<ICommandHandler<CreatePurchaseOrderCommand, PurchaseOrderDto>>(sp => sp.GetRequiredService<PurchaseOrderHandler>());
         services.AddScoped<ICommandHandler<PurchaseOrderActionCommand, PurchaseOrderDto>>(sp => sp.GetRequiredService<PurchaseOrderHandler>());
         services.AddScoped<IQueryHandler<GetPurchaseOrderQuery, PurchaseOrderDto>>(sp => sp.GetRequiredService<PurchaseOrderHandler>());
         services.AddScoped<IQueryHandler<ListPurchaseOrdersQuery, IReadOnlyList<PurchaseOrderDto>>>(sp => sp.GetRequiredService<PurchaseOrderHandler>());
+
+        services.AddScoped<Gebeta.Buying.Domain.Imports.ILetterOfCreditRepository, LetterOfCreditRepository>();
+        services.AddScoped<LetterOfCreditHandler>();
+        services.AddScoped<ICommandHandler<OpenLetterOfCreditCommand, LetterOfCreditDto>>(sp => sp.GetRequiredService<LetterOfCreditHandler>());
+        services.AddScoped<IQueryHandler<ListLettersOfCreditQuery, IReadOnlyList<LetterOfCreditDto>>>(sp => sp.GetRequiredService<LetterOfCreditHandler>());
+        services.AddScoped<IQueryHandler<GetLetterOfCreditQuery, LetterOfCreditDto>>(sp => sp.GetRequiredService<LetterOfCreditHandler>());
+        services.AddScoped<ICommandHandler<AddLcCostCommand, LetterOfCreditDto>>(sp => sp.GetRequiredService<LetterOfCreditHandler>());
+        services.AddScoped<ICommandHandler<RemoveLcCostCommand, LetterOfCreditDto>>(sp => sp.GetRequiredService<LetterOfCreditHandler>());
+        services.AddScoped<ICommandHandler<CloseLetterOfCreditCommand, LetterOfCreditDto>>(sp => sp.GetRequiredService<LetterOfCreditHandler>());
+        services.AddScoped<ICommandHandler<CancelLetterOfCreditCommand, LetterOfCreditDto>>(sp => sp.GetRequiredService<LetterOfCreditHandler>());
+
+        services.AddScoped<Gebeta.Buying.Domain.Tenders.ITenderRepository, TenderRepository>();
+        services.AddScoped<Gebeta.Buying.Domain.Transport.ITransportRepository, TransportRepository>();
+        services.AddScoped<TransportHandler>();
+        services.AddScoped<ICommandHandler<CreateTransportOrderCommand, TransportOrderDto>>(sp => sp.GetRequiredService<TransportHandler>());
+        services.AddScoped<ICommandHandler<TransportActionCommand, TransportOrderDto>>(sp => sp.GetRequiredService<TransportHandler>());
+        services.AddScoped<ICommandHandler<ChangeDestinationCommand, TransportOrderDto>>(sp => sp.GetRequiredService<TransportHandler>());
+        services.AddScoped<ICommandHandler<DeliverTransportCommand, TransportOrderDto>>(sp => sp.GetRequiredService<TransportHandler>());
+        services.AddScoped<ICommandHandler<RecordTransportBillCommand, TransportOrderDto>>(sp => sp.GetRequiredService<TransportHandler>());
+        services.AddScoped<IQueryHandler<GetTransportOrderQuery, TransportOrderDto>>(sp => sp.GetRequiredService<TransportHandler>());
+        services.AddScoped<IQueryHandler<ListTransportOrdersQuery, IReadOnlyList<TransportOrderDto>>>(sp => sp.GetRequiredService<TransportHandler>());
+        services.AddScoped<IQueryHandler<ListRoutesQuery, IReadOnlyList<RouteDistanceDto>>>(sp => sp.GetRequiredService<TransportHandler>());
+        services.AddScoped<ICommandHandler<SetRouteCommand, IReadOnlyList<RouteDistanceDto>>>(sp => sp.GetRequiredService<TransportHandler>());
+        services.AddScoped<ITransportBills, Persistence.TransportBillsFromAccounting>();
+        services.AddScoped<Gebeta.Buying.Domain.Tenders.ISpecificationTemplateRepository, SpecificationTemplateRepository>();
+        services.AddScoped<SpecificationTemplateHandler>();
+        services.AddScoped<IQueryHandler<ListSpecificationTemplatesQuery, IReadOnlyList<SpecificationTemplateDto>>>(sp => sp.GetRequiredService<SpecificationTemplateHandler>());
+        services.AddScoped<ICommandHandler<SetSpecificationTemplateCommand, IReadOnlyList<SpecificationTemplateDto>>>(sp => sp.GetRequiredService<SpecificationTemplateHandler>());
+        services.AddScoped<IQueryHandler<TenderCriteriaFromTemplatesQuery, IReadOnlyList<TenderCriterionDto>>>(sp => sp.GetRequiredService<SpecificationTemplateHandler>());
+        services.AddScoped<TenderHandler>();
+        services.AddScoped<ICommandHandler<CreateTenderCommand, TenderDto>>(sp => sp.GetRequiredService<TenderHandler>());
+        services.AddScoped<IQueryHandler<ListTendersQuery, IReadOnlyList<TenderDto>>>(sp => sp.GetRequiredService<TenderHandler>());
+        services.AddScoped<IQueryHandler<GetTenderQuery, TenderDto>>(sp => sp.GetRequiredService<TenderHandler>());
+        services.AddScoped<ICommandHandler<TenderActionCommand, TenderDto>>(sp => sp.GetRequiredService<TenderHandler>());
+        services.AddScoped<ICommandHandler<AddBidCommand, TenderDto>>(sp => sp.GetRequiredService<TenderHandler>());
+        services.AddScoped<ICommandHandler<ScoreBidCommand, TenderDto>>(sp => sp.GetRequiredService<TenderHandler>());
+        services.AddScoped<ICommandHandler<AwardTenderCommand, TenderDto>>(sp => sp.GetRequiredService<TenderHandler>());
+        services.AddScoped<ICommandHandler<SellBidDocumentCommand, TenderDto>>(sp => sp.GetRequiredService<TenderHandler>());
 
         services.AddScoped<BlanketAgreementHandler>();
         services.AddScoped<ICommandHandler<CreateBlanketAgreementCommand, BlanketAgreementDto>>(sp => sp.GetRequiredService<BlanketAgreementHandler>());

@@ -30,6 +30,78 @@ public static class StockEndpoints
                 (await h.Handle(new SetItemValuationCommand(itemId, body.Method), ct).ConfigureAwait(false)).ToHttp())
             .WithName("SetItemValuation").RequirePermission(StockPermissions.WarehousesManage);
 
+        st.MapGet("/items/{itemId:guid}/reorder-levels", async (Guid itemId, IQueryHandler<GetReorderLevelsQuery, IReadOnlyList<ReorderLevelDto>> h, CancellationToken ct) =>
+                (await h.Handle(new GetReorderLevelsQuery(itemId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("GetReorderLevels").RequirePermission(StockPermissions.WarehousesRead);
+        st.MapPut("/items/{itemId:guid}/reorder-levels", async (Guid itemId, ReorderLevelsBody body, ICommandHandler<SetReorderLevelsCommand, IReadOnlyList<ReorderLevelDto>> h,
+                CancellationToken ct) =>
+                (await h.Handle(new SetReorderLevelsCommand(itemId, body.Levels ?? []), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("SetReorderLevels").RequirePermission(StockPermissions.WarehousesManage);
+
+        // Transfers through transit: a dispatch puts goods in a transit warehouse; the receiving store's transfer receipt takes them in.
+        st.MapGet("/in-transit", async (Guid companyId, IQueryHandler<InTransitQuery, IReadOnlyList<StockEntryDto>> h, CancellationToken ct) =>
+                (await h.Handle(new InTransitQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListInTransit").RequirePermission(StockPermissions.EntriesRead);
+        st.MapGet("/transfer-receipts", async (Guid companyId, DateOnly from, DateOnly to, IQueryHandler<ListTransferReceiptsQuery, IReadOnlyList<TransferReceiptDto>> h,
+                CancellationToken ct) =>
+                (await h.Handle(new ListTransferReceiptsQuery(companyId, from, to), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListTransferReceipts").RequirePermission(StockPermissions.EntriesRead);
+        st.MapGet("/transfer-receipts/{id:guid}", async (Guid id, IQueryHandler<GetTransferReceiptQuery, TransferReceiptDto> h, CancellationToken ct) =>
+                (await h.Handle(new GetTransferReceiptQuery(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("GetTransferReceipt").RequirePermission(StockPermissions.EntriesRead);
+        st.MapPost("/transfer-receipts", async (CreateTransferReceiptCommand command, ICommandHandler<CreateTransferReceiptCommand, TransferReceiptDto> h, CancellationToken ct) =>
+                (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
+            .WithName("CreateTransferReceipt").RequirePermission(StockPermissions.EntriesCreate);
+        st.MapPost("/transfer-receipts/{id:guid}/submit", async (Guid id, ICommandHandler<SubmitTransferReceiptCommand, TransferReceiptDto> h, CancellationToken ct) =>
+                (await h.Handle(new SubmitTransferReceiptCommand(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("SubmitTransferReceipt").RequirePermission(StockPermissions.EntriesSubmit);
+        st.MapPost("/transfer-receipts/{id:guid}/cancel", async (Guid id, ICommandHandler<CancelTransferReceiptCommand, TransferReceiptDto> h, CancellationToken ct) =>
+                (await h.Handle(new CancelTransferReceiptCommand(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("CancelTransferReceipt").RequirePermission(StockPermissions.EntriesSubmit);
+
+        // Material requests: a department asks; an approver approves or rejects; stock entries and purchase orders naming the request fulfil it.
+        // Annual supply plans per department, measured against its approved material requests.
+        st.MapGet("/supply-plans", async (Guid companyId, IQueryHandler<ListSupplyPlansQuery, IReadOnlyList<SupplyPlanDto>> h, CancellationToken ct) =>
+                (await h.Handle(new ListSupplyPlansQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListSupplyPlans").RequirePermission(StockPermissions.RequestsRead);
+        st.MapGet("/supply-plans/{id:guid}", async (Guid id, IQueryHandler<GetSupplyPlanQuery, SupplyPlanDto> h, CancellationToken ct) =>
+                (await h.Handle(new GetSupplyPlanQuery(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("GetSupplyPlan").RequirePermission(StockPermissions.RequestsRead);
+        st.MapPost("/supply-plans", async (CreateSupplyPlanCommand command, ICommandHandler<CreateSupplyPlanCommand, SupplyPlanDto> h, CancellationToken ct) =>
+                (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
+            .WithName("CreateSupplyPlan").RequirePermission(StockPermissions.RequestsCreate);
+        foreach (var (route, action) in new[] { ("submit", SupplyPlanAction.Submit), ("cancel", SupplyPlanAction.Cancel) })
+        {
+            st.MapPost($"/supply-plans/{{id:guid}}/{route}", async (Guid id, ICommandHandler<SupplyPlanActionCommand, SupplyPlanDto> h, CancellationToken ct) =>
+                    (await h.Handle(new SupplyPlanActionCommand(id, action), ct).ConfigureAwait(false)).ToHttp())
+                .WithName($"{action}SupplyPlan").RequirePermission(StockPermissions.RequestsApprove); // approving the plan is the department head's or manager's
+        }
+
+        st.MapGet("/material-requests", async (Guid companyId, DateOnly from, DateOnly to, bool? openOnly,
+                IQueryHandler<ListMaterialRequestsQuery, IReadOnlyList<MaterialRequestDto>> h, CancellationToken ct) =>
+                (await h.Handle(new ListMaterialRequestsQuery(companyId, from, to, openOnly ?? false), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListMaterialRequests").RequirePermission(StockPermissions.RequestsRead);
+        st.MapGet("/material-requests/{id:guid}", async (Guid id, IQueryHandler<GetMaterialRequestQuery, MaterialRequestDto> h, CancellationToken ct) =>
+                (await h.Handle(new GetMaterialRequestQuery(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("GetMaterialRequest").RequirePermission(StockPermissions.RequestsRead);
+        st.MapPost("/material-requests", async (CreateMaterialRequestCommand command, ICommandHandler<CreateMaterialRequestCommand, MaterialRequestDto> h, CancellationToken ct) =>
+                (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
+            .WithName("CreateMaterialRequest").RequirePermission(StockPermissions.RequestsCreate);
+        foreach (var (route, action, permission) in new[]
+                 {
+                     ("submit", MaterialRequestAction.Submit, StockPermissions.RequestsCreate),
+                     ("cancel", MaterialRequestAction.Cancel, StockPermissions.RequestsCreate),
+                     ("approve", MaterialRequestAction.Approve, StockPermissions.RequestsApprove),
+                     ("reject", MaterialRequestAction.Reject, StockPermissions.RequestsApprove),
+                     ("stop", MaterialRequestAction.Stop, StockPermissions.RequestsApprove),
+                 })
+        {
+            st.MapPost($"/material-requests/{{id:guid}}/{route}", async (Guid id, RequestReasonBody? body, ICommandHandler<MaterialRequestActionCommand, MaterialRequestDto> h,
+                    CancellationToken ct) =>
+                    (await h.Handle(new MaterialRequestActionCommand(id, action, body?.Reason), ct).ConfigureAwait(false)).ToHttp())
+                .WithName($"{action}MaterialRequest").RequirePermission(permission);
+        }
+
         st.MapGet("/entries", async (Guid companyId, DateOnly from, DateOnly to, IQueryHandler<ListStockEntriesQuery, IReadOnlyList<StockEntryDto>> h, CancellationToken ct) =>
                 (await h.Handle(new ListStockEntriesQuery(companyId, from, to), ct).ConfigureAwait(false)).ToHttp())
             .WithName("ListStockEntries").RequirePermission(StockPermissions.EntriesRead);
@@ -69,7 +141,14 @@ public static class StockEndpoints
                 CancellationToken ct) =>
                 (await h.Handle(new StockLedgerQuery(companyId, itemId, warehouseId, from, to), ct).ConfigureAwait(false)).ToHttp())
             .WithName("StockLedger").RequirePermission(StockPermissions.ReportsRead);
+        st.MapGet("/reports/reorder", async (Guid companyId, DateOnly? asOf, Guid? warehouseId, IQueryHandler<ReorderReportQuery, ReorderReportDto> h, CancellationToken ct) =>
+                (await h.Handle(new ReorderReportQuery(companyId, asOf, warehouseId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ReorderReport").RequirePermission(StockPermissions.ReportsRead);
     }
 }
 
 public sealed record ValuationBody(ValuationMethod Method);
+
+public sealed record ReorderLevelsBody(IReadOnlyList<ReorderLevelInput>? Levels);
+
+public sealed record RequestReasonBody(string? Reason);

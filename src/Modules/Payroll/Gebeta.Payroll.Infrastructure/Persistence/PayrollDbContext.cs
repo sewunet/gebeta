@@ -29,6 +29,8 @@ public sealed class PayrollDbContext(DbContextOptions<PayrollDbContext> options,
     public DbSet<AdditionalPayEntry> AdditionalPay => Set<AdditionalPayEntry>();
     public DbSet<PayrollRun> Runs => Set<PayrollRun>();
     public DbSet<EmployeePayrollProfile> Profiles => Set<EmployeePayrollProfile>();
+    public DbSet<SalaryPaymentDistribution> Distributions => Set<SalaryPaymentDistribution>();
+    public DbSet<SalaryGrade> Grades => Set<SalaryGrade>();
 
     internal static void Configure(DbContextOptionsBuilder options, string connectionString) =>
         options.UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable(MigrationsHistoryTable, SchemaName))
@@ -65,6 +67,7 @@ internal sealed class AssignmentConfiguration : IEntityTypeConfiguration<SalaryS
         builder.Property<List<PayValue>>("_values").HasColumnName("pay_values").IsJsonList();
         builder.Ignore(a => a.Values);
         builder.HasIndex(a => new { a.EmployeeId, a.FromDate }).IsUnique();
+        builder.Property(a => a.GradeCode).HasMaxLength(20);
         builder.Property(a => a.CreatedBy).HasMaxLength(140);
         builder.Property(a => a.ModifiedBy).HasMaxLength(140);
         builder.Ignore(a => a.DomainEvents);
@@ -132,7 +135,39 @@ internal sealed class AssignmentRepository(PayrollDbContext db) : ISalaryStructu
         db.Assignments.AsNoTracking().Where(a => a.EmployeeId == employeeId && a.FromDate <= date)
             .OrderByDescending(a => a.FromDate).FirstOrDefaultAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<SalaryStructureAssignment>> InForceForCompanyAsync(Guid companyId, DateOnly date, CancellationToken cancellationToken) =>
+        (await db.Assignments.AsNoTracking().Where(a => a.CompanyId == companyId && a.FromDate <= date).ToListAsync(cancellationToken).ConfigureAwait(false))
+            .GroupBy(a => a.EmployeeId).Select(g => g.MaxBy(a => a.FromDate)!).ToList();
+
     public void Add(SalaryStructureAssignment assignment) => db.Assignments.Add(assignment);
+}
+
+internal sealed class SalaryGradeConfiguration : IEntityTypeConfiguration<SalaryGrade>
+{
+    public void Configure(EntityTypeBuilder<SalaryGrade> builder)
+    {
+        builder.ToTable("salary_grade");
+        builder.HasKey(g => g.Id);
+        builder.Property(g => g.Id).ValueGeneratedNever();
+        builder.HasIndex(g => new { g.CompanyId, g.Code }).IsUnique();
+        builder.Property(g => g.Code).HasMaxLength(20).IsRequired();
+        builder.Property(g => g.Name).HasMaxLength(140).IsRequired();
+        builder.Property<List<decimal>>("_steps").HasColumnName("steps").IsJsonList();
+        builder.Ignore(g => g.Steps);
+        builder.Property(g => g.CreatedBy).HasMaxLength(140);
+        builder.Property(g => g.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(g => g.DomainEvents);
+    }
+}
+
+internal sealed class SalaryGradeRepository(PayrollDbContext db) : ISalaryGradeRepository
+{
+    public Task<SalaryGrade?> GetAsync(Guid id, CancellationToken cancellationToken) => db.Grades.FirstOrDefaultAsync(g => g.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<SalaryGrade>> ListAsync(Guid companyId, CancellationToken cancellationToken) =>
+        await db.Grades.AsNoTracking().Where(g => g.CompanyId == companyId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public void Add(SalaryGrade grade) => db.Grades.Add(grade);
 }
 
 internal sealed class SalarySlipRepository(PayrollDbContext db) : ISalarySlipRepository
@@ -292,6 +327,43 @@ internal sealed class EmployeeLoanRepository(PayrollDbContext db) : IEmployeeLoa
     public void Add(EmployeeLoan loan) => db.Loans.Add(loan);
 }
 
+internal sealed class SalaryPaymentDistributionConfiguration : IEntityTypeConfiguration<SalaryPaymentDistribution>
+{
+    public void Configure(EntityTypeBuilder<SalaryPaymentDistribution> builder)
+    {
+        builder.ToTable("salary_payment_distribution");
+        builder.HasKey(d => d.Id);
+        builder.Property(d => d.Id).ValueGeneratedNever();
+        builder.Property(d => d.Number).HasMaxLength(60).IsRequired();
+        builder.HasIndex(d => new { d.CompanyId, d.Number }).IsUnique();
+        builder.HasIndex(d => d.EmployeeId);
+        builder.Property(d => d.EmployeeName).HasMaxLength(140).IsRequired();
+        builder.Property(d => d.CashAmount).HasPrecision(18, 2);
+        builder.Property(d => d.Reason).HasMaxLength(500);
+        builder.Property(d => d.Status).HasConversion<string>().HasMaxLength(20);
+        builder.Property(d => d.DecidedBy).HasMaxLength(140);
+        builder.Property(d => d.RejectionReason).HasMaxLength(500);
+        builder.Ignore(d => d.IsLive);
+        builder.Property(d => d.CreatedBy).HasMaxLength(140);
+        builder.Property(d => d.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(d => d.DomainEvents);
+    }
+}
+
+internal sealed class SalaryPaymentDistributionRepository(PayrollDbContext db) : ISalaryPaymentDistributionRepository
+{
+    public Task<SalaryPaymentDistribution?> GetAsync(Guid id, CancellationToken cancellationToken) => db.Distributions.FirstOrDefaultAsync(d => d.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<SalaryPaymentDistribution>> ListAsync(Guid companyId, CancellationToken cancellationToken) =>
+        await db.Distributions.AsNoTracking().Where(d => d.CompanyId == companyId).OrderByDescending(d => d.EffectiveFrom).ThenByDescending(d => d.CreatedAt)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<SalaryPaymentDistribution>> OfEmployeeAsync(Guid employeeId, CancellationToken cancellationToken) =>
+        await db.Distributions.AsNoTracking().Where(d => d.EmployeeId == employeeId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public void Add(SalaryPaymentDistribution distribution) => db.Distributions.Add(distribution);
+}
+
 internal sealed class AdditionalSalaryRepository(PayrollDbContext db) : IAdditionalSalaryRepository
 {
     public Task<AdditionalSalary?> GetAsync(Guid id, CancellationToken cancellationToken) => db.AdditionalSalaries.FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
@@ -433,4 +505,137 @@ internal sealed class PayrollProfileRepository(PayrollDbContext db) : IPayrollPr
         await db.Profiles.AsNoTracking().Where(p => p.CompanyId == companyId).ToListAsync(cancellationToken).ConfigureAwait(false);
 
     public void Add(EmployeePayrollProfile profile) => db.Profiles.Add(profile);
+}
+
+internal sealed class OvertimeSheetConfiguration : IEntityTypeConfiguration<Gebeta.Payroll.Domain.Overtime.OvertimeSheet>
+{
+    public void Configure(EntityTypeBuilder<Gebeta.Payroll.Domain.Overtime.OvertimeSheet> builder)
+    {
+        builder.ToTable("overtime_sheet");
+        builder.HasKey(s => s.Id);
+        builder.Property(s => s.Id).ValueGeneratedNever();
+        builder.Property(s => s.Name).HasMaxLength(60);
+        builder.HasIndex(s => new { s.CompanyId, s.Name }).IsUnique();
+        builder.HasIndex(s => new { s.CompanyId, s.PostingDate });
+        builder.Property(s => s.DocStatus).HasConversion<string>().HasMaxLength(20);
+        builder.Property(s => s.Remark).HasMaxLength(500);
+        builder.Property(s => s.AdditionalSalaryNumber).HasMaxLength(60);
+        builder.Property<List<Gebeta.Payroll.Domain.Overtime.OvertimeLine>>("_lines").HasColumnName("lines").IsJsonList();
+        builder.Ignore(s => s.Lines);
+        builder.Ignore(s => s.Total);
+        builder.Ignore(s => s.DocumentType);
+        builder.Property(s => s.CreatedBy).HasMaxLength(140);
+        builder.Property(s => s.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(s => s.DomainEvents);
+    }
+}
+
+internal sealed class OvertimeRepository(PayrollDbContext db) : Gebeta.Payroll.Domain.Overtime.IOvertimeRepository
+{
+    public Task<Gebeta.Payroll.Domain.Overtime.OvertimeSheet?> GetAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Set<Gebeta.Payroll.Domain.Overtime.OvertimeSheet>().FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<Gebeta.Payroll.Domain.Overtime.OvertimeSheet>> ListAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        await db.Set<Gebeta.Payroll.Domain.Overtime.OvertimeSheet>().AsNoTracking().Where(s => s.CompanyId == companyId && s.PostingDate >= from && s.PostingDate <= to)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public void Add(Gebeta.Payroll.Domain.Overtime.OvertimeSheet sheet) => db.Set<Gebeta.Payroll.Domain.Overtime.OvertimeSheet>().Add(sheet);
+
+    public async Task<IReadOnlyList<Gebeta.Payroll.Domain.Overtime.OvertimeSheet>> WithLinesBetweenAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        // Lines are JSON: sheets dated from two months before to four after the period hold any line in it (a sheet is dated for the payroll month after the work).
+        (await db.Set<Gebeta.Payroll.Domain.Overtime.OvertimeSheet>().AsNoTracking()
+            .Where(s => s.CompanyId == companyId && s.DocStatus != Gebeta.SharedKernel.DocStatus.Cancelled && s.PostingDate >= from.AddDays(-62) && s.PostingDate <= to.AddDays(124))
+            .ToListAsync(cancellationToken).ConfigureAwait(false)).Where(s => s.Lines.Any(l => l.Date >= from && l.Date <= to)).ToList();
+}
+
+/// <summary>Shop-floor time through the capability Manufacturing provides (or the fallback below).</summary>
+internal sealed class ShopFloorTimeAccess([FromKeyedServices(PayrollModule.Id)] IShopFloorTimeLookup lookup) : IShopFloorTime
+{
+    public bool Available => lookup is not NoShopFloorTime;
+
+    public Task<IReadOnlyList<ShopFloorTime>> TimeAsync(Guid companyId, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
+        lookup.TimeAsync(companyId, from, to, cancellationToken);
+}
+
+/// <summary>Without Manufacturing: no shop-floor time; overtime is entered by hand.</summary>
+internal sealed class NoShopFloorTime : IShopFloorTimeLookup
+{
+    public Task<IReadOnlyList<ShopFloorTime>> TimeAsync(Guid companyId, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ShopFloorTime>>([]);
+}
+
+/// <summary>Time-clock extra hours through the capability HR provides (or the fallback below).</summary>
+internal sealed class AttendanceOvertimeAccess([FromKeyedServices(PayrollModule.Id)] IAttendanceExtraHoursLookup lookup) : IAttendanceOvertime
+{
+    public bool Available => lookup is not NoAttendanceExtraHours;
+
+    public Task<IReadOnlyList<AttendanceExtraHours>> ExtraHoursAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        lookup.ExtraHoursAsync(companyId, from, to, cancellationToken);
+}
+
+/// <summary>Without HR: no time clock; overtime comes from the shop floor or by hand.</summary>
+internal sealed class NoAttendanceExtraHours : IAttendanceExtraHoursLookup
+{
+    public Task<IReadOnlyList<AttendanceExtraHours>> ExtraHoursAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<AttendanceExtraHours>>([]);
+}
+
+internal sealed class PieceRateConfiguration : IEntityTypeConfiguration<Gebeta.Payroll.Domain.Piecework.PieceRate>
+{
+    public void Configure(EntityTypeBuilder<Gebeta.Payroll.Domain.Piecework.PieceRate> builder)
+    {
+        builder.ToTable("piece_rate");
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.Id).ValueGeneratedNever();
+        builder.HasIndex(r => r.CompanyId);
+        builder.Property(r => r.Operation).HasMaxLength(140);
+        builder.Property(r => r.Uom).HasMaxLength(20);
+        builder.Property(r => r.Rate).HasPrecision(18, 4);
+        builder.Property(r => r.CreatedBy).HasMaxLength(140);
+        builder.Property(r => r.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(r => r.DomainEvents);
+    }
+}
+
+internal sealed class PieceworkSheetConfiguration : IEntityTypeConfiguration<Gebeta.Payroll.Domain.Piecework.PieceworkSheet>
+{
+    public void Configure(EntityTypeBuilder<Gebeta.Payroll.Domain.Piecework.PieceworkSheet> builder)
+    {
+        builder.ToTable("piecework_sheet");
+        builder.HasKey(s => s.Id);
+        builder.Property(s => s.Id).ValueGeneratedNever();
+        builder.Property(s => s.Name).HasMaxLength(60);
+        builder.HasIndex(s => new { s.CompanyId, s.Name }).IsUnique();
+        builder.HasIndex(s => new { s.CompanyId, s.PostingDate });
+        builder.Property(s => s.DocStatus).HasConversion<string>().HasMaxLength(20);
+        builder.Property(s => s.Remark).HasMaxLength(500);
+        builder.Property(s => s.AdditionalSalaryNumber).HasMaxLength(60);
+        builder.Property<List<Gebeta.Payroll.Domain.Piecework.PieceworkLine>>("_lines").HasColumnName("lines").IsJsonList();
+        builder.Ignore(s => s.Lines);
+        builder.Ignore(s => s.Total);
+        builder.Ignore(s => s.DocumentType);
+        builder.Property(s => s.CreatedBy).HasMaxLength(140);
+        builder.Property(s => s.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(s => s.DomainEvents);
+    }
+}
+
+internal sealed class PieceworkRepository(PayrollDbContext db) : Gebeta.Payroll.Domain.Piecework.IPieceworkRepository
+{
+    public Task<Gebeta.Payroll.Domain.Piecework.PieceworkSheet?> GetAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Set<Gebeta.Payroll.Domain.Piecework.PieceworkSheet>().FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<Gebeta.Payroll.Domain.Piecework.PieceworkSheet>> ListAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        await db.Set<Gebeta.Payroll.Domain.Piecework.PieceworkSheet>().AsNoTracking().Where(s => s.CompanyId == companyId && s.PostingDate >= from && s.PostingDate <= to)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public void Add(Gebeta.Payroll.Domain.Piecework.PieceworkSheet sheet) => db.Set<Gebeta.Payroll.Domain.Piecework.PieceworkSheet>().Add(sheet);
+
+    public async Task<IReadOnlyList<Gebeta.Payroll.Domain.Piecework.PieceRate>> RatesAsync(Guid companyId, CancellationToken cancellationToken) =>
+        await db.Set<Gebeta.Payroll.Domain.Piecework.PieceRate>().Where(r => r.CompanyId == companyId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public Task<Gebeta.Payroll.Domain.Piecework.PieceRate?> GetRateAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Set<Gebeta.Payroll.Domain.Piecework.PieceRate>().FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
+
+    public void Add(Gebeta.Payroll.Domain.Piecework.PieceRate rate) => db.Set<Gebeta.Payroll.Domain.Piecework.PieceRate>().Add(rate);
 }

@@ -20,6 +20,9 @@ public interface ISalaryStructureAssignmentRepository
     /// <summary>The company's assignments taking effect between the dates (raises, new structures).</summary>
     Task<IReadOnlyList<SalaryStructureAssignment>> StartingBetweenAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
 
+    /// <summary>Each of the company's employees' assignment in force on <paramref name="date"/>.</summary>
+    Task<IReadOnlyList<SalaryStructureAssignment>> InForceForCompanyAsync(Guid companyId, DateOnly date, CancellationToken cancellationToken);
+
     void Add(SalaryStructureAssignment assignment);
 }
 

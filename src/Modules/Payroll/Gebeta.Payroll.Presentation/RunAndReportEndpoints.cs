@@ -64,6 +64,11 @@ public static class RunAndReportEndpoints
             .WithName("PayrollChecks")
             .RequirePermission(PayrollPermissions.RunsRead);
 
+        runs.MapGet("/", async (Guid companyId, IQueryHandler<ListPayrollRunsQuery, IReadOnlyList<PayrollRunDto>> handler, CancellationToken ct) =>
+                (await handler.Handle(new ListPayrollRunsQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListPayrollRuns")
+            .RequirePermission(PayrollPermissions.RunsRead);
+
         runs.MapGet("/{id:guid}", async (Guid id, IQueryHandler<GetPayrollRunQuery, PayrollRunDto> handler, CancellationToken ct) =>
                 (await handler.Handle(new GetPayrollRunQuery(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("GetPayrollRun")

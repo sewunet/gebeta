@@ -51,6 +51,10 @@ public class PayrollRunTests(GebetaApiFactory factory)
         var run = await (await admin.PostAsJsonAsync(U("/api/payroll/runs"), new { companyId = company.Id, periodStart = "2026-11-01", periodEnd = "2026-11-30" }, Ct))
             .Content.ReadFromJsonAsync<PayrollRunDto>(Ct);
         Assert.Equal("PR-2019-0001", run!.Number);
+        // One run per month, and the month's run can be found again.
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync(U("/api/payroll/runs"),
+            new { companyId = company.Id, periodStart = "2026-11-01", periodEnd = "2026-11-30" }, Ct)).StatusCode);
+        Assert.Equal(run.Id, Assert.Single((await admin.GetFromJsonAsync<List<PayrollRunDto>>(U($"/api/payroll/runs?companyId={company.Id}"), Ct))!).Id);
 
         var generated = await (await admin.PostAsync(U($"/api/payroll/runs/{run.Id}/generate"), null, Ct)).Content.ReadFromJsonAsync<PayrollRunDto>(Ct);
         Assert.Equal(3, generated!.SlipCount);

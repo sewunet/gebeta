@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { APPS, GROUPS, type AppEntry } from "../app/apps";
+import { APPS, GROUPS, fitsCompany, type AppEntry } from "../app/apps";
 import { useSession } from "../app/context";
 import { api } from "../lib/api";
 import { formatEthiopian, toEthiopian, todayIso } from "../lib/ethiopian";
@@ -51,7 +51,7 @@ export function Home() {
     employees: employees.data ? { value: String(employees.data.length), footer: company?.abbreviation } : {},
     "stock-balance": stockValue.data ? { value: compact(stockValue.data.totalValue), unit: "ETB", footer: t("tiles.inStock") } : {},
   };
-  const installed = (a: AppEntry) => (!a.module || modules.some((m) => m.id === a.module)) && can(me, a.permission);
+  const installed = (a: AppEntry) => (!a.module || modules.some((m) => m.id === a.module)) && can(me, a.permission) && fitsCompany(a, company);
 
   return (
     <div className="launchpad">

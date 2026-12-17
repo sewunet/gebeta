@@ -2,8 +2,12 @@ using Gebeta.SharedKernel;
 
 namespace Gebeta.Selling.Domain.Orders;
 
-/// <summary>A line of a sales order. <see cref="WarehouseId"/> is where the goods should come from (a suggestion for the delivery).</summary>
-public sealed record SalesOrderLine(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal Rate, Guid? WarehouseId)
+/// <summary>
+/// A line of a sales order. <see cref="Rate"/> is the net rate the customer pays (after any discount); <see cref="ListRate"/> and
+/// <see cref="DiscountPercent"/> show how it was reached. <see cref="WarehouseId"/> is where the goods should come from (a suggestion for the delivery).
+/// </summary>
+public sealed record SalesOrderLine(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal Rate, Guid? WarehouseId, decimal ListRate = 0m,
+    decimal DiscountPercent = 0m)
 {
     public decimal Amount => Rounding.ToCurrency(Qty * Rate);
 }
@@ -52,7 +56,7 @@ public sealed class SalesOrder : DocumentBase
         string? remark)
     {
         ArgumentNullException.ThrowIfNull(lines);
-        if (lines.Count == 0 || lines.Any(l => l.Qty <= 0m || l.Rate < 0m))
+        if (lines.Count == 0 || lines.Any(l => l.Qty <= 0m || l.Rate < 0m || l.DiscountPercent is < 0m or > 100m))
         {
             throw new DomainException("selling.order_lines", "A sales order needs lines with a positive quantity and a rate.");
         }
@@ -112,6 +116,18 @@ public sealed class SalesOrder : DocumentBase
     /// <summary>Share of the ordered quantity covered (each line counted up to its ordered quantity), as a percentage.</summary>
     public decimal PercentOf(IReadOnlyDictionary<Guid, decimal> done) => OrderProgress.PercentOf(Ordered, done);
 
+    /// <summary>
+    /// The value still to be billed, given the quantities billed per item, for the customer's credit limit: each line's unbilled quantity (never below
+    /// zero) at its rate (an item is on one line only). Zero unless the order is submitted and open (not closed or cancelled). Without VAT.
+    /// </summary>
+    public decimal UnbilledAmount(IReadOnlyDictionary<Guid, decimal> billed)
+    {
+        ArgumentNullException.ThrowIfNull(billed);
+        return DocStatus != DocStatus.Submitted || IsClosed
+            ? 0m
+            : _lines.Sum(l => Rounding.ToCurrency(Math.Max(0m, l.Qty - billed.GetValueOrDefault(l.ItemId)) * l.Rate));
+    }
+
     protected override void OnCancel()
     {
         IsClosed = false;
@@ -120,7 +136,14 @@ public sealed class SalesOrder : DocumentBase
 
 public interface ISalesOrderRepository
 {
+    /// <summary>Submitted orders not closed, of any date: what stock is held for.</summary>
+    Task<IReadOnlyList<SalesOrder>> OpenAsync(Guid companyId, CancellationToken cancellationToken);
+
     Task<SalesOrder?> GetAsync(Guid id, CancellationToken cancellationToken);
     Task<IReadOnlyList<SalesOrder>> ListAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
+
+    /// <summary>The customer's submitted orders that are not closed, any date.</summary>
+    Task<IReadOnlyList<SalesOrder>> OpenForCustomerAsync(Guid companyId, Guid customerId, CancellationToken cancellationToken);
+
     void Add(SalesOrder order);
 }

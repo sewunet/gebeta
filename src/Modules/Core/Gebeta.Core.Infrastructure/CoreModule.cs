@@ -54,6 +54,11 @@ public sealed class CoreModule : IErpModule
         var security = new SecurityOptions();
         context.Configuration.GetSection(SecurityOptions.Section).Bind(security);
         services.AddSingleton(security);
+        var userLimits = new UserLimitOptions();
+        context.Configuration.GetSection(UserLimitOptions.Section).Bind(userLimits);
+        services.AddSingleton(userLimits);
+        services.AddScoped<UserLimits>();
+        services.AddScoped<IQueryHandler<UserLimitsQuery, IReadOnlyList<UserLimitDto>>>(sp => sp.GetRequiredService<UserLimits>());
         services.AddScoped<UserContext>();
         services.AddScoped<IPermissionChecker>(sp => sp.GetRequiredService<UserContext>());
         services.AddScoped<ICompanyAccess>(sp => sp.GetRequiredService<UserContext>());
@@ -114,6 +119,10 @@ public sealed class CoreModule : IErpModule
         services.AddScoped<IQueryHandler<Gebeta.Core.Application.Parties.ListPartiesQuery, IReadOnlyList<PartyDto>>>(sp => sp.GetRequiredService<Gebeta.Core.Application.Parties.PartyHandler>());
         services.AddScoped<IQueryHandler<Gebeta.Core.Application.Parties.GetPartyQuery, PartyDto>>(sp => sp.GetRequiredService<Gebeta.Core.Application.Parties.PartyHandler>());
         services.AddScoped<ICommandHandler<Gebeta.Core.Application.Parties.UpdatePartyCommand, PartyDto>>(sp => sp.GetRequiredService<Gebeta.Core.Application.Parties.PartyHandler>());
+        services.AddScoped<IHolidayCalendar, Gebeta.Core.Application.Settings.HolidayCalendar>(); // holidays for overtime and leave
+        services.AddScoped<Gebeta.Core.Application.Parties.CustomerCredit>();
+        services.AddScoped<ICustomerCredit>(sp => sp.GetRequiredService<Gebeta.Core.Application.Parties.CustomerCredit>());
+        services.AddScoped<IQueryHandler<Gebeta.Core.Application.Parties.GetCustomerCreditQuery, CreditCheck>>(sp => sp.GetRequiredService<Gebeta.Core.Application.Parties.CustomerCredit>());
         services.AddScoped<EmployeeDirectory>();
         services.AddScoped<IEmployeeDirectory>(sp => sp.GetRequiredService<EmployeeDirectory>());
         services.AddScoped<IEmployeeList>(sp => sp.GetRequiredService<EmployeeDirectory>());
@@ -125,6 +134,7 @@ public sealed class CoreModule : IErpModule
         services.AddScoped<ICommandHandler<SetEmployeeLeavingCommand, EmployeeDto>>(sp => sp.GetRequiredService<EmployeeHandler>());
         services.AddScoped<IModuleMigrator, CoreMigrator>();
         services.AddOutboxDispatcher<CoreDbContext>(Id, CoreDbContext.SchemaName);
+        services.AddIntegrationEventConsumer<EmployeeLeavingRequested, Gebeta.Core.Application.Employees.EmployeeLeavingRequestedConsumer, CoreDbContext>(Id); // HR separations
         services.AddHealthChecks().AddCheck<CoreDatabaseHealthCheck>("core-database");
 
         services.AddScoped<ICommandHandler<CreateCompanyCommand, CompanyDto>, CreateCompanyHandler>();

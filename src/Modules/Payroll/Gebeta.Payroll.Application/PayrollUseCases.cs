@@ -85,12 +85,14 @@ public sealed class SalaryStructureHandler(ISalaryStructureRepository structures
 // ---------------------------------------------------------------- assignments
 
 /// <param name="Values">The structure's pay values for this employee (all of them, nothing else).</param>
-public sealed record AssignSalaryStructureCommand(Guid EmployeeId, Guid StructureId, decimal Base, DateOnly FromDate, IReadOnlyDictionary<string, decimal>? Values = null)
-    : ICommand<SalaryStructureAssignmentDto>;
+/// <param name="GradeId">Places the employee on a grade of the salary scale; with <paramref name="Step"/> (1 when left out) the base comes from the scale,
+/// and <paramref name="Base"/>, if given, must agree with it.</param>
+public sealed record AssignSalaryStructureCommand(Guid EmployeeId, Guid StructureId, decimal Base, DateOnly FromDate, IReadOnlyDictionary<string, decimal>? Values = null,
+    Guid? GradeId = null, int? Step = null) : ICommand<SalaryStructureAssignmentDto>;
 
 public sealed record ListAssignmentsQuery(Guid EmployeeId) : IQuery<IReadOnlyList<SalaryStructureAssignmentDto>>;
 
-public sealed class AssignmentHandler(ISalaryStructureAssignmentRepository assignments, ISalaryStructureRepository structures,
+public sealed class AssignmentHandler(ISalaryStructureAssignmentRepository assignments, ISalaryStructureRepository structures, ISalaryGradeRepository grades,
     IEmployeeDirectory employees, ICompanyAccess access, IPayrollUnitOfWork unitOfWork, TimeProvider clock)
     : ICommandHandler<AssignSalaryStructureCommand, SalaryStructureAssignmentDto>, IQueryHandler<ListAssignmentsQuery, IReadOnlyList<SalaryStructureAssignmentDto>>
 {
@@ -121,7 +123,40 @@ public sealed class AssignmentHandler(ISalaryStructureAssignmentRepository assig
             return values.Error!;
         }
 
-        var created = SalaryStructureAssignment.Create(employee.CompanyId, employee.Id, structure.Id, command.Base, command.FromDate, command.Values);
+        var baseAmount = command.Base;
+        ScalePlacement? placement = null;
+        if (command.GradeId is { } gradeId)
+        {
+            var grade = await grades.GetAsync(gradeId, cancellationToken).ConfigureAwait(false);
+            if (grade is null || grade.CompanyId != employee.CompanyId || !grade.IsActive)
+            {
+                return Error.Validation("Choose an active grade of the company's salary scale.");
+            }
+
+            var step = command.Step ?? 1;
+            try
+            {
+                var scaleSalary = grade.SalaryAt(step);
+                if (baseAmount != 0m && baseAmount != scaleSalary)
+                {
+                    return Error.Validation($"Grade {grade.Code} step {step} pays {scaleSalary:N2}, not {baseAmount:N2}; leave the base out to take it from the scale.");
+                }
+
+                baseAmount = scaleSalary;
+            }
+            catch (DomainException ex)
+            {
+                return Error.Validation(ex.Message);
+            }
+
+            placement = new ScalePlacement(grade.Id, grade.Code, step);
+        }
+        else if (command.Step is not null)
+        {
+            return Error.Validation("A step belongs to a grade; choose the grade too.");
+        }
+
+        var created = SalaryStructureAssignment.Create(employee.CompanyId, employee.Id, structure.Id, baseAmount, command.FromDate, command.Values, placement);
         if (created.IsFailure)
         {
             return created.Error!;
@@ -368,7 +403,8 @@ internal static class PayrollMapping
         s.Components.Select(c => new SalaryComponentDto(c.Name, c.Abbreviation, c.Type.ToString(), c.Formula, c.Amount, c.Condition, c.IsTaxable, c.DependsOnPaymentDays)).ToList(),
         s.Variables);
 
-    public static SalaryStructureAssignmentDto ToDto(SalaryStructureAssignment a) => new(a.Id, a.EmployeeId, a.StructureId, a.Base, a.FromDate, a.Values);
+    public static SalaryStructureAssignmentDto ToDto(SalaryStructureAssignment a) => new(a.Id, a.EmployeeId, a.StructureId, a.Base, a.FromDate, a.Values, a.GradeId,
+        a.GradeCode, a.Step);
 
     public static SalarySlipDto ToDto(SalarySlip s)
     {

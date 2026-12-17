@@ -30,9 +30,32 @@ public static class PayrollPermissions
     /// <summary>Self-service: an employee sees their own submitted payslips.</summary>
     public const string SelfRead = "payroll.self.read";
 
+    public const string OvertimeRead = "payroll.overtime.read";
+    public const string OvertimeManage = "payroll.overtime.manage";
+
+    /// <summary>Submit an overtime sheet (it is then paid with the month's slips) or cancel it.</summary>
+    public const string OvertimeSubmit = "payroll.overtime.submit";
+
+    public const string PieceworkRead = "payroll.piecework.read";
+
+    /// <summary>Keep piece rates and prepare piece-work sheets.</summary>
+    public const string PieceworkManage = "payroll.piecework.manage";
+
+    /// <summary>Submit a piece-work sheet (it is then paid with the month's slips) or cancel it.</summary>
+    public const string PieceworkSubmit = "payroll.piecework.submit";
+
+    /// <summary>Part of net pay in cash: see the requests; make them for employees; approve or reject them.</summary>
+    public const string DistributionsRead = "payroll.distributions.read";
+    public const string DistributionsManage = "payroll.distributions.manage";
+    public const string DistributionsApprove = "payroll.distributions.approve";
+
+    /// <summary>Keep the salary scale (grades and steps), apply a revision and move employees up a step.</summary>
+    public const string ScaleManage = "payroll.scale.manage";
+
     public static IReadOnlyList<string> All { get; } =
-        [CalculatorUse, TaxTablesRead, StructuresRead, StructuresManage, AssignmentsRead, AssignmentsManage, SlipsRead, SlipsCreate, SlipsSubmit, SlipsCancel,
-         BackPaymentsRead, BackPaymentsCreate, BackPaymentsSubmit, BackPaymentsCancel, ProfilesManage, RunsRead, RunsManage, ReportsRead, SelfRead, AdditionalRead, AdditionalManage, LoansRead, LoansManage];
+        [PieceworkRead, PieceworkManage, PieceworkSubmit, OvertimeRead, OvertimeManage, OvertimeSubmit, CalculatorUse, TaxTablesRead, StructuresRead, StructuresManage, AssignmentsRead, AssignmentsManage, SlipsRead, SlipsCreate, SlipsSubmit, SlipsCancel,
+         BackPaymentsRead, BackPaymentsCreate, BackPaymentsSubmit, BackPaymentsCancel, ProfilesManage, RunsRead, RunsManage, ReportsRead, SelfRead, AdditionalRead, AdditionalManage, LoansRead, LoansManage,
+         DistributionsRead, DistributionsManage, DistributionsApprove, ScaleManage];
 }
 
 /// <summary>A salary component. Type: Earning, Deduction or EmployerContribution.</summary>
@@ -77,7 +100,20 @@ public sealed record TaxTableDto(string Code, string Name, DateOnly ValidFrom, D
 /// <param name="Variables">Pay values the formulas use besides the base; every assignment gives them.</param>
 public sealed record SalaryStructureDto(Guid Id, Guid CompanyId, string Name, bool IsActive, IReadOnlyList<SalaryComponentDto> Components, IReadOnlyList<string>? Variables = null);
 
-public sealed record SalaryStructureAssignmentDto(Guid Id, Guid EmployeeId, Guid StructureId, decimal Base, DateOnly FromDate, IReadOnlyDictionary<string, decimal>? Values = null);
+public sealed record SalaryStructureAssignmentDto(Guid Id, Guid EmployeeId, Guid StructureId, decimal Base, DateOnly FromDate, IReadOnlyDictionary<string, decimal>? Values = null,
+    Guid? GradeId = null, string? GradeCode = null, int? Step = null);
+
+/// <param name="Steps">The monthly salary of each step, step 1 first.</param>
+public sealed record SalaryGradeDto(Guid Id, Guid CompanyId, string Code, string Name, int Rank, bool IsActive, IReadOnlyList<decimal> Steps);
+
+/// <summary>New assignments made by applying the scale or moving employees up a step; those left out and why.</summary>
+public sealed record ScaleChangeDto(DateOnly FromDate, IReadOnlyList<ScaleChangeRowDto> Changed, IReadOnlyList<string> Skipped);
+
+/// <summary>An employee placed on the salary scale on a date: their grade and step, the base it pays, and what the next step would pay (none on the top step).</summary>
+public sealed record ScalePlacementDto(Guid EmployeeId, string EmployeeNumber, string EmployeeName, Guid GradeId, string GradeCode, string GradeName, int Step, int Steps,
+    decimal Base, decimal? NextStepBase, DateOnly Since);
+
+public sealed record ScaleChangeRowDto(Guid EmployeeId, string GradeCode, int FromStep, int ToStep, decimal FromBase, decimal ToBase);
 
 public sealed record SalarySlipDto(
     Guid Id,
@@ -210,7 +246,13 @@ public sealed record PensionRow(string EmployeeNumber, string EmployeeName, stri
 public sealed record PensionScheduleDto(string CompanyName, string CompanyTin, DateOnly PeriodStart, DateOnly PeriodEnd, string EthiopianMonth,
     IReadOnlyList<PensionRow> Rows, decimal TotalEmployee, decimal TotalEmployer, decimal Total);
 
-public sealed record BankTransferRow(string EmployeeNumber, string EmployeeName, string? BankName, string? AccountNumber, decimal NetPay);
+/// <param name="NetPay">What this row pays: all of the net pay, or its bank or cash part when the employee takes part of it in cash.</param>
+/// <param name="Distribution">The salary payment distribution that split the net pay, if any.</param>
+public sealed record BankTransferRow(string EmployeeNumber, string EmployeeName, string? BankName, string? AccountNumber, decimal NetPay, string? Distribution = null);
+
+/// <param name="Status">Draft, Approved, Rejected or Cancelled.</param>
+public sealed record SalaryPaymentDistributionDto(Guid Id, string Number, Guid CompanyId, Guid EmployeeId, string EmployeeName, DateOnly EffectiveFrom,
+    DateOnly? EffectiveTo, decimal CashAmount, string? Reason, string Status, string? DecidedBy, DateTimeOffset? DecidedAt, string? RejectionReason, string? RequestedBy);
 
 public sealed record BankTransferDto(string CompanyName, DateOnly PeriodStart, DateOnly PeriodEnd, IReadOnlyList<BankTransferRow> BankTransfers,
     IReadOnlyList<BankTransferRow> Cash, IReadOnlyList<string> Issues, decimal TotalBank, decimal TotalCash);
@@ -259,4 +301,100 @@ public sealed record PayrollCheckCount(string Check, string Severity, int Employ
 /// <summary>A payroll run's checks before submit: every failure, a count per check, and how many employees are flagged at all.</summary>
 public sealed record PayrollChecksDto(Guid RunId, DateOnly PeriodStart, DateOnly PeriodEnd, int SlipsChecked, decimal MinimumNetSharePercent,
     IReadOnlyList<PayrollCheckCount> Counts, IReadOnlyList<PayrollCheckRow> Rows, int Errors, int Warnings, int FlaggedEmployees);
+
+
+/// <summary>A period an employee worked, from the shop floor (job-card time logs), with the operation and the units completed in it (for piece work).</summary>
+public sealed record ShopFloorTime(Guid EmployeeId, DateTimeOffset From, DateTimeOffset To, string Source, string? Operation = null, decimal CompletedQty = 0m);
+
+/// <summary>
+/// The time employees logged on the shop floor between two moments, for overtime. Provided by Manufacturing (job-card time logs that name an employee);
+/// without it, overtime is entered by hand.
+/// </summary>
+public interface IShopFloorTimeLookup
+{
+    Task<IReadOnlyList<ShopFloorTime>> TimeAsync(Guid companyId, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken);
+}
+
+/// <summary>Extra hours one employee worked on one day by the punches: <paramref name="Kind"/> is Day, Night, RestDay or Holiday (Art. 68).</summary>
+public sealed record AttendanceExtraHours(Guid EmployeeId, DateOnly Date, string Kind, decimal Hours);
+
+/// <summary>
+/// The extra hours HR reads from the time clock between two dates (inclusive), for overtime. Provided by HR (its attendance days); without it, overtime comes
+/// from the shop floor or is entered by hand.
+/// </summary>
+public interface IAttendanceExtraHoursLookup
+{
+    Task<IReadOnlyList<AttendanceExtraHours>> ExtraHoursAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
+}
+
+/// <param name="Kind">Day (× 1.5), Night (× 1.75), RestDay (× 2) or Holiday (× 2.5).</param>
+public sealed record OvertimeLineDto(Guid EmployeeId, string EmployeeNumber, string EmployeeName, DateOnly Date, string Kind, decimal Hours, decimal HourlyRate, decimal Multiplier,
+    decimal Amount, string? Source);
+
+/// <summary>Hours above the legal limits (Proclamation 1156/2019 Art. 67): per day, or per week from <paramref name="Date"/> (a Monday) when <paramref name="Weekly"/>.</summary>
+public sealed record OvertimeWarningDto(Guid EmployeeId, string EmployeeName, DateOnly Date, decimal Hours, bool Weekly);
+
+public sealed record OvertimeSheetDto(Guid Id, string? Number, Guid CompanyId, DateOnly PayrollDate, string Status, string? Remark, IReadOnlyList<OvertimeLineDto> Lines, decimal Total,
+    decimal TotalHours, IReadOnlyList<OvertimeWarningDto> Warnings, Guid? AdditionalSalaryId, string? AdditionalSalaryNumber);
+
+public sealed record PieceRateDto(Guid Id, Guid CompanyId, string Operation, string Uom, decimal Rate, bool IsActive);
+
+public sealed record PieceworkLineDto(Guid EmployeeId, string EmployeeNumber, string EmployeeName, DateOnly Date, string Operation, string Uom, decimal Quantity, decimal Rate,
+    decimal Amount, string? Source);
+
+public sealed record PieceworkSheetDto(Guid Id, string? Number, Guid CompanyId, DateOnly PayrollDate, string Status, string? Remark, IReadOnlyList<PieceworkLineDto> Lines,
+    decimal Total, Guid? AdditionalSalaryId, string? AdditionalSalaryNumber);
+
+/// <summary>Units completed on job cards with no piece rate for their operation (so not suggested).</summary>
+public sealed record UnratedOperationDto(string Operation, decimal Quantity);
+
+/// <summary>Piece work from job cards: the lines to start a sheet from, the operations without a rate, and units already on another sheet (left out).</summary>
+public sealed record PieceworkSuggestionDto(IReadOnlyList<PieceworkLineDto> Lines, IReadOnlyList<UnratedOperationDto> Unrated, int AlreadyPaid);
+
+/// <summary>
+/// Another module asks Payroll to deduct an amount from an employee's salary in monthly instalments (an HR advance not accounted for). Payroll records
+/// it as a submitted employee loan; its instalments credit Employee Advances (1400), where the amount was debited when it was given.
+/// </summary>
+public sealed record SalaryDeductionRequested(Guid SourceId, string SourceNumber, Guid CompanyId, Guid EmployeeId, decimal Amount, decimal Instalment,
+    DateOnly StartMonth, string Component, string? Remark, DateTimeOffset OccurredAt);
+
+/// <summary>An amount for an employee's final salary slip: severance, unused leave paid out.</summary>
+public sealed record FinalPayItem(string Component, string Abbreviation, decimal Amount, bool IsTaxable);
+
+/// <summary>
+/// Another module (HR, completing a separation) asks Payroll to pay amounts with the employee's salary of the month containing <paramref name="PayrollDate"/>.
+/// Payroll records each as a submitted additional salary (an earning), so the slip takes it into income tax as its component says.
+/// </summary>
+public sealed record FinalPayRequested(Guid SourceId, string SourceNumber, Guid CompanyId, Guid EmployeeId, DateOnly PayrollDate, IReadOnlyList<FinalPayItem> Items,
+    DateTimeOffset OccurredAt);
+
+/// <summary>
+/// An amount another module pays with an employee's salary (HR: a per diem or expense claim paid with salary): Payroll adds it as a submitted additional
+/// salary for the payroll month containing <paramref name="PayrollDate"/>, under <paramref name="Component"/>.
+/// </summary>
+public sealed record SalaryEarningRequested(Guid SourceId, string SourceNumber, Guid CompanyId, Guid EmployeeId, DateOnly PayrollDate, string Component,
+    string Abbreviation, decimal Amount, bool IsTaxable, string? Remark, DateTimeOffset OccurredAt);
+
+/// <summary>A grade of the salary scale as other modules see it: its steps' monthly salaries, step 1 first.</summary>
+public sealed record PayGradeInfo(Guid Id, string Code, string Name, int Rank, IReadOnlyList<decimal> Steps);
+
+/// <summary>An employee's pay on a date: the base, and the grade and step when it comes from the salary scale.</summary>
+public sealed record PayPlacementInfo(Guid EmployeeId, decimal Base, Guid? GradeId, string? GradeCode, int? Step);
+
+/// <summary>The salary scale and employees' pay, for HR's promotions (provided by Payroll; without Payroll there is no scale).</summary>
+public interface IPayScale
+{
+    Task<IReadOnlyList<PayGradeInfo>> GradesAsync(Guid companyId, CancellationToken cancellationToken);
+    Task<PayPlacementInfo?> PlacementAsync(Guid employeeId, DateOnly date, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// HR approved a promotion: from <paramref name="EffectiveDate"/> the employee is on <paramref name="GradeId"/>, at <paramref name="Step"/> or, when none is
+/// given, the lowest step paying at least what they earn now, so a promotion never lowers pay. Payroll records it as a new salary assignment.
+/// </summary>
+public sealed record PromotionApproved(Guid SourceId, string SourceNumber, Guid CompanyId, Guid EmployeeId, Guid GradeId, int? Step, DateOnly EffectiveDate,
+    DateTimeOffset OccurredAt);
+
+/// <summary>HR moved an employee to another department whose salary costs go to <paramref name="CostCenterId"/>; Payroll updates the payroll profile.</summary>
+public sealed record EmployeeCostCenterChanged(Guid SourceId, string SourceNumber, Guid CompanyId, Guid EmployeeId, Guid CostCenterId, DateTimeOffset OccurredAt);
 

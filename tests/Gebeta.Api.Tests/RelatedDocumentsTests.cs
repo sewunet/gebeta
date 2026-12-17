@@ -42,7 +42,7 @@ public class RelatedDocumentsTests(GebetaApiFactory factory)
 
         var bill = (await (await admin.PostAsJsonAsync(U("/api/accounting/invoices"), new
         {
-            kind = "Purchase", companyId = id, partyId = supplier.Id, postingDate = "2026-11-14", orderReference = order.Number,
+            kind = "Purchase", companyId = id, partyId = supplier.Id, postingDate = "2026-11-14", orderReference = order.Number, supplierInvoiceNumber = "INV-5521",
             lines = new[] { new { itemId = cement.Id, description = "Cement", quantity = 10, rate = 500, accountCode = "2150", isService = false } },
         }, Ct)).Content.ReadFromJsonAsync<InvoiceDto>(Ct))!;
         (await admin.PostAsync(U($"/api/accounting/invoices/{bill.Id}/submit"), null, Ct)).EnsureSuccessStatusCode();

@@ -16,7 +16,23 @@ public interface IOrderFulfilment
     Task<IReadOnlyDictionary<string, IReadOnlyList<OrderedItemQty>>> BilledAsync(Guid companyId, IReadOnlyCollection<string> orders, CancellationToken cancellationToken);
 }
 
-public sealed record SalesOrderLineInput(Guid ItemId, decimal Qty, decimal Rate, Guid? WarehouseId);
+/// <summary>What the customer pays for a net amount: VAT added at the company's rate (see <see cref="ISalesVatRate"/>).</summary>
+public interface IOrderVat
+{
+    Task<decimal> VatPercentAsync(Guid companyId, CancellationToken cancellationToken);
+}
+
+public static class OrderVat
+{
+    /// <summary>The net amount with VAT at <paramref name="vatPercent"/>, to the santim.</summary>
+    public static decimal Gross(decimal net, decimal vatPercent) => Rounding.ToCurrency(net * (1m + vatPercent / 100m));
+}
+
+/// <summary>Whether a sales order fits the customer's credit limit, with VAT added as the customer will pay it.</summary>
+public sealed record SalesOrderCreditQuery(Guid CompanyId, Guid CustomerId, decimal NetAmount) : IQuery<CreditCheck>;
+
+/// <param name="Rate">The rate before discount (the list price); the customer pays it less <paramref name="DiscountPercent"/>.</param>
+public sealed record SalesOrderLineInput(Guid ItemId, decimal Qty, decimal Rate, Guid? WarehouseId, decimal? DiscountPercent = null);
 
 public sealed record CreateSalesOrderCommand(Guid CompanyId, Guid CustomerId, DateOnly OrderDate, DateOnly? DeliveryDate, IReadOnlyList<SalesOrderLineInput> Lines, string? Remark)
     : ICommand<SalesOrderDto>;
@@ -40,15 +56,19 @@ public sealed class SalesOrderHandler(
     IItemDirectory items,
     IPartyDirectory parties,
     IOrderFulfilment fulfilment,
+    ICustomerCredit credit,
+    IOrderVat vat,
     ICompanyAccess access,
     ICurrentUser currentUser,
     ISellingNumbers numbers,
     ISellingUnitOfWork unitOfWork,
-    TimeProvider clock)
+    TimeProvider clock,
+    SalesReservations reservations)
     : ICommandHandler<CreateSalesOrderCommand, SalesOrderDto>,
       ICommandHandler<SalesOrderActionCommand, SalesOrderDto>,
       IQueryHandler<GetSalesOrderQuery, SalesOrderDto>,
-      IQueryHandler<ListSalesOrdersQuery, IReadOnlyList<SalesOrderDto>>
+      IQueryHandler<ListSalesOrdersQuery, IReadOnlyList<SalesOrderDto>>,
+      IQueryHandler<SalesOrderCreditQuery, CreditCheck>
 {
     public const string DefaultPattern = "SO-.FY.-.#####";
 
@@ -75,7 +95,9 @@ public sealed class SalesOrderHandler(
                 return Error.Validation("Every line needs an active item of this company.");
             }
 
-            lines.Add(new SalesOrderLine(item.Id, item.Code, item.Name, item.Uom, l.Qty, l.Rate, l.WarehouseId));
+            var discount = l.DiscountPercent ?? 0m;
+            var net = Math.Round(l.Rate * (1m - discount / 100m), 4, MidpointRounding.AwayFromZero);
+            lines.Add(new SalesOrderLine(item.Id, item.Code, item.Name, item.Uom, l.Qty, net, l.WarehouseId, l.Rate, discount));
         }
 
         SalesOrder order;
@@ -111,7 +133,22 @@ public sealed class SalesOrderHandler(
         {
             switch (command.Action)
             {
-                case SalesOrderAction.Submit: order.Submit(); break;
+                case SalesOrderAction.Submit:
+                    if (order.DocStatus == DocStatus.Draft
+                        && await credit.EnsureWithinLimitAsync(order.CompanyId, order.CustomerId,
+                            OrderVat.Gross(order.NetTotal, await vat.VatPercentAsync(order.CompanyId, cancellationToken).ConfigureAwait(false)), null, cancellationToken)
+                            .ConfigureAwait(false) is { IsFailure: true } over)
+                    {
+                        return over.Error!;
+                    }
+
+                    if (order.DocStatus == DocStatus.Draft && await reservations.RefusalAsync(order, cancellationToken).ConfigureAwait(false) is { } shortage)
+                    {
+                        return Error.Validation(shortage);
+                    }
+
+                    order.Submit();
+                    break;
                 case SalesOrderAction.Close: order.Close(); break;
                 case SalesOrderAction.Reopen: order.Reopen(); break;
                 default:
@@ -156,6 +193,19 @@ public sealed class SalesOrderHandler(
         return Result.Success<IReadOnlyList<SalesOrderDto>>(await ToDtosAsync(list, cancellationToken).ConfigureAwait(false));
     }
 
+    public async Task<Result<CreditCheck>> Handle(SalesOrderCreditQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (!await access.CanAccessAsync(query.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Company", query.CompanyId);
+        }
+
+        var gross = OrderVat.Gross(Math.Max(0m, query.NetAmount), await vat.VatPercentAsync(query.CompanyId, cancellationToken).ConfigureAwait(false));
+        var check = await credit.CheckAsync(query.CompanyId, query.CustomerId, gross, null, cancellationToken).ConfigureAwait(false);
+        return check is null ? Error.NotFound("Customer", query.CustomerId) : check;
+    }
+
     private async Task<SalesOrder?> AccessibleAsync(Guid id, CancellationToken cancellationToken)
     {
         var order = await orders.GetAsync(id, cancellationToken).ConfigureAwait(false);
@@ -189,7 +239,7 @@ public sealed class SalesOrderHandler(
             var b = Sum(o.Name is null ? null : billed.GetValueOrDefault(o.Name));
             return new SalesOrderDto(o.Id, o.Name, o.CompanyId, o.CustomerId, o.CustomerName, o.PostingDate, o.DeliveryDate, o.DocStatus.ToString(), o.StateFor(r, b).ToString(),
                 o.Lines.Select(l => new SalesOrderLineDto(l.ItemId, l.ItemCode, l.ItemName, l.Uom, l.Qty, l.Rate, l.Amount, l.WarehouseId,
-                    r.GetValueOrDefault(l.ItemId), b.GetValueOrDefault(l.ItemId))).ToList(),
+                    r.GetValueOrDefault(l.ItemId), b.GetValueOrDefault(l.ItemId), l.ListRate == 0m ? l.Rate : l.ListRate, l.DiscountPercent)).ToList(),
                 o.NetTotal, o.PercentOf(r), o.PercentOf(b), o.Remark);
         }).ToList();
     }

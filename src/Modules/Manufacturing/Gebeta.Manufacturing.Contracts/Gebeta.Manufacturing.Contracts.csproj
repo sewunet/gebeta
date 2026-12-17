@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Gebeta.Manufacturing.Contracts</RootNamespace>
+    <Description>Manufacturing's public contract: DTOs, permission names and the capabilities it needs (item valuation from Stock). No dependencies.</Description>
+  </PropertyGroup>
+</Project>

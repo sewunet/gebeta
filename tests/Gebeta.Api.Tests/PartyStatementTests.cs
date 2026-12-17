@@ -73,11 +73,11 @@ public class PartyStatementTests(GebetaApiFactory factory)
         using var admin = factory.ClientFor(GebetaApiFactory.AdminUser);
         var company = await admin.NewCompanyAsync("Supplier Statement PLC", Ct);
         var other = await admin.NewCompanyAsync("Other Statement PLC", Ct);
-        var supplier = (await (await admin.PostAsJsonAsync(U("/api/core/parties"), new { companyId = company.Id, name = "Merkato Services", type = "Supplier" }, Ct))
+        var supplier = (await (await admin.PostAsJsonAsync(U("/api/core/parties"), new { companyId = company.Id, name = "Merkato Services", type = "Supplier", tin = TestData.Tin() }, Ct))
             .Content.ReadFromJsonAsync<PartyDto>(Ct))!;
         var draft = (await (await admin.PostAsJsonAsync(U("/api/accounting/invoices"), new
         {
-            kind = "Purchase", companyId = company.Id, partyId = supplier.Id, postingDate = "2026-11-10",
+            kind = "Purchase", companyId = company.Id, partyId = supplier.Id, postingDate = "2026-11-10", supplierInvoiceNumber = "SUP-101",
             lines = new object[] { new { description = "Cleaning", quantity = 1, rate = 5_000, accountCode = "6900", isService = true } },
         }, Ct)).Content.ReadFromJsonAsync<InvoiceDto>(Ct))!;
         (await admin.PostAsync(U($"/api/accounting/invoices/{draft.Id}/submit"), null, Ct)).EnsureSuccessStatusCode();

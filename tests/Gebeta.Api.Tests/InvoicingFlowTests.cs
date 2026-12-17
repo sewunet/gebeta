@@ -101,7 +101,7 @@ public class InvoicingFlowTests(GebetaApiFactory factory)
 
         var purchase = await (await admin.PostAsJsonAsync(U("/api/accounting/invoices"), new
         {
-            kind = "Purchase", companyId = company.Id, partyId = supplier!.Id, postingDate = "2026-11-21",
+            kind = "Purchase", companyId = company.Id, partyId = supplier!.Id, postingDate = "2026-11-21", supplierInvoiceNumber = "MS-0012",
             lines = new object[] { new { description = "Shelving", quantity = 1, rate = 8_000, accountCode = "1500", isService = false } },
         }, Ct)).Content.ReadFromJsonAsync<InvoiceDto>(Ct);
         Assert.Equal(0m, purchase!.VatAmount);         // supplier not VAT-registered

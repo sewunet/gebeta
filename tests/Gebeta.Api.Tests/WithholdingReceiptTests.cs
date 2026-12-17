@@ -46,9 +46,9 @@ public class WithholdingReceiptTests(GebetaApiFactory factory)
         Assert.Equal("0800000062", receipt.SupplierTin);
         Assert.Equal("PP-0042", receipt.SupplierInvoiceNumber);
         Assert.Equal("Goods and services", receipt.SupplyType);
-        Assert.Equal(5_000m, receipt.TaxableAmount); // the paper (ETB 8,000) is under the goods threshold
+        Assert.Equal(13_000m, receipt.TaxableAmount); // the whole invoice: a service line means the services threshold, on the total
         Assert.Equal(3m, receipt.RatePercent);
-        Assert.Equal(150m, receipt.Withheld);
+        Assert.Equal(390m, receipt.Withheld);
 
         var sale = await (await admin.PostAsJsonAsync(U("/api/accounting/invoices"), new
         {
@@ -62,8 +62,8 @@ public class WithholdingReceiptTests(GebetaApiFactory factory)
         Assert.Equal("text/csv", wht.Content.Headers.ContentType!.MediaType);
         var whtLines = (await wht.Content.ReadAsStringAsync(Ct)).TrimStart('\uFEFF').Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries);
         Assert.StartsWith("Receipt No,Date,Supplier Name,Supplier TIN", whtLines[0], StringComparison.Ordinal);
-        Assert.Equal("WHT-2019-00001,2026-11-21,\"Piassa Printing, \"\"PP\"\"\",0800000062,PINV-2019-00001,Goods and services,5000.00,3.00,150.00", whtLines[1]);
-        Assert.Equal("Total,,,,,,5000.00,,150.00", whtLines[2]);
+        Assert.Equal("WHT-2019-00001,2026-11-21,\"Piassa Printing, \"\"PP\"\"\",0800000062,PINV-2019-00001,Goods and services,13000.00,3.00,390.00", whtLines[1]);
+        Assert.Equal("Total,,,,,,13000.00,,390.00", whtLines[2]);
 
         var vat = await (await admin.GetAsync(U($"/api/accounting/reports/vat?companyId={id}&from=2026-11-01&to=2026-11-30&format=csv"), Ct)).Content.ReadAsStringAsync(Ct);
         Assert.Contains("Output (sales),SINV-2019-00001,2026-11-22,Kazanchis Hotel,,2000.00,300.00", vat, StringComparison.Ordinal);

@@ -11,5 +11,9 @@
     <ProjectReference Include="..\..\Payroll\Gebeta.Payroll.Contracts\Gebeta.Payroll.Contracts.csproj" />
     <ProjectReference Include="..\..\Cash\Gebeta.Cash.Contracts\Gebeta.Cash.Contracts.csproj" />
     <ProjectReference Include="..\..\Stock\Gebeta.Stock.Contracts\Gebeta.Stock.Contracts.csproj" />
+    <ProjectReference Include="..\..\Manufacturing\Gebeta.Manufacturing.Contracts\Gebeta.Manufacturing.Contracts.csproj" />
+    <ProjectReference Include="..\..\Assets\Gebeta.Assets.Contracts\Gebeta.Assets.Contracts.csproj" />
+    <ProjectReference Include="..\..\Hr\Gebeta.Hr.Contracts\Gebeta.Hr.Contracts.csproj" />
+    <ProjectReference Include="..\..\Buying\Gebeta.Buying.Contracts\Gebeta.Buying.Contracts.csproj" />
   </ItemGroup>
 </Project>

@@ -251,6 +251,10 @@ namespace Gebeta.Core.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("fiscal_year_type");
 
+                    b.Property<bool>("IsImporter")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_importer");
+
                     b.Property<string>("LegalForm")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -289,6 +293,12 @@ namespace Gebeta.Core.Infrastructure.Persistence.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)")
                         .HasColumnName("trade_license_number");
+
+                    b.Property<string>("TurnoverTax")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("turnover_tax");
 
                     b.Property<string>("VatRegistrationNumber")
                         .HasMaxLength(30)
@@ -627,6 +637,11 @@ namespace Gebeta.Core.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(140)")
                         .HasColumnName("created_by");
 
+                    b.Property<decimal?>("CreditLimit")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("credit_limit");
+
                     b.Property<DateTimeOffset?>("ModifiedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("modified_at");
@@ -652,6 +667,12 @@ namespace Gebeta.Core.Infrastructure.Persistence.Migrations
                         .HasColumnType("character(10)")
                         .HasColumnName("tin")
                         .IsFixedLength();
+
+                    b.Property<string>("TransactionType")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("transaction_type");
 
                     b.Property<string>("Type")
                         .IsRequired()

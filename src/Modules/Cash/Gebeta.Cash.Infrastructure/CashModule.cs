@@ -42,6 +42,7 @@ public sealed class CashModule : IErpModule
 
         services.AddScoped<CashHandler>();
         services.AddScoped<ICommandHandler<UpdateCashSettingsCommand, CashSettingsDto>>(sp => sp.GetRequiredService<CashHandler>());
+        services.AddScoped<IQueryHandler<GetCashSettingsQuery, CashSettingsDto>>(sp => sp.GetRequiredService<CashHandler>());
         services.AddScoped<ICommandHandler<CreateCashierCommand, CashierDto>>(sp => sp.GetRequiredService<CashHandler>());
         services.AddScoped<IQueryHandler<ListCashiersQuery, IReadOnlyList<CashierDto>>>(sp => sp.GetRequiredService<CashHandler>());
         services.AddScoped<IQueryHandler<CashierLedgerQuery, IReadOnlyList<CashLedgerEntryDto>>>(sp => sp.GetRequiredService<CashHandler>());

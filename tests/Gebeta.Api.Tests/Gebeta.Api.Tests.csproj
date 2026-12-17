@@ -13,5 +13,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Tools\Gebeta.Migration\Gebeta.Migration.csproj" />
+    <ProjectReference Include="..\..\src\Tools\Gebeta.Demo\Gebeta.Demo.csproj" />
   </ItemGroup>
 </Project>

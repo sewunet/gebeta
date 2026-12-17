@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { post } from "../../lib/api";
 import { formData } from "../../lib/hooks";
-import { can, type PartyDto } from "../../lib/types";
+import { can, TRANSACTION_TYPES, type PartyDto } from "../../lib/types";
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus } from "../../ui/fiori";
 import { useParties } from "../../lib/queries";
 
@@ -24,7 +24,8 @@ export function Parties() {
     mutationFn: (body: Record<string, string>) =>
       post<PartyDto>("/api/core/parties", {
         companyId: company!.id, name: body.name, type: body.type,
-        tin: body.tin || null, vatRegistrationNumber: body.vatRegistrationNumber || null, phone: body.phone || null,
+        tin: body.tin || null, vatRegistrationNumber: body.vatRegistrationNumber || null, phone: body.phone || null, transactionType: body.transactionType || null,
+        creditLimit: body.creditLimit ? Number(body.creditLimit) : null,
       }),
     onSuccess: (p) => { setCreating(false); setNotice(t("inv.partySaved", { name: p.name })); void queryClient.invalidateQueries({ queryKey: ["parties"] }); },
   });
@@ -84,7 +85,16 @@ export function Parties() {
           </label>
           <label>{t("fields.tin")}<input name="tin" inputMode="numeric" pattern="\d{10}" title={t("inv.tinHint")} /></label>
           <label>{t("inv.vatNumber")}<input name="vatRegistrationNumber" /></label>
+          <label>{t("party.transactionType")}
+            <select name="transactionType" defaultValue="">
+              <option value="">{t("party.transactionTypeAuto")}</option>
+              {TRANSACTION_TYPES.map((k) => <option key={k} value={k}>{t(`party.tt.${k}`)}</option>)}
+            </select>
+          </label>
           <label>{t("inv.phone")}<input name="phone" type="tel" /></label>
+          {can(me, "core.parties.credit-control") && (
+            <label>{t("credit.limit")}<input name="creditLimit" type="number" min="0" step="0.01" placeholder={t("credit.noLimit")} /></label>
+          )}
           {create.isError && <MessageStrip tone="negative">{create.error.message}</MessageStrip>}
         </form>
       </Dialog>

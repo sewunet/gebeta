@@ -49,8 +49,12 @@ public static class CoreEndpoints
                 (await h.Handle(new GetPartyQuery(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("GetParty").RequirePermission(CorePermissions.PartiesRead);
         parties.MapPut("/{id:guid}", async (Guid id, PartyBody b, ICommandHandler<UpdatePartyCommand, PartyDto> h, CancellationToken ct) =>
-                (await h.Handle(new UpdatePartyCommand(id, b.Name, b.Type, b.Tin, b.VatRegistrationNumber, b.Phone), ct).ConfigureAwait(false)).ToHttp())
+                (await h.Handle(new UpdatePartyCommand(id, b.Name, b.Type, b.Tin, b.VatRegistrationNumber, b.Phone, b.CreditLimit, b.TransactionType), ct).ConfigureAwait(false)).ToHttp())
             .WithName("UpdateParty").RequirePermission(CorePermissions.PartiesManage);
+        parties.MapGet("/{id:guid}/credit", async (Guid id, Guid companyId, decimal? amount, string? againstOrder, IQueryHandler<GetCustomerCreditQuery, CreditCheck> h,
+                CancellationToken ct) =>
+                (await h.Handle(new GetCustomerCreditQuery(id, companyId, amount ?? 0m, againstOrder), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("GetCustomerCredit").RequirePermission(CorePermissions.PartiesRead);
     }
 
     private static void MapItems(IEndpointRouteBuilder endpoints)
@@ -302,7 +306,7 @@ public static class CoreEndpoints
             .RequirePermission(CorePermissions.CompaniesCreate);
 
         companies.MapPut("/{id:guid}", async (Guid id, CompanyBody b, ICommandHandler<UpdateCompanyCommand, CompanyDto> handler, CancellationToken ct) =>
-                (await handler.Handle(new UpdateCompanyCommand(id, b.Name, b.VatRegistrationNumber, b.TradeLicenseNumber), ct).ConfigureAwait(false)).ToHttp())
+                (await handler.Handle(new UpdateCompanyCommand(id, b.Name, b.VatRegistrationNumber, b.TradeLicenseNumber, b.TurnoverTax, b.IsImporter), ct).ConfigureAwait(false)).ToHttp())
             .WithName("UpdateCompany")
             .RequirePermission(CorePermissions.CompaniesManage);
     }
@@ -310,6 +314,10 @@ public static class CoreEndpoints
     private static void MapUsersAndRoles(IEndpointRouteBuilder endpoints)
     {
         var users = endpoints.MapGroup("/api/core/users").WithTags("Core: Users");
+        users.MapGet("/limits", async (IQueryHandler<UserLimitsQuery, IReadOnlyList<UserLimitDto>> handler, CancellationToken ct) =>
+                (await handler.Handle(new UserLimitsQuery(), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UserLimits")
+            .RequirePermission(CorePermissions.UsersRead);
 
         users.MapGet("/", async (IQueryHandler<ListUsersQuery, IReadOnlyList<UserDto>> handler, CancellationToken ct) =>
                 (await handler.Handle(new ListUsersQuery(), ct).ConfigureAwait(false)).ToHttp())
@@ -389,7 +397,8 @@ public sealed record SetNamingSeriesBody(string DocumentType, string Pattern);
 
 public sealed record ModuleDto(string Id, string Name, string Version, IReadOnlyList<string> Enhances);
 
-public sealed record PartyBody(string Name, Gebeta.Core.Domain.Parties.PartyType Type, string? Tin, string? VatRegistrationNumber, string? Phone);
+public sealed record PartyBody(string Name, Gebeta.Core.Domain.Parties.PartyType Type, string? Tin, string? VatRegistrationNumber, string? Phone, decimal? CreditLimit = null,
+    Gebeta.Core.Domain.Parties.TransactionType? TransactionType = null);
 
 public sealed record EmployeeBody(string FirstName, string FatherName, string? GrandfatherName, Gebeta.Core.Domain.Employees.Gender Gender, DateOnly DateOfJoining, string? Tin);
 
@@ -397,7 +406,8 @@ public sealed record AlertRuleBody(string? Name, int? Threshold, IReadOnlyList<s
 
 public sealed record LeavingBody(DateOnly? DateOfLeaving);
 
-public sealed record CompanyBody(string Name, string? VatRegistrationNumber, string? TradeLicenseNumber);
+public sealed record CompanyBody(string Name, string? VatRegistrationNumber, string? TradeLicenseNumber, Gebeta.Core.Domain.Companies.TurnoverTaxMode? TurnoverTax = null,
+    bool? IsImporter = null);
 
 public sealed record ItemBody(string Name, string Uom, string? Group, bool IsStockItem, bool IsActive = true);
 

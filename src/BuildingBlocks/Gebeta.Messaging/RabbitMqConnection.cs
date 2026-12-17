@@ -9,7 +9,7 @@ public sealed class RabbitMqOptions
 {
     public const string Section = "RabbitMq";
 
-    /// <summary>When false, events stay in the outboxes and nothing is sent or received (used by some tests).</summary>
+    /// <summary>Kept for existing configurations: <c>RabbitMq:Enabled=false</c> switches messaging off like <c>Messaging:Enabled=false</c>.</summary>
     public bool Enabled { get; set; } = true;
 
     public string Host { get; set; } = "localhost";
@@ -20,14 +20,13 @@ public sealed class RabbitMqOptions
     public string Exchange { get; set; } = "gebeta.events";
     public string DeadLetterExchange { get; set; } = "gebeta.dlx";
     public ushort PrefetchCount { get; set; } = 10;
-
-    /// <summary>Attempts per message before it goes to the module's dead-letter queue.</summary>
-    public int MaxAttempts { get; set; } = 3;
 }
 
 /// <summary>One shared connection per process; channels are created per use.</summary>
-public sealed class RabbitMqConnection(IOptions<RabbitMqOptions> options) : IAsyncDisposable
+public sealed class RabbitMqConnection(IOptions<RabbitMqOptions> options, IEnumerable<EventSubscription> subscriptions) : IAsyncDisposable
 {
+    private readonly List<EventSubscription> _subscriptions = subscriptions.ToList();
+
     private readonly SemaphoreSlim _lock = new(1, 1);
     private IConnection? _connection;
     private bool _topologyDeclared;
@@ -71,7 +70,11 @@ public sealed class RabbitMqConnection(IOptions<RabbitMqOptions> options) : IAsy
         }
     }
 
-    /// <summary>Declares the events exchange (topic) and the dead-letter exchange (direct).</summary>
+    /// <summary>
+    /// Declares the events exchange (topic), the dead-letter exchange (direct), and every installed module's queue with its bindings. The outbox
+    /// dispatchers call this before they publish: on a new broker (a new installation, or a new virtual host) an event published before its
+    /// consumer's queue exists is unroutable and RabbitMQ drops it, so the queues must exist first, whichever background service starts first.
+    /// </summary>
     public async Task EnsureTopologyAsync(IChannel channel, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(channel);
@@ -82,7 +85,34 @@ public sealed class RabbitMqConnection(IOptions<RabbitMqOptions> options) : IAsy
 
         await channel.ExchangeDeclareAsync(Options.Exchange, ExchangeType.Topic, durable: true, autoDelete: false, cancellationToken: cancellationToken).ConfigureAwait(false);
         await channel.ExchangeDeclareAsync(Options.DeadLetterExchange, ExchangeType.Direct, durable: true, autoDelete: false, cancellationToken: cancellationToken).ConfigureAwait(false);
+        foreach (var module in _subscriptions.GroupBy(s => s.ModuleId))
+        {
+            await DeclareModuleQueueAsync(channel, module.Key, module.Select(s => s.RoutingKey), cancellationToken).ConfigureAwait(false);
+        }
+
         _topologyDeclared = true;
+    }
+
+    /// <summary>A module's quorum queue (<c>gebeta.&lt;module&gt;</c>) bound to the events it subscribes to, and its dead-letter queue.</summary>
+    internal async Task DeclareModuleQueueAsync(IChannel channel, string moduleId, IEnumerable<string> routingKeys, CancellationToken cancellationToken)
+    {
+        var quorum = new Dictionary<string, object?> { ["x-queue-type"] = "quorum" };
+        var deadLetterQueue = EventConsumerService.DeadLetterQueueFor(moduleId);
+        await channel.QueueDeclareAsync(deadLetterQueue, durable: true, exclusive: false, autoDelete: false, arguments: quorum, cancellationToken: cancellationToken).ConfigureAwait(false);
+        await channel.QueueBindAsync(deadLetterQueue, Options.DeadLetterExchange, moduleId, cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        var queue = EventConsumerService.QueueFor(moduleId);
+        var arguments = new Dictionary<string, object?>
+        {
+            ["x-queue-type"] = "quorum",
+            ["x-dead-letter-exchange"] = Options.DeadLetterExchange,
+            ["x-dead-letter-routing-key"] = moduleId,
+        };
+        await channel.QueueDeclareAsync(queue, durable: true, exclusive: false, autoDelete: false, arguments: arguments, cancellationToken: cancellationToken).ConfigureAwait(false);
+        foreach (var routingKey in routingKeys.Distinct(StringComparer.Ordinal))
+        {
+            await channel.QueueBindAsync(queue, Options.Exchange, routingKey, cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
     }
 
     public async ValueTask DisposeAsync()
@@ -96,11 +126,62 @@ public sealed class RabbitMqConnection(IOptions<RabbitMqOptions> options) : IAsy
     }
 }
 
-internal sealed class RabbitMqHealthCheck(RabbitMqConnection connection) : IHealthCheck
+/// <summary>Publishes one module's outbox on its own channel, with publisher confirms, to the topic exchange by routing key.</summary>
+internal sealed class RabbitMqPublisher(string moduleId, RabbitMqConnection connection) : IEventPublisher
+{
+    private IChannel? _channel;
+
+    public async Task PublishAsync(Gebeta.Persistence.OutboxMessage message, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        var channel = await GetChannelAsync(cancellationToken).ConfigureAwait(false);
+        var properties = new BasicProperties
+        {
+            MessageId = message.Id.ToString(),
+            Type = message.RoutingKey,
+            ContentType = "application/json",
+            DeliveryMode = DeliveryModes.Persistent,
+            Timestamp = new AmqpTimestamp(message.OccurredAt.ToUnixTimeSeconds()),
+            AppId = moduleId,
+        };
+        await channel.BasicPublishAsync(connection.Options.Exchange, message.RoutingKey, mandatory: false, properties,
+            System.Text.Encoding.UTF8.GetBytes(message.Payload), cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<IChannel> GetChannelAsync(CancellationToken cancellationToken)
+    {
+        if (_channel is { IsOpen: true })
+        {
+            return _channel;
+        }
+
+        var conn = await connection.GetAsync(cancellationToken).ConfigureAwait(false);
+        _channel = await conn.CreateChannelAsync(
+            new CreateChannelOptions(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true),
+            cancellationToken).ConfigureAwait(false);
+        await connection.EnsureTopologyAsync(_channel, cancellationToken).ConfigureAwait(false);
+        return _channel;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_channel is not null)
+        {
+            await _channel.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+}
+
+internal sealed class RabbitMqPublisherFactory(RabbitMqConnection connection) : IEventPublisherFactory
+{
+    public IEventPublisher Create(string moduleId) => new RabbitMqPublisher(moduleId, connection);
+}
+
+internal sealed class RabbitMqHealthCheck(RabbitMqConnection connection, IOptions<MessagingOptions> messaging) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
-        if (!connection.Options.Enabled)
+        if (!messaging.Value.Enabled)
         {
             return HealthCheckResult.Healthy("Messaging is disabled.");
         }

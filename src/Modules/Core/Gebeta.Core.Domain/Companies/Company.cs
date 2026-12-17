@@ -45,8 +45,14 @@ public sealed class Company : Entity, IAudited
 
     public bool IsVatRegistered => VatRegistrationNumber is not null;
 
+    /// <summary>Whether a company not registered for VAT charges turnover tax on its sales, and at which services rate. Ignored once VAT-registered.</summary>
+    public TurnoverTaxMode TurnoverTax { get; private set; }
+
+    /// <summary>The company imports goods itself (import letters of credit, customs costs); off for companies that only buy locally.</summary>
+    public bool IsImporter { get; private set; }
+
     public static Result<Company> Create(string name, string abbreviation, LegalForm legalForm, string tin,
-        string? vatRegistrationNumber = null, string? tradeLicenseNumber = null)
+        string? vatRegistrationNumber = null, string? tradeLicenseNumber = null, TurnoverTaxMode turnoverTax = TurnoverTaxMode.NotCharged, bool isImporter = false)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -69,6 +75,8 @@ public sealed class Company : Entity, IAudited
         {
             VatRegistrationNumber = string.IsNullOrWhiteSpace(vatRegistrationNumber) ? null : vatRegistrationNumber.Trim(),
             TradeLicenseNumber = string.IsNullOrWhiteSpace(tradeLicenseNumber) ? null : tradeLicenseNumber.Trim(),
+            TurnoverTax = turnoverTax,
+            IsImporter = isImporter,
         };
         return company;
     }
@@ -91,7 +99,7 @@ public sealed class Company : Entity, IAudited
     /// Changes the name, VAT registration and trade licence. The abbreviation (used in document and account names)
     /// and the TIN do not change; a company with a new TIN is a new company.
     /// </summary>
-    public Result Update(string name, string? vatRegistrationNumber, string? tradeLicenseNumber)
+    public Result Update(string name, string? vatRegistrationNumber, string? tradeLicenseNumber, TurnoverTaxMode? turnoverTax = null, bool? isImporter = null)
     {
         if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 140)
         {
@@ -101,6 +109,8 @@ public sealed class Company : Entity, IAudited
         Name = name.Trim();
         VatRegistrationNumber = string.IsNullOrWhiteSpace(vatRegistrationNumber) ? null : vatRegistrationNumber.Trim();
         TradeLicenseNumber = string.IsNullOrWhiteSpace(tradeLicenseNumber) ? null : tradeLicenseNumber.Trim();
+        TurnoverTax = turnoverTax ?? TurnoverTax;
+        IsImporter = isImporter ?? IsImporter;
         return Result.Success();
     }
 }
@@ -120,6 +130,19 @@ public enum LegalForm
     CivilSocietyOrganization,
     GovernmentBody,
     ForeignBranch,
+}
+
+/// <summary>Turnover tax (Proclamation 308/2002, as amended) on the sales of a company not registered for VAT.</summary>
+public enum TurnoverTaxMode
+{
+    /// <summary>Not charged (VAT-registered, exempt, or not set up yet).</summary>
+    NotCharged,
+
+    /// <summary>Goods at the goods rate (2%), services at the services rate (10%).</summary>
+    Charged,
+
+    /// <summary>The company's services are contracting, grain milling, or tractor and combine-harvester work: services at the lower rate (2%).</summary>
+    ChargedServicesAtLowerRate,
 }
 
 public enum FiscalYearType

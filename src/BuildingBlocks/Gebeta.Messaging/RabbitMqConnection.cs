@@ -9,7 +9,7 @@ public sealed class RabbitMqOptions
 {
     public const string Section = "RabbitMq";
 
-    /// <summary>When false, events stay in the outboxes and nothing is sent or received (used by some tests).</summary>
+    /// <summary>Kept for existing configurations: <c>RabbitMq:Enabled=false</c> switches messaging off like <c>Messaging:Enabled=false</c>.</summary>
     public bool Enabled { get; set; } = true;
 
     public string Host { get; set; } = "localhost";
@@ -20,9 +20,6 @@ public sealed class RabbitMqOptions
     public string Exchange { get; set; } = "gebeta.events";
     public string DeadLetterExchange { get; set; } = "gebeta.dlx";
     public ushort PrefetchCount { get; set; } = 10;
-
-    /// <summary>Attempts per message before it goes to the module's dead-letter queue.</summary>
-    public int MaxAttempts { get; set; } = 3;
 }
 
 /// <summary>One shared connection per process; channels are created per use.</summary>
@@ -129,11 +126,62 @@ public sealed class RabbitMqConnection(IOptions<RabbitMqOptions> options, IEnume
     }
 }
 
-internal sealed class RabbitMqHealthCheck(RabbitMqConnection connection) : IHealthCheck
+/// <summary>Publishes one module's outbox on its own channel, with publisher confirms, to the topic exchange by routing key.</summary>
+internal sealed class RabbitMqPublisher(string moduleId, RabbitMqConnection connection) : IEventPublisher
+{
+    private IChannel? _channel;
+
+    public async Task PublishAsync(Gebeta.Persistence.OutboxMessage message, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        var channel = await GetChannelAsync(cancellationToken).ConfigureAwait(false);
+        var properties = new BasicProperties
+        {
+            MessageId = message.Id.ToString(),
+            Type = message.RoutingKey,
+            ContentType = "application/json",
+            DeliveryMode = DeliveryModes.Persistent,
+            Timestamp = new AmqpTimestamp(message.OccurredAt.ToUnixTimeSeconds()),
+            AppId = moduleId,
+        };
+        await channel.BasicPublishAsync(connection.Options.Exchange, message.RoutingKey, mandatory: false, properties,
+            System.Text.Encoding.UTF8.GetBytes(message.Payload), cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<IChannel> GetChannelAsync(CancellationToken cancellationToken)
+    {
+        if (_channel is { IsOpen: true })
+        {
+            return _channel;
+        }
+
+        var conn = await connection.GetAsync(cancellationToken).ConfigureAwait(false);
+        _channel = await conn.CreateChannelAsync(
+            new CreateChannelOptions(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true),
+            cancellationToken).ConfigureAwait(false);
+        await connection.EnsureTopologyAsync(_channel, cancellationToken).ConfigureAwait(false);
+        return _channel;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_channel is not null)
+        {
+            await _channel.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+}
+
+internal sealed class RabbitMqPublisherFactory(RabbitMqConnection connection) : IEventPublisherFactory
+{
+    public IEventPublisher Create(string moduleId) => new RabbitMqPublisher(moduleId, connection);
+}
+
+internal sealed class RabbitMqHealthCheck(RabbitMqConnection connection, IOptions<MessagingOptions> messaging) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
-        if (!connection.Options.Enabled)
+        if (!messaging.Value.Enabled)
         {
             return HealthCheckResult.Healthy("Messaging is disabled.");
         }

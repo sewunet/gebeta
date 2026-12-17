@@ -1,23 +1,22 @@
-using System.Text;
 using Gebeta.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using RabbitMQ.Client;
 
 namespace Gebeta.Messaging;
 
 /// <summary>
-/// Sends one module's outbox to RabbitMQ: picks pending rows with <c>FOR UPDATE SKIP LOCKED</c> (so
-/// several API replicas never send the same row twice), publishes with publisher confirms, and marks
-/// them sent in the same transaction. A failed publish keeps the row for the next round.
+/// Sends one module's outbox to the configured broker (RabbitMQ or Kafka): picks pending rows with <c>FOR UPDATE SKIP LOCKED</c> (so
+/// several API replicas never send the same row twice), publishes each and waits for the broker to confirm it, and marks
+/// them sent in the same transaction. A failed publish keeps the row for the next round, and the rows after it, keeping order.
 /// </summary>
 internal sealed partial class OutboxDispatcher<TDbContext>(
     string moduleId,
     string schema,
     IServiceScopeFactory scopes,
-    RabbitMqConnection connection,
+    IEventPublisherFactory publishers,
+    bool enabled,
     TimeProvider clock,
     ILogger<OutboxDispatcher<TDbContext>> logger) : BackgroundService
     where TDbContext : DbContext
@@ -26,11 +25,11 @@ internal sealed partial class OutboxDispatcher<TDbContext>(
     private static readonly TimeSpan IdleDelay = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan ErrorDelay = TimeSpan.FromSeconds(5);
 
-    private IChannel? _channel;
+    private IEventPublisher? _publisher;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!connection.Options.Enabled)
+        if (!enabled)
         {
             return;
         }
@@ -75,23 +74,13 @@ internal sealed partial class OutboxDispatcher<TDbContext>(
             return 0;
         }
 
-        var channel = await GetChannelAsync(cancellationToken).ConfigureAwait(false);
+        _publisher ??= publishers.Create(moduleId);
         var sent = 0;
         foreach (var message in batch)
         {
             try
             {
-                var properties = new BasicProperties
-                {
-                    MessageId = message.Id.ToString(),
-                    Type = message.RoutingKey,
-                    ContentType = "application/json",
-                    DeliveryMode = DeliveryModes.Persistent,
-                    Timestamp = new AmqpTimestamp(message.OccurredAt.ToUnixTimeSeconds()),
-                    AppId = moduleId,
-                };
-                await channel.BasicPublishAsync(connection.Options.Exchange, message.RoutingKey, mandatory: false, properties,
-                    Encoding.UTF8.GetBytes(message.Payload), cancellationToken).ConfigureAwait(false);
+                await _publisher.PublishAsync(message, cancellationToken).ConfigureAwait(false);
                 message.ProcessedAt = clock.GetUtcNow();
                 sent++;
             }
@@ -111,27 +100,12 @@ internal sealed partial class OutboxDispatcher<TDbContext>(
         return sent;
     }
 
-    private async Task<IChannel> GetChannelAsync(CancellationToken cancellationToken)
-    {
-        if (_channel is { IsOpen: true })
-        {
-            return _channel;
-        }
-
-        var conn = await connection.GetAsync(cancellationToken).ConfigureAwait(false);
-        _channel = await conn.CreateChannelAsync(
-            new CreateChannelOptions(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true),
-            cancellationToken).ConfigureAwait(false);
-        await connection.EnsureTopologyAsync(_channel, cancellationToken).ConfigureAwait(false);
-        return _channel;
-    }
-
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
         await base.StopAsync(cancellationToken).ConfigureAwait(false);
-        if (_channel is not null)
+        if (_publisher is not null)
         {
-            await _channel.DisposeAsync().ConfigureAwait(false);
+            await _publisher.DisposeAsync().ConfigureAwait(false);
         }
     }
 

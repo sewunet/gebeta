@@ -1,8 +1,53 @@
-# Messaging with RabbitMQ
+# Messaging with RabbitMQ or Kafka
 
-All integration events between modules go through **RabbitMQ**, in every set-up: one container
+All integration events between modules go through a broker, in every set-up: one container
 with all modules, one module alone, or every module in its own container. Module code never
-knows which set-up it runs in ([ADR 0007](adr/0007-rabbitmq-and-docker.md)).
+knows which set-up it runs in ([ADR 0007](adr/0007-rabbitmq-and-docker.md)). The broker is
+**RabbitMQ** by default; a large customer's installation can use **Kafka** instead, by
+configuration only.
+
+## Choosing the transport
+
+`Messaging:Transport` is `RabbitMq` (default) or `Kafka`, set per installation (in Docker,
+`GEBETA_MESSAGING` in `deploy/.env`). Every company in one installation shares it. Modules,
+the outbox and the inbox are the same either way: only `Gebeta.Messaging` changes what it talks to.
+
+| Customer | Transport | Why |
+|---|---|---|
+| Small and medium: one server, one or a few sites, up to a few hundred users | **RabbitMq** | About 150 MB of memory; routing, retries and dead letters built in; easy for local IT to run |
+| Large: many sites or server replicas, high event volumes (thousands an hour and more), a data platform or reporting store that reads the events, or events kept for replay | **Kafka** | Events stay on their topics for `Kafka:RetentionDays`, so a new module or consumer can read history; scales out by partitions; usually the customer already runs a Kafka cluster |
+
+Kafka needs at least 1–2 GB of memory for one broker and, in production, a cluster of 3 with
+`Kafka:ReplicationFactor` 3. Switch an existing installation only when every outbox is empty
+(`processed_at` set on every row): the outboxes then carry on with the new broker.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Messaging:Transport` | `RabbitMq` | `RabbitMq` or `Kafka` |
+| `Messaging:Enabled` | `true` | `false` keeps events in the outboxes (tests, the migration and demo tools); `RabbitMq:Enabled=false` still works |
+| `Messaging:MaxAttempts` | 3 | Attempts before a message goes to the module's dead letters |
+| `Kafka:BootstrapServers` | `localhost:9092` | The brokers |
+| `Kafka:TopicPrefix` | `gebeta` | Starts every topic and group, so installations can share a cluster |
+| `Kafka:Partitions` | 1 | Per event topic; 1 keeps publish order, more spreads a busy topic over server replicas (order only within a partition) |
+| `Kafka:ReplicationFactor` | 1 | 3 on a production cluster |
+| `Kafka:RetentionDays` | 7 | How long events stay for replay; dead letters 30 days more |
+| `Kafka:Username`, `Kafka:Password` | none | SASL/SCRAM-SHA-512 over TLS when the cluster needs it |
+
+### Kafka topology
+
+| RabbitMQ | Kafka |
+|---|---|
+| Exchange `gebeta.events`, routing key `payroll.salary-slip-submitted.v1` | Topic `gebeta.payroll.salary-slip-submitted.v1`, one per event kind |
+| Queue `gebeta.<module>` bound to its events | Consumer group `gebeta.<module>` subscribed to its events' topics |
+| Event with no bound queue is dropped | Event stays on its topic until retention ends; a module installed later reads it from the start |
+| Dead-letter queue `gebeta.<module>.dlq` | Dead-letter topic `gebeta.<module>.dlq`, the message with `error` and `original-topic` headers |
+| Publisher confirms | `acks=all` with an idempotent producer |
+| Message properties `MessageId`, `Type`, `AppId` | Headers `message-id`, `type`, `source` |
+
+Gebeta creates its topics itself (brokers usually have automatic creation off). A Kafka consumer
+commits a message's offset only after it was handled (or dead-lettered), so a crash delivers it
+again and the inbox skips it; a message that keeps failing goes to the dead-letter topic so the
+module does not stop at it. Monitor **consumer lag** per group instead of queue depth.
 
 ## Implementation
 
@@ -16,7 +61,9 @@ Gebeta's own small messaging layer on the official **RabbitMQ.Client** (7.x), in
 | Consumer | `Gebeta.Messaging` (`AddIntegrationEventConsumer<TEvent, TConsumer, TDbContext>`) | One quorum queue per module, inbox check and consumer in one transaction, retries, then dead letter |
 
 Modules only see `IUnitOfWork.Publish` and `IIntegrationEventConsumer<T>` from `Gebeta.Application`,
-so the transport can be changed without touching modules. Wolverine was considered first and
+so the transport can be changed without touching modules. The outbox dispatcher publishes through
+`IEventPublisher` (RabbitMQ or Kafka), and both consumers hand each message to the same
+`EventHandling` (inbox, retries), so the reliability rules below hold for both. Wolverine was considered first and
 replaced; see [ADR 0007](adr/0007-rabbitmq-and-docker.md).
 
 ## Topology
@@ -69,8 +116,8 @@ Money values in the body are strings ([ADR 0003](adr/0003-exact-decimal-money.md
    change, then sent. A crash after commit never loses it; a rollback never sends it.
 2. **Inbox**: each module stores handled message ids; a repeated message is acknowledged and
    skipped. Every handler is idempotent anyway.
-3. **Retry**: up to 3 attempts with a short back-off (`RabbitMq:MaxAttempts`), then the dead-letter
-   queue. Delayed retries (10 s, 1 min, 10 min, 1 h) are planned.
+3. **Retry**: up to 3 attempts with a short back-off (`Messaging:MaxAttempts`), then the dead-letter
+   queue (or topic, with Kafka). Delayed retries (10 s, 1 min, 10 min, 1 h) are planned.
 4. **Dead letters** show on an admin page per module, with the error, and can be replayed after a
    fix.
 5. **Versioning**: adding a field keeps the version; removing or renaming one publishes a new
@@ -95,6 +142,7 @@ Each module doc lists its own events; the `*.Contracts` packages are the source 
 
 ## Monitoring
 
-- RabbitMQ management UI (port 15672) and Prometheus metrics (port 15692) → Grafana.
+- RabbitMQ management UI (port 15672) and Prometheus metrics (port 15692) → Grafana. With Kafka: the
+  health check `kafka` and consumer lag per group `gebeta.<module>` (e.g. through a Kafka exporter).
 - Alerts: queue depth growing for more than 10 minutes, any message in a dead-letter queue,
   consumer count of a module queue = 0 while the module is installed.

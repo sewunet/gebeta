@@ -34,7 +34,7 @@ public static class MigrationHost
         {
             ["ConnectionStrings:Main"] = connectionString,
             ["Security:BootstrapAdmins:0"] = MigrationUser.Name,
-            ["RabbitMq:Enabled"] = "false",
+            ["Messaging:Enabled"] = "false",
         };
         var enabled = Installed(modules);
         for (var i = 0; i < enabled.Count; i++)

@@ -1,13 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Gebeta.Messaging</RootNamespace>
-    <Description>Integration events over RabbitMQ: outbox dispatcher, consumer with inbox, retries and dead letters (docs/messaging.md).</Description>
+    <Description>Integration events over RabbitMQ or Kafka (chosen by configuration): outbox dispatcher, consumer with inbox, retries and dead letters (docs/messaging.md).</Description>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="RabbitMQ.Client" />
+    <PackageReference Include="Confluent.Kafka" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Gebeta.Persistence\Gebeta.Persistence.csproj" />

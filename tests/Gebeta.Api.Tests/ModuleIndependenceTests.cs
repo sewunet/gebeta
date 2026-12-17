@@ -43,7 +43,7 @@ public class ModuleIndependenceTests(GebetaApiFactory shared)
             builder.UseSetting("ConnectionStrings:Main", connectionString);
             builder.UseSetting("Database:MigrateOnStartup", "true");
             builder.UseSetting("Security:BootstrapAdmins:0", GebetaApiFactory.AdminUser);
-            builder.UseSetting("RabbitMq:Enabled", "false");
+            builder.UseSetting("Messaging:Enabled", "false");
             string[] enabled = ["core", .. modules];
             for (var i = 0; i < 20; i++)
             {

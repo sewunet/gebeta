@@ -35,11 +35,18 @@ module to its own container is only a configuration change.
 | `jobs` (planned) | `abay/gebeta-server` with `Gebeta__Role=Jobs` | Hangfire background jobs (payroll runs, reposting, revaluation) |
 | `migrate` | `abay/gebeta-server` with `--migrate` | Runs once before `server` starts |
 | `postgres` | `postgres:18` | One database, one schema per module |
-| `rabbitmq` | `rabbitmq:4-management` | Event bus, quorum queues |
+| `rabbitmq` | `rabbitmq:4-management` | Event bus, quorum queues (the default) |
+| `kafka` | `apache/kafka:4.1.0` | Event bus for large customers instead of RabbitMQ (profile `kafka`, one KRaft node) |
 | `redis` | `redis:7` | Cache and distributed locks |
 | `keycloak` | `quay.io/keycloak/keycloak:26.5` | Login (OIDC), with the Gebeta theme |
 | `seq` | `datalust/seq` | Logs (or Grafana Loki) |
 | file storage | any S3-compatible service | Attachments; local volume in development |
+
+## Choosing the event broker
+
+RabbitMQ by default. For a large customer set `GEBETA_MESSAGING=Kafka` in `deploy/.env` and start
+with `--profile kafka`, or point `Kafka__BootstrapServers` at the customer's own cluster. Which to
+choose, and every setting: [messaging.md](messaging.md#choosing-the-transport).
 
 ## Choosing modules
 

@@ -36,7 +36,7 @@ internal sealed class DemoHost : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:Main", connectionString);
         builder.UseSetting("Database:MigrateOnStartup", "true");
         builder.UseSetting("Security:BootstrapAdmins:0", User);
-        builder.UseSetting("RabbitMq:Enabled", "false");
+        builder.UseSetting("Messaging:Enabled", "false");
         builder.UseSetting("Alerts:Enabled", "false");
         builder.ConfigureLogging(l => l.SetMinimumLevel(LogLevel.Warning));
         builder.ConfigureTestServices(services =>

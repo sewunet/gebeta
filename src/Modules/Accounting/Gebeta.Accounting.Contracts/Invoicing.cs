@@ -29,7 +29,7 @@ public sealed record InvoiceDto(Guid Id, string? Number, string Kind, Guid Compa
     DateOnly PostingDate, DateOnly DueDate, string Status, IReadOnlyList<InvoiceLineDto> Lines, decimal NetTotal, decimal VatAmount, decimal GrandTotal,
     decimal WithholdingAmount, decimal PayableAmount, decimal Outstanding, bool IsReturn = false, string? ReturnAgainstNumber = null, bool IsOpening = false,
     string? WithholdingReceiptNumber = null, string? OrderReference = null, bool NeedsPurchaseVoucher = false, string? PurchaseVoucherNumber = null,
-    string? SellerName = null, string? SellerIdNumber = null, string? SellerAddress = null, string? SellerPhone = null, decimal TotAmount = 0m);
+    string? SellerName = null, string? SellerIdNumber = null, string? SellerAddress = null, string? SellerPhone = null, decimal TotAmount = 0m, decimal PaidAtTill = 0m);
 
 public sealed record PaymentDto(Guid Id, string? Number, string Kind, Guid PartyId, string PartyName, Guid InvoiceId, string? InvoiceNumber, decimal Amount,
     string BankAccountCode, DateOnly PostingDate, string? Reference, string Status = "Submitted", IReadOnlyList<PaymentAllocationDto>? Allocations = null,

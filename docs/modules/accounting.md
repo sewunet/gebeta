@@ -220,6 +220,10 @@ Accounting
   into account pickers. Unmapped codes are rejected with a clear message.
 - Month-end close is blocked while any journal for that period is Pending.
 
+**Restaurant** does not send a journal but its closed shift (`RestaurantShiftClosed`): `RestaurantShiftClosedConsumer` makes submitted sales invoices with the tax as charged and the money
+taken per account (`TillReceipts`, `PaidAtTill`), so only the part on credit is owed (`Owed`), and credit notes for money given back later. Ids come from Restaurant, so a message arriving
+twice changes nothing. The cash difference is a journal with source Restaurant. See [restaurant.md](restaurant.md).
+
 ## Standalone and plugged in
 
 **Alone** (on Core): full accounting. Invoices use Core parties and items; everything else works

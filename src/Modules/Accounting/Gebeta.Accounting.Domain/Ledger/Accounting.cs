@@ -172,6 +172,9 @@ public enum JournalSource
 
     /// <summary>A cost paid on an import letter of credit, requested by Buying.</summary>
     Buying,
+
+    /// <summary>Cash missing from or left over in a cashier's drawer, from Restaurant.</summary>
+    Restaurant,
 }
 
 /// <summary>

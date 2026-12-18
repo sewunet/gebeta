@@ -15,5 +15,6 @@
     <ProjectReference Include="..\..\Assets\Gebeta.Assets.Contracts\Gebeta.Assets.Contracts.csproj" />
     <ProjectReference Include="..\..\Hr\Gebeta.Hr.Contracts\Gebeta.Hr.Contracts.csproj" />
     <ProjectReference Include="..\..\Buying\Gebeta.Buying.Contracts\Gebeta.Buying.Contracts.csproj" />
+    <ProjectReference Include="..\..\Restaurant\Gebeta.Restaurant.Contracts\Gebeta.Restaurant.Contracts.csproj" />
   </ItemGroup>
 </Project>

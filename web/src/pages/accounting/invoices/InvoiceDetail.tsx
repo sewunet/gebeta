@@ -117,7 +117,7 @@ export function InvoiceDetail() {
           {payable && !inv.isOpening && can(me, "accounting.invoices.create") && <button className="secondary" onClick={() => setDialog("return")}>{t(sales ? "inv.creditNote" : "inv.debitNote")}</button>}
           {inv.purchaseVoucherNumber && <Link to="/accounting/invoices/$id/voucher" params={{ id: inv.id }} className="button secondary">{t("voucher.purchase")}</Link>}
           {inv.withholdingReceiptNumber && <Link to="/accounting/invoices/$id/receipt" params={{ id: inv.id }} className="button secondary">{t("receipt.short")}</Link>}
-          {inv.status === "Submitted" && (inv.isReturn || inv.outstanding === inv.payableAmount) && can(me, "accounting.invoices.submit") &&
+          {inv.status === "Submitted" && (inv.isReturn || inv.outstanding === inv.payableAmount - inv.paidAtTill) && can(me, "accounting.invoices.submit") &&
             <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
         </>}
         messages={<>
@@ -205,6 +205,7 @@ export function InvoiceDetail() {
               { label: t("inv.grandTotal"), value: formatMoney(inv.grandTotal) },
               { label: t("inv.withholding"), value: formatMoney(inv.withholdingAmount) },
               { label: t("inv.payable"), value: <strong>{formatMoney(inv.payableAmount)}</strong> },
+              { label: t(inv.isReturn ? "inv.givenBackAtTill" : "inv.paidAtTill"), value: formatMoney(inv.paidAtTill), hidden: !inv.paidAtTill },
             ]} />
           ) },
           { id: "payments", title: t("ui.payments"), hidden: inv.isReturn, content: payments.data?.length ? (

@@ -45,6 +45,7 @@ TIN, Ethiopian tax, pension and labour rules as dated configuration, English and
 | Stock | [docs/modules/stock.md](docs/modules/stock.md) |
 | Manufacturing | [docs/modules/manufacturing.md](docs/modules/manufacturing.md) |
 | Assets | [docs/modules/assets.md](docs/modules/assets.md) |
+| Restaurant | [docs/modules/restaurant.md](docs/modules/restaurant.md) |
 | HR | [docs/modules/hr.md](docs/modules/hr.md) |
 | Payroll | [docs/modules/payroll.md](docs/modules/payroll.md) |
 | Cash Management | [docs/modules/cash-management.md](docs/modules/cash-management.md) |
@@ -80,6 +81,7 @@ gebeta/
 │  │  ├─ Stock/
 │  │  ├─ Manufacturing/
 │  │  ├─ Assets/
+│  │  ├─ Restaurant/
 │  │  ├─ Hr/
 │  │  ├─ Payroll/
 │  │  └─ CashManagement/

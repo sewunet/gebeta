@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Gebeta.Restaurant.Application</RootNamespace>
+    <Description>Restaurant use cases (outlets, floors, kitchen stations, menus).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\Gebeta.Application\Gebeta.Application.csproj" />
+    <ProjectReference Include="..\Gebeta.Restaurant.Domain\Gebeta.Restaurant.Domain.csproj" />
+    <ProjectReference Include="..\Gebeta.Restaurant.Contracts\Gebeta.Restaurant.Contracts.csproj" />
+  </ItemGroup>
+</Project>

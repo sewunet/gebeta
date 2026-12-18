@@ -1,23 +1,13 @@
-import { StrictMode } from "react";
+import { StrictMode, Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { RouterProvider } from "@tanstack/react-router";
-import "./i18n";
+import i18n from "./i18n";
 import "./app.css";
-import { SessionProvider } from "./app/context";
-import { router } from "./app/router";
-import { AuthProvider } from "./lib/auth";
+import { codeOf } from "./pages/guest/guest";
 
-const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } });
+// A guest who scans the QR code on a table has no account: their page comes before signing in, and none of the rest is loaded.
+const code = codeOf(window.location.pathname);
+const App = lazy(() => import("./app/App"));
+const GuestPage = lazy(() => import("./pages/guest/GuestPage").then((m) => ({ default: m.GuestPage })));
+if (code) void i18n.changeLanguage(localStorage.getItem("gebeta.guest.language") ?? (navigator.language.startsWith("en") ? "en" : "am"));
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <AuthProvider>
-      <QueryClientProvider client={queryClient}>
-        <SessionProvider>
-          <RouterProvider router={router} />
-        </SessionProvider>
-      </QueryClientProvider>
-    </AuthProvider>
-  </StrictMode>,
-);
+createRoot(document.getElementById("root")!).render(<StrictMode><Suspense fallback={null}>{code ? <GuestPage code={code} /> : <App />}</Suspense></StrictMode>);

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Modules\Restaurant\Gebeta.Restaurant.Domain\Gebeta.Restaurant.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Restaurant\Gebeta.Restaurant.Application\Gebeta.Restaurant.Application.csproj" />
+  </ItemGroup>
+</Project>

@@ -68,6 +68,13 @@ BOM and workstations with cost components (built, step 70), work orders and job 
 assets: register, monthly depreciation by Ethiopian month and disposal with sub-assets (built, step 81), moves and loans to sister companies (built, step 85).
 Project advances and property sales agreements are not rebuilt (decision, 2026-12-01).
 
+## Restaurant (a module of its own)
+
+The features of URY (a restaurant app for ERPNext), designed again for Ethiopian restaurants, cafés and bars; no URY code is used
+([modules/restaurant.md](modules/restaurant.md)): outlets, tables, stations and menus with fasting dishes (built, step 122); cashier shifts and orders at tables, takeaway and delivery (built, step 123); kitchen tickets and screen (built, step 124); bills and payment with Telebirr, CBE Birr, TIN, service charge and packaging (built, step 125);
+shift close with the cash difference, posted to Accounting as paid sales invoices, and the credit limit (built, step 126);
+recipes, ingredients taken from Stock when a bill is paid, waste and food cost (built, step 127); reports (built, step 128); ordering from a QR code (built, step 129).
+
 ## Phase 7: switch off ERPNext
 
 Archive ERPNext read-only for history (or fully migrate history), then shut it down.

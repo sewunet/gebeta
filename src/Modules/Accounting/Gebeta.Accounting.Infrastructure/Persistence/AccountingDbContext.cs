@@ -353,12 +353,17 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Gebeta.Acc
         builder.Ignore(i => i.SupplyType);
         builder.Ignore(i => i.NeedsWithholdingReceipt);
         builder.HasIndex(i => i.ReturnAgainstId).HasFilter("return_against_id IS NOT NULL");
-        foreach (var money in new[] { "NetTotal", "VatAmount", "WithholdingAmount", "Outstanding" })
+        foreach (var money in new[] { "NetTotal", "VatAmount", "WithholdingAmount", "Outstanding", "PaidAtTill" })
         {
             builder.Property(money).HasPrecision(21, 2);
         }
 
         builder.Property<List<Gebeta.Accounting.Domain.Invoicing.InvoiceLine>>("_lines").HasColumnName("lines").IsJsonList();
+        builder.Property<List<Gebeta.Accounting.Domain.Invoicing.TillReceipt>>("_tillReceipts").HasColumnName("till_receipts").IsJsonList().HasDefaultValueSql("'[]'");
+        builder.Property(i => i.TillShift).HasMaxLength(60);
+        builder.HasIndex(i => new { i.CompanyId, i.TillShift }).HasFilter("till_shift IS NOT NULL");
+        builder.Ignore(i => i.TillReceipts);
+        builder.Ignore(i => i.Owed);
         builder.Ignore(i => i.Lines);
         builder.Ignore(i => i.GrandTotal);
         builder.Ignore(i => i.PayableAmount);
@@ -707,6 +712,30 @@ internal sealed class UnpaidInvoicesExposure(AccountingDbContext db) : Gebeta.Ap
                 && i.DocStatus == DocStatus.Submitted && !i.IsReturn)
             .SumAsync(i => i.Outstanding, cancellationToken).ConfigureAwait(false);
         return new Gebeta.Application.CreditExposure(AccountingModule.Id, "Unpaid sales invoices", owed, new Dictionary<string, decimal>());
+    }
+}
+
+/// <summary>For Restaurant: whether an outlet's accounts exist, and the invoices made for its shifts.</summary>
+internal sealed class AccountingRestaurantLedger(AccountingDbContext db, ChartSetup chart) : Gebeta.Restaurant.Contracts.IRestaurantLedger
+{
+    public async Task<string?> UnknownAccountAsync(Guid companyId, IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
+    {
+        if (await chart.EnsureAsync(companyId, cancellationToken).ConfigureAwait(false))
+        {
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var known = await db.Set<Account>().AsNoTracking().Where(a => a.CompanyId == companyId && !a.IsGroup).Select(a => a.Code).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return codes.FirstOrDefault(c => !known.Contains(c));
+    }
+
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> InvoicesAsync(Guid companyId, IReadOnlyCollection<string> shiftNumbers, CancellationToken cancellationToken)
+    {
+        var numbers = shiftNumbers.ToList();
+        var found = await db.Set<Gebeta.Accounting.Domain.Invoicing.Invoice>().AsNoTracking()
+            .Where(i => i.CompanyId == companyId && i.TillShift != null && numbers.Contains(i.TillShift)).OrderBy(i => i.Name).Select(i => new { i.TillShift, i.Name })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return found.GroupBy(i => i.TillShift!).ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g.Select(i => i.Name ?? string.Empty).ToList());
     }
 }
 

@@ -72,6 +72,11 @@ public sealed class PartyStatementHandler(
                     yield return (4, Line(WithholdingReversed, i.WithholdingAmount, i.ReturnAgainstNumber));
                 }
 
+                if (i.PaidAtTill != 0m)
+                {
+                    yield return (5, Line(Payment, i.PaidAtTill, i.ReturnAgainstNumber)); // given back at the till
+                }
+
                 yield break;
             }
 
@@ -79,6 +84,11 @@ public sealed class PartyStatementHandler(
             if (i.WithholdingAmount != 0m)
             {
                 yield return (2, Line(Withholding, -i.WithholdingAmount, i.WithholdingReceiptNumber));
+            }
+
+            if (i.PaidAtTill != 0m)
+            {
+                yield return (2, Line(Payment, -i.PaidAtTill, i.OrderReference)); // paid at the till
             }
         }
 

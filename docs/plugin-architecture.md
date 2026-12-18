@@ -174,6 +174,7 @@ later, when Accounting handles `JournalRequested`. This keeps modules independen
 | **Cash Management** | Cashiers, own cashier ledger with overdraw check, petty cash requests, top-ups, transfers, journal export | Cashier linked to employee | Cash salary payments | Journals posted to GL; source-account picker; daily reconciliation | | | |
 | **Stock** | Items, warehouses, stock ledger, FIFO / moving average, batches, serials, reposting | Issues to employees | | Stock value journals and reposting adjustments posted to GL | | | Material transfer, consumption, finished goods |
 | **Manufacturing** | BOMs, work orders, job cards, workstations (parallel), capacity, maintenance, cost estimates from standard cost | Operators from employees, time logs per employee | Piece-rate or overtime from job cards | WIP and variance journals | | Real material reservation, transfer, consumption and actual costing | |
+| **Restaurant** | Outlets with rooms, tables and stations, menus in English and Amharic with fasting dishes and what the guest pays; cashier shifts and orders; kitchen tickets, bills, recipes | | | Shift sales as paid invoices in the GL and the VAT report, credit customers, cash differences | | Ingredients of paid bills and waste leave the store; cost of dishes | |
 | **Assets** | Categories, register with sub-assets, depreciation schedule and monthly runs, disposal | | | Depreciation and disposal journals posted to GL | | | |
 
 ## 6. Rules for module developers

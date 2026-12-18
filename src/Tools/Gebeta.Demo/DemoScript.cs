@@ -708,6 +708,107 @@ internal static class DemoScript
         });
         await api.Post("/api/assets/depreciation", new { companyId = id, date = "2026-10-20" }); // Tikimt; Hidar is still to post
 
+        // ── Restaurant: the mill's lounge at the gate, open to staff and the public ──
+        Step("Restaurant: the mill lounge, its tables, stations and menu with fasting dishes");
+        string[] services = ["DineIn", "Takeaway"];
+        var lounge = await api.Post("/api/restaurant/outlets", new
+        {
+            companyId = id,
+            outlet = new
+            {
+                code = "LOUNGE", name = "Mill Lounge", address = "Factory gate", services, dayStartsAt = "05:00:00", serviceChargePercent = 10m,
+                pricesIncludeCharges = false, fastingRule = "ShowFastingFirst", isActive = true,
+            },
+        });
+        object Tables(string prefix, int count, int seats) =>
+            Enumerable.Range(0, count).Select(i => new { name = $"{prefix}{i + 1}", seats, shape = "Square", x = i % 6 * 2, y = i / 6 * 2 }).ToArray();
+        await api.Put($"/api/restaurant/outlets/{lounge.Id()}/floor", new
+        {
+            rooms = new[] { new { name = "Hall", tables = Tables("", 8, 4) }, new { name = "Terrace", tables = Tables("T", 4, 6) } },
+        });
+        string[] hotDrinks = ["Hot drinks"];
+        await api.Put($"/api/restaurant/outlets/{lounge.Id()}/stations", new
+        {
+            stations = new[]
+            {
+                new { id = lounge.GetProperty("stations")[0].GetProperty("id").GetGuid(), name = "Kitchen", isDefault = true, itemGroups = Array.Empty<string>() },
+                new { id = Guid.Empty, name = "Buna", isDefault = false, itemGroups = hotDrinks },
+            },
+        });
+        var lines = new List<object>();
+        foreach (var (code, name, amharic, section, price, fasting) in new[]
+        {
+            ("M-DORO", "Doro wot", "ዶሮ ወጥ", "Wot", 450m, false), ("M-KEYWOT", "Key wot", "ቀይ ወጥ", "Wot", 320m, false), ("M-TIBS", "Beef tibs", "የበሬ ጥብስ", "Wot", 380m, false),
+            ("M-SHIRO", "Shiro", "ሽሮ", "Yetsom", 160m, true), ("M-MISIR", "Misir wot", "ምስር ወጥ", "Yetsom", 170m, true), ("M-BEYAYNET", "Beyaynetu", "በያይነቱ", "Yetsom", 220m, true),
+            ("M-BUNA", "Coffee", "ቡና", "Hot drinks", 30m, true), ("M-SHAY", "Tea", "ሻይ", "Hot drinks", 20m, true), ("M-MACCHIATO", "Macchiato", "ማኪያቶ", "Hot drinks", 45m, false),
+        })
+        {
+            lines.Add(new { itemId = await Item(code, name, "pcs", stock: false, group: section == "Hot drinks" ? section : "Meals"), amharicName = amharic, section, price, isFasting = fasting, packaging = section == "Hot drinks" ? 5m : 15m });
+        }
+
+        var injera = new[] { new { name = "Extra injera", amharicName = "ተጨማሪ እንጀራ", price = 20m } };
+        var strong = new[] { new { name = "Extra strong", amharicName = "ጠንካራ", price = 10m } };
+        var menu = await api.Post("/api/restaurant/menus", new { companyId = id, name = "Main menu" });
+        await api.Put($"/api/restaurant/menus/{menu.Id()}/contents", new
+        {
+            sections = new[]
+            {
+                new { name = "Wot", amharicName = "ወጥና ጥብስ", addOns = injera }, new { name = "Yetsom", amharicName = "የጾም", addOns = injera },
+                new { name = "Hot drinks", amharicName = "ትኩስ መጠጦች", addOns = strong },
+            },
+            lines,
+        });
+        await api.Put($"/api/restaurant/outlets/{lounge.Id()}/menus", new { menuId = menu.Id() });
+
+        // Its store, and recipes for the hot drinks and shiro; the other dishes still need theirs.
+        var kitchen = await Warehouse("LOUNGE", "Lounge store");
+        var (beans, sugar, shiroFlour, injeraPiece, cup) = (await Item("COFFEE", "Coffee beans, roasted", "kg", group: "Ingredients"), await Item("SUGAR", "Sugar", "kg", group: "Ingredients"),
+            await Item("SHIROFLOUR", "Shiro flour", "kg", group: "Ingredients"), await Item("INJERA", "Injera", "pcs", group: "Ingredients"), await Item("CUP", "Paper cup", "pcs", group: "Packaging"));
+        var bought = await api.Post("/api/stock/entries", new
+        {
+            companyId = id, purpose = "Receipt", postingDate = "2026-11-20", counterAccountCode = "2150", remark = "Lounge supplies",
+            lines = new[] { (beans, 10m, 620m), (sugar, 25m, 115m), (shiroFlour, 12m, 190m), (injeraPiece, 120m, 18m), (cup, 300m, 2.5m) }
+                .Select(l => new { itemId = l.Item1, qty = l.Item2, rate = l.Item3, targetWarehouseId = kitchen }).ToArray(),
+        });
+        await api.Post($"/api/stock/entries/{bought.Id()}/submit");
+        await api.Put($"/api/restaurant/outlets/{lounge.Id()}/store", new { warehouseId = kitchen });
+
+        // A shift is open, with guests at a table and one order to take away.
+        lounge = await api.Get($"/api/restaurant/outlets/{lounge.Id()}");
+        var offered = (await api.Get($"/api/restaurant/outlets/{lounge.Id()}/menu?service=DineIn")).GetProperty("dishes").EnumerateArray().ToDictionary(d => d.Str("itemCode"), d => d.G("itemId"));
+        Task Recipe(string dish, decimal yield, params (Guid Item, decimal Quantity, bool TakeawayOnly)[] ingredients) => api.Put($"/api/restaurant/recipes/{offered[dish]}", new
+        {
+            companyId = id, yield, ingredients = ingredients.Select(i => new { itemId = i.Item, quantity = i.Quantity, takeawayOnly = i.TakeawayOnly }).ToArray(),
+        });
+        await Recipe("M-BUNA", 100m, (beans, 1.2m, false), (sugar, 1m, false), (cup, 100m, true));
+        await Recipe("M-SHIRO", 10m, (shiroFlour, 0.8m, false), (injeraPiece, 20m, false));
+        await api.Post("/api/restaurant/shifts", new { outletId = lounge.Id(), openingFloat = 1_500m });
+        string[] extra = ["Extra injera"];
+        var table = await api.Post("/api/restaurant/orders", new
+        {
+            id = Guid.CreateVersion7(), outletId = lounge.Id(), service = "DineIn", tableIds = new[] { lounge.GetProperty("rooms")[0].GetProperty("tables")[2].Id() },
+            guest = new { guests = 3 },
+            dishes = new object[] { new { itemId = offered["M-BEYAYNET"], quantity = 2m, addOns = extra }, new { itemId = offered["M-TIBS"], quantity = 1m, note = "Well done" }, new { itemId = offered["M-BUNA"], quantity = 3m } },
+        });
+        await api.Put($"/api/restaurant/orders/{table.Id()}/tickets/{table.GetProperty("tickets")[0].Id()}", new { status = "Preparing" }); // the kitchen has begun
+        await api.Post("/api/restaurant/orders", new
+        {
+            id = Guid.CreateVersion7(), outletId = lounge.Id(), service = "Takeaway", guest = new { guests = 1, name = "Hana" },
+            dishes = new object[] { new { itemId = offered["M-SHIRO"], quantity = 2m } },
+        });
+
+        // And two coffees, paid with Telebirr.
+        var coffees = await api.Post("/api/restaurant/orders", new
+        {
+            id = Guid.CreateVersion7(), outletId = lounge.Id(), service = "Takeaway", guest = new { guests = 1 },
+            dishes = new object[] { new { itemId = offered["M-BUNA"], quantity = 2m } },
+        });
+        await api.Post("/api/restaurant/bills", new
+        {
+            id = Guid.CreateVersion7(), orderId = coffees.Id(), fiscalReceiptNumber = "00004512",
+            payments = new[] { new { method = "Telebirr", amount = coffees.GetProperty("total").GetDecimal(), transactionNumber = "DEMO4K7Q21" } },
+        });
+
         // ── Material requests ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
         Step("Material requests: V-belts issued in part, bearings to buy, cartons awaiting approval; mechanical maintenance's supply plan for the year");
         async Task<JsonElement> Requisition(object body, bool approve)
@@ -857,7 +958,8 @@ internal static class DemoScript
         packagingTender = await Score(packagingTender, packaging, new() { ["Print quality"] = 27m, ["Bag strength"] = 28m, ["Delivery"] = 16m, ["Experience"] = 18m }); // 89%
         packagingTender = await Score(packagingTender, kality, new() { ["Print quality"] = 20m, ["Bag strength"] = 24m, ["Delivery"] = 14m, ["Experience"] = 14m });      // 72%
         await Score(packagingTender, hawassaPack, new() { ["Print quality"] = 15m, ["Bag strength"] = 10m, ["Delivery"] = 8m, ["Experience"] = 10m });                     // 43%: out
-        await api.Post($"/api/buying/tenders/{packagingTender.Id()}/award", new { requiredBy = "2026-12-10", warehouseId = raw }); // the winner's draft purchase order
+        await api.Post($"/api/buying/tenders/{packagingTender.Id()}/award", // the winner's draft purchase order, dated the day the demo is loaded
+            new { requiredBy = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(21), warehouseId = raw });
 
         var bearingTender = await Tender(new
         {

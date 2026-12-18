@@ -1,8 +1,8 @@
 /**
- * The menu and home page groups, in the order work flows: your own records, selling, buying and stock, the books (entries, cash, then
+ * The menu and home page groups, in the order work flows: your own records, the restaurant, selling, buying and stock, the books (entries, cash, then
  * reports), people and payroll, and the settings an administrator uses.
  */
-export const GROUPS = ["me", "selling", "buying", "stock", "manufacturing", "accounting", "cash", "reports", "hr", "payroll", "settings"] as const;
+export const GROUPS = ["me", "restaurant", "selling", "buying", "stock", "manufacturing", "accounting", "cash", "reports", "hr", "payroll", "settings"] as const;
 export type Group = (typeof GROUPS)[number];
 
 /** Every screen as an "app": the navigation menu and the home page tiles are both built from this list, in this order within a group. */
@@ -28,6 +28,15 @@ export const APPS: AppEntry[] = [
   { id: "my-vacancies", group: "me", path: "/me/vacancies", title: "nav.myVacancies", subtitle: "tiles.myVacancies", permission: "hr.self.read", module: "hr" },
   { id: "my-training", group: "me", path: "/me/training", title: "nav.myTraining", subtitle: "tiles.myTraining", permission: "hr.self.read", module: "hr" },
   { id: "my-record", group: "me", path: "/me/record", title: "nav.myRecord", subtitle: "tiles.myRecord", permission: "hr.self.read", module: "hr" },
+
+  { id: "restaurant-orders", group: "restaurant", path: "/pos", title: "nav.restaurantOrders", subtitle: "tiles.restaurantOrders", permission: "restaurant.orders.read", module: "restaurant" },
+  { id: "restaurant-kitchen", group: "restaurant", path: "/kds", title: "nav.kitchen", subtitle: "tiles.kitchen", permission: "restaurant.kitchen.work", module: "restaurant" },
+  { id: "restaurant-bills", group: "restaurant", path: "/restaurant/bills", title: "nav.restaurantBills", subtitle: "tiles.restaurantBills", permission: "restaurant.bills.take", module: "restaurant" },
+  { id: "restaurant-shifts", group: "restaurant", path: "/restaurant/shifts", title: "nav.restaurantShifts", subtitle: "tiles.restaurantShifts", permission: "restaurant.shifts.operate", module: "restaurant" },
+  { id: "restaurant-reports", group: "restaurant", path: "/restaurant/reports", title: "nav.restaurantReports", subtitle: "tiles.restaurantReports", permission: "restaurant.reports.read", module: "restaurant" },
+  { id: "restaurant-food-cost", group: "restaurant", path: "/restaurant/food-cost", title: "nav.foodCost", subtitle: "tiles.foodCost", permission: "restaurant.recipes.read", module: "restaurant" },
+  { id: "outlets", group: "restaurant", path: "/restaurant/outlets", title: "nav.outlets", subtitle: "tiles.outlets", permission: "restaurant.setup.read", module: "restaurant" },
+  { id: "menus", group: "restaurant", path: "/restaurant/menus", title: "nav.menus", subtitle: "tiles.menus", permission: "restaurant.setup.read", module: "restaurant" },
 
   { id: "quotations", group: "selling", path: "/selling/quotations", title: "nav.quotations", subtitle: "tiles.quotations", permission: "selling.quotations.read", module: "selling" },
   { id: "sales-orders", group: "selling", path: "/selling/orders", title: "nav.salesOrders", subtitle: "tiles.salesOrders", permission: "selling.orders.read", module: "selling" },

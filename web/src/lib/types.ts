@@ -234,7 +234,7 @@ export type InvoiceLineDto = { description: string; quantity: number; rate: numb
 export type InvoiceDto = {
   id: string; number?: string; kind: "Sales" | "Purchase"; companyId: string; partyId: string; partyName: string; partyTin?: string; supplierInvoiceNumber?: string;
   postingDate: string; dueDate: string; status: string; lines: InvoiceLineDto[]; netTotal: number; vatAmount: number; grandTotal: number;
-  withholdingAmount: number; payableAmount: number; outstanding: number; isReturn: boolean; returnAgainstNumber?: string; isOpening: boolean; withholdingReceiptNumber?: string; orderReference?: string;
+  withholdingAmount: number; payableAmount: number; paidAtTill: number; outstanding: number; isReturn: boolean; returnAgainstNumber?: string; isOpening: boolean; withholdingReceiptNumber?: string; orderReference?: string;
   needsPurchaseVoucher: boolean; purchaseVoucherNumber?: string; sellerName?: string; sellerIdNumber?: string; sellerAddress?: string; sellerPhone?: string; totAmount?: number;
 };
 export type PaymentDto = {
@@ -672,3 +672,73 @@ export type PurchaseAnalysisDto = {
   byMonth: { ethiopianYear: number; ethiopianMonth: number; orders: number; amount: number }[];
 };
 
+
+export const SERVICE_TYPES = ["DineIn", "Takeaway", "Delivery"] as const;
+export type ServiceType = (typeof SERVICE_TYPES)[number];
+export type DiningTableDto = { id: string; name: string; seats: number; shape: "Square" | "Rectangle" | "Round"; x: number; y: number };
+export type RoomDto = { id: string; name: string; menuId?: string; tables: DiningTableDto[] };
+export type StationDto = { id: string; name: string; isDefault: boolean; itemGroups: string[] };
+export type OutletDto = {
+  id: string; companyId: string; code: string; name: string; address?: string; phone?: string; services: ServiceType[]; dayStartsAt: string; serviceChargePercent: number;
+  pricesIncludeCharges: boolean; fastingRule: "ShowFastingFirst" | "FastingOnly"; fiscalMachineNumber?: string; isActive: boolean; menuId?: string; rooms: RoomDto[];
+  stations: StationDto[]; serviceMenus: { service: ServiceType; menuId: string }[]; taxName: "VAT" | "TOT" | "None"; taxPercent: number; accounts: OutletAccountsDto; warehouseId?: string; guestOrdering: boolean;
+};
+export type AddOnDto = { name: string; amharicName?: string; price: number; itemId?: string; quantity?: number };
+export type RecipeDto = { itemId: string; itemCode: string; itemName: string; uom: string; yield: number;
+  ingredients: { itemId: string; itemCode: string; itemName: string; uom: string; quantity: number; takeawayOnly: boolean }[] };
+export type DishCostDto = { itemId: string; name: string; amharicName?: string; menu?: string; section?: string; price?: number; hasRecipe: boolean; isBought: boolean; cost?: number;
+  foodCostPercent?: number; missingCosts: string[] };
+export type TableCodeDto = { tableId: string; room: string; table: string; code: string };
+export type GuestRequestDto = { id: string; tableId: string; table: string; kind: "Order" | "Waiter" | "Bill"; at: string; guests: number; total: number;
+  dishes: { name: string; amharicName?: string; quantity: number; addOns: { name: string; amharicName?: string }[]; note?: string }[] };
+export type SalesRowDto = { key: string; name?: string; bills: number; net: number; total: number };
+export type DishSalesDto = { key: string; name: string; amharicName?: string; quantity: number; net: number; percent?: number };
+export type SalesReportDto = { from: string; to: string;
+  totals: { bills: number; orders: number; guests: number; net: number; serviceCharge: number; tax: number; total: number; discounts: number; refunds: number; perBill: number; perGuest: number; tableMinutes?: number };
+  days: SalesRowDto[]; months: SalesRowDto[]; hours: SalesRowDto[]; services: SalesRowDto[]; waiters: SalesRowDto[]; outlets: SalesRowDto[]; payments: { method: string; amount: number }[];
+  dishes: DishSalesDto[]; addOns: DishSalesDto[];
+  cancelled: { at: string; businessDay: string; orderNumber: string; name: string; amharicName?: string; quantity: number; amount: number; reason: string; by: string; wasPrepared: boolean; afterBill: boolean }[];
+  corrections: { kind: "Discount" | "Refund"; at: string; businessDay: string; billNumber: string; amount: number; reason?: string; by?: string }[];
+  unpaid: { number: string; businessDay: string; outlet: string; waiter: string; amount: number }[]; cashiers: { cashier: string; shifts: number; missing: number; tooMuch: number }[];
+  stations: { station: string; tickets: number; averageMinutes: number; longestMinutes: number }[]; regulars: { name?: string; phone: string; orders: number; total: number; lastDay: string }[] };
+export type FoodCostDto = { from: string; to: string; sales: number; ingredients: number; waste: number; foodCostPercent?: number;
+  shortages: { itemName: string; uom: string; quantity: number; lastReference: string }[] };
+export type MenuSectionDto = { name: string; amharicName?: string; addOns: AddOnDto[] };
+export type MenuLineDto = { itemId: string; itemCode: string; name: string; amharicName?: string; section: string; price: number; isFasting: boolean; isSoldOut: boolean; packaging: number };
+export type MenuDto = { id: string; companyId: string; name: string; isActive: boolean; sections: MenuSectionDto[]; lines: MenuLineDto[] };
+export type OfferedDishDto = MenuLineDto & { net: number; serviceCharge: number; tax: number; guestPays: number; stationId: string; station: string };
+export type OfferedMenuDto = {
+  outletId: string; menuId: string; menuName: string; date: string; fast?: { date: string; name: string; amharicName: string }; taxName: OutletDto["taxName"]; taxPercent: number;
+  serviceChargePercent: number; sections: MenuSectionDto[]; dishes: OfferedDishDto[];
+};
+export type ShiftDto = {
+  id: string; outletId: string; number: string; cashier: string; businessDay: string; openedAt: string; openingFloat: number; isOpen: boolean; closedAt?: string;
+  countedCash?: number; remark?: string; money: { method: string; amount: number }[]; expectedCash?: number; difference?: number; invoices: string[];
+};
+export type OutletAccountsDto = Record<"sales" | "serviceCharge" | "cash" | "card" | "telebirr" | "cbeBirr" | "bank" | "shortage" | "surplus" | "ingredients" | "waste", string>;
+export type OrderLineDto = {
+  id: string; round: number; itemId: string; itemCode: string; name: string; amharicName?: string; quantity: number; unitPrice: number; addOns: AddOnDto[]; note?: string;
+  isFasting: boolean; stationId: string; station: string; amount: number; packaging: number; billed: number; cancelReason?: string; cancelledBy?: string;
+};
+export type TicketStatus = "New" | "Preparing" | "Ready" | "Served" | "Dismissed";
+export type OrderTicketDto = { id: string; round: number; stationId: string; station: string; status: TicketStatus };
+export type KitchenTicketDto = {
+  id: string; orderId: string; orderNumber: string; round: number; stationId: string; station: string; status: TicketStatus; service: ServiceType; tables: string[];
+  waiter?: string; guestName?: string; note?: string; sentAt: string; startedAt?: string; readyAt?: string; allCancelled: boolean;
+  lines: { id: string; name: string; amharicName?: string; quantity: number; addOns: AddOnDto[]; note?: string; isFasting: boolean; isCancelled: boolean }[];
+};
+export type OrderDto = {
+  id: string; outletId: string; number: string; businessDay: string; service: ServiceType; status: "Open" | "Paid" | "Merged" | "Cancelled"; roomId?: string;
+  tables: { id: string; name: string }[]; waiterId?: string; waiterName?: string; guests: number; guestName?: string; phone?: string; address?: string; note?: string;
+  openedAt: string; openedBy?: string; rounds: { number: number; at: string; by: string }[]; lines: OrderLineDto[]; tickets: OrderTicketDto[]; net: number; packaging: number; serviceCharge: number;
+  taxName: OutletDto["taxName"]; taxPercent: number; tax: number; total: number; mergedIntoId?: string; cancelReason?: string; billPrintedAt?: string; mayChange: boolean;
+};
+/** A paid bill, or a preview without a number. `net` includes `packaging`; a refund is a payment below zero. */
+export type BillDto = {
+  id: string; outletId: string; orderId: string; number: string; businessDay: string; at: string; cashier?: string;
+  lines: { orderLineId: string; name: string; amharicName?: string; addOns: AddOnDto[]; quantity: number; amount: number }[];
+  discount: number; discountReason?: string; net: number; packaging: number; serviceCharge: number; taxName: OutletDto["taxName"]; taxPercent: number; tax: number; total: number;
+  refunded: number; customerId?: string; buyerName?: string; buyerTin?: string; fiscalReceiptNumber?: string;
+  payments: { id: string; method: string; amount: number; transactionNumber?: string; tendered?: number; change?: number; reason?: string; by: string; at: string }[];
+};
+export type WaiterDto = { id: string; number: string; name: string };

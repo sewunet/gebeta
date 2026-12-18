@@ -26,5 +26,5 @@ export function paymentState(inv: InvoiceDto, today: string): { key: string; ton
   if (inv.isReturn) return { key: "status.Submitted", tone: "positive" };
   if (inv.outstanding === 0) return { key: "inv.paid", tone: "positive" };
   if (isOverdue(inv, today)) return { key: "inv.overdue", tone: "negative" };
-  return { key: inv.outstanding < inv.payableAmount ? "inv.partlyPaid" : "inv.due", tone: "information" };
+  return { key: inv.outstanding < inv.payableAmount - inv.paidAtTill ? "inv.partlyPaid" : "inv.due", tone: "information" };
 }

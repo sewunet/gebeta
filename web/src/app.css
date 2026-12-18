@@ -320,7 +320,7 @@ section h3 { margin: 16px 0 8px; font-size: 15px; }
 a.button { display: inline-block; text-decoration: none; padding: 6px 12px; border-radius: 8px; font-size: 13px; }
 a.button.secondary { border: 1px solid var(--line); color: var(--ink); background: #fff; }
 
-.split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 16px; align-items: start; }
 .toolbar { margin: 12px 0; }
 tr.suggested td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 .file-button { cursor: pointer; }
@@ -676,3 +676,135 @@ textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--line); borde
 /* Several letters printed together: each on its own page. */
 @media print { article.voucher ~ article.voucher { break-before: page; } }
 .voucher ~ .no-print { margin-top: 24px; }
+
+/* Restaurant: floor plan and setup forms */
+.rest-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: 8px 0; }
+.rest-bar label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.rest-narrow { max-width: 480px; }
+.rest-plain { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 12px; }
+.rest-stations { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.rest-stations .check-list { max-height: none; display: grid; gap: 6px; align-content: start; }
+.rest-editor fieldset { display: grid; gap: 12px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.rest-editor .rest-bar select { max-width: 260px; }
+.rest-editor .rest-bar { border-bottom: 1px solid var(--line); padding-bottom: 8px; margin: 0; }
+.rest-editor .rest-bar input[type="number"] { width: 110px; }
+.rest-scroll { overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); padding: 12px; }
+.rest-floor { display: grid; gap: 8px; width: max-content; }
+.rest-floor .rest-table, .rest-floor .rest-place { width: 64px; height: 64px; margin: 0; padding: 0; min-width: 0; }
+.rest-floor .rest-table { display: grid; place-content: center; text-align: center; background: var(--surface); color: var(--ink); border: 2px solid var(--muted); border-radius: 8px; font-size: 12px; }
+.rest-floor .rest-table strong { font-size: 16px; }
+.rest-floor .rest-table.round { border-radius: 50%; }
+.rest-floor .rest-table.rectangle { height: 44px; align-self: center; }
+.rest-floor .rest-table[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.rest-floor .rest-place { background: transparent; border: 1px dashed var(--muted); border-radius: 8px; }
+.rest-addon { flex-basis: 100%; margin: 0 0 0 16px !important; border-bottom: 0 !important; }
+/* Pages of the restaurant used on a tablet or phone; the till and the kitchen display have styles of their own (pages/pos, pages/kds). */
+.order-page { display: grid; gap: 12px; padding: 16px; min-width: 0; }
+.order-page h2, .order-page h3 { margin: 0; }
+.order-head { align-items: center; margin: 0; }
+.order-page button { min-height: 44px; }
+.order-page .rest-scroll { margin-top: 8px; }
+.order-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.order-tabs input { flex: 1 1 140px; min-height: 44px; }
+.rest-floor .rest-table:hover:not(:disabled) { background: var(--accent-soft); color: var(--ink); }
+.order-send { font-size: 16px; min-height: 52px !important; }
+@media (max-width: 860px) { .order-page { padding: 8px; } }
+.order-head .check { display: flex; align-items: center; min-height: 44px; }
+.roll-print ul { list-style: none; margin: 0; padding: 0; }
+.roll-print li.cancelled span { text-decoration: line-through; }
+/* Tickets and receipts on 80 mm paper, laid out off the screen at its printed width so that its length can be measured. */
+.roll-print { position: fixed; left: -9999px; top: 0; width: 74mm; color: #000; font-size: 13pt; }
+.roll-print h1 { font-size: 13pt; margin: 0; color: #000; }
+.roll-print h2 { font-size: 20pt; margin: 0; color: #000; }
+.roll-print p { font-size: 10pt; margin: 2mm 0; }
+.roll-print li { border-top: 1px dashed #000; padding: 1.5mm 0; }
+.roll-print li em { font-weight: 700; font-style: normal; }
+.roll-print li small { display: block; font-size: 11pt; }
+@media print {
+  body:has(.roll-print section) dialog { display: none; } /* the window the receipt was printed from */
+  .roll-print { position: static; width: auto; page: roll; }
+  .roll-print section { break-after: page; }
+  .roll-print section:last-child { break-after: auto; }
+}
+/* The till's own receipt. Not ".receipt": that is every voucher, letter and order printed on A4. */
+.till-receipt { font-size: 10pt; color: #000; line-height: 1.35; }
+.till-receipt header, .till-receipt footer { text-align: center; }
+.till-receipt h1 { font-size: 11pt; margin: 2mm 0 0; color: #000; }
+.till-receipt h2 { font-size: 15pt; margin: 0; color: #000; }
+.till-receipt p { font-size: 9pt; margin: 1.5mm 0; }
+.till-receipt ul { list-style: none; margin: 0; padding: 0; border-bottom: 1px dashed #000; }
+.till-receipt li, .till-receipt dl div { display: flex; justify-content: space-between; gap: 2mm; padding: 1mm 0; }
+.till-receipt li > :last-child, .till-receipt dd { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.till-receipt small { display: block; font-size: 8.5pt; }
+.till-receipt dl { margin: 1.5mm 0; border-bottom: 1px dashed #000; }
+.till-receipt dl div { padding: 0.3mm 0; }
+.till-receipt .sum { font-size: 13pt; font-weight: 700; }
+.receipt-view { background: #fff; border: 1px solid var(--line); width: 80mm; max-width: 100%; box-sizing: border-box; margin: 0 auto; padding: 3mm; }
+
+/* A guest's own page, after scanning the code on the table: one column, for a thumb. */
+.guest { max-width: 640px; margin: 0 auto; padding: 16px 16px 48px; display: grid; gap: 14px; }
+.guest > header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.guest h1 { margin: 0; font-size: 24px; } .guest h2 { margin: 0; font-size: 18px; } .guest header p { margin: 0; color: var(--muted); }
+.guest button { min-height: 44px; min-width: 44px; }
+.guest-languages, .guest-ask, .guest-line { display: flex; gap: 8px; align-items: center; } .guest-ask button { flex: 1; }
+.guest-note { margin: 0; padding: 10px 12px; border-left: 4px solid var(--accent); border-radius: 8px; background: var(--accent-soft); }
+.guest-dishes, .guest-sent, .guest-cart ul, .guest-requests { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.guest-dishes li, .guest-sent li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.guest-dishes li > :first-child, .guest-sent li > :first-child, .guest-line > span:not(.num) { flex: 1; min-width: 0; }
+.guest-dishes li.fasting { border-left: 4px solid var(--positive, #256f3a); }
+.guest small { display: block; color: var(--muted); }
+.guest-sent li.accepted { border-left: 4px solid var(--positive, #256f3a); } .guest-sent li.refused { border-left: 4px solid var(--danger); }
+.guest-cart { display: grid; gap: 12px; padding: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.guest-cart details { padding: 6px 0 10px; border-bottom: 1px solid var(--line); } .guest-cart details label { display: grid; gap: 4px; margin-top: 8px; } .guest-cart details label.check { display: flex; align-items: center; min-height: 36px; }
+.guest-cart summary { cursor: pointer; color: var(--accent); padding: 4px 0; } .guest-count { display: flex; align-items: center; gap: 12px; } .guest-count input { width: 90px; }
+.guest-requests > li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--gold); border-radius: 10px; }
+
+/* Cards with the codes, to cut out and put on the tables. */
+.table-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.table-cards article { display: grid; gap: 8px; justify-items: center; text-align: center; padding: 16px; background: #fff; color: #000; border: 1px dashed #888; border-radius: 8px; break-inside: avoid; }
+.table-cards svg { width: 170px; height: 170px; } .table-cards h3, .table-cards p { margin: 0; color: #000; } .table-cards strong { font-size: 20px; }
+@media print { .table-cards { grid-template-columns: repeat(3, 1fr); gap: 6mm; } }
+.guest-jump { position: sticky; bottom: 12px; padding: 14px; border-radius: 10px; background: var(--accent); color: #fff; text-align: center; font-weight: 700; text-decoration: none; }
+.guest-jump:hover { color: #fff; }
+
+/* ── Nothing distorted on narrow screens (checked over every screen at 1280, 820 and 390 px). ───────────── */
+.shell-brand { flex: none; white-space: nowrap; }
+.content > .no-print > .dynamic-page { margin: -20px -24px -24px; }
+.page-body > .kpis, .page-body > div > .kpis { margin-bottom: 14px; }
+.table .mono { white-space: nowrap; }
+.table td > button + button { margin-left: 8px; }
+.table td.actions > * + * { margin-left: 10px; }
+.table td:last-child:has(> button) { white-space: nowrap; }
+@media screen { .object-section { overflow-x: auto; } }
+.table-card > div > p { margin: 12px 16px; }
+.filter-field input[type=checkbox], .filter-field input[type=radio] { width: auto; min-width: 0; flex: none; }
+.footer-bar { flex-wrap: wrap; } .footer-bar button { white-space: nowrap; }
+.rest-bar > .muted { align-self: flex-end; line-height: 32px; }
+@media (min-width: 761px) {
+  /* A list wider than its card scrolls sideways; its last column (status, buttons) stays in sight at the edge. */
+  .table-card { container-type: scroll-state; }
+  .table-card .table { overflow: visible; }
+  :where(.table-card .table.responsive) :where(th, td):last-child:not([colspan]) { position: sticky; right: 0; background: var(--surface); }
+  .table-card .table.responsive tr.navigable:hover td:last-child { background: #f6f9fc; } .table-card .table.responsive tr.selected td:last-child { background: #fbf5e8; }
+  @container scroll-state(scrollable: right) { .table.responsive :is(th, td):last-child:not([colspan]) { box-shadow: -8px 0 10px -8px rgba(29, 45, 62, .35); border-left: 1px solid var(--line); } }
+}
+@media (min-width: 1024px) and (max-width: 1500px) {
+  .shell-search { width: min(300px, 22vw); } .shell-search kbd { display: none; }
+  .table th, .table td { padding-left: 8px; padding-right: 8px; }
+}
+@media (max-width: 1023px) {
+  /* Lines of a document being written: fields wide enough to read, the table scrolls inside its section. */
+  .edit-table { display: block; overflow-x: auto; }
+  .edit-table td:has(> select) { min-width: 170px; } .edit-table td:has(> input.num) { min-width: 96px; } .edit-table td:has(> input:not(.num, [type=checkbox])) { min-width: 140px; }
+}
+@media (max-width: 760px) { .content > .no-print > .dynamic-page { margin: -16px; } .footer-bar { gap: 6px; } .footer-bar button { padding: 8px 12px; } }
+/* Documents on A4: long numbers and headings may take a second line; nothing runs off the paper. */
+.receipt .table th, .receipt .table td { padding-left: 6px; padding-right: 6px; }
+.receipt .table th.num, .receipt .table td:not(.num) .mono, .receipt .table td.mono { white-space: normal; overflow-wrap: break-word; }
+.kpi-value { overflow-wrap: anywhere; }
+@media (max-width: 760px) { .object-section .table:not(.responsive, .edit-table) td:first-child:not(.mono, .num, [colspan]) { min-width: 130px; } }
+.receipt .table td.mono { min-width: 5.5em; }
+.statement .table { font-size: 12.5px; } .statement .table td { font-size: 12.5px; }
+@media (max-width: 1023px) and (min-width: 761px) { .receipt .table { font-size: 12.5px; } }
+@media screen and (max-width: 760px) { .receipt { padding: 16px; } .receipt .table { max-width: 100%; } .voucher .signatures.three, .voucher .signatures.four { grid-template-columns: 1fr 1fr; } }
+@media print { .receipt .table { display: table; } }  /* A4 is narrower than 760 px: not the phone layout */

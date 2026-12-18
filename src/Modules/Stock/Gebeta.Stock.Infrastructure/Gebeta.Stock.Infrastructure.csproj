@@ -11,6 +11,7 @@
     <PackageReference Include="EFCore.NamingConventions" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\Restaurant\Gebeta.Restaurant.Contracts\Gebeta.Restaurant.Contracts.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Gebeta.Messaging\Gebeta.Messaging.csproj" />
     <ProjectReference Include="..\Gebeta.Stock.Application\Gebeta.Stock.Application.csproj" />
     <ProjectReference Include="..\Gebeta.Stock.Presentation\Gebeta.Stock.Presentation.csproj" />

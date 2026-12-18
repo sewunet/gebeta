@@ -582,6 +582,11 @@ namespace Gebeta.Accounting.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(21,2)")
                         .HasColumnName("outstanding");
 
+                    b.Property<decimal>("PaidAtTill")
+                        .HasPrecision(21, 2)
+                        .HasColumnType("numeric(21,2)")
+                        .HasColumnName("paid_at_till");
+
                     b.Property<Guid>("PartyId")
                         .HasColumnType("uuid")
                         .HasColumnName("party_id");
@@ -640,6 +645,11 @@ namespace Gebeta.Accounting.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(60)")
                         .HasColumnName("supplier_invoice_number");
 
+                    b.Property<string>("TillShift")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("till_shift");
+
                     b.Property<decimal>("TotAmount")
                         .HasPrecision(21, 2)
                         .HasColumnType("numeric(21,2)")
@@ -685,6 +695,13 @@ namespace Gebeta.Accounting.Infrastructure.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("lines");
 
+                    b.Property<string>("_tillReceipts")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("till_receipts")
+                        .HasDefaultValueSql("'[]'");
+
                     b.HasKey("Id")
                         .HasName("pk_invoice");
 
@@ -699,6 +716,10 @@ namespace Gebeta.Accounting.Infrastructure.Persistence.Migrations
                     b.HasIndex("CompanyId", "OrderReference")
                         .HasDatabaseName("ix_invoice_company_id_order_reference")
                         .HasFilter("order_reference IS NOT NULL");
+
+                    b.HasIndex("CompanyId", "TillShift")
+                        .HasDatabaseName("ix_invoice_company_id_till_shift")
+                        .HasFilter("till_shift IS NOT NULL");
 
                     b.HasIndex("CompanyId", "Kind", "DueDate")
                         .HasDatabaseName("ix_invoice_company_id_kind_due_date")

@@ -37,6 +37,20 @@ public class DemoDataTests(GebetaApiFactory factory)
         var plan = Assert.Single((await admin.GetFromJsonAsync<List<SupplyPlanDto>>(U("/api/stock/supply-plans?companyId={id}"), Ct))!);
         Assert.Equal([(6m, false), (4m, true)], plan.Lines.Select(l => (l.RequestedQty, l.OverPlan))); // bearings 6 of 12; belts 4 of 3
 
+        var lounge = Assert.Single((await admin.GetFromJsonAsync<List<Gebeta.Restaurant.Contracts.OutletDto>>(U("/api/restaurant/outlets?companyId={id}"), Ct))!);
+        Assert.Equal((12, "VAT", true), (lounge.Rooms.Sum(r => r.Tables.Count), lounge.TaxName, lounge.MenuId is not null));
+        var orders = await admin.GetFromJsonAsync<List<Gebeta.Restaurant.Contracts.OrderDto>>(new Uri($"/api/restaurant/outlets/{lounge.Id}/orders", UriKind.Relative), Ct);
+        Assert.Equal([1201.75m, 439.30m], orders!.Select(o => o.Total)); // (480 + 380 + 90) and 320, with 10% service charge and 15% VAT; two boxes at 15 for the second
+        var bill = Assert.Single((await admin.GetFromJsonAsync<List<Gebeta.Restaurant.Contracts.BillDto>>(new Uri($"/api/restaurant/outlets/{lounge.Id}/bills", UriKind.Relative), Ct))!);
+        Assert.Equal(("Telebirr", bill.Total, 10m), (Assert.Single(bill.Payments).Method, bill.Payments[0].Amount, bill.Packaging));
+
+        var costs = await admin.GetFromJsonAsync<List<Gebeta.Restaurant.Contracts.DishCostDto>>(new Uri($"/api/restaurant/outlets/{lounge.Id}/dish-costs", UriKind.Relative), Ct);
+        Assert.All(costs!, c => Assert.True(c.HasRecipe));
+        Assert.Equal((51.20m, 8.59m), (costs!.Single(c => c.Name == "Shiro").Cost, costs!.Single(c => c.Name == "Coffee").Cost)); // 80 g of flour and two injera; 12 g of beans and 10 g of sugar
+        Assert.Equal("5", Assert.Single((await admin.GetFromJsonAsync<List<Gebeta.Restaurant.Contracts.GuestRequestDto>>(new Uri($"/api/restaurant/outlets/{lounge.Id}/guest-requests", UriKind.Relative), Ct))!).Table);
+        var restaurantAgain = await Assert.ThrowsAsync<InvalidOperationException>(() => DemoRestaurant.AddAsync(api, TextWriter.Null, null));
+        Assert.Contains("already", restaurantAgain.Message, StringComparison.Ordinal);
+
         var vat = await admin.GetFromJsonAsync<List<VatClosingDto>>(U("/api/accounting/vat-closings?companyId={id}"), Ct);
         Assert.Equal(4, vat!.Count);
         Assert.Equal("Tikimt 2019", vat[0].Label);

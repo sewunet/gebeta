@@ -18,7 +18,7 @@ public sealed record CreateCompanyCommand(
     TurnoverTaxMode TurnoverTax = TurnoverTaxMode.NotCharged,
     bool IsImporter = false) : ICommand<CompanyDto>;
 
-public sealed class CreateCompanyHandler(ICompanyRepository companies, Gebeta.Core.Domain.CostCenters.ICostCenterRepository costCenters, ICoreUnitOfWork unitOfWork, Security.UserContext userContext, TimeProvider clock)
+public sealed class CreateCompanyHandler(ICompanyRepository companies, Gebeta.Core.Domain.CostCenters.ICostCenterRepository costCenters, ICoreUnitOfWork unitOfWork, Security.UserContext userContext, Gebeta.Core.Domain.Security.IUserRepository users, TimeProvider clock)
     : ICommandHandler<CreateCompanyCommand, CompanyDto>
 {
     public async Task<Result<CompanyDto>> Handle(CreateCompanyCommand command, CancellationToken cancellationToken)
@@ -45,15 +45,18 @@ public sealed class CreateCompanyHandler(ICompanyRepository companies, Gebeta.Co
         costCenters.Add(main); // every company has its Main cost centre from the start
 
         // The creator can always work in the company they created.
-        if (await userContext.GetAsync(cancellationToken).ConfigureAwait(false) is { } creator)
+        var signedIn = await userContext.GetAsync(cancellationToken).ConfigureAwait(false); // may save a first sign-in, so before the transaction
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        if (signedIn is { } creator)
         {
             company.CreatedBy = creator.User.Username;
-            creator.User.GrantCompany(company.Id);
+            (await users.GetForUpdateAsync(creator.User.Id, cancellationToken).ConfigureAwait(false))?.GrantCompany(company.Id);
         }
 
         // Other modules (Accounting, Payroll, ...) set up their defaults for the new company.
         unitOfWork.Publish(new CompanyCreated(company.Id, company.Name, company.Abbreviation, company.DefaultCurrencyCode, company.CreatedAt));
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return CompanyMapping.ToDto(company);
     }
 }

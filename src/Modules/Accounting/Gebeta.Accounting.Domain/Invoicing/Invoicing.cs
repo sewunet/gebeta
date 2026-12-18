@@ -41,6 +41,9 @@ public sealed record InvoiceLine(string Description, decimal Quantity, decimal R
     public decimal Amount => Rounding.ToCurrency(Quantity * Rate);
 }
 
+/// <summary>Money a till took into an account; below zero when more was given back.</summary>
+public sealed record TillReceipt(string AccountCode, string Description, decimal Amount);
+
 /// <summary>
 /// A sales or purchase invoice. Submitting posts it to the general ledger as a journal (receivable or payable,
 /// income or expense, VAT, withholding); payments reduce <see cref="Outstanding"/>.
@@ -56,6 +59,7 @@ public sealed class Invoice : DocumentBase
     public const string WithholdingPayableAccount = "2400";
 
     private List<InvoiceLine> _lines = [];
+    private List<TillReceipt> _tillReceipts = [];
 
     private Invoice()
     {
@@ -233,7 +237,46 @@ public sealed class Invoice : DocumentBase
     /// <summary>What the buyer actually pays: the total less withholding.</summary>
     public decimal PayableAmount => GrandTotal - WithholdingAmount;
 
+    /// <summary>Money taken at the till for this sale (a restaurant's shift), per account; on a credit note, money paid out.</summary>
+    public IReadOnlyList<TillReceipt> TillReceipts => _tillReceipts;
+
+    /// <summary>The number of the cashier shift the sale was made in.</summary>
+    public string? TillShift { get; private set; }
+
+    /// <summary>The part settled at the till, which never was a customer's debt.</summary>
+    public decimal PaidAtTill { get; private set; }
+
+    /// <summary>What the party is to pay (or, on a return, no longer has to) after the sale: the payable amount less what the till took.</summary>
+    public decimal Owed => PayableAmount - PaidAtTill;
+
     public decimal Outstanding { get; private set; }
+
+    /// <summary>
+    /// A sale made at a till, or (with <paramref name="against"/>) money given back for one, with the tax as it was charged to the guests: it is not
+    /// worked out again, so the books agree with the receipts to the santim. The till's money goes straight to its accounts; only credit is owed.
+    /// </summary>
+    /// <param name="id">The id of the sale in the module it comes from, so that it is recorded once.</param>
+    public static Invoice CreateFromTill(Guid id, Guid companyId, Guid partyId, string partyName, string? partyTin, DateOnly postingDate, DateOnly dueDate,
+        IReadOnlyList<InvoiceLine> lines, decimal vat, decimal turnoverTax, decimal turnoverTaxPercent, IReadOnlyList<TillReceipt> receipts, string shift, string reference,
+        (Guid Id, string Number)? against)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        ArgumentNullException.ThrowIfNull(receipts);
+        var invoice = new Invoice(companyId, postingDate)
+        {
+            Id = id, Kind = InvoiceKind.Sales, PartyId = partyId, PartyName = partyName, PartyTin = partyTin, DueDate = dueDate, _lines = lines.ToList(),
+            NetTotal = lines.Sum(l => l.Amount), VatAmount = vat, TotAmount = turnoverTax, TotGoodsRatePercent = 0m, TotServicesRatePercent = turnoverTax > 0m ? turnoverTaxPercent : 0m,
+            _tillReceipts = receipts.ToList(), PaidAtTill = receipts.Sum(r => r.Amount), OrderReference = reference, TillShift = shift,
+            IsReturn = against is not null, ReturnAgainstId = against?.Id, ReturnAgainstNumber = against?.Number,
+        };
+        if (lines.Count == 0 || vat < 0m || turnoverTax < 0m || (vat > 0m && turnoverTax > 0m) || invoice.Owed < 0m)
+        {
+            throw new DomainException("accounting.till_sale", $"The sale {reference} does not add up: {invoice.PayableAmount} sold, {invoice.PaidAtTill} received.");
+        }
+
+        invoice.Outstanding = invoice.IsReturn ? 0m : invoice.Owed;
+        return invoice;
+    }
 
     /// <param name="vatCharged">Sales: our company is VAT-registered. Purchases: the supplier is.</param>
     /// <param name="withholdingApplies">Purchases: we are a withholding agent. Sales: the customer withholds from us.</param>
@@ -379,7 +422,8 @@ public sealed class Invoice : DocumentBase
         var result = new List<(string, decimal, decimal, string)>();
         if (Kind == InvoiceKind.Sales)
         {
-            result.Add((ReceivableAccount, PayableAmount, 0m, label));
+            result.Add((ReceivableAccount, Owed, 0m, label));
+            result.AddRange(_tillReceipts.Select(r => (r.AccountCode, Math.Max(r.Amount, 0m), Math.Max(-r.Amount, 0m), $"{r.Description} {OrderReference}")));
             if (WithholdingAmount > 0m)
             {
                 result.Add((WithholdingReceivableAccount, WithholdingAmount, 0m, $"Withholding by {PartyName}"));
@@ -450,7 +494,7 @@ public sealed class Invoice : DocumentBase
     /// <summary>A cancelled payment puts its amount back on the invoice.</summary>
     public void ReversePayment(decimal amount)
     {
-        if (amount <= 0m || Outstanding + amount > PayableAmount)
+        if (amount <= 0m || Outstanding + amount > Owed)
         {
             throw new DomainException("accounting.payment_reversal", "The payment does not belong to what was paid on this invoice.");
         }
@@ -467,18 +511,28 @@ public sealed class Invoice : DocumentBase
             throw new DomainException("accounting.return_source", "This note is not against this invoice.");
         }
 
-        ApplyPayment(note.PayableAmount);
+        if (note.PaidAtTill == 0m)
+        {
+            ApplyPayment(note.PayableAmount);
+        }
+        else if (note.Owed > 0m)
+        {
+            ApplyPayment(note.Owed);
+        }
     }
 
     public void ReverseReturn(Invoice note)
     {
         ArgumentNullException.ThrowIfNull(note);
-        ReversePayment(note.PayableAmount);
+        if (note.Owed > 0m || note.PaidAtTill == 0m)
+        {
+            ReversePayment(note.Owed);
+        }
     }
 
     protected override void OnCancel()
     {
-        if (!IsReturn && Outstanding != PayableAmount)
+        if (!IsReturn && Outstanding != Owed)
         {
             throw new DomainException("accounting.invoice_paid", "This invoice has payments or returns; cancel them first.");
         }

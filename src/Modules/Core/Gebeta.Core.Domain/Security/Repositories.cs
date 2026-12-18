@@ -3,6 +3,12 @@ namespace Gebeta.Core.Domain.Security;
 public interface IUserRepository
 {
     Task<User?> GetAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The user as saved now, locked until the transaction ends. Use it before changing roles or companies: each is one list on the record, and two
+    /// changes at the same moment would otherwise lose one of them.
+    /// </summary>
+    Task<User?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken);
     Task<User?> GetByExternalIdAsync(string externalId, CancellationToken cancellationToken);
 
     /// <summary>An invited user (not signed in yet) with this username.</summary>

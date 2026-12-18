@@ -44,12 +44,15 @@ public sealed class StockModule : IErpModule
         context.Capabilities.Provide<Gebeta.Buying.Contracts.IPurchaseReceiptLookup, StockPurchaseReceipts>()
             .Provide<Gebeta.Selling.Contracts.ISalesDeliveryLookup, StockSalesDeliveries>()
             .Provide<Gebeta.Manufacturing.Contracts.IItemCostLookup, Persistence.StockItemCosts>()
+            .Provide<Gebeta.Restaurant.Contracts.IRestaurantStock, Persistence.StockForRestaurant>()
             .Provide<Gebeta.Selling.Contracts.ISalesItemCosts, Persistence.StockItemCosts>()
             .Provide<Gebeta.Manufacturing.Contracts.IProductionStock, Persistence.StockProductionMovements>()
             .Provide<Gebeta.Buying.Contracts.IMaterialRequestLookup, Persistence.StockMaterialRequests>()
             .UseWithFallback<Gebeta.Buying.Contracts.IMaterialRequestOrders, Persistence.NoRequestOrders>()
             .Provide<Gebeta.Selling.Contracts.ISalesStockLookup, Persistence.StockOnHandForSales>()
             .UseWithFallback<Gebeta.Selling.Contracts.ISalesReservations, Persistence.NoSalesReservations>();
+        services.AddScoped<IRestaurantUseRepository, Persistence.RestaurantUseRepository>();
+        services.AddIntegrationEventConsumer<Gebeta.Restaurant.Contracts.RestaurantIngredientsUsed, RestaurantIngredientsUsedConsumer, StockDbContext>(Id); // bills paid, cooked food cancelled
         services.AddScoped<IStockReservations, Persistence.StockReservations>();
         services.AddScoped<Gebeta.Stock.Domain.Requests.IMaterialRequestRepository, Persistence.MaterialRequestRepository>();
         services.AddScoped<IRequestPurchaseOrders, Persistence.RequestPurchaseOrdersFromBuying>();

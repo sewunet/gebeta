@@ -52,7 +52,7 @@ export function RunComparison({ run }: { run: PayrollRunDto }) {
         </>
       )}
       {rows.length > 0 && (
-        <table className="table responsive">
+        <div className="table-scroll"><table className="table responsive">
           <thead><tr>
             <th>{t("fields.number")}</th><th>{t("fields.name")}</th><th className="num">{t("compare.last")}</th><th className="num">{t("compare.this")}</th>
             <th className="num">{t("compare.change")}</th><th>{t("fields.status")}</th><th>{t("compare.reasons")}</th>
@@ -70,7 +70,7 @@ export function RunComparison({ run }: { run: PayrollRunDto }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </section>
   );

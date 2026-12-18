@@ -707,7 +707,7 @@ public sealed class InvoicingHandler(
         i.PostingDate, i.DueDate, i.DocStatus.ToString(),
         i.Lines.Select(l => new InvoiceLineDto(l.Description, l.Quantity, l.Rate, l.Amount, l.AccountCode, l.IsService, l.VatApplicable, l.ItemId, l.ItemCode)).ToList(),
         i.NetTotal, i.VatAmount, i.GrandTotal, i.WithholdingAmount, i.PayableAmount, i.Outstanding, i.IsReturn, i.ReturnAgainstNumber, i.IsOpening, i.WithholdingReceiptNumber, i.OrderReference,
-        i.NeedsPurchaseVoucher, i.PurchaseVoucherNumber, i.SellerName ?? (i.NeedsPurchaseVoucher ? i.PartyName : null), i.SellerIdNumber, i.SellerAddress, i.SellerPhone, i.TotAmount);
+        i.NeedsPurchaseVoucher, i.PurchaseVoucherNumber, i.SellerName ?? (i.NeedsPurchaseVoucher ? i.PartyName : null), i.SellerIdNumber, i.SellerAddress, i.SellerPhone, i.TotAmount, i.PaidAtTill);
 
     public async Task<Result<WithholdingReceiptDto>> Handle(GetWithholdingReceiptQuery query, CancellationToken cancellationToken)
     {
@@ -880,10 +880,10 @@ public sealed class InvoicingHandler(
             .Where(i => i.DocStatus == DocStatus.Submitted).ToList();
         var paid = (await invoices.PaymentsAsync(query.CompanyId, DateOnly.MinValue, query.AsOf, cancellationToken).ConfigureAwait(false))
             .Where(p => p.DocStatus == DocStatus.Submitted).SelectMany(p => p.Allocations).GroupBy(a => a.InvoiceId).ToDictionary(g => g.Key, g => g.Sum(a => a.Amount));
-        var returned = all.Where(i => i.IsReturn).GroupBy(i => i.ReturnAgainstId!.Value).ToDictionary(g => g.Key, g => g.Sum(i => i.PayableAmount));
+        var returned = all.Where(i => i.IsReturn).GroupBy(i => i.ReturnAgainstId!.Value).ToDictionary(g => g.Key, g => g.Sum(i => i.Owed));
 
         var open = all.Where(i => !i.IsReturn)
-            .Select(i => (Invoice: i, Open: i.PayableAmount - paid.GetValueOrDefault(i.Id) - returned.GetValueOrDefault(i.Id)))
+            .Select(i => (Invoice: i, Open: i.Owed - paid.GetValueOrDefault(i.Id) - returned.GetValueOrDefault(i.Id)))
             .Where(x => x.Open != 0m).ToList();
         AgeingRow Row(Guid partyId, string name, string? tin, IEnumerable<(Invoice Invoice, decimal Open)> items)
         {

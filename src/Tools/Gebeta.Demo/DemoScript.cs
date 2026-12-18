@@ -34,7 +34,8 @@ internal static class DemoScript
     public static Guid CompanyId { get; private set; }
 
     /// <param name="volume">Also load at least 100 records of every kind (<see cref="DemoVolume"/>).</param>
-    public static async Task<string> RunAsync(Api api, TextWriter log, bool volume = false)
+    /// <param name="clock">The clock of the API loaded into, to sell in the restaurant on past days; without it there is only today.</param>
+    public static async Task<string> RunAsync(Api api, TextWriter log, bool volume = false, DemoClock? clock = null)
     {
         var more = volume ? new DemoVolume(api, log) : null;
         var companies = await api.Get("/api/core/companies");
@@ -708,6 +709,9 @@ internal static class DemoScript
         });
         await api.Post("/api/assets/depreciation", new { companyId = id, date = "2026-10-20" }); // Tikimt; Hidar is still to post
 
+        // ── Restaurant: the mill's lounge at the gate, open to staff and the public ──
+        await DemoRestaurant.LoadAsync(api, log, id, clock);
+
         // ── Material requests ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
         Step("Material requests: V-belts issued in part, bearings to buy, cartons awaiting approval; mechanical maintenance's supply plan for the year");
         async Task<JsonElement> Requisition(object body, bool approve)
@@ -857,7 +861,8 @@ internal static class DemoScript
         packagingTender = await Score(packagingTender, packaging, new() { ["Print quality"] = 27m, ["Bag strength"] = 28m, ["Delivery"] = 16m, ["Experience"] = 18m }); // 89%
         packagingTender = await Score(packagingTender, kality, new() { ["Print quality"] = 20m, ["Bag strength"] = 24m, ["Delivery"] = 14m, ["Experience"] = 14m });      // 72%
         await Score(packagingTender, hawassaPack, new() { ["Print quality"] = 15m, ["Bag strength"] = 10m, ["Delivery"] = 8m, ["Experience"] = 10m });                     // 43%: out
-        await api.Post($"/api/buying/tenders/{packagingTender.Id()}/award", new { requiredBy = "2026-12-10", warehouseId = raw }); // the winner's draft purchase order
+        await api.Post($"/api/buying/tenders/{packagingTender.Id()}/award", // the winner's draft purchase order, dated the day the demo is loaded
+            new { requiredBy = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(21), warehouseId = raw });
 
         var bearingTender = await Tender(new
         {

@@ -1,0 +1,34 @@
+/* The kitchen display: dark, so that it does not glare in a steamy kitchen, and large enough to read from two metres. */
+.kds { --bg: #14191f; --surface: #222a33; --ink: #f4f6f8; --muted: #a9b4bf; --line: rgba(255, 255, 255, .14); --bar: #0c1014; --accent: #4db1ff; --go: #2f9e5b; --warn: #ffb74a; --late: #ff5c5c; color-scheme: dark; }
+.kds button { font: inherit; color: inherit; }
+.kds-stations { display: flex; gap: 6px; overflow-x: auto; }
+.kds-stations button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font-size: 16px; font-weight: 600; white-space: nowrap; }
+.kds-stations button:hover { background: rgba(255, 255, 255, .1); } .kds-stations button[aria-pressed="true"] { background: #fff; color: #14191f; } .kds-stations b { margin-left: 4px; }
+.kds-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 290px; }
+.kds-board { overflow-y: auto; padding: 14px; display: flex; align-items: flex-start; gap: 14px; } .kds-board > div { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.kds-board .screen-empty { font-size: 24px; padding-top: 22vh; }
+.kds-ticket { background: var(--surface); border-radius: 12px; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr); }
+.kds-ticket > header { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; background: #3a4653; font-size: 24px; }
+.kds-ticket > header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .kds-ticket > header time { font-weight: 700; font-variant-numeric: tabular-nums; }
+.kds-ticket.preparing > header { background: #0b5cad; }
+.kds-ticket.warn > header { background: var(--warn); color: #231500; } .kds-ticket.late > header { background: #c62828; color: #fff; } .kds-ticket.cancelled { box-shadow: inset 0 0 0 2px #c62828; } .kds-ticket.cancelled > header { background: repeating-linear-gradient(45deg, #3a1d20 0 12px, #4a2226 12px 24px); color: #ffb3b3; text-decoration: line-through; }
+.kds-ticket > p { padding: 8px 14px 0; color: var(--muted); font-size: 15px; }
+.kds-ticket ul { list-style: none; margin: 0; padding: 4px 14px 8px; }
+.kds-ticket li { padding: 9px 0; font-size: 22px; line-height: 1.25; border-bottom: 1px solid var(--line); } .kds-ticket li:last-child { border: 0; }
+.kds-ticket li:has(> button) { padding: 0; } .kds-ticket li > button { display: block; width: 100%; min-height: 46px; padding: 9px 0; border: 0; background: transparent; text-align: left; white-space: normal; font-weight: 400; line-height: 1.25; } .kds-ticket li > button b { font-weight: 700; } .kds-ticket li > button:hover { background: rgba(255, 255, 255, .06); } .kds-ticket li > button[aria-pressed="true"] { opacity: .45; } .kds-ticket li > button[aria-pressed="true"] span { text-decoration: line-through; }
+.kds-ticket li small { display: block; margin-top: 3px; font-size: 18px; color: var(--warn); }
+.kds-ticket li.cancelled { color: var(--muted); } .kds-ticket li.cancelled span { text-decoration: line-through; } .kds-ticket li em { color: var(--late); font-style: normal; font-weight: 700; font-size: 17px; }
+.kds-ticket .kds-note { padding: 0 14px 10px; font-size: 18px; color: var(--warn); }
+.kds-ticket footer { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--line); }
+.kds-ticket footer button, .kds-ready button { min-width: 52px; min-height: 56px; border: 0; border-radius: 10px; background: #36424e; display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+.kds-ticket footer button:hover:not(:disabled), .kds-ready button:hover:not(:disabled) { filter: brightness(1.15); }
+.kds-ticket footer .kds-next { flex: 1; font-size: 20px; font-weight: 700; background: #1769c2; color: #fff; } .kds-ticket.preparing footer .kds-next { background: var(--go); } .kds-ticket.cancelled footer .kds-next { background: #c62828; }
+.kds kbd { display: inline-grid; place-content: center; width: 28px; height: 28px; border-radius: 6px; background: rgba(0, 0, 0, .28); font-family: inherit; font-size: 16px; font-weight: 600; line-height: 1; color: inherit; }
+.kds-side { overflow-y: auto; padding: 14px 14px 14px 0; display: grid; gap: 22px; align-content: start; }
+.kds-side h2 { font-size: 16px; color: var(--muted); margin-bottom: 8px; }
+.kds-side ul { list-style: none; margin: 0; padding: 0; }
+.kds-cook li { display: flex; align-items: baseline; gap: 12px; padding: 6px 0; font-size: 19px; border-bottom: 1px solid var(--line); } .kds-cook b { min-width: 34px; text-align: right; font-size: 26px; font-variant-numeric: tabular-nums; }
+.kds-ready { display: grid; gap: 8px; } .kds-ready li { display: flex; align-items: center; gap: 6px; padding: 8px; background: #1d3f2c; border-radius: 10px; }
+.kds-ready li > span { flex: 1; min-width: 0; font-size: 17px; } .kds-ready small { display: block; color: #bfe3cc; font-variant-numeric: tabular-nums; } .kds-ready button { min-width: 44px; min-height: 48px; background: rgba(255, 255, 255, .12); } .kds-ready .kds-next { padding: 0 12px; background: var(--go); font-weight: 700; }
+@media (max-width: 900px) { .kds-main { grid-template-columns: minmax(0, 1fr); overflow-y: auto; align-content: start; } .kds-board { overflow: visible; flex-wrap: nowrap; } .kds-side { padding: 0 14px 20px; overflow: visible; order: -1; padding-top: 14px; gap: 12px; } .kds-cook { display: flex; flex-wrap: wrap; gap: 4px 18px; } .kds-cook li { border: 0; padding: 0; } .kds-cook b { min-width: 0; } .kds .screen-bar { flex-wrap: wrap; } .kds-stations { order: 5; width: 100%; } }
+@media (prefers-reduced-motion: no-preference) { .kds-ticket.fresh { animation: kds-fresh 1s ease-in-out 4; } @keyframes kds-fresh { 50% { box-shadow: 0 0 0 4px #fff; } } }

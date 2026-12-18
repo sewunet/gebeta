@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Gebeta.Restaurant.Contracts</RootNamespace>
+    <Description>Restaurant public contract: DTOs and permission names. No dependencies.</Description>
+  </PropertyGroup>
+</Project>

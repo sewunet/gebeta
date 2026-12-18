@@ -41,6 +41,7 @@ x-server-env: &server-env
   Modules__Enabled__7: selling
   Modules__Enabled__8: manufacturing
   Modules__Enabled__9: assets
+  Modules__Enabled__10: restaurant
 
 services:
   postgres:

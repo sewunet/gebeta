@@ -52,6 +52,7 @@ public sealed class AccountingModule : IErpModule
         context.Capabilities.Provide<Gebeta.Buying.Contracts.IPurchaseBillingLookup, AccountingPurchaseBilling>()
             .Provide<Gebeta.Buying.Contracts.IPurchaseBillLookup, AccountingPurchaseBills>()
             .Provide<Gebeta.Selling.Contracts.ISalesBillingLookup, AccountingSalesBilling>()
+            .Provide<Gebeta.Restaurant.Contracts.IRestaurantLedger, AccountingRestaurantLedger>()
             .Provide<Gebeta.Selling.Contracts.ISalesVatRate, AccountingSalesVatRate>()
             .UseWithFallback<Gebeta.Buying.Contracts.IPurchaseOrderLookup, NoPurchaseOrders>();
         services.AddScoped<IPurchaseOrders, PurchaseOrdersFromBuying>();
@@ -161,6 +162,8 @@ public sealed class AccountingModule : IErpModule
         services.AddIntegrationEventConsumer<Gebeta.Buying.Contracts.BuyingJournalRequested, BuyingJournalRequestedConsumer, AccountingDbContext>(Id);
         services.AddIntegrationEventConsumer<Gebeta.Buying.Contracts.BuyingJournalCancelled, BuyingJournalCancelledConsumer, AccountingDbContext>(Id);
         services.AddIntegrationEventConsumer<Gebeta.Hr.Contracts.HrJournalCancelled, HrJournalCancelledConsumer, AccountingDbContext>(Id);
+
+        services.AddIntegrationEventConsumer<Gebeta.Restaurant.Contracts.RestaurantShiftClosed, RestaurantShiftClosedConsumer, AccountingDbContext>(Id);
 
         services.AddScoped<JournalHandler>();
         services.AddScoped<IQueryHandler<ListAccountsQuery, IReadOnlyList<AccountDto>>>(sp => sp.GetRequiredService<JournalHandler>());

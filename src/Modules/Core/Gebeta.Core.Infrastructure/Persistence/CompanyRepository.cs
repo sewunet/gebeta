@@ -9,6 +9,9 @@ internal sealed class CompanyRepository(CoreDbContext db) : ICompanyRepository
     public Task<Company?> GetAsync(Guid id, CancellationToken cancellationToken) =>
         db.Companies.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
 
+    public Task LockAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM core.company WHERE id = {id} FOR NO KEY UPDATE", cancellationToken);
+
     public Task<bool> ExistsAsync(string abbreviation, string tin, CancellationToken cancellationToken)
     {
         var parsedTin = TaxpayerIdentificationNumber.Create(tin);

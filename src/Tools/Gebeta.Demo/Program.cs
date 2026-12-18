@@ -3,6 +3,7 @@ namespace Gebeta.Demo;
 /// <summary>
 /// <c>dotnet run --project src/Tools/Gebeta.Demo -- "Host=localhost;Database=gebeta;Username=gebeta;Password=…"</c> (or set <c>GEBETA_DEMO_DB</c>). Loads the demo
 /// company once into the database the API uses; then start the API (with RabbitMQ) so it delivers the stock, production and payroll postings to the ledger.
+/// <c>--restaurant</c> adds only the restaurant, to a demo company loaded before there was one.
 /// </summary>
 internal static class DemoProgram
 {
@@ -20,7 +21,9 @@ internal static class DemoProgram
         var api = new Api(http);
         try
         {
-            var summary = await DemoScript.RunAsync(api, Console.Out, volume: args.Contains("--volume"));
+            var summary = args.Contains("--restaurant")
+                ? await DemoRestaurant.AddAsync(api, Console.Out, host.Clock)
+                : await DemoScript.RunAsync(api, Console.Out, volume: args.Contains("--volume"), host.Clock);
             Console.WriteLine();
             Console.WriteLine(summary);
             Console.WriteLine($"{api.Calls} API calls. Start the API with RabbitMQ so it delivers the stock, production and payroll postings to the ledger.");

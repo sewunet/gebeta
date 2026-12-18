@@ -71,7 +71,7 @@ public class TenderApiTests(GebetaApiFactory factory)
         Assert.Equal(("Abay Pumps PLC", 1, 93m), (best.SupplierName, best.Rank!.Value, best.Combined!.Value)); // 90 × 0.7 + 100 × 0.3
         Assert.Equal((false, (decimal?)null), (tender.Bids[1].Qualified, tender.Bids[1].PricePercent));
 
-        tender = await OkAsync<TenderDto>(await admin.PostAsJsonAsync(U($"/api/buying/tenders/{tender.Id}/award"), new { requiredBy = "2026-12-15", warehouseId = store.Id }, Ct));
+        tender = await OkAsync<TenderDto>(await admin.PostAsJsonAsync(U($"/api/buying/tenders/{tender.Id}/award"), new { requiredBy = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30), warehouseId = store.Id }, Ct));
         Assert.Equal("Awarded", tender.Stage);
         var order = (await admin.GetFromJsonAsync<PurchaseOrderDto>(U($"/api/buying/purchase-orders/{tender.OrderId}"), Ct))!;
         Assert.Equal(("Abay Pumps PLC", 580_000m, "Draft"), (order.SupplierName, order.NetTotal, order.State));

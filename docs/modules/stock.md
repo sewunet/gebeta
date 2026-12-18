@@ -174,3 +174,8 @@ are kept for export.
 > form filled from the order, and link to the invoices for the credit or debit note. Not yet: a returned-goods column
 > on the orders, making the credit or debit note in the same step, and refunds of paid invoices.
 
+## Ingredients used in Restaurant
+
+`RestaurantIngredientsUsedConsumer` issues the ingredients of paid bills and of cooked dishes that were cancelled from the outlet's warehouse (`stock.restaurant_use` keeps each message's id, so
+it is taken once). It never refuses: what the warehouse does not show goes to `stock.restaurant_shortage`, is taken with a later use once it is there, and is settled by a stock count. See
+[restaurant.md](restaurant.md).

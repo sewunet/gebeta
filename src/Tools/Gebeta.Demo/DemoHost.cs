@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -22,6 +23,9 @@ internal sealed class DemoHost : WebApplicationFactory<Program>
     public const string User = "gebeta.demo";
 
     private readonly string connectionString;
+
+    /// <summary>The time this API believes it is.</summary>
+    public DemoClock Clock { get; } = new();
 
     public DemoHost(string connectionString)
     {
@@ -41,6 +45,8 @@ internal sealed class DemoHost : WebApplicationFactory<Program>
         builder.ConfigureLogging(l => l.SetMinimumLevel(LogLevel.Warning));
         builder.ConfigureTestServices(services =>
         {
+            services.RemoveAll<TimeProvider>();
+            services.AddSingleton<TimeProvider>(Clock);
             services.AddAuthentication(DemoAuth.SchemeName).AddScheme<AuthenticationSchemeOptions, DemoAuth>(DemoAuth.SchemeName, _ => { });
             services.PostConfigure<AuthenticationOptions>(o =>
             {
@@ -50,6 +56,20 @@ internal sealed class DemoHost : WebApplicationFactory<Program>
             });
         });
     }
+}
+
+/// <summary>The real time, or a moment the loader chooses: what was sold last week is entered as it was then.</summary>
+internal sealed class DemoClock : TimeProvider
+{
+    private DateTimeOffset? chosen;
+
+    public override DateTimeOffset GetUtcNow() => chosen ?? base.GetUtcNow();
+
+    public void Set(DateTimeOffset at) => chosen = at.ToUniversalTime();
+
+    public void Forward(int minutes) => chosen = GetUtcNow().AddMinutes(minutes);
+
+    public void Now() => chosen = null;
 }
 
 /// <summary>Every request is the demo user.</summary>

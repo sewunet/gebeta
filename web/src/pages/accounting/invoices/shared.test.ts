@@ -4,7 +4,7 @@ import { paymentState } from "./shared";
 
 const invoice = (patch: Partial<InvoiceDto>): InvoiceDto => ({
   id: "1", kind: "Sales", companyId: "c", partyId: "p", partyName: "Customer", postingDate: "2026-11-01", dueDate: "2026-11-30", status: "Submitted",
-  lines: [], netTotal: 1000, vatAmount: 0, grandTotal: 1000, withholdingAmount: 0, payableAmount: 1000, outstanding: 1000, isReturn: false, isOpening: false, needsPurchaseVoucher: false,
+  lines: [], netTotal: 1000, vatAmount: 0, grandTotal: 1000, withholdingAmount: 0, payableAmount: 1000, paidAtTill: 0, outstanding: 1000, isReturn: false, isOpening: false, needsPurchaseVoucher: false,
   ...patch,
 });
 

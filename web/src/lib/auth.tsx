@@ -15,6 +15,7 @@ export const userManager = new UserManager({
   scope: "openid profile email",
   userStore: new WebStorageStateStore({ store: new InMemoryWebStorage() }),
   automaticSilentRenew: true,
+  redirectMethod: "replace", // signing in again after a reload leaves no page behind that the back button would get stuck on
 });
 
 type AuthState = { user: User | null; signOut: () => Promise<void> };

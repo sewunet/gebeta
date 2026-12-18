@@ -13,6 +13,7 @@ describe("sort keys of table cells", () => {
     const both = dateValue("Hidar 18, 2019\n(27 Nov 2026)");
     expect(both).toBe(dateValue("27 Nov 2026"));
     expect(dateValue("Hidar 18, 2019")).toBe(dateValue("2026-11-27"));
+    expect(dateValue("27\u00a0Nov\u00a02026")).toBe(dateValue("2026-11-27"));
     expect(dateValue("ኅዳር 18 ቀን 2019")).toBe(dateValue("2026-11-27"));
     expect(dateValue("Meskerem 1, 2019")! < dateValue("Hidar 18, 2019")!).toBe(true);
   });

@@ -6,7 +6,8 @@ export type SortKey = { kind: "number"; value: number } | { kind: "text"; value:
 const day = (iso: string) => Date.parse(`${iso}T00:00:00Z`) / 86_400_000;
 
 /** The date a cell shows, as a day number: Ethiopian ("Hidar 18, 2019", "ኅዳር 18 ቀን 2019"), Gregorian ("27 Nov 2026", "2026-11-27"), or both. */
-export function dateValue(text: string): number | null {
+export function dateValue(shown: string): number | null {
+  const text = shown.replaceAll("\u00a0", " "); // formatDate
   const iso = text.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
   if (iso) return day(`${iso[1]}-${iso[2]}-${iso[3]}`);
   const ethiopian = text.match(/^\s*([^\s\d,]+)\s+(\d{1,2})(?:,| ቀን)\s+(\d{4})/u);

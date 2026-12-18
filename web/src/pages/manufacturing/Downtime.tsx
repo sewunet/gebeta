@@ -58,13 +58,13 @@ export function DowntimeReport() {
         <div className="table-scroll">
           <table className="table responsive">
             <thead><tr>
-              <th>{t("mr.equipment")}</th><th className="num">{t("dt.breakdowns")}</th><th className="num">{t("dt.breakdownHours")}</th><th className="num">{t("dt.plannedHours")}</th>
+              <th>{t("repair.equipment")}</th><th className="num">{t("dt.breakdowns")}</th><th className="num">{t("dt.breakdownHours")}</th><th className="num">{t("dt.plannedHours")}</th>
               <th className="num">{t("dt.running")}</th><th className="num" title={t("dt.mttrHint")}>MTTR</th><th className="num" title={t("dt.mtbfHint")}>MTBF</th>
               <th className="num" title={t("dt.availabilityHint")}>{t("dt.availability")}</th><th className="num">{t("dt.labour")}</th><th className="num">{t("dt.parts")}</th>
             </tr></thead>
             <tbody>{r.machines.map((m) => (
               <tr key={m.workstationId ?? m.equipment}>
-                <td data-label={t("mr.equipment")} className="strong-link">{m.equipment}
+                <td data-label={t("repair.equipment")} className="strong-link">{m.equipment}
                   {m.stillDown > 0 && <> <ObjectStatus tone="negative">{t("dt.stillDown")}</ObjectStatus></>}</td>
                 <td data-label={t("dt.breakdowns")} className="num">{m.breakdowns}</td>
                 <td data-label={t("dt.breakdownHours")} className="num">{hours(m.breakdownHours)}</td>

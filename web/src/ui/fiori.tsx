@@ -317,7 +317,7 @@ function useTableTools(container: React.RefObject<HTMLDivElement | null>, column
       }
 
       const needle = query.trim().toLocaleLowerCase();
-      const matching = groups.filter((g) => !needle || g.some((r) => (r.textContent ?? "").toLocaleLowerCase().includes(needle)));
+      const matching = groups.filter((g) => !needle || g.some((r) => (r.textContent ?? "").replaceAll("\u00a0", " ").toLocaleLowerCase().includes(needle)));
       const pages = size === 0 ? 1 : Math.max(1, Math.ceil(matching.length / size));
       const current = Math.min(page, pages - 1);
       const shown = new Set(groups.length < TOOLS_FROM ? groups : size === 0 ? matching : matching.slice(current * size, current * size + size));

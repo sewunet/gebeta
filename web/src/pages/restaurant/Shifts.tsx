@@ -76,7 +76,7 @@ function Difference({ shift: s }: { shift: ShiftDto }) {
 }
 
 /** What a shift took per way of paying, and whether the drawer agreed. */
-function ShiftFigures({ shift: s }: { shift: ShiftDto }) {
+export function ShiftFigures({ shift: s }: { shift: ShiftDto }) {
   const { t } = useTranslation();
   const counting = s.isOpen && s.expectedCash == null;
   return (

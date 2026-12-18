@@ -8,7 +8,7 @@ export type PaymentRow = { key: string; method: PaymentMethod; amount: string; t
 /** Telebirr, CBE Birr and bank transfers are checked by their transaction number. */
 export const needsTransaction = (m: PaymentMethod) => m === "Telebirr" || m === "CbeBirr" || m === "BankTransfer";
 
-export const unbilled = (l: OrderLineDto) => (l.cancelReason ? 0 : round(l.quantity - l.billed));
+export const unbilled = (l: Pick<OrderLineDto, "quantity" | "billed" | "cancelReason">) => (l.cancelReason ? 0 : round(l.quantity - l.billed));
 
 const santim = (s: string | number) => Math.round(Number(s) * 100);
 
@@ -34,3 +34,7 @@ export function shares(total: number, people: number): number[] {
 /** True when the bill pays for everything that was left on the order. */
 export const finishes = (lines: OrderLineDto[], bill: Pick<BillDto, "lines">) =>
   lines.every((l) => round(unbilled(l) - (bill.lines.find((x) => x.orderLineId === l.id)?.quantity ?? 0)) <= 0);
+
+/** What the guests still have to pay: each dish with its packaging, service charge and tax, less what is paid already. */
+export const stillToPay = (lines: Pick<OrderLineDto, "quantity" | "billed" | "cancelReason" | "amount">[]) =>
+  Math.round(lines.reduce((sum, l) => sum + (l.amount * unbilled(l)) / l.quantity, 0) * 100) / 100;

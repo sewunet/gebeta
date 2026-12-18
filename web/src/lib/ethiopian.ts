@@ -42,6 +42,9 @@ export function formatEthiopian(iso: string, amharic = false): string {
 
 export type CalendarPreference = "Ethiopian" | "Gregorian" | "Both";
 
+/** A date never breaks over lines ("3 Dec 2026" in three rows makes a list unreadable): its spaces are no-break spaces. */
+const whole = (text: string) => text.replaceAll(" ", "\u00a0");
+
 /** A date as the user prefers to see it. */
 export function formatDate(iso: string, calendar: CalendarPreference, amharic: boolean): string {
   const gregorian = new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString(amharic ? "am-ET" : "en-GB", {
@@ -49,10 +52,10 @@ export function formatDate(iso: string, calendar: CalendarPreference, amharic: b
     month: "short",
     year: "numeric",
   });
-  if (calendar === "Gregorian") return gregorian;
-  const ethiopian = formatEthiopian(iso, amharic);
+  if (calendar === "Gregorian") return whole(gregorian);
+  const ethiopian = whole(formatEthiopian(iso, amharic));
   // The line break lets a table cell show the Gregorian date under the Ethiopian one; elsewhere it reads as a space.
-  return calendar === "Ethiopian" ? ethiopian : `${ethiopian}\n(${gregorian})`;
+  return calendar === "Ethiopian" ? ethiopian : `${ethiopian}\n(${whole(gregorian)})`;
 }
 
 /** Ethiopian birr with santim, e.g. "ETB 13,000.00". */

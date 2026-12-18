@@ -29,8 +29,8 @@ export const APPS: AppEntry[] = [
   { id: "my-training", group: "me", path: "/me/training", title: "nav.myTraining", subtitle: "tiles.myTraining", permission: "hr.self.read", module: "hr" },
   { id: "my-record", group: "me", path: "/me/record", title: "nav.myRecord", subtitle: "tiles.myRecord", permission: "hr.self.read", module: "hr" },
 
-  { id: "restaurant-orders", group: "restaurant", path: "/restaurant/orders", title: "nav.restaurantOrders", subtitle: "tiles.restaurantOrders", permission: "restaurant.orders.read", module: "restaurant" },
-  { id: "restaurant-kitchen", group: "restaurant", path: "/restaurant/kitchen", title: "nav.kitchen", subtitle: "tiles.kitchen", permission: "restaurant.kitchen.work", module: "restaurant" },
+  { id: "restaurant-orders", group: "restaurant", path: "/pos", title: "nav.restaurantOrders", subtitle: "tiles.restaurantOrders", permission: "restaurant.orders.read", module: "restaurant" },
+  { id: "restaurant-kitchen", group: "restaurant", path: "/kds", title: "nav.kitchen", subtitle: "tiles.kitchen", permission: "restaurant.kitchen.work", module: "restaurant" },
   { id: "restaurant-bills", group: "restaurant", path: "/restaurant/bills", title: "nav.restaurantBills", subtitle: "tiles.restaurantBills", permission: "restaurant.bills.take", module: "restaurant" },
   { id: "restaurant-shifts", group: "restaurant", path: "/restaurant/shifts", title: "nav.restaurantShifts", subtitle: "tiles.restaurantShifts", permission: "restaurant.shifts.operate", module: "restaurant" },
   { id: "restaurant-reports", group: "restaurant", path: "/restaurant/reports", title: "nav.restaurantReports", subtitle: "tiles.restaurantReports", permission: "restaurant.reports.read", module: "restaurant" },

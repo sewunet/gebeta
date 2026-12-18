@@ -6,13 +6,17 @@ import { MessageStrip } from "../../ui/fiori";
 import { minutesSince } from "./order";
 import { birr, useDishName } from "./outlet";
 
+export const useGuestRequests = (outlet: OutletDto | undefined, enabled: boolean) => useQuery({
+  queryKey: ["guest-requests", outlet?.id], queryFn: () => api<GuestRequestDto[]>(`/api/restaurant/outlets/${outlet!.id}/guest-requests`), enabled: enabled && !!outlet?.guestOrdering, refetchInterval: 8_000,
+});
+
 /** What guests asked with the QR code of their table; an order goes to the kitchen when the waiter accepts it. */
 export function GuestRequests({ outlet, now }: { outlet: OutletDto; now: number }) {
   const { t } = useTranslation();
   const nameOf = useDishName();
   const queryClient = useQueryClient();
   const key = ["guest-requests", outlet.id];
-  const requests = useQuery({ queryKey: key, queryFn: () => api<GuestRequestDto[]>(`/api/restaurant/outlets/${outlet.id}/guest-requests`), enabled: outlet.guestOrdering, refetchInterval: 8_000 });
+  const requests = useGuestRequests(outlet, true);
   const answer = useMutation({
     mutationFn: ({ id, reason }: { id: string; reason?: string }) => post<boolean>(`/api/restaurant/guest-requests/${id}/${reason ? "refuse" : "accept"}`, reason ? { reason } : undefined),
     onSettled: () => { void queryClient.invalidateQueries({ queryKey: key }); void queryClient.invalidateQueries({ queryKey: ["restaurant-orders", outlet.id] }); },

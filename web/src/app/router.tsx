@@ -1,9 +1,17 @@
-import { createRootRoute, createRoute, createRouter, lazyRouteComponent } from "@tanstack/react-router";
+import { Outlet, createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect, useRouterState } from "@tanstack/react-router";
+import { ConfirmHost } from "../ui/fiori";
 import { validateKind } from "../pages/accounting/invoices/shared";
 import { validateItem, validatePurpose, validateRequestType } from "../pages/stock/search";
+import { posView } from "../pages/pos/view";
 import { Layout } from "./Layout";
 
-const root = createRootRoute({ component: Layout });
+/** The till and the kitchen display are pages of their own, without the shell bar and the menu. */
+function Root() {
+  const alone = useRouterState({ select: (s) => /^\/(pos|kds)\/?$/.test(s.location.pathname) });
+  return alone ? <><Outlet /><ConfirmHost /></> : <Layout />;
+}
+
+const root = createRootRoute({ component: Root });
 
 const inbox = createRoute({ getParentRoute: () => root, path: "/inbox", component: lazyRouteComponent(() => import("../pages/Inbox"), "Inbox") });
 const salesOrders = createRoute({ getParentRoute: () => root, path: "/selling/orders", component: lazyRouteComponent(() => import("../pages/selling/SalesOrders"), "SalesOrders") });
@@ -183,8 +191,11 @@ const assetOne = createRoute({ getParentRoute: () => root, path: "/assets/$id", 
 const outlets = createRoute({ getParentRoute: () => root, path: "/restaurant/outlets", component: lazyRouteComponent(() => import("../pages/restaurant/Outlets"), "Outlets") });
 const tableCards = createRoute({ getParentRoute: () => root, path: "/restaurant/outlets/$id/cards", component: lazyRouteComponent(() => import("../pages/restaurant/TableCards"), "TableCards") });
 const outletOne = createRoute({ getParentRoute: () => root, path: "/restaurant/outlets/$id", component: lazyRouteComponent(() => import("../pages/restaurant/Outlets"), "OutletDetail") });
-const restaurantOrders = createRoute({ getParentRoute: () => root, path: "/restaurant/orders", component: lazyRouteComponent(() => import("../pages/restaurant/Orders"), "Orders") });
-const restaurantKitchen = createRoute({ getParentRoute: () => root, path: "/restaurant/kitchen", component: lazyRouteComponent(() => import("../pages/restaurant/Kitchen"), "Kitchen") });
+const pos = createRoute({ getParentRoute: () => root, path: "/pos", validateSearch: posView, component: lazyRouteComponent(() => import("../pages/pos/Pos"), "Pos") });
+const kds = createRoute({ getParentRoute: () => root, path: "/kds", component: lazyRouteComponent(() => import("../pages/kds/Kds"), "Kds") });
+// Where these two were before; bookmarks on the restaurants' tablets go on working.
+const restaurantOrders = createRoute({ getParentRoute: () => root, path: "/restaurant/orders", beforeLoad: () => { throw redirect({ to: "/pos" }); } });
+const restaurantKitchen = createRoute({ getParentRoute: () => root, path: "/restaurant/kitchen", beforeLoad: () => { throw redirect({ to: "/kds" }); } });
 const restaurantShifts = createRoute({ getParentRoute: () => root, path: "/restaurant/shifts", component: lazyRouteComponent(() => import("../pages/restaurant/Shifts"), "Shifts") });
 const restaurantBills = createRoute({ getParentRoute: () => root, path: "/restaurant/bills", component: lazyRouteComponent(() => import("../pages/restaurant/Bills"), "Bills") });
 const restaurantReports = createRoute({ getParentRoute: () => root, path: "/restaurant/reports", component: lazyRouteComponent(() => import("../pages/restaurant/Reports"), "Reports") });
@@ -193,7 +204,7 @@ const restaurantMenus = createRoute({ getParentRoute: () => root, path: "/restau
 const ageing = createRoute({ getParentRoute: () => root, path: "/accounting/ageing", component: lazyRouteComponent(() => import("../pages/accounting/Ageing"), "Ageing") });
 
 export const router = createRouter({
-  routeTree: root.addChildren([outlets, outletOne, restaurantMenus, tableCards, restaurantReports, restaurantFoodCost, restaurantOrders, restaurantKitchen, restaurantBills, restaurantShifts, quotationOpen, margins, salesGuarantees, salesAnalysis, purchaseAnalysis, advancesPage, printCustomerAdvance, priceLists, quotations, printQuotation, rfqs, printRfq, records, myRecord, training, myTraining, printCommitment, branchOffices, timeClock, leavePlans, vacancies, myVacancies, printVacancy, jobChanges, printJobChange, printStockEntry, printPurchaseOrder, printSalesOrder, printMaterialRequest, printTransportOrder, printClaim, printAdvance, printSeparation, printDiscipline, printGuarantee, printAssetLoan, tenders, transportOrders, lettersOfCredit, inbox, salesOrders, salesOrderNew, salesOrder, purchaseOrders, purchaseOrderNew, purchaseOrder, agreements, agreementNew, agreement, items, item, warehouses, stockEntries, stockEntryNew, stockEntry, transit, supplyPlans, materialRequests, materialRequestNew, materialRequest, stockBalance, stockLedger, stockReorder, dashboard, companies, companyPage, costCenters, alerts, employees, employeePage, myPayslips, myPayslip, myLeave, users, userPage, roles, rolePage, slips, slip, run, structures, structureNew, structure, additionalSalaries, additionalSalaryNew, additionalSalary, loans, distributions, salaryScale, loanNew, loan, calculator, leave, attendance, claims, advances, perDiemGrades, separations, discipline, guarantees, appraisals, myAppraisals, cashiers, cashier, pettyCash, accounts, journals, journalNew, journal, recurringList, recurringOne, budgetList, budgetOne, workstations, boms, bomNew, bom, workOrders, workOrderNew, workOrder, jobCards, jobCard, maintenanceList, maintenanceOne, maintenancePlans, downtime, backPayments, backPayment, overtimeList, overtimeNew, overtimeOne, pieceRates, pieceworkList, pieceworkNew, pieceworkOne, taxTables, namingSeries, holidays, journalVoucher, paymentVoucher, purchaseVoucher, cashVoucher, trialBalance, parties, party, partyStatement, invoices, invoiceNew, invoice, taxReports, periods, financial, ageing, paymentProposal, vatClosing, assetList, assetNew, assetCategories, depreciation, assetLoans, assetOne, receipt, banking]),
+  routeTree: root.addChildren([outlets, outletOne, restaurantMenus, tableCards, restaurantReports, restaurantFoodCost, pos, kds, restaurantOrders, restaurantKitchen, restaurantBills, restaurantShifts, quotationOpen, margins, salesGuarantees, salesAnalysis, purchaseAnalysis, advancesPage, printCustomerAdvance, priceLists, quotations, printQuotation, rfqs, printRfq, records, myRecord, training, myTraining, printCommitment, branchOffices, timeClock, leavePlans, vacancies, myVacancies, printVacancy, jobChanges, printJobChange, printStockEntry, printPurchaseOrder, printSalesOrder, printMaterialRequest, printTransportOrder, printClaim, printAdvance, printSeparation, printDiscipline, printGuarantee, printAssetLoan, tenders, transportOrders, lettersOfCredit, inbox, salesOrders, salesOrderNew, salesOrder, purchaseOrders, purchaseOrderNew, purchaseOrder, agreements, agreementNew, agreement, items, item, warehouses, stockEntries, stockEntryNew, stockEntry, transit, supplyPlans, materialRequests, materialRequestNew, materialRequest, stockBalance, stockLedger, stockReorder, dashboard, companies, companyPage, costCenters, alerts, employees, employeePage, myPayslips, myPayslip, myLeave, users, userPage, roles, rolePage, slips, slip, run, structures, structureNew, structure, additionalSalaries, additionalSalaryNew, additionalSalary, loans, distributions, salaryScale, loanNew, loan, calculator, leave, attendance, claims, advances, perDiemGrades, separations, discipline, guarantees, appraisals, myAppraisals, cashiers, cashier, pettyCash, accounts, journals, journalNew, journal, recurringList, recurringOne, budgetList, budgetOne, workstations, boms, bomNew, bom, workOrders, workOrderNew, workOrder, jobCards, jobCard, maintenanceList, maintenanceOne, maintenancePlans, downtime, backPayments, backPayment, overtimeList, overtimeNew, overtimeOne, pieceRates, pieceworkList, pieceworkNew, pieceworkOne, taxTables, namingSeries, holidays, journalVoucher, paymentVoucher, purchaseVoucher, cashVoucher, trialBalance, parties, party, partyStatement, invoices, invoiceNew, invoice, taxReports, periods, financial, ageing, paymentProposal, vatClosing, assetList, assetNew, assetCategories, depreciation, assetLoans, assetOne, receipt, banking]),
 });
 
 declare module "@tanstack/react-router" {

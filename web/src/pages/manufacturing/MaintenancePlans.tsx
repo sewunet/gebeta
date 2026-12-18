@@ -57,11 +57,11 @@ export function MaintenancePlans() {
       </>}>
       {plans.data?.length ? (
         <table className="table responsive">
-          <thead><tr><th>{t("fields.name")}</th><th>{t("mr.equipment")}</th><th>{t("mp.every")}</th><th>{t("mp.progress")}</th><th>{t("mp.next")}</th><th>{t("fields.status")}</th><th /></tr></thead>
+          <thead><tr><th>{t("fields.name")}</th><th>{t("repair.equipment")}</th><th>{t("mp.every")}</th><th>{t("mp.progress")}</th><th>{t("mp.next")}</th><th>{t("fields.status")}</th><th /></tr></thead>
           <tbody>{plans.data.map((p) => (
             <tr key={p.id} className={manage ? "navigable" : undefined} onClick={() => manage && setEditing(p)}>
-              <td data-label={t("fields.name")} className="strong-link">{p.name}<span className="muted small"> · {t(`mr.type.${p.type}`)}</span></td>
-              <td data-label={t("mr.equipment")}>{p.equipment}{p.departmentName && <span className="muted"> · {p.departmentName}</span>}</td>
+              <td data-label={t("fields.name")} className="strong-link">{p.name}<span className="muted small"> · {t(`repair.type.${p.type}`)}</span></td>
+              <td data-label={t("repair.equipment")}>{p.equipment}{p.departmentName && <span className="muted"> · {p.departmentName}</span>}</td>
               <td data-label={t("mp.every")}>{[p.everyDays && t("mp.days", { count: p.everyDays }), p.everyRunningHours && t("mp.hours", { count: p.everyRunningHours })].filter(Boolean).join(" / ")}</td>
               <td data-label={t("mp.progress")}>
                 <span className="progress" aria-label={`${Math.round(p.progress * 100)}%`}><span style={{ width: `${Math.min(100, p.progress * 100)}%` }} className={p.progress >= 1 ? "over" : ""} /></span>
@@ -87,15 +87,15 @@ export function MaintenancePlans() {
           <label>{t("mfg.workstation")}
             <select name="workstationId" defaultValue={current?.workstationId ?? ""}><option value="">—</option>{stations.data?.map((w) => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}</select>
           </label>
-          <label>{t("mr.equipment")}<input name="equipment" maxLength={140} defaultValue={current?.workstationId ? "" : current?.equipment ?? ""} placeholder={t("mr.equipmentHint")} /></label>
-          <label>{t("mr.department")}
+          <label>{t("repair.equipment")}<input name="equipment" maxLength={140} defaultValue={current?.workstationId ? "" : current?.equipment ?? ""} placeholder={t("repair.equipmentHint")} /></label>
+          <label>{t("repair.department")}
             <select name="departmentId" defaultValue={current?.departmentId ?? ""}><option value="">—</option>{departments.data?.filter((d) => d.isActive).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
           </label>
           <label>{t("fields.type")}
-            <select name="type" defaultValue={current?.type ?? "Preventive"}>{(["Preventive", "Overhaul", "Improvement"] as const).map((k) => <option key={k} value={k}>{t(`mr.type.${k}`)}</option>)}</select>
+            <select name="type" defaultValue={current?.type ?? "Preventive"}>{(["Preventive", "Overhaul", "Improvement"] as const).map((k) => <option key={k} value={k}>{t(`repair.type.${k}`)}</option>)}</select>
           </label>
-          <label>{t("mr.priority")}
-            <select name="priority" defaultValue={current?.priority ?? "Normal"}>{(["Low", "Normal", "High", "Urgent"] as const).map((k) => <option key={k} value={k}>{t(`mr.priorityKind.${k}`)}</option>)}</select>
+          <label>{t("repair.priority")}
+            <select name="priority" defaultValue={current?.priority ?? "Normal"}>{(["Low", "Normal", "High", "Urgent"] as const).map((k) => <option key={k} value={k}>{t(`repair.priorityKind.${k}`)}</option>)}</select>
           </label>
           <label>{t("mp.work")}<span className="required" aria-hidden>*</span><textarea name="work" required rows={3} maxLength={2000} defaultValue={current?.work ?? ""} /></label>
           <label>{t("mp.everyDays")}<input name="everyDays" type="number" min={1} max={3650} defaultValue={current?.everyDays ?? ""} /></label>

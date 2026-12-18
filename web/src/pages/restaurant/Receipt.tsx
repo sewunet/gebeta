@@ -17,7 +17,7 @@ export function Receipt({ outlet, bill, order }: { outlet: OutletDto; bill: Bill
   const day = bill.number ? bill.businessDay : order?.businessDay ?? bill.businessDay;
   const back = bill.payments.filter((p) => p.amount < 0);
   return (
-    <section className="receipt">
+    <section className="till-receipt">
       <header>
         <h2>{outlet.name}</h2>
         {company && <p>{company.name}<br />{both("rest.tin")}: {company.tin}{company.vatRegistrationNumber && <><br />{both("rest.vatNumber")}: {company.vatRegistrationNumber}</>}</p>}

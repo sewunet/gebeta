@@ -9,7 +9,7 @@ import { can, type JournalEntryDto } from "../../../lib/types";
 import { FilterBar, FilterField, ListReport, ObjectStatus, statusTone } from "../../../ui/fiori";
 import { currentMonth, monthRange } from "../../payroll/month";
 
-const SOURCES = ["Manual", "Payroll", "Cash", "SalesInvoice", "PurchaseInvoice", "Payment", "Opening", "YearEnd", "Bank", "Stock", "Manufacturing"];
+const SOURCES = ["Manual", "Payroll", "Cash", "SalesInvoice", "PurchaseInvoice", "Payment", "Opening", "YearEnd", "Bank", "Stock", "Manufacturing", "Hr", "Assets", "Buying", "Restaurant", "VatClosing"];
 
 /** List report of journal entries; a row opens the journal's object page. */
 export function JournalList() {

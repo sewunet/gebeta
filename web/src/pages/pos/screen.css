@@ -1,0 +1,17 @@
+/* What the till and the kitchen display share: a page of its own, as high as the screen, with one bar on top (docs/frontend.md). */
+html:has(.screen) { scrollbar-gutter: auto; }
+.screen { --bar: #1d2d3e; --bar-ink: #fff; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); color: var(--ink); -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.screen h1, .screen h2, .screen h3, .screen p, .screen section { margin: 0; }
+html:has(.screen) dialog header button { min-width: 44px; min-height: 44px; }
+.screen :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.screen-bar { flex: none; display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left)); background: var(--bar); color: var(--bar-ink); }
+.screen-bar h1 { display: flex; align-items: center; gap: 10px; font-size: 18px; color: inherit; white-space: nowrap; }
+.screen-bar h1 .muted { color: inherit; }
+.screen-bar h1 label { font-size: 0; } .screen-bar select { min-height: 44px; font-size: 16px; max-width: 220px; }
+.screen-bar time { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; padding: 0 6px; }
+.bar-space { flex: 1; }
+.screen-bar .bar-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; height: 44px; padding: 0 10px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, .1); color: inherit; font: inherit; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.screen-bar .bar-button:hover { background: rgba(255, 255, 255, .2); } .screen-bar .bar-button[aria-pressed="true"] { background: #1f6db5; color: #fff; } .screen-bar .bar-button[aria-pressed="false"] { color: #aab6c2; }
+.screen-alert { flex: none; padding: 10px 16px; background: #b91c1c; color: #fff; font-weight: 600; }
+.screen-empty { margin: auto !important; padding: 40px 20px; text-align: center; color: var(--muted); font-size: 18px; line-height: 1.7; }
+@media (max-width: 700px) { .wide-only { display: none !important; } .screen-bar { gap: 6px; } .screen-bar h1 { font-size: 15px; min-width: 0; overflow: hidden; } .screen-bar h1 > span { overflow: hidden; text-overflow: ellipsis; } }

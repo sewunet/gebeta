@@ -4,7 +4,7 @@ For restaurants, cafés, bars and hotel dining rooms in Ethiopia. `src/Modules/R
 Core alone. It covers what URY does for ERPNext, designed again for Ethiopian practice; URY is AGPL, so none of its code is used.
 
 > **Built so far**: setting a restaurant up (step 122), cashier shifts and orders (123), kitchen tickets and screen (124), bills, payment and packaging (125), shift close and
-> posting to Accounting (126), recipes and food cost (127), reports (128), ordering with a QR code (129).
+> posting to Accounting (126), recipes and food cost (127), reports (128), ordering with a QR code (129), and the full-screen till and kitchen display.
 
 ## Outlets
 
@@ -133,6 +133,22 @@ tablet need no sign-in of their own; by default it is the signed-in employee.
 **Slow connections**: the screen gives each order and each round a key. When no answer comes, the same dishes are sent again under the same key and
 the server does not order them twice.
 
+## The till (`/pos`)
+
+One full-screen page without the ERP menu for waiters and cashiers, on a phone, a tablet or the computer at the counter (`web/src/pages/pos`). Everyone
+sees what their permissions allow: a waiter has tables and orders, a cashier also payment, bills and the cash drawer. `/restaurant/orders` leads here.
+
+- **Tables** of all rooms, or one, as they stand in the plan, empty rows and columns closed up, coloured by what they need: free, not sent, seated, bill given, ready. Each shows what is still
+  to pay and how long the guests have been there. Food to carry out is listed beside them and marked served with one tap. The filters (mine, ready, bill given, free) count over all rooms. A sound, switched on per device, says that food is ready or a guest asks.
+- **Order**: dishes by section in colours, a search in both languages, the leaf for fasting dishes, add-ons and ready-made notes to tap.
+- **Dishes not sent yet are kept in the browser tab** for 12 hours, also over a reload, with the key they are sent under. After a lost answer exactly the same is sent again.
+  The same holds for a payment on its way.
+- **Payment** fills the screen: method, number pad, the sums a guest is likely to hand over, change in large figures, several methods, some of the dishes, or equal shares. The green button says what is missing.
+- **Bills** of the day with those that have no fiscal number yet counted and marked; print, fiscal number and refund on each.
+- **Cash drawer**: opened and closed by counting the notes (200, 100, 50, 10, 5, 1 birr) and coins.
+
+A takeaway or table that is paid before the food is ready leaves the till; the kitchen display goes on showing it, under "Ready to serve" when it is.
+
 ## Kitchen tickets
 
 Each round gives every station one **ticket** with its dishes, add-ons and notes: the kitchen gets the food, the buna station the coffee. A ticket goes
@@ -144,6 +160,8 @@ which tables have something ready and marks it served (`POST .../tickets/{ticket
 
 - A **cancelled dish** stays on the ticket, struck out. A ticket with everything cancelled stays until the station dismisses it, also after the
   order is gone. A dish cancelled after its ticket was begun is kept as prepared (`WasPrepared` on the line) and is waste.
+- The **kitchen display** is a dark full-screen page of its own, `/kds` (`web/src/pages/kds`; `/restaurant/kitchen` leads there): tickets with running timers, the oldest first, a tab per station,
+  everything still to cook added up per dish, and what is ready to serve. A dish tapped is struck out as done, on that screen only, and leaves the total still to cook. One tap moves a ticket on; the keys 1 to 9 move the first nine. The screen stays awake where the browser allows it (https).
 - Tickets turn orange after 15 minutes and red after 30.
 - Tickets of a station that was removed show at the default station.
 - **Sound** and **automatic printing** are switched on per device. Tickets print 80 mm wide, as long as they need; one with a dish cancelled later prints again. The

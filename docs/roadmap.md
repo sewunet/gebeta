@@ -71,7 +71,7 @@ Project advances and property sales agreements are not rebuilt (decision, 2026-1
 ## Restaurant (a module of its own)
 
 The features of URY (a restaurant app for ERPNext), designed again for Ethiopian restaurants, cafés and bars; no URY code is used
-([modules/restaurant.md](modules/restaurant.md)): outlets, tables, stations and menus with fasting dishes (built, step 122); cashier shifts and orders at tables, takeaway and delivery (built, step 123); kitchen tickets and screen (built, step 124); bills and payment with Telebirr, CBE Birr, TIN, service charge and packaging (built, step 125);
+([modules/restaurant.md](modules/restaurant.md)): outlets, tables, stations and menus with fasting dishes (built, step 122); cashier shifts and orders at tables, takeaway and delivery (built, step 123); kitchen tickets and screen (built, step 124), since then a full-screen till and kitchen display; bills and payment with Telebirr, CBE Birr, TIN, service charge and packaging (built, step 125);
 shift close with the cash difference, posted to Accounting as paid sales invoices, and the credit limit (built, step 126);
 recipes, ingredients taken from Stock when a bill is paid, waste and food cost (built, step 127); reports (built, step 128); ordering from a QR code (built, step 129).
 

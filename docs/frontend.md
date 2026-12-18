@@ -219,6 +219,17 @@ Type is 14 px throughout, as in Fiori. From 1024 px wide the app uses Fiori's co
 buttons, tighter form, page and dialog spacing, and pages that use the whole width. Below 1024 px (tablets and phones) the
 roomier touch sizes stay. All of it is in the "Density" block at the end of `web/src/app.css`.
 
+**Nothing distorted at 1280, 820 and 390 px** (last block of `app.css`). `formatDate` joins a date with no-break spaces, so it
+stays on one line. A list wider than its card scrolls sideways with its last column (status, buttons) in sight. Lines of a document
+being written keep readable field widths on a tablet and phone. `.receipt` is every document printed on A4; the till's 80 mm receipt
+is `.till-receipt`, and the two must not share a name. `texts.test.ts` fails when a screen asks for a text that does not exist.
+
+## Full-screen pages
+
+The restaurant's till (`/pos`) and kitchen display (`/kds`) are shown without the shell bar and the menu: the root route leaves the layout out for these two paths. They share
+`pages/pos/screen.css` (the bar on top, a page as high as the screen), have targets of at least 44 px, switches for language and full screen, and a way back to Gebeta. The till keeps what it
+shows in the address (`?table=`, `?order=`, `?tab=`), so the back button and a reload work. Signing in again after a reload replaces the page in the browser's history.
+
 ## Print designs
 
 Every document people sign on paper prints from the shared voucher (`web/src/pages/vouchers/Vouchers.tsx`): the company

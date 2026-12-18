@@ -2,8 +2,8 @@
 
 Letters that arrive and who has them; letters and memos the company writes. `src/Modules/Documents`, PostgreSQL schema `documents`, runs on Core alone.
 
-> **Built so far**: departments with their managers and incoming letters (step 131), outgoing letters and memos (132). **Next**: signature, stamp,
-> final PDF and QR check (133), registers to print, alerts and demo data (134).
+> **Built**: departments with their managers and incoming letters (step 131), outgoing letters and memos (132), signature, stamp, final PDF and QR
+> check (133), search, overdue letters, registers to print and demo data (134).
 
 ## Departments
 
@@ -81,6 +81,25 @@ https address the page also tells whether a PDF file is exactly the one the comp
 `GEBETA_PUBLIC_URL` ([deployment](../deployment.md)) to an address people outside can reach; it is printed in the QR code and cannot change later.
 
 The PDF is drawn with PDFsharp **6.2.x** (MIT; later versions are AGPL, do not upgrade), QRCoder (MIT) and Noto Serif Ethiopic (SIL Open Font License).
+
+## Finding a letter
+
+The shell's search (Ctrl+K) finds letters and memos by number, sender or addressee, the sender's reference, subject, notes and text, and lists only those the reader may
+open (the rules below). Amharic letters with the same sound count as one, in this search and in the registers: **ሠላም** finds ሰላም, **ጸሀይ** finds ፀሐይ.
+
+## Overdue letters
+
+*Overdue letters* lists open letters past their reply-by date, the longest overdue first, with who has them. The office can **remind** the holder, at most once in
+12 hours; they get a notification and the reminder is on the letter's record. To be told every day without looking, add an alert rule under Settings, Alerts, with the
+condition *Overdue letters* (`documents.overdue-letters`, days late). An alert about a confidential letter gives only its number.
+
+Dispatching a letter sets its reply-by date to what the dispatch says; left empty, the letter has none any more.
+
+## Registers on paper
+
+*Print the register* on either register opens it for a period (the current Ethiopian month at first): incoming letters, outgoing letters or internal memos, A4 landscape,
+in the order of the numbers, with a line for the head of the office to sign. Cancelled letters stay in it with their number. A confidential letter that the reader may
+not open shows its number, date and status. At most 2,000 letters are printed at a time.
 
 ## Who sees an outgoing letter
 

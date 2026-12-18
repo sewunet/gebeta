@@ -34,7 +34,7 @@ public sealed record RecipientDto(Guid? DepartmentId, string? DepartmentName, Gu
 public sealed record MovementDto(DateTimeOffset At, string Kind, string By, RecipientDto? To, string? Note);
 
 /// <summary>What the current user may do with a letter now.</summary>
-public sealed record LetterActionsDto(bool Correct, bool Dispatch, bool Accept, bool Forward, bool Return, bool Close, bool Reopen, bool Cancel);
+public sealed record LetterActionsDto(bool Correct, bool Dispatch, bool Accept, bool Forward, bool Return, bool Close, bool Reopen, bool Cancel, bool Remind);
 
 /// <summary>A line of the register. For a confidential letter hidden from the reader, Hidden is true and what it says is left out.</summary>
 public sealed record IncomingLetterRowDto(Guid Id, string Number, DateOnly ReceivedOn, string Status, bool Confidential, bool Hidden, string? SenderName, string? SenderReference,
@@ -83,3 +83,17 @@ public sealed record LetterCheckDto(string Company, string Kind, string Number, 
 
 /// <summary>The address of this Gebeta for people outside, when the settings name one; otherwise the browser uses its own.</summary>
 public sealed record CheckAddressDto(string? Site);
+
+/// <summary>A letter found by the search. Kind: Incoming, Letter or Memo. Party: the sender, or who it goes to.</summary>
+public sealed record FoundLetterDto(Guid Id, string Kind, string? Number, DateOnly Date, string Party, string Subject, string Status, bool Confidential);
+
+/// <summary>An open letter past its reply-by date. Holder is null while the office has it.</summary>
+public sealed record OverdueLetterDto(Guid Id, string Number, bool Hidden, string? SenderName, string? Subject, string Urgency, DateOnly ReplyBy, int DaysLate, RecipientDto? Holder,
+    DateTimeOffset? LastRemindedAt, bool CanRemind);
+
+/// <summary>
+/// A line of a printed register. Incoming: Party is the sender, Person who it was dispatched to, DoneOn the day it was closed. Outgoing: Party is the
+/// addressee, Person the signer, DoneOn the day it was delivered. Only number, date and status of a confidential letter the reader may not open.
+/// </summary>
+public sealed record RegisterRowDto(Guid Id, string Number, DateOnly Date, string Status, bool Hidden, string? Party, string? Reference, DateOnly? LetterDate, string? Subject, int? Enclosures,
+    string? Person, DateOnly? SentOn, string? Channel, string? ReceivedBy, DateOnly? DoneOn);

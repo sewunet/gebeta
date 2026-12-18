@@ -128,7 +128,8 @@
     "outgoingLetters": "Outgoing letters",
     "myWriting": "Write and approve letters",
     "mySignature": "My signature",
-    "stamps": "Stamps"
+    "stamps": "Stamps",
+    "overdueLetters": "Overdue letters"
   },
   "common": {
     "company": "Company",
@@ -735,7 +736,8 @@
     "outgoingLetters": "Number approved letters and memos, dispatch them and record delivery",
     "myWriting": "Letters you write, letters waiting for your approval, memos you received",
     "mySignature": "The signature you put on letters you approve",
-    "stamps": "The company's stamps and the letters that bear them"
+    "stamps": "The company's stamps and the letters that bear them",
+    "overdueLetters": "Letters past their reply-by date, and who has them"
   },
   "ui": {
     "search": "Search",
@@ -1586,7 +1588,8 @@
       "accounting_overdue_purchase_invoices": "Overdue purchase invoices",
       "payroll_loans_nearly_repaid": "Employee loans nearly repaid",
       "buying_agreements_expiring": "Framework agreements expiring",
-      "buying_agreements_nearly_exhausted": "Framework agreements nearly used up"
+      "buying_agreements_nearly_exhausted": "Framework agreements nearly used up",
+      "documents_overdue_letters": "Overdue letters"
     }
   },
   "mr": {
@@ -1816,7 +1819,7 @@
   "search": {
     "title": "Search",
     "prompt": "Search screens, documents, items, customers…",
-    "placeholder": "A screen, a document number (SINV-2019-00012), an item or a customer",
+    "placeholder": "A screen, a document number (SINV-2019-00012), a letter, an item or a customer",
     "documents": "Document",
     "screens": "Screens",
     "items": "Items",
@@ -1824,7 +1827,8 @@
     "nothing": "Nothing found.",
     "move": "move",
     "open": "open",
-    "numberHint": "Type a full document number to open it"
+    "numberHint": "Type a full document number to open it",
+    "letters": "Letters"
   },
   "help": {
     "search": "Search screens, documents, items and parties",
@@ -4187,7 +4191,8 @@
       "Numbered": "Numbered",
       "Delivered": "Delivered",
       "SignatureGiven": "Approved and signed",
-      "Finalised": "Final PDF made"
+      "Finalised": "Final PDF made",
+      "Reminded": "Reminded of it"
     },
     "do": {
       "accept": "Accept",
@@ -4197,7 +4202,8 @@
       "close": "Close",
       "reopen": "Open again",
       "correct": "Correct",
-      "cancel": "Cancel the letter"
+      "cancel": "Cancel the letter",
+      "remind": "Remind"
     },
     "ask": {
       "return": "Why does it go back?",
@@ -4316,7 +4322,27 @@
     "stampFirst": "Print the final PDF and stamp it. Then dispatch it.",
     "downloadPdf": "Final PDF",
     "paperDone": "The letter was signed and stamped on paper",
-    "paperStamped": "The letter was stamped on paper"
+    "paperStamped": "The letter was stamped on paper",
+    "late": "Late by",
+    "daysLate_one": "{{count}} day",
+    "daysLate_other": "{{count}} days",
+    "reminded": "Reminded {{date}}",
+    "nothingOverdue": "No letter is overdue.",
+    "printRegister": "Print the register",
+    "registerBook": "Register",
+    "registers": {
+      "Incoming": "Register of incoming letters",
+      "Letters": "Register of outgoing letters",
+      "Memos": "Register of internal memos"
+    },
+    "officeName": "Documentation Office",
+    "entries_one": "{{count}} entry",
+    "entries_other": "{{count}} entries",
+    "theirLetter": "Their reference and date",
+    "dispatchedTo": "Dispatched to",
+    "closedOn": "Closed on",
+    "sent": "Sent",
+    "officeHead": "Head of the Documentation Office"
   },
   "check": {
     "title": "Check a letter",

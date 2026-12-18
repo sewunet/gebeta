@@ -32,7 +32,10 @@ export function OutgoingLetters() {
         <FilterField label={t("periods.to")}><input type="date" value={filter.to} onChange={(e) => set({ to: e.target.value })} /></FilterField>
       </FilterBar>}
       messages={letters.isError && <MessageStrip tone="negative">{letters.error.message}</MessageStrip>}
-      toolbar={can(me, "documents.letters.work") && <Link className="button" to="/letters/outgoing/new" search={{}}>{t("letters.write")}</Link>}>
+      toolbar={<>
+        <Link className="button secondary" to="/print/letter-register" search={{ kind: filter.kind === "Memo" ? "Memos" : "Letters", from: filter.from, to: filter.to }}>{t("letters.printRegister")}</Link>
+        {can(me, "documents.letters.work") && <Link className="button" to="/letters/outgoing/new" search={{}}>{t("letters.write")}</Link>}
+      </>}>
       {rows.length ? <OutgoingTable rows={rows} /> : <div className="empty">{letters.isPending ? t("common.loading") : t("letters.none")}</div>}
       <Pager page={filter.page} total={letters.data?.total ?? 0} onPage={(page) => set({ page })} />
     </ListReport>

@@ -678,6 +678,22 @@ textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--line); borde
 @media print { article.voucher ~ article.voucher { break-before: page; } }
 .voucher ~ .no-print { margin-top: 24px; }
 
+/* A letter register on paper: wide, so landscape; every page repeats the column names. */
+@page register { size: A4 landscape; margin: 12mm 10mm; }
+.receipt.register-sheet { max-width: 1240px; }
+.register-sheet .table { font-size: 13px; }
+.register-choices { gap: 8px 16px; }
+.register-choices label { display: inline-flex; align-items: center; gap: 8px; }
+.receipt.register-sheet .table th, .receipt.register-sheet .table td { border: 1px solid #9aa7b5; padding: 4px 6px; vertical-align: top; white-space: normal; }
+.register-sheet .table td.mono { white-space: nowrap; }
+.register-sign { break-before: avoid; margin-top: 48px; width: 260px; break-inside: avoid; }
+.register-sign .line { border-top: 1px solid currentColor; margin-bottom: 4px; }
+@media print {
+  .register-sheet { page: register; }
+  .register-sheet .table-scroll { overflow: visible; }
+  .register-sheet .table { font-size: 9pt; }
+}
+
 /* Restaurant: floor plan and setup forms */
 .rest-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: 8px 0; }
 .rest-bar label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }

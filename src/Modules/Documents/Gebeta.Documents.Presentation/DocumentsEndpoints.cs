@@ -26,6 +26,18 @@ public static class DocumentsEndpoints
         r.MapGet("/mine", async (Guid companyId, bool? all, int? page, IQueryHandler<MyLettersQuery, IncomingLetterPageDto> h, CancellationToken ct) =>
                 (await h.Handle(new MyLettersQuery(companyId, all ?? false, page ?? 1), ct).ConfigureAwait(false)).ToHttp())
             .WithName("ListMyLetters").RequirePermission(DocumentsPermissions.LettersWork);
+        r.MapGet("/find", async (Guid companyId, string? text, IQueryHandler<FindLettersQuery, IReadOnlyList<FoundLetterDto>> h, CancellationToken ct) =>
+                (await h.Handle(new FindLettersQuery(companyId, text), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("FindLetters").RequirePermission(DocumentsPermissions.LettersWork);
+        r.MapGet("/overdue", async (Guid companyId, IQueryHandler<OverdueLettersQuery, IReadOnlyList<OverdueLetterDto>> h, CancellationToken ct) =>
+                (await h.Handle(new OverdueLettersQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListOverdueLetters").RequirePermission(DocumentsPermissions.IncomingRead);
+        r.MapGet("/register", async (Guid companyId, RegisterKind kind, DateOnly from, DateOnly to, IQueryHandler<PrintRegisterQuery, IReadOnlyList<RegisterRowDto>> h, CancellationToken ct) =>
+                (await h.Handle(new PrintRegisterQuery(companyId, kind, from, to), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("PrintLetterRegister").RequirePermission(DocumentsPermissions.LettersWork); // which register needs which permission is checked with it
+        r.MapPost("/incoming/{id:guid}/remind", async (Guid id, ICommandHandler<LetterStepCommand, IncomingLetterDto> h, CancellationToken ct) =>
+                (await h.Handle(new LetterStepCommand(id, LetterStep.Remind, null), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("RemindOfLetter").RequirePermission(DocumentsPermissions.IncomingManage);
         r.MapGet("/recipients", async (Guid companyId, IQueryHandler<RecipientChoicesQuery, RecipientChoicesDto> h, CancellationToken ct) =>
                 (await h.Handle(new RecipientChoicesQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
             .WithName("ListLetterRecipients").RequirePermission(DocumentsPermissions.LettersWork);

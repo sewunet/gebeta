@@ -1,4 +1,4 @@
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -39,7 +39,10 @@ export function Letters() {
           <FilterField label={t("periods.to")}><input type="date" value={filter.to} onChange={(e) => set({ to: e.target.value })} /></FilterField>
         </FilterBar>}
         messages={letters.isError && <MessageStrip tone="negative">{letters.error.message}</MessageStrip>}
-        toolbar={can(me, "documents.incoming.manage") && <button onClick={() => setRegistering(true)}>{t("letters.register")}</button>}>
+        toolbar={<>
+          <Link className="button secondary" to="/print/letter-register" search={{ kind: "Incoming", from: filter.from, to: filter.to }}>{t("letters.printRegister")}</Link>
+          {can(me, "documents.incoming.manage") && <button onClick={() => setRegistering(true)}>{t("letters.register")}</button>}
+        </>}>
         {rows.length ? <LetterTable rows={rows} /> : <div className="empty">{letters.isPending ? t("common.loading") : t("letters.none")}</div>}
         <Pager page={filter.page} total={letters.data?.total ?? 0} onPage={(page) => set({ page })} />
       </ListReport>

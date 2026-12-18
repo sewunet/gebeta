@@ -42,6 +42,12 @@ public sealed class DocumentsModule : IErpModule
         services.AddOutboxDispatcher<DocumentsDbContext>(Id, DocumentsDbContext.SchemaName);
 
         services.AddScoped<LetterAccess>();
+        services.AddScoped<IRegisterRepository, RegisterRepository>();
+        services.AddScoped<IAlertCondition, OverdueLettersCondition>();
+        services.AddScoped<RegistersHandler>();
+        services.AddScoped<IQueryHandler<FindLettersQuery, IReadOnlyList<FoundLetterDto>>>(sp => sp.GetRequiredService<RegistersHandler>());
+        services.AddScoped<IQueryHandler<OverdueLettersQuery, IReadOnlyList<OverdueLetterDto>>>(sp => sp.GetRequiredService<RegistersHandler>());
+        services.AddScoped<IQueryHandler<PrintRegisterQuery, IReadOnlyList<RegisterRowDto>>>(sp => sp.GetRequiredService<RegistersHandler>());
         services.AddScoped<SignatureHandler>();
         services.AddScoped<StampHandler>();
         services.AddScoped<OutgoingHandler>();

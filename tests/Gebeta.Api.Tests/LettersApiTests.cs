@@ -331,4 +331,64 @@ public class LettersApiTests(GebetaApiFactory factory)
         check = (await anyone.GetFromJsonAsync<LetterCheckDto>(U($"/api/public/letters/{secret.CheckCode}"), Ct))!;
         Assert.Equal((secret.Number, true, true, null, null), (check.Number, check.IsCancelled, check.Confidential, check.To, check.Subject));
     }
+
+    [Fact]
+    public async Task Letters_are_found_however_they_are_spelled_by_those_who_may_open_them_and_overdue_ones_are_followed_up()
+    {
+        using var admin = factory.ClientFor(GebetaApiFactory.AdminUser);
+        var company = await admin.NewCompanyAsync("Found Letters PLC", Ct);
+        var (head, _) = await UserAsync(admin, company.Id, "find.head", [.. Clerk, DocumentsPermissions.OutgoingRead, DocumentsPermissions.OutgoingManage, DocumentsPermissions.Confidential]);
+        var (clerk, _) = await UserAsync(admin, company.Id, "find.clerk", Clerk);
+        var (reader, readerId) = await UserAsync(admin, company.Id, "find.reader", Staff);
+        var (writer, _) = await UserAsync(admin, company.Id, "find.writer", Staff);
+        var (_, signerId) = await UserAsync(admin, company.Id, "find.signer", [.. Staff, DocumentsPermissions.OutgoingSign]);
+        async Task<string[]> Find(HttpClient who, string text) =>
+            [.. (await who.GetFromJsonAsync<List<FoundLetterDto>>(U($"/api/letters/find?companyId={company.Id}&text={Uri.EscapeDataString(text)}"), Ct))!.Select(l => l.Subject).Order(StringComparer.Ordinal)];
+
+        var greeting = await RegisterAsync(head, company.Id, Letter("የሠላምታ ደብዳቤ", replyBy: "2026-01-20"));
+        var secret = await RegisterAsync(head, company.Id, Letter("የፀሐይ ኃይል 50%_ዕቅድ", confidential: true, replyBy: "2026-01-10", receivedOn: "2026-01-06"));
+        await Read<IncomingLetterDto>(await head.PostAsJsonAsync(U($"/api/letters/incoming/{secret.Id}/dispatch"), new { to = new { userId = readerId }, replyBy = "2026-01-10" }, Ct));
+        var draft = await Read<OutgoingLetterDto>(await writer.PostAsJsonAsync(U("/api/letters/outgoing"), new { companyId = company.Id, letter = new { kind = "Letter", language = "Amharic", toName = "Bank",
+            subject = "Loan", body = "ሰላም ለእናንተ", urgency = "Normal", confidential = false, enclosures = 0, signerId } }, Ct));
+
+        Assert.Equal(["የሠላምታ ደብዳቤ"], await Find(head, "ሰላም")); // another's draft is not found
+        Assert.Equal(["Loan"], await Find(writer, "ሠላም")); // in the text of their own
+        Assert.Equal(["የፀሐይ ኃይል 50%_ዕቅድ"], await Find(reader, "ጸሀይ ሀይል"));
+        Assert.Empty(await Find(clerk, "ጸሀይ ሀይል"));
+        Assert.Empty(await Find(clerk, secret.Number));
+        Assert.Equal(["የፀሐይ ኃይል 50%_ዕቅድ"], await Find(head, "%_"));
+        Assert.Equal(2, (await Find(head, "mor/77")).Length);
+        Assert.Empty(await Find(head, "ሰ"));
+        Assert.Empty(await Find(head, "nothing like it"));
+        Assert.Equal(1, (await clerk.GetFromJsonAsync<IncomingLetterPageDto>(U($"/api/letters/incoming?companyId={company.Id}&show=all&search={Uri.EscapeDataString("ሰላምታ")}"), Ct))!.Total);
+
+        // The longest overdue first; the clerk sees that a confidential one is late, not what it is.
+        async Task<List<OverdueLetterDto>> Overdue(HttpClient who) => (await who.GetFromJsonAsync<List<OverdueLetterDto>>(U($"/api/letters/overdue?companyId={company.Id}"), Ct))!;
+        Assert.Equal([(secret.Number, true), (greeting.Number, false)], (await Overdue(head)).Select(l => (l.Number, l.CanRemind))); // the office still has the second
+        Assert.Equal((true, null, null, false), (await Overdue(clerk))[0] is var late ? (late.Hidden, late.Subject, late.Holder, late.CanRemind) : default);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.GetAsync(U($"/api/letters/overdue?companyId={company.Id}"), Ct)).StatusCode);
+
+        Task<HttpResponseMessage> Remind(HttpClient who, Guid id) => who.PostAsync(U($"/api/letters/incoming/{id}/remind"), null, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, (await Remind(clerk, secret.Id)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Remind(head, greeting.Id)).StatusCode);
+        Assert.Equal("Reminded", (await Read<IncomingLetterDto>(await Remind(head, secret.Id))).Movements[^1].Kind);
+        Assert.Equal(HttpStatusCode.Conflict, (await Remind(head, secret.Id)).StatusCode); // once is enough for today
+        Assert.True((await Overdue(head))[0] is { LastRemindedAt: not null, CanRemind: false });
+
+        // The registers, in the order of the numbers.
+        async Task<HttpResponseMessage> Register(HttpClient who, string kind, string from = "2026-01-01", string to = "2026-01-31") =>
+            await who.GetAsync(U($"/api/letters/register?companyId={company.Id}&kind={kind}&from={from}&to={to}"), Ct);
+        var rows = await Read<List<RegisterRowDto>>(await Register(clerk, "Incoming"));
+        Assert.Equal([(greeting.Number, "MOR/77", false), (secret.Number, null, true)], rows.Select(l => (l.Number, l.Reference, l.Hidden)));
+        Assert.Equal((null, null), (rows[1].Party, rows[1].Person));
+        Assert.Equal("Test find.reader", (await Read<List<RegisterRowDto>>(await Register(head, "Incoming")))[1].Person);
+        Assert.Empty(await Read<List<RegisterRowDto>>(await Register(head, "Incoming", "2026-02-01", "2026-02-28")));
+        Assert.Equal(HttpStatusCode.BadRequest, (await Register(head, "Incoming", "2026-02-01", "2026-01-01")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Register(clerk, "Letters")).StatusCode); // they read only the other register
+        Assert.Empty(await Read<List<RegisterRowDto>>(await Register(head, "Letters", "2026-01-01", "2027-12-31"))); // a draft is in no register
+
+        var conditions = await admin.GetStringAsync(U("/api/core/alerts/conditions"), Ct);
+        Assert.Contains("documents.overdue-letters", conditions, StringComparison.Ordinal);
+        Assert.NotEqual(Guid.Empty, draft.Id);
+    }
 }

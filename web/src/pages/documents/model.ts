@@ -9,7 +9,7 @@ export type LetterRow = {
 };
 export type LetterPage = { items: LetterRow[]; total: number };
 export type Movement = { at: string; kind: string; by: string; to?: Recipient | null; note?: string | null };
-export type LetterActions = { correct: boolean; dispatch: boolean; accept: boolean; forward: boolean; return: boolean; close: boolean; reopen: boolean; cancel: boolean };
+export type LetterActions = { correct: boolean; dispatch: boolean; accept: boolean; forward: boolean; return: boolean; close: boolean; reopen: boolean; cancel: boolean; remind: boolean };
 export type Letter = LetterRow & {
   companyId: string; senderName: string; subject: string; letterDate?: string | null; channel: string; enclosures: number; notes?: string | null; movements: Movement[]; actions: LetterActions;
 };
@@ -17,6 +17,19 @@ export type Choices = {
   departments: { id: string; code: string; name: string; nameAmharic?: string | null; managerName?: string | null; canReceive: boolean }[];
   people: { id: string; name: string }[];
   signers: { id: string; name: string }[];
+};
+
+export type FoundLetter = { id: string; kind: "Incoming" | OutgoingKind; number?: string | null; date: string; party: string; subject: string; status: string; confidential: boolean };
+export type OverdueLetter = {
+  id: string; number: string; hidden: boolean; senderName?: string | null; subject?: string | null; urgency: Urgency; replyBy: string; daysLate: number; holder?: Recipient | null;
+  lastRemindedAt?: string | null; canRemind: boolean;
+};
+export const REGISTERS = ["Incoming", "Letters", "Memos"] as const;
+export type RegisterKind = (typeof REGISTERS)[number];
+/** Incoming: party is the sender, person who it was dispatched to, doneOn when it was closed. Outgoing: the addressee, the signer, and when it was delivered. */
+export type RegisterRow = {
+  id: string; number: string; date: string; status: string; hidden: boolean; party?: string | null; reference?: string | null; letterDate?: string | null; subject?: string | null; enclosures?: number | null;
+  person?: string | null; sentOn?: string | null; channel?: string | null; receivedBy?: string | null; doneOn?: string | null;
 };
 
 export const PAGE = 50;

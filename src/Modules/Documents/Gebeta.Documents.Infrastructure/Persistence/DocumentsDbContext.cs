@@ -23,6 +23,12 @@ public sealed class DocumentsDbContext(DbContextOptions<DocumentsDbContext> opti
     public DbSet<Signature> Signatures => Set<Signature>();
     public DbSet<Stamp> Stamps => Set<Stamp>();
 
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+        modelBuilder.HasDbFunction(typeof(SameSound).GetMethod(nameof(SameSound.Translate))!).HasName("translate").IsBuiltIn();
+    }
+
     internal static void Configure(DbContextOptionsBuilder options, string connectionString) =>
         options.UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable(MigrationsHistoryTable, SchemaName))
             .UseSnakeCaseNamingConvention();
@@ -213,7 +219,7 @@ internal sealed class LetterRepository(DocumentsDbContext db) : ILetterRepositor
             query = query.Where(l => EF.Functions.ILike(l.Number, text, "\\")
                 || ((everything || !l.Confidential || l.RegisteredBy == me || EF.Property<List<Guid>>(l, "_sentToUsers").Contains(me)
                         || EF.Property<List<Guid>>(l, "_sentToDepartments").Any(d => mine.Contains(d)))
-                    && (EF.Functions.ILike(l.SenderName, text, "\\") || EF.Functions.ILike(l.Subject, text, "\\") || (l.SenderReference != null && EF.Functions.ILike(l.SenderReference, text, "\\")))));
+                    && (EF.Functions.ILike(SameSound.Translate(l.SenderName, SameSound.From, SameSound.To), text, "\\") || EF.Functions.ILike(SameSound.Translate(l.Subject, SameSound.From, SameSound.To), text, "\\") || (l.SenderReference != null && EF.Functions.ILike(l.SenderReference, text, "\\")))));
         }
 
         return PageAsync(query.OrderByDescending(l => l.CreatedAt), filter.Page, pageSize, cancellationToken);
@@ -236,9 +242,9 @@ internal sealed class LetterRepository(DocumentsDbContext db) : ILetterRepositor
     private static IQueryable<IncomingLetter> Open(IQueryable<IncomingLetter> query) =>
         query.Where(l => l.Status == LetterStatus.Registered || l.Status == LetterStatus.Dispatched || l.Status == LetterStatus.Accepted);
 
-    /// <summary>An ILIKE pattern that finds the text anywhere, with % and _ as ordinary characters (escape character \).</summary>
+    /// <summary>An ILIKE pattern that finds the text anywhere, with one letter for each sound (<see cref="SameSound"/>; the column needs the same), and % and _ as ordinary characters (escape character \).</summary>
     internal static string Pattern(string search) =>
-        "%" + search.Trim().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
+        "%" + SameSound.Of(search.Trim()).Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
 
     internal static async Task<(IReadOnlyList<T> Items, int Total)> PageAsync<T>(IQueryable<T> query, int page, int size, CancellationToken cancellationToken)
     {
@@ -291,7 +297,7 @@ internal sealed class OutgoingRepository(DocumentsDbContext db) : IOutgoingRepos
             query = query.Where(l => (l.Number != null && EF.Functions.ILike(l.Number, text, "\\"))
                 || ((everything || !l.Confidential || l.WrittenBy == me || EF.Property<List<Guid>>(l, "_shownTo").Contains(me) || EF.Property<List<Guid>>(l, "_sentToUsers").Contains(me)
                         || EF.Property<List<Guid>>(l, "_sentToDepartments").Any(d => mine.Contains(d)))
-                    && ((l.ToName != null && EF.Functions.ILike(l.ToName, text, "\\")) || EF.Functions.ILike(l.Subject, text, "\\"))));
+                    && ((l.ToName != null && EF.Functions.ILike(SameSound.Translate(l.ToName, SameSound.From, SameSound.To), text, "\\")) || EF.Functions.ILike(SameSound.Translate(l.Subject, SameSound.From, SameSound.To), text, "\\"))));
         }
 
         // What waits for a number first, then the newest number.

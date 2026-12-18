@@ -80,7 +80,7 @@ recipes, ingredients taken from Stock when a bill is paid, waste and food cost (
 Letters that arrive are registered, numbered and dispatched to a department's manager or a person; letters that leave are approved, signed,
 numbered in sequence, stamped and dispatched. Attachments in a database of their own (built, step 130, [ADR 0010](adr/0010-files-database.md));
 departments with managers and incoming letters (built, step 131, [modules/documents.md](modules/documents.md)); outgoing letters and memos with approval and numbering (built, step 132); signature, stamp, final PDF and QR check
-(built, step 133); scanning from the browser with Gebeta Scan ([scanner.md](scanner.md), built, not yet tried with a physical scanner); search, overdue letters, registers to print and demo data (step 134).
+(built, step 133); scanning from the browser with Gebeta Scan ([scanner.md](scanner.md), built, not yet tried with a physical scanner); search, overdue letters with reminders, registers to print and demo data (built, step 134).
 
 ## Phase 7: switch off ERPNext
 

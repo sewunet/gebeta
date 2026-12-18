@@ -27,6 +27,7 @@ public enum LetterStep
     Close,
     Reopen,
     Cancel,
+    Remind,
 }
 
 /// <summary>A step that needs at most a note.</summary>
@@ -192,8 +193,9 @@ public sealed class LettersHandler(ILetterRepository letters, IDocumentsNumbers 
             LetterStep.Close => letter.Close(note, actor, now),
             LetterStep.Reopen => letter.Reopen(note, actor, now),
             LetterStep.Cancel => letter.Cancel(note, actor, now),
+            LetterStep.Remind => letter.Remind(actor, Today, now),
             _ => Result.Failure(Error.Validation("Unknown step.")),
-        }), command.Step switch { LetterStep.Return => "Letter returned · የተመለሰ ደብዳቤ", LetterStep.Reopen => "Letter reopened · እንደገና የተከፈተ ደብዳቤ", _ => null }, cancellationToken);
+        }), command.Step switch { LetterStep.Return => "Letter returned · የተመለሰ ደብዳቤ", LetterStep.Reopen => "Letter reopened · እንደገና የተከፈተ ደብዳቤ", LetterStep.Remind => "Overdue letter · ጊዜው ያለፈ ደብዳቤ", _ => null }, cancellationToken);
     }
 
     public async Task<Result<IncomingLetterDto>> Handle(GetLetterQuery query, CancellationToken cancellationToken)
@@ -277,7 +279,7 @@ public sealed class LettersHandler(ILetterRepository letters, IDocumentsNumbers 
     private async Task TellAsync(IncomingLetter letter, string title, IReadOnlyList<Recipient> copies, Actor by, CancellationToken cancellationToken)
     {
         var directory = await access.DirectoryAsync(letter.CompanyId, cancellationToken).ConfigureAwait(false);
-        var severity = letter.Urgency == LetterUrgency.Normal ? NotificationSeverity.Info : letter.Urgency == LetterUrgency.Urgent ? NotificationSeverity.Warning : NotificationSeverity.Critical;
+        var severity = letter.Urgency == LetterUrgency.Normal && !letter.IsOverdue(Today) ? NotificationSeverity.Info : letter.Urgency != LetterUrgency.VeryUrgent ? NotificationSeverity.Warning : NotificationSeverity.Critical;
         var holders = letter.Holder is { } holder ? directory.Readers(holder) : directory.People.Where(p => p.Id == letter.RegisteredBy).ToList();
 
         // A confidential letter's subject stays inside the letter.
@@ -307,7 +309,7 @@ public sealed class LettersHandler(ILetterRepository letters, IDocumentsNumbers 
     private IncomingLetterDto ToDto(IncomingLetter l, Actor by) => new(l.Id, l.CompanyId, l.Number, l.Status.ToString(), l.ReceivedOn, l.SenderName, l.SenderReference, l.LetterDate,
         l.Subject, l.Channel.ToString(), l.Urgency.ToString(), l.Confidential, l.ReplyBy, l.IsOverdue(Today), l.Enclosures, l.Notes, ToDto(l.Holder),
         l.Movements.Select(m => new MovementDto(m.At, m.Kind.ToString(), m.By, ToDto(m.To), m.Note)).ToList(),
-        new LetterActionsDto(l.CanCorrect(by), l.CanDispatch(by), l.CanAccept(by), l.CanForward(by), l.CanForward(by), l.CanClose(by), l.CanReopen(by), l.CanCancel(by)));
+        new LetterActionsDto(l.CanCorrect(by), l.CanDispatch(by), l.CanAccept(by), l.CanForward(by), l.CanForward(by), l.CanClose(by), l.CanReopen(by), l.CanCancel(by), l.CanRemind(by, Today, clock.GetUtcNow())));
 }
 
 /// <summary>The departments of a company and the people who can open letters.</summary>

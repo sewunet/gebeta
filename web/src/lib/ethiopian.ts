@@ -63,8 +63,8 @@ export function formatMoney(amount: number, currency = "ETB"): string {
   return `${currency} ${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-export const todayIso = () => {
-  const now = new Date();
+/** Today, or the day of another moment, where the browser is. */
+export const todayIso = (now = new Date()) => {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 };
 

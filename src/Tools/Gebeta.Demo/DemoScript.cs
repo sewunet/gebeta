@@ -712,6 +712,9 @@ internal static class DemoScript
         // ── Restaurant: the mill's lounge at the gate, open to staff and the public ──
         await DemoRestaurant.LoadAsync(api, log, id, clock);
 
+        // ── Documentation Office: letters in and out ──
+        await DemoLetters.LoadAsync(api, log, id, clock);
+
         // ── Material requests ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
         Step("Material requests: V-belts issued in part, bearings to buy, cartons awaiting approval; mechanical maintenance's supply plan for the year");
         async Task<JsonElement> Requisition(object body, bool approve)

@@ -128,7 +128,8 @@
     "outgoingLetters": "ወጪ ደብዳቤዎች",
     "myWriting": "ደብዳቤ መጻፍና ማጽደቅ",
     "mySignature": "ፊርማዬ",
-    "stamps": "ማኅተሞች"
+    "stamps": "ማኅተሞች",
+    "overdueLetters": "ጊዜያቸው ያለፈ ደብዳቤዎች"
   },
   "common": {
     "company": "ኩባንያ",
@@ -735,7 +736,8 @@
     "outgoingLetters": "ለጸደቁ ደብዳቤዎችና ማስታወሻዎች ቁጥር መስጠት፣ መላክ እና ርክክብ መመዝገብ",
     "myWriting": "የሚጽፏቸው ደብዳቤዎች፣ ይሁንታዎን የሚጠብቁ እና የደረሱዎት ማስታወሻዎች",
     "mySignature": "በሚያጸድቋቸው ደብዳቤዎች ላይ የሚያርፍ ፊርማዎ",
-    "stamps": "የድርጅቱ ማኅተሞች እና ያረፉባቸው ደብዳቤዎች"
+    "stamps": "የድርጅቱ ማኅተሞች እና ያረፉባቸው ደብዳቤዎች",
+    "overdueLetters": "የመልስ ጊዜያቸው ያለፈ ደብዳቤዎች እና ያሉበት ቦታ"
   },
   "ui": {
     "search": "ፈልግ",
@@ -1586,7 +1588,8 @@
       "accounting_overdue_purchase_invoices": "ያለፈባቸው የግዢ ደረሰኞች",
       "payroll_loans_nearly_repaid": "ሊጠናቀቁ የተቃረቡ የሠራተኛ ብድሮች",
       "buying_agreements_expiring": "የሚያበቁ ማዕቀፍ ስምምነቶች",
-      "buying_agreements_nearly_exhausted": "ሊያልቁ የተቃረቡ ማዕቀፍ ስምምነቶች"
+      "buying_agreements_nearly_exhausted": "ሊያልቁ የተቃረቡ ማዕቀፍ ስምምነቶች",
+      "documents_overdue_letters": "ጊዜያቸው ያለፈ ደብዳቤዎች"
     }
   },
   "mr": {
@@ -1816,7 +1819,7 @@
   "search": {
     "title": "ፈልግ",
     "prompt": "ገጾችን፣ ሰነዶችን፣ ዕቃዎችን፣ ደንበኞችን ፈልግ…",
-    "placeholder": "ገጽ፣ የሰነድ ቁጥር (SINV-2019-00012)፣ ዕቃ ወይም ደንበኛ",
+    "placeholder": "ገጽ፣ የሰነድ ቁጥር (SINV-2019-00012)፣ ደብዳቤ፣ ዕቃ ወይም ደንበኛ",
     "documents": "ሰነድ",
     "screens": "ገጾች",
     "items": "ዕቃዎች",
@@ -1824,7 +1827,8 @@
     "nothing": "ምንም አልተገኘም።",
     "move": "ለመንቀሳቀስ",
     "open": "ለመክፈት",
-    "numberHint": "ሰነድ ለመክፈት ሙሉ ቁጥሩን ይጻፉ"
+    "numberHint": "ሰነድ ለመክፈት ሙሉ ቁጥሩን ይጻፉ",
+    "letters": "ደብዳቤዎች"
   },
   "help": {
     "search": "ገጾችን፣ ሰነዶችን፣ ዕቃዎችንና ተዋዋዮችን ፈልግ",
@@ -4187,7 +4191,8 @@
       "Numbered": "ቁጥር ተሰጠው",
       "Delivered": "ተቀባዩ ተረከበ",
       "SignatureGiven": "ጸድቆ ተፈረመ",
-      "Finalised": "የመጨረሻው ፒዲኤፍ ተዘጋጀ"
+      "Finalised": "የመጨረሻው ፒዲኤፍ ተዘጋጀ",
+      "Reminded": "ማስታወሻ ተላከ"
     },
     "do": {
       "accept": "ተረከብ",
@@ -4197,7 +4202,8 @@
       "close": "እልባት ስጥ",
       "reopen": "እንደገና ክፈት",
       "correct": "አርም",
-      "cancel": "ደብዳቤውን ሰርዝ"
+      "cancel": "ደብዳቤውን ሰርዝ",
+      "remind": "አስታውስ"
     },
     "ask": {
       "return": "ለምን ይመለሳል?",
@@ -4316,7 +4322,27 @@
     "stampFirst": "የመጨረሻውን ፒዲኤፍ አትመው ማኅተም ያድርጉበት፤ ከዚያ ይላኩት።",
     "downloadPdf": "የመጨረሻ ፒዲኤፍ",
     "paperDone": "ደብዳቤው በወረቀት ላይ ተፈርሞ ማኅተም ተደርጎበታል",
-    "paperStamped": "ደብዳቤው በወረቀት ላይ ማኅተም ተደርጎበታል"
+    "paperStamped": "ደብዳቤው በወረቀት ላይ ማኅተም ተደርጎበታል",
+    "late": "ያለፈው ጊዜ",
+    "daysLate_one": "{{count}} ቀን",
+    "daysLate_other": "{{count}} ቀናት",
+    "reminded": "{{date}} ማስታወሻ ተልኳል",
+    "nothingOverdue": "ጊዜው ያለፈ ደብዳቤ የለም።",
+    "printRegister": "መዝገቡን አትም",
+    "registerBook": "መዝገብ",
+    "registers": {
+      "Incoming": "የገቢ ደብዳቤዎች መዝገብ",
+      "Letters": "የወጪ ደብዳቤዎች መዝገብ",
+      "Memos": "የውስጥ ማስታወሻዎች መዝገብ"
+    },
+    "officeName": "መዝገብ ቤት",
+    "entries_one": "{{count}} ደብዳቤ",
+    "entries_other": "{{count}} ደብዳቤዎች",
+    "theirLetter": "የላኪው ቁጥር እና ቀን",
+    "dispatchedTo": "የተመራለት",
+    "closedOn": "እልባት ያገኘበት ቀን",
+    "sent": "የተላከበት",
+    "officeHead": "የመዝገብ ቤት ኃላፊ"
   },
   "check": {
     "title": "ደብዳቤ ማረጋገጫ",

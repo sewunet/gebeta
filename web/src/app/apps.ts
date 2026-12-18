@@ -34,6 +34,7 @@ export const APPS: AppEntry[] = [
   { id: "my-writing", group: "me", path: "/me/writing", title: "nav.myWriting", subtitle: "tiles.myWriting", permission: "documents.letters.work", module: "documents" },
   { id: "my-signature", group: "me", path: "/me/signature", title: "nav.mySignature", subtitle: "tiles.mySignature", permission: "documents.outgoing.sign", module: "documents" },
   { id: "incoming-letters", group: "documents", path: "/letters/incoming", title: "nav.incomingLetters", subtitle: "tiles.incomingLetters", permission: "documents.incoming.read", module: "documents" },
+  { id: "overdue-letters", group: "documents", path: "/letters/overdue", title: "nav.overdueLetters", subtitle: "tiles.overdueLetters", permission: "documents.incoming.read", module: "documents" },
   { id: "outgoing-letters", group: "documents", path: "/letters/outgoing", title: "nav.outgoingLetters", subtitle: "tiles.outgoingLetters", permission: "documents.outgoing.read", module: "documents" },
   { id: "stamps", group: "documents", path: "/letters/stamps", title: "nav.stamps", subtitle: "tiles.stamps", permission: "documents.stamps.manage", module: "documents" },
 

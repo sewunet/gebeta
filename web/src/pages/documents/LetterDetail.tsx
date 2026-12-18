@@ -30,7 +30,7 @@ export function LetterDetail() {
   const [copies, setCopies] = useState<string[]>([]);
   const answers = useQuery({ queryKey: ["letter-answers", id], queryFn: () => api<OutgoingRow[]>(`/api/letters/incoming/${id}/answers`) });
   const act = useMutation({
-    mutationFn: ({ step: s, body }: { step: Step | "accept"; body: object }) =>
+    mutationFn: ({ step: s, body }: { step: Step | "accept" | "remind"; body: object }) =>
       s === "correct" ? put<Letter>(`/api/letters/incoming/${id}`, body) : post<Letter>(`/api/letters/incoming/${id}/${s}`, body),
     onSuccess: (l) => {
       setStep(null);
@@ -68,6 +68,7 @@ export function LetterDetail() {
           {l.actions.accept && <button disabled={act.isPending} onClick={() => act.mutate({ step: "accept", body: {} })}>{t("letters.do.accept")}</button>}
           {l.actions.close && <button className={l.status === "Registered" ? "secondary" : ""} onClick={() => open("close")}>{t("letters.do.close")}</button>}
           {l.actions.dispatch && <button className={l.status === "Registered" ? "" : "secondary"} onClick={() => open("dispatch")}>{t(l.status === "Registered" ? "letters.do.dispatch" : "letters.redirect")}</button>}
+          {l.actions.remind && <button className="secondary" disabled={act.isPending} onClick={() => act.mutate({ step: "remind", body: {} })}>{t("letters.do.remind")}</button>}
           {(l.status === "Accepted" || l.status === "Registered") && <Link className="button secondary" to="/letters/outgoing/new" search={{ answers: l.id }}>{t("letters.answer")}</Link>}
           {(["forward", "return", "reopen", "correct", "cancel"] as const).filter((s) => l.actions[s]).map((s) =>
             <button key={s} className="secondary" onClick={() => open(s)}>{t(`letters.do.${s}`)}</button>)}

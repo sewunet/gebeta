@@ -16,7 +16,16 @@ public class DemoDataTests(GebetaApiFactory factory)
     public async Task The_demo_company_loads_through_the_api_with_payroll_assets_requests_and_vat()
     {
         using var admin = factory.ClientFor(GebetaApiFactory.AdminUser);
-        var api = new Gebeta.Demo.Api(admin);
+        var api = new Gebeta.Demo.Api(admin)
+        {
+            SignIn = (person, _) =>
+            {
+                admin.DefaultRequestHeaders.Remove(TestAuthHandler.Header);
+                admin.DefaultRequestHeaders.Remove(TestAuthHandler.SignedInHeader);
+                admin.DefaultRequestHeaders.Add(TestAuthHandler.Header, person ?? GebetaApiFactory.AdminUser);
+                admin.DefaultRequestHeaders.Add(TestAuthHandler.SignedInHeader, "0");
+            },
+        };
         var summary = await DemoScript.RunAsync(api, TextWriter.Null);
         Assert.Contains("Abay Food Complex PLC", summary, StringComparison.Ordinal);
 
@@ -50,6 +59,13 @@ public class DemoDataTests(GebetaApiFactory factory)
         Assert.Equal("5", Assert.Single((await admin.GetFromJsonAsync<List<Gebeta.Restaurant.Contracts.GuestRequestDto>>(new Uri($"/api/restaurant/outlets/{lounge.Id}/guest-requests", UriKind.Relative), Ct))!).Table);
         var restaurantAgain = await Assert.ThrowsAsync<InvalidOperationException>(() => DemoRestaurant.AddAsync(api, TextWriter.Null, null));
         Assert.Contains("already", restaurantAgain.Message, StringComparison.Ordinal);
+
+        var overdue = (await admin.GetFromJsonAsync<List<Gebeta.Documents.Contracts.OverdueLetterDto>>(U("/api/letters/overdue?companyId={id}"), Ct))!;
+        Assert.Equal([5, 2, 1], overdue.Select(l => l.DaysLate));
+        var sent = (await admin.GetFromJsonAsync<Gebeta.Documents.Contracts.OutgoingLetterPageDto>(U("/api/letters/outgoing?companyId={id}&show=all&kind=Letter"), Ct))!;
+        Assert.Equal((4, 1), (sent.Total, sent.Items.Count(l => l.DeliveredOn is not null)));
+        var lettersAgain = await Assert.ThrowsAsync<InvalidOperationException>(() => DemoLetters.AddAsync(api, TextWriter.Null, null));
+        Assert.Contains("already", lettersAgain.Message, StringComparison.Ordinal);
 
         var vat = await admin.GetFromJsonAsync<List<VatClosingDto>>(U("/api/accounting/vat-closings?companyId={id}"), Ct);
         Assert.Equal(4, vat!.Count);

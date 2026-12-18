@@ -51,6 +51,7 @@ public enum MovementKind
     Delivered,
     SignatureGiven,
     Finalised,
+    Reminded,
 }
 
 /// <summary>A department, or a person. The names are kept as they were then.</summary>
@@ -165,6 +166,14 @@ public sealed class IncomingLetter : Entity, IAudited
     /// <summary>Whoever accepted it says what was done; the office may file a letter that needs nobody.</summary>
     public bool CanClose(Actor by) => (Status == LetterStatus.Accepted && IsWith(by)) || (Status == LetterStatus.Registered && by.IsOffice);
 
+    /// <summary>Someone has an overdue letter (one the office still has needs no reminder) and was not reminded of it in the last 12 hours.</summary>
+    public bool CanRemind(Actor by, DateOnly today, DateTimeOffset at) => MayRemind(by, today) && !WasJustReminded(at);
+
+    private bool MayRemind(Actor by, DateOnly today) => by.IsOffice && IsOverdue(today) && Holder is not null;
+
+    /// <summary>The same holder: whoever it was sent on to since has not been told.</summary>
+    private bool WasJustReminded(DateTimeOffset at) => _movements.LastOrDefault(m => m.Kind == MovementKind.Reminded) is { } last && at - last.At < TimeSpan.FromHours(12) && Holder!.SameAs(last.To);
+
     public bool CanReopen(Actor by) => by.IsOffice && Status == LetterStatus.Closed;
 
     public bool CanCancel(Actor by) => by.IsOffice && Status == LetterStatus.Registered;
@@ -187,6 +196,7 @@ public sealed class IncomingLetter : Entity, IAudited
         CanCorrect(by) ? Set(details, today) : Refused("Only the Documentation Office may correct a letter, and only until it is closed.");
 
     /// <summary>The office sends it out. Until it is accepted the office may send it elsewhere, when it went to the wrong place.</summary>
+    /// <param name="replyBy">The reply-by date from now on; null when none is needed, also when there was one.</param>
     public Result Dispatch(Recipient to, IReadOnlyCollection<Recipient> copies, DateOnly? replyBy, string? note, Actor by, DateTimeOffset at)
     {
         ArgumentNullException.ThrowIfNull(to);
@@ -213,6 +223,25 @@ public sealed class IncomingLetter : Entity, IAudited
             _movements.Add(new LetterMovement(at, MovementKind.Copied, by.Name, copy));
         }
 
+        return Result.Success();
+    }
+
+    public DateTimeOffset? LastRemindedAt => _movements.LastOrDefault(m => m.Kind == MovementKind.Reminded)?.At;
+
+    /// <summary>The office reminds whoever has an overdue letter, at most once in 12 hours for the same holder.</summary>
+    public Result Remind(Actor by, DateOnly today, DateTimeOffset at)
+    {
+        if (!MayRemind(by, today))
+        {
+            return Result.Failure(Error.Conflict("The office reminds whoever has an overdue letter."));
+        }
+
+        if (WasJustReminded(at))
+        {
+            return Result.Failure(Error.Conflict("They were reminded of this letter less than 12 hours ago."));
+        }
+
+        _movements.Add(new LetterMovement(at, MovementKind.Reminded, by.Name, Holder));
         return Result.Success();
     }
 

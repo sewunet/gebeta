@@ -100,4 +100,23 @@ public class IncomingLetterTests
         Assert.True(Letter().Dispatch(new Recipient(Finance, "Finance", Clerk.UserId, "Clerk"), [], null, null, Office, Now).IsFailure); // both at once
         Assert.True(Letter().Dispatch(Dept(Finance), [], null, null, Manager, Now).IsFailure); // not the office
     }
+
+    [Fact]
+    public void The_office_reminds_the_holder_of_an_overdue_letter_once_in_twelve_hours_and_a_new_holder_at_once()
+    {
+        var letter = Letter();
+        var late = Today.AddDays(6);
+        var at = Now.AddDays(6);
+        Assert.False(letter.CanRemind(Office, late, at)); // the office itself has it
+        Assert.True(letter.Dispatch(Person(Clerk), [], Today.AddDays(5), null, Office, Now).IsSuccess);
+        Assert.True(letter.Remind(Office, Today.AddDays(5), at).IsFailure); // due today, not overdue
+        Assert.True(letter.Remind(Manager, late, at).IsFailure);
+        Assert.True(letter.Remind(Office, late, at).IsSuccess);
+        Assert.False(letter.CanRemind(Office, late, at.AddHours(11)));
+        Assert.True(letter.Remind(Office, late, at.AddHours(11)).IsFailure);
+        Assert.True(letter.CanRemind(Office, late, at.AddHours(12)));
+        Assert.True(letter.Accept(Clerk, at).IsSuccess);
+        Assert.True(letter.Forward(Dept(Finance), null, Clerk, at).IsSuccess);
+        Assert.True(letter.Remind(Office, late, at.AddHours(1)).IsSuccess);
+    }
 }

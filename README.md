@@ -11,8 +11,11 @@ next to other modules. For example, Payroll alone takes payment days by hand and
 journal; with HR it reads attendance and leave, and with Accounting its journal is posted to the
 GL automatically. See [Plugin architecture](docs/plugin-architecture.md).
 
-> Status: **building, phase 0**. Building blocks, the plugin system and the first Core feature
-> (companies) are in place; see [Roadmap](docs/roadmap.md).
+> Status: **all ten business modules are built** on the Core (Accounting, Stock, Purchasing, Sales,
+> Manufacturing, Assets, Restaurant, HR, Payroll and Cash Management). Each one replaces
+> its ERPNext part only after its figures are proven to match. Not built yet: a connection to sales register machines and to the
+> e-invoicing system. Some tax and labour figures are still to be confirmed, marked **verify** in
+> [Ethiopian business and law](docs/ethiopia.md). What comes next: [Roadmap](docs/roadmap.md).
 
 **Built for Ethiopian businesses and law**: Ethiopian calendar and Hamle–Sene fiscal year, birr,
 TIN, Ethiopian tax, pension and labour rules as dated configuration, English and Amharic. See
@@ -63,6 +66,8 @@ Built with `node website/build.mjs`; see [website](website/README.md).
 |---|---|
 | Accounting | [docs/modules/accounting.md](docs/modules/accounting.md) |
 | Stock | [docs/modules/stock.md](docs/modules/stock.md) |
+| Purchasing | [docs/modules/buying.md](docs/modules/buying.md) |
+| Sales | [docs/modules/selling.md](docs/modules/selling.md) |
 | Manufacturing | [docs/modules/manufacturing.md](docs/modules/manufacturing.md) |
 | Assets | [docs/modules/assets.md](docs/modules/assets.md) |
 | Restaurant | [docs/modules/restaurant.md](docs/modules/restaurant.md) |
@@ -84,7 +89,7 @@ Built with `node website/build.mjs`; see [website](website/README.md).
 | [0008](docs/adr/0008-clean-architecture.md) | Clean architecture inside every module |
 | [0009](docs/adr/0009-ethiopia-first.md) | Ethiopia first: Ethiopian rules are the defaults |
 
-## Planned repository layout
+## Repository layout
 
 ```
 gebeta/
@@ -93,20 +98,28 @@ gebeta/
 │  ├─ BuildingBlocks/
 │  │  ├─ Gebeta.SharedKernel/    # Money, Quantity, DocumentBase, Result, Ethiopian calendar, TIN
 │  │  ├─ Gebeta.Application/     # command / query / handler interfaces
-│  │  └─ Gebeta.Modularity/      # plugin system: modules, capabilities, fallbacks
+│  │  ├─ Gebeta.Modularity/      # plugin system: modules, capabilities, fallbacks
+│  │  ├─ Gebeta.Messaging/       # outbox and inbox over RabbitMQ or Kafka
+│  │  └─ Gebeta.Persistence/     # shared PostgreSQL and EF Core code
+│  ├─ Gebeta.Composition/        # puts the modules together for the host
 │  ├─ Modules/
 │  │  ├─ Core/                   # Platform: the only required module (Domain, Application,
 │  │  │                          #   Presentation, Infrastructure, Contracts)
 │  │  ├─ Accounting/
 │  │  ├─ Stock/
+│  │  ├─ Buying/
+│  │  ├─ Selling/
 │  │  ├─ Manufacturing/
 │  │  ├─ Assets/
 │  │  ├─ Restaurant/
 │  │  ├─ Hr/
 │  │  ├─ Payroll/
-│  │  └─ CashManagement/
-│  └─ Gebeta.Migration/          # ERPNext → Gebeta data migration tool
+│  │  └─ Cash/
+│  └─ Tools/
+│     ├─ Gebeta.Migration/       # ERPNext → Gebeta data migration tool
+│     └─ Gebeta.Demo/            # loads the demonstration company
 ├─ web/                          # React + TypeScript (Vite)
+├─ website/                      # product website (static)
 ├─ tests/
 ├─ deploy/                       # docker-compose.yml, .env.example, Dockerfiles
 └─ docs/

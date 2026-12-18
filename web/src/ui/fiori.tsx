@@ -6,8 +6,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import type { ListAddress } from "../lib/listAddress";
 import { compareKeys, dateValue, sortKey } from "../lib/sortKey";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, CircleCheck, CircleDashed, Clock, Info, Search, Settings2, SlidersHorizontal, X, type LucideIcon } from "lucide-react";
+import { readListAddress, setControl, useListAddress, type ListExtras } from "./useListAddress";
 
 export type Tone = "positive" | "critical" | "negative" | "information" | "neutral";
 
@@ -54,16 +56,16 @@ export function MessageToast({ children, onClose }: { children: ReactNode; onClo
   );
 }
 
-type ConfirmRequest = { message: string; confirmLabel: string; resolve: (ok: boolean) => void };
+type ConfirmRequest = { message: string; confirmLabel: string; keepLabel?: string; resolve: (ok: boolean) => void };
 let showConfirm: ((r: ConfirmRequest) => void) | null = null;
 
 /**
  * Asks before something that cannot simply be undone (Fiori confirmation message box): resolves true when confirmed. Needs a <ConfirmHost/> on the page
- * (the shell has one); without it, the browser's own question.
+ * (the shell has one); without it, the browser's own question. keepLabel is the word for not doing it ("Keep it" unless given).
  */
-export function confirmAction(message: string, confirmLabel: string): Promise<boolean> {
+export function confirmAction(message: string, confirmLabel: string, keepLabel?: string): Promise<boolean> {
   if (!showConfirm) return Promise.resolve(window.confirm(message));
-  return new Promise((resolve) => showConfirm!({ message, confirmLabel, resolve }));
+  return new Promise((resolve) => showConfirm!({ message, confirmLabel, keepLabel, resolve }));
 }
 
 /**
@@ -97,7 +99,7 @@ export function ConfirmHost() {
   return (
     <Dialog open={!!request} title={t("ui.confirmTitle")} onClose={() => answer(false)} role="alertdialog"
       footer={<><button className="danger" onClick={() => answer(true)}>{request?.confirmLabel}</button>
-        <button className="secondary" onClick={() => answer(false)} autoFocus>{t("ui.keep")}</button></>}>
+        <button className="secondary" onClick={() => answer(false)} autoFocus>{request?.keepLabel ?? t("ui.keep")}</button></>}>
       <p className="confirm-message">{request?.message}</p>
     </Dialog>
   );
@@ -140,13 +142,17 @@ function KpiRow({ kpis }: { kpis: Kpi[] }) {
   );
 }
 
-/** A full-screen page with a title area, actions at the top right, header content and the page body. */
-export function DynamicPage({ title, subtitle, breadcrumb, actions, header, footer, children }: {
-  title: ReactNode; subtitle?: ReactNode; breadcrumb?: ReactNode; actions?: ReactNode; header?: ReactNode; footer?: ReactNode; children: ReactNode;
+/**
+ * A full-screen page with a title area, actions at the top right, header content and the page body. The filters in its header are kept in the page address
+ * (useListAddress); a list report adds its own parts with address.
+ */
+export function DynamicPage({ title, subtitle, breadcrumb, actions, header, footer, address, children }: {
+  title: ReactNode; subtitle?: ReactNode; breadcrumb?: ReactNode; actions?: ReactNode; header?: ReactNode; footer?: ReactNode; address?: ListExtras; children: ReactNode;
 }) {
   const scrolled = useScrolled();
   const page = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLElement>(null);
+  useListAddress(head, address);
   const fullHeight = useRef(0);
   const snapped = useRef(scrolled);
   snapped.current = scrolled;
@@ -227,12 +233,12 @@ const cellOf = (row: HTMLTableRowElement | undefined, col: number) => Array.from
  * at a time; columns can be hidden and moved. A row with the class "detail" (an expanded row under another) goes with the row above it. The page's own
  * filters still decide what the table holds; all of this only acts on what it shows.
  */
-function useTableTools(container: React.RefObject<HTMLDivElement | null>, columnsKey: string) {
-  const [query, setQueryState] = useState("");
-  const [page, setPage] = useState(0);
+function useTableTools(container: React.RefObject<HTMLDivElement | null>, columnsKey: string, opened: ListAddress | null) {
+  const [query, setQueryState] = useState(opened?.query ?? "");
+  const [page, setPage] = useState(opened?.page ?? 0);
   const [size, setSizeState] = useState(storedPageSize);
   const [stats, setStats] = useState({ total: 0, matching: 0 });
-  const [sort, setSortState] = useState<SortState>(null);
+  const [sort, setSortState] = useState<SortState>(opened?.sort ?? null);
   const [columns, setColumnsState] = useState<ColumnPrefs>(() => readJson(columnsKey, { order: null, hidden: [] }));
   const [columnInfo, setColumnInfo] = useState<ColumnInfo[]>([]);
 
@@ -322,7 +328,7 @@ function useTableTools(container: React.RefObject<HTMLDivElement | null>, column
       const current = Math.min(page, pages - 1);
       const shown = new Set(groups.length < TOOLS_FROM ? groups : size === 0 ? matching : matching.slice(current * size, current * size + size));
       for (const g of groups) for (const r of g) r.hidden = !shown.has(g);
-      if (current !== page) setPage(current);
+      if (current !== page && groups.length >= TOOLS_FROM) setPage(current); // not while the rows are still loading: the page may come from the address
       setStats((was) => (was.total === groups.length && was.matching === matching.length ? was : { total: groups.length, matching: matching.length }));
     };
 
@@ -357,14 +363,6 @@ function filterFields(head: HTMLElement | null) {
   })).filter((f) => f.label && f.control);
 }
 
-/** Sets a control the page renders (a React-controlled input or select) as if the user had changed it. */
-function setControl(control: HTMLInputElement | HTMLSelectElement, value: string) {
-  if (control.value === value) return;
-  const proto = control instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
-  Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(control, value);
-  control.dispatchEvent(new Event(control instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
-}
-
 /**
  * List report (Fiori floorplan): filters in the header with "adapt filters", the view menu by the title (saved views), and a table card with its own
  * toolbar (title with count, search, table settings, the page's actions) and a pager under the table.
@@ -376,12 +374,16 @@ export function ListReport({ title, filters, tableTitle, count, toolbar, actions
   const listKey = `${typeof window === "undefined" ? "" : window.location.pathname}|${tableTitle}`;
   const body = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
-  const tools = useTableTools(body, `gebeta.columns.${listKey}`);
+  const [opened] = useState(readListAddress);
+  const tools = useTableTools(body, `gebeta.columns.${listKey}`, opened);
   const head = useRef<HTMLDivElement>(null);
   const [ownSearch, setOwnSearch] = useState(false);
   const [hiddenFilters, setHiddenFiltersState] = useState<string[]>(() => readJson(`gebeta.filters.${listKey}`, []));
   const [views, setViewsState] = useState<ListViews>(() => readJson(`gebeta.views.${listKey}`, { views: [], defaultName: null }));
-  const [viewName, setViewName] = useState<string | null>(null);
+  const [viewName, setViewName] = useState<string | null>(() => {
+    const name = opened ? opened.view ?? views.defaultName : null;
+    return views.views.some((v) => v.name === name) ? name : null;
+  });
   const [dialog, setDialog] = useState<"filters" | "columns" | "save" | "manage" | null>(null);
   const [viewMenu, setViewMenu] = useState(false);
   const standardFilters = useRef<Record<string, string> | null>(null);
@@ -415,10 +417,10 @@ export function ListReport({ title, filters, tableTitle, count, toolbar, actions
     tools.setQuery(v.query); tools.setSort(v.sort); tools.setColumns(v.columns); tools.setSize(v.size);
   };
 
-  // The viewer's default view opens with the list (once its filter bar is there).
+  // The viewer's default view opens with the list (once its filter bar is there), unless the address says how the list was left.
   const applied = useRef(false);
   useEffect(() => {
-    if (applied.current || !views.defaultName || (filters && filterLabels.length === 0)) return;
+    if (applied.current || opened || !views.defaultName || (filters && filterLabels.length === 0)) return;
     const v = views.views.find((x) => x.name === views.defaultName);
     if (!v) return;
     applied.current = true;
@@ -429,6 +431,15 @@ export function ListReport({ title, filters, tableTitle, count, toolbar, actions
     const view: ListView = { name, query: tools.query, sort: tools.sort, size: tools.size, filters: snapshot(), columns: tools.columns, hiddenFilters };
     setViews({ views: [...views.views.filter((v) => v.name !== name), view].sort((a, b) => a.name.localeCompare(b.name)), defaultName: makeDefault ? name : views.defaultName });
     setViewName(name);
+  };
+
+  // What the list adds to the page address. The view is there when it is not the one that opens by itself.
+  const address: ListExtras = {
+    value: { query: tools.query, sort: tools.sort ?? undefined, page: tools.page, view: viewName !== views.defaultName ? viewName ?? "" : undefined },
+    restore: (a) => {
+      setViewName(a.view ? a.view : a.view === "" ? null : views.defaultName);
+      tools.setQuery(a.query ?? ""); tools.setSort(a.sort ?? null); tools.setPage(a.page ?? 0);
+    },
   };
 
   const filtered = tools.active && tools.query.trim() !== "";
@@ -475,7 +486,7 @@ export function ListReport({ title, filters, tableTitle, count, toolbar, actions
   );
 
   return (
-    <DynamicPage title={viewTitle} actions={actions} header={filters && <div ref={head}>{filters}</div>}>
+    <DynamicPage title={viewTitle} actions={actions} address={address} header={filters && <div ref={head}>{filters}</div>}>
       {messages}
       <section className="table-card">
         <div className="table-toolbar">

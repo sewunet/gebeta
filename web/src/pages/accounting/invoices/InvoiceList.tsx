@@ -73,7 +73,7 @@ export function InvoiceList() {
     <ListReport
       title={t("nav.invoices")}
       actions={
-        <div className="segmented" role="tablist">
+        <div className="segmented" role="tablist" data-address="own">
           {(["Sales", "Purchase"] as const).map((k) => <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? "on" : ""} onClick={() => setKind(k)}>{t(`inv.kind.${k}`)}</button>)}
         </div>
       }

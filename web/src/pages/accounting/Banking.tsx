@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post } from "../../lib/api";
 import { parseAmount, parseCsv, parseDate } from "../../lib/csv";
-import { formatDate, formatMoney } from "../../lib/ethiopian";
+import { formatAmount, formatDate, formatMoney } from "../../lib/ethiopian";
 import { formData } from "../../lib/hooks";
 import { can, type AccountDto, type BankAccountDto, type BankUnmatchLogDto, type ReconciliationDto } from "../../lib/types";
 import { currentMonth, monthRange } from "../payroll/month";
@@ -200,7 +200,7 @@ export function Banking() {
                       <tr key={l.id} className={`${l.matched ? "muted" : ""} ${line === l.id ? "selected" : ""} ${suggestedLines.has(l.id) ? "suggested" : ""}`}
                         onClick={() => !l.matched && manage && setLine(line === l.id ? null : l.id)} style={{ cursor: l.matched || !manage ? "default" : "pointer" }}>
                         <td>{date(l.date)}</td><td>{l.description}{l.reference && <div className="mono small muted">{l.reference}</div>}</td>
-                        <td className={`num ${l.amount < 0 ? "neg" : ""}`}>{formatMoney(l.amount)}</td>
+                        <td className={`num ${l.amount < 0 ? "neg" : ""}`}>{formatAmount(l.amount)}</td>
                         <td className="actions">{l.matched
                           ? <>{l.matchedVouchers.join(", ")} {manage && <button className="link-button" onClick={(e) => { e.stopPropagation(); unmatch.reset(); setUnmatching(l.id); }}>{t("bank.unmatch")}</button>}</>
                           : manage && <button className="link-button" onClick={(e) => { e.stopPropagation(); setBooking(booking === l.id ? null : l.id); }}>{t("bank.book")}</button>}</td>
@@ -234,7 +234,7 @@ export function Banking() {
                         onClick={() => !e.matched && line && setEntries((s) => (s.includes(e.glEntryId) ? s.filter((x) => x !== e.glEntryId) : [...s, e.glEntryId]))}
                         style={{ cursor: e.matched || !line ? "default" : "pointer" }}>
                         <td>{date(e.date)}</td><td className="mono">{e.voucher}</td><td>{e.description}</td>
-                        <td className={`num ${e.amount < 0 ? "neg" : ""}`}>{formatMoney(e.amount)}</td>
+                        <td className={`num ${e.amount < 0 ? "neg" : ""}`}>{formatAmount(e.amount)}</td>
                       </tr>
                     ))}</tbody>
                   </table>

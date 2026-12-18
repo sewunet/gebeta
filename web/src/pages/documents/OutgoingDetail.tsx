@@ -5,7 +5,8 @@ import { useTranslation } from "react-i18next";
 import { Attachments } from "../../app/attachments";
 import { useSession } from "../../app/context";
 import { History } from "../../app/history";
-import { api, download, post } from "../../lib/api";
+import { FileViewer } from "../../app/FileViewer";
+import { api, post } from "../../lib/api";
 import { formatDate, todayIso } from "../../lib/ethiopian";
 import { can } from "../../lib/types";
 import { Dialog, Fields, MessageStrip, ObjectPage, ObjectStatus } from "../../ui/fiori";
@@ -30,6 +31,7 @@ export function OutgoingDetail() {
   // Back from typing the password: the letter as it was, with the note written before.
   const [returned] = useState(() => new URLSearchParams(window.location.search).has("sign"));
   const noteKey = `gebeta.letter.note.${id}`;
+  const [viewing, setViewing] = useState(false);
   const [paper, setPaper] = useState(false);
   const letter = useQuery({ queryKey: ["outgoing-letter", id], queryFn: () => api<Outgoing>(`/api/letters/outgoing/${id}`) });
   const asked = letter.data?.actions;
@@ -84,7 +86,7 @@ export function OutgoingDetail() {
         actions={<>
           {steps.map((s, i) => <button key={s} className={i === 0 && s !== "cancel" ? "" : "secondary"} disabled={act.isPending} onClick={() => start(s)}>{t(`letters.outDo.${s}`)}</button>)}
           {mine && <Link className="button secondary" to="/letters/outgoing/$id/edit" params={{ id }}>{t("letters.do.correct")}</Link>}
-          {l.hasPdf ? <button className="secondary" onClick={() => void download(`/api/letters/outgoing/${id}/pdf`, `${l.number!.replaceAll("/", "-")}.pdf`)}>{t("letters.downloadPdf")}</button>
+          {l.hasPdf ? <button className="secondary" onClick={() => setViewing(true)}>{t("letters.downloadPdf")}</button>
             : <Link className="button secondary" to="/print/letter/$id" params={{ id }}>{t("me.print")}</Link>}
         </>}
         messages={<>
@@ -110,6 +112,7 @@ export function OutgoingDetail() {
           { id: "movements", title: t("letters.movements"), content: <Movements movements={l.movements} /> },
           { id: "history", title: t("history.title"), content: <History id={l.id} entityType="OutgoingLetter" skip={SHOWN_AS_MOVEMENTS} />, hidden: !can(me, "core.history.read") },
         ]} />
+      {viewing && l.number && <FileViewer path={`/api/letters/outgoing/${id}/pdf`} name={`${l.number.replaceAll("/", "-")}.pdf`} type="application/pdf" onClose={() => setViewing(false)} />}
       <Dialog open={!!step} title={step ? `${t(`letters.outDo.${step}`)} · ${l.number ?? l.subject}` : ""} onClose={() => setStep(null)}
         footer={<><button type="submit" form="outgoing-step" disabled={act.isPending || (step === "finalise" && !stamps.data)}>{step && t(signing ? "letters.outDo.sign" : `letters.outDo.${step}`)}</button>
           <button className="secondary" onClick={() => setStep(null)}>{t("common.close")}</button></>}>

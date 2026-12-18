@@ -101,6 +101,11 @@ Dispatching a letter sets its reply-by date to what the dispatch says; left empt
 in the order of the numbers, with a line for the head of the office to sign. Cancelled letters stay in it with their number. A confidential letter that the reader may
 not open shows its number, date and status. At most 2,000 letters are printed at a time.
 
+## Looking at a file
+
+The final PDF, and any PDF or picture attached to a record, opens inside Gebeta (zoom, page number, download, or a tab of its own to print from). Office files and CSV are
+downloaded. See [the frontend notes](../frontend.md#the-file-viewer).
+
 ## Who sees an outgoing letter
 
 A draft is its writer's alone. A reviewer or signer sees a letter from the moment it reaches them, the office from the signer's approval, and receivers

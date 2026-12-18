@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
-import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
+import { formatAmount, formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { can, type AssetCategoryDto, type AssetDto, type AssetLoanDto, type AssetMovementsDto, type AssetRegisterDto, type CompanyDto, type DepreciationRunDto } from "../../lib/types";
 import { Dialog, DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, type Tone } from "../../ui/fiori";
 import { historySection } from "../../app/history";
@@ -83,9 +83,9 @@ export function AssetList() {
               <td data-label={t("assets.description")}>{a.description}{a.location && <div className="muted small">{a.location}</div>}</td>
               <td data-label={t("assets.category")}>{a.categoryName}</td>
               <td data-label={t("assets.availableForUse")}>{formatDate(a.availableForUse, me.calendar, am)}</td>
-              <td data-label={t("assets.cost")} className="num">{formatMoney(a.cost)}</td>
-              <td data-label={t("assets.accumulated")} className="num">{formatMoney(a.accumulatedDepreciation)}</td>
-              <td data-label={t("assets.bookValue")} className="num strong">{formatMoney(a.bookValue)}</td>
+              <td data-label={t("assets.cost")} className="num">{formatAmount(a.cost)}</td>
+              <td data-label={t("assets.accumulated")} className="num">{formatAmount(a.accumulatedDepreciation)}</td>
+              <td data-label={t("assets.bookValue")} className="num strong">{formatAmount(a.bookValue)}</td>
               <td data-label={t("fields.status")}><ObjectStatus tone={TONE[a.state]}>{t(`assets.states.${a.state}`)}</ObjectStatus>
                 {a.onLoanId && <> <ObjectStatus tone="critical">{t("assetLoan.onLoan")}</ObjectStatus></>}</td>
             </tr>

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../lib/auth";
@@ -60,7 +60,7 @@ function useOpenGroup() {
  * user menu) and a sidebar.
  * From 1024 px the sidebar is always there, beside a page that scrolls on its own: expanded (256 px) or collapsed to a rail of
  * icons (68 px) with tooltips. Below that it is an off-canvas drawer over a backdrop, with focus kept inside and Escape to
- * close. Settings and the collapse toggle are pinned at the bottom, outside the scrolling list. The home page is the launchpad of tiles.
+ * close. The list scrolls when it does not fit, and always shows the page you are on. The home page is the launchpad of tiles.
  */
 export function Layout() {
   const { t } = useTranslation();
@@ -82,11 +82,6 @@ export function Layout() {
   const userRef = useRef<HTMLDivElement>(null);
   const asideRef = useRef<HTMLElement>(null);
   const navRef = useRef<HTMLElement>(null);
-  const flyoutRef = useRef<HTMLDivElement>(null);
-  // When the open group's screens do not fit under the groups, they show in a panel beside the sidebar instead (desktop): the sidebar never scrolls.
-  const [flyout, setFlyout] = useState(false);
-  const [flyoutShown, setFlyoutShown] = useState(false);
-  const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight);
   const menuButton = useRef<HTMLButtonElement>(null);
   const installed = (m?: string) => !m || modules.some((x) => x.id === m);
   const apps = APPS.filter((a) => installed(a.module) && can(me, a.permission) && fitsCompany(a, company));
@@ -95,32 +90,18 @@ export function Layout() {
   const collapsed = desktop && rail; // labels hidden, icons only
   const open = desktop || drawer; // the sidebar is on screen
 
-  useEffect(() => { setDrawer(false); setUserMenu(false); setFilter(""); setFlyoutShown(false); }, [path]);
-  useEffect(() => {
-    const onResize = () => setViewportHeight(window.innerHeight);
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
-  // The panel closes on a click outside it and the sidebar, or Escape.
-  useEffect(() => {
-    if (!flyoutShown) return;
-    const onDown = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (!flyoutRef.current?.contains(target) && !asideRef.current?.contains(target)) setFlyoutShown(false);
-    };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setFlyoutShown(false); };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
-  }, [flyoutShown]);
+  useEffect(() => { setDrawer(false); setUserMenu(false); setFilter(""); }, [path]);
   // The group of the page you open becomes the open one.
   const currentGroup = current?.group;
   useEffect(() => { if (currentGroup) setOpenGroupId(currentGroup); }, [currentGroup]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The page you are on stays in view in a long menu.
+  // A long menu scrolls: the page you are on stays in view, or the group just opened.
   useEffect(() => {
-    const frame = requestAnimationFrame(() => asideRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" }));
+    const frame = requestAnimationFrame(() => {
+      const nav = navRef.current;
+      (nav?.querySelector('[aria-current="page"]') ?? nav?.querySelector('[aria-expanded="true"]')?.parentElement)?.scrollIntoView({ block: "nearest" });
+    });
     return () => cancelAnimationFrame(frame);
-  }, [path, rail]);
+  }, [path, rail, openGroupId]);
   useEffect(() => {
     const close = (e: MouseEvent) => { if (userRef.current && !userRef.current.contains(e.target as Node)) setUserMenu(false); };
     document.addEventListener("mousedown", close);
@@ -167,15 +148,7 @@ export function Layout() {
 
   const toggleMenu = () => (desktop ? setRail(!rail) : setDrawer((d) => !d));
   // In the rail, a group's icon opens the sidebar on that group.
-  const toggleGroup = (g: Group) => {
-    if (flyout && desktop) {
-      setFlyoutShown(openGroupId === g ? !flyoutShown : true);
-      setOpenGroupId(g);
-      return;
-    }
-    setOpenGroupId(openGroupId === g ? null : g);
-    setFlyoutShown(true); // if it turns out not to fit, it opens beside the sidebar
-  };
+  const toggleGroup = (g: Group) => setOpenGroupId(openGroupId === g ? null : g);
   const openGroup = (g: Group) => {
     setOpenGroupId(g);
     setRail(false);
@@ -193,21 +166,6 @@ export function Layout() {
   // Settings is the last group of the one list (no pinned block that would take the height).
   const groups = GROUPS.map((g) => ({ g, items: apps.filter((a) => a.group === g && matches(a)) })).filter((x) => x.items.length > 0);
   const firstMatch = groups.flatMap((x) => x.items)[0];
-  const openItems = groups.find((x) => x.g === openGroupId)?.items ?? [];
-  const asPanel = flyout && desktop && !collapsed && !needle;
-
-  // Inline, does the open group overflow? In a panel, would it now fit (window taller, a smaller group)? Rows are about 31 px.
-  useLayoutEffect(() => {
-    const nav = navRef.current;
-    if (!nav || !desktop || collapsed || needle || !openGroupId) { if (flyout) setFlyout(false); return; }
-    if (!flyout && nav.scrollHeight > nav.clientHeight + 1) setFlyout(true);
-    else if (flyout) {
-      const last = nav.lastElementChild?.getBoundingClientRect().bottom ?? 0;
-      const used = last - nav.getBoundingClientRect().top + 8; // what the groups take now, with the bottom padding
-      if (openItems.length * 31 <= nav.clientHeight - used) setFlyout(false);
-    }
-  });
-  void viewportHeight; // re-measures on resize
 
   return (
     <div className={`shell ${desktop ? (collapsed ? "with-rail" : "with-sidebar") : ""}`}>
@@ -320,20 +278,13 @@ export function Layout() {
                   <span className="nav-group-label"><GroupIcon />{t(`nav.${g}`)}</span>
                   <span className="nav-group-end">{!isOpen && <span className="nav-count">{items.length}</span>}<span className="chevron"><ChevronIcon /></span></span>
                 </button>
-                {isOpen && !(asPanel && g === openGroupId) && <div className="nav-items" id={`nav-${g}`}>{items.map((a) => link(a.path, t(a.title)))}</div>}
+                {isOpen && <div className="nav-items" id={`nav-${g}`}>{items.map((a) => link(a.path, t(a.title)))}</div>}
               </div>
             );
           })}
         </nav>
 
       </aside>
-      {asPanel && flyoutShown && openGroupId && (
-        <div ref={flyoutRef} className="nav-flyout" id={`nav-${openGroupId}`} role="region" aria-label={t(`nav.${openGroupId}`)}>
-          <div className="nav-flyout-title">{t(`nav.${openGroupId}`)}</div>
-          <div className="nav-items">{openItems.map((a) => link(a.path, t(a.title)))}</div>
-        </div>
-      )}
-
       <main id="main" className="content" tabIndex={-1}>
         <Outlet />
       </main>

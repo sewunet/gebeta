@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
@@ -19,9 +19,11 @@ type Tab = "plan" | "trainings" | "commitments";
 /** Training: the annual plan, trainings delivered, and education commitments. */
 export function Training() {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<Tab>("trainings");
+  const navigate = useNavigate();
+  const { tab = "trainings" } = useSearch({ from: "/hr/training" });
+  const setTab = (k: Tab) => void navigate({ to: "/hr/training", search: k === "trainings" ? {} : { tab: k }, replace: true });
   const tabs = (
-    <div className="segmented" role="tablist">
+    <div className="segmented" role="tablist" data-address="own">
       {(["plan", "trainings", "commitments"] as const).map((k) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{t(`training.tabs.${k}`)}</button>)}
     </div>
   );

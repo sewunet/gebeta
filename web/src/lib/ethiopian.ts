@@ -60,8 +60,11 @@ export function formatDate(iso: string, calendar: CalendarPreference, amharic: b
 
 /** Ethiopian birr with santim, e.g. "ETB 13,000.00". */
 export function formatMoney(amount: number, currency = "ETB"): string {
-  return `${currency} ${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `${currency} ${formatAmount(amount)}`;
 }
+
+/** The amount alone, for a table with many amounts whose heading or hint names the currency. */
+export const formatAmount = (amount: number) => amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Today, or the day of another moment, where the browser is. */
 export const todayIso = (now = new Date()) => {

@@ -199,17 +199,36 @@ other text in natural order (SAL-2019-00009 before SAL-2019-00010), empty cells 
 written with a line break before the Gregorian date; a list cell holding only a date shows it on two lines, the
 Gregorian one in grey, and everywhere else the break reads as a space.
 
+## Filters in the page address
+
+`DynamicPage` (so every list report and report page) keeps the filters of its header in the address, as `?list=…`
+(`ui/useListAddress.ts`, `lib/listAddress.ts`), with nothing to do in the page itself. Back, a reload and a copied link bring
+them back. Only what differs from the page's own first values is written, by a filter's place in the filter bar, so a link works
+in both languages; moving filters around in a page makes older links to it point at the wrong filter. A list report adds its
+search, sorting, page and saved view; a `role="tablist"` in the header adds its tab. A page that already keeps its tab in the
+address marks the tab list `data-address="own"`. The choice replaces the current address, so Back still leaves the page.
+
+## Unsaved work
+
+`app/UnsavedGuard.tsx` watches the forms of every page in the shell. Leaving one that was changed and not saved (a link, Back,
+closing the tab) asks first. Use a `<form>`, save with `useMutation`, and put the buttons in the footer, and it works by itself:
+a save that goes through lets the page move on, a failed one still asks. Fields outside a form are not watched. A form whose
+content is nothing to lose takes `data-unsaved="ignore"`.
+
+## When a screen fails
+
+`app/Problem.tsx`: a screen that fails shows a plain message in its place, with the menu still there; an address no screen has
+says so. Both are the router's defaults, in both languages.
+
 ## Dialogs and the sidebar
 
 Every `Dialog` closes the same three ways: the × in its header, Escape, and a click outside it. A click outside first asks
 before throwing away anything typed into it (any input event in the dialog marks it changed). The ⌘K search closes on
 Escape, a click outside, or its own close button (× on a phone, where there is no Escape key).
 
-The sidebar stays where it is while the page scrolls, and never scrolls itself. One group is open at a time (an
-accordion; the group of the page you open becomes the open one, remembered in `gebeta.menu.open`), each group showing its
-icon and, folded, how many screens it holds. When the open group's screens do not fit under the groups (a short screen,
-or Accounting with 13 screens), they open in a panel beside the sidebar instead, which closes on a click outside, Escape,
-or choosing a screen. Settings is the last group of the same list; the ☰ button in the top bar shrinks the sidebar to a
+The sidebar stays where it is while the page scrolls. One group is open at a time (an accordion, remembered). When the
+groups and the open group's screens do not fit, the menu scrolls, with a thin bar that says so, and it keeps the page you are
+on in view. Settings is the last group of the same list; the ☰ button in the top bar shrinks the sidebar to a
 rail of icons. "Find a screen" at the top filters the whole menu; Enter opens the first match and Escape clears it. In the
 phone drawer the menu may scroll, as a drawer does.
 
@@ -257,3 +276,19 @@ A4, one page for a short document, no menus, rows and signatures never split acr
 | Pro-forma invoice | `/print/quotation/$id` | sales quotations | prepared, approved |
 | Customer advance receipt | `/print/customer-advance/$id` | customer advances | prepared, received |
 | Asset handover (loan) form | `/print/asset-loan/$id` | asset loans list | handed over, borrower, approved, returned and checked |
+
+## The file viewer
+
+`web/src/app/FileViewer.tsx` shows PDFs and pictures in a dialog: `<FileViewer path name type onClose />`. PDFs are drawn by **pdf.js** (`pdfjs-dist`, Apache-2.0), because a
+browser's own viewer shows nothing inside a page on Android. It is loaded only when a PDF is opened; its fonts and decoders are served by us from `/pdfjs/` (`vite.config.ts`).
+
+- Files come from strangers. Pages are drawn as pictures: scripts, links and forms in a PDF do nothing. Keep `pdfjs-dist` at **6.2.108 or later**: 5.6 to 6.1 let a malicious
+  PDF run code (GHSA-hq66-cqwq-w95j). Run `npm audit` before every release.
+- The type of the file comes from the record, never from the bytes, so a web page cannot pass for a PDF in the new tab.
+- Pages are drawn when they come near and released when they are far.
+- Its package asks for Node 22; that concerns drawing PDFs on a server, which we do not do. The build works on Node 20, with a warning from npm.
+
+## Wide lists
+
+On a laptop (1024–1500 px) every amount of a list has to be in sight without scrolling. Use `formatAmount` in a list whose heading, total or hint names the currency,
+`.cell-note` for a note under an amount and `.cell-button` for a button under a status. The last column stays at the edge when a list scrolls.

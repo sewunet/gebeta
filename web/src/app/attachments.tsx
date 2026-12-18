@@ -6,20 +6,23 @@ import { api, download } from "../lib/api";
 import { todayIso } from "../lib/ethiopian";
 import { can, type MeDto } from "../lib/types";
 import type { Section } from "../ui/fiori";
+import { viewable } from "../lib/viewer";
 import { useSession } from "./context";
+import { FileViewer } from "./FileViewer";
 import { ScanDialog } from "./ScanDialog";
 
 type AttachmentDto = { id: string; fileName: string; contentType: string; size: number; uploadedAt: string; uploadedBy?: string };
 
 const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
-/** The files attached to a record (a supplier's invoice scan, a court order, a contract): download, add (PDF, images, Office, CSV; 10 MB) and remove.
+/** The files attached to a record (a supplier's invoice scan, a court order, a contract): look at a PDF or picture, download the rest, add (PDF, images, Office, CSV; 10 MB) and remove.
  * `readOnly`: this user may only open them, whatever their role allows elsewhere. */
 export function Attachments({ id, readOnly }: { id: string; readOnly?: boolean }) {
   const { t, i18n } = useTranslation();
   const { company, me } = useSession();
   const queryClient = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
+  const [viewing, setViewing] = useState<AttachmentDto | null>(null);
   const [scanning, setScanning] = useState(false);
   const key = ["attachments", company?.id, id];
   const files = useQuery({ queryKey: key, queryFn: () => api<AttachmentDto[]>(`/api/attachments?companyId=${company!.id}&entityId=${id}`), enabled: !!company });
@@ -49,7 +52,7 @@ export function Attachments({ id, readOnly }: { id: string; readOnly?: boolean }
           <tbody>
             {files.data.map((f) => (
               <tr key={f.id}>
-                <td data-label={t("attachments.file")}><button type="button" className="link-button" onClick={() => void download(`/api/attachments/${f.id}/content`, f.fileName)}>{f.fileName}</button></td>
+                <td data-label={t("attachments.file")}><button type="button" className="link-button" onClick={() => { if (viewable(f.contentType)) setViewing(f); else void download(`/api/attachments/${f.id}/content`, f.fileName); }}>{f.fileName}</button></td>
                 <td data-label={t("attachments.size")} className="num">{size(f.size)}</td>
                 <td data-label={t("attachments.added")} className="small">{when(f.uploadedAt)}{f.uploadedBy && ` · ${f.uploadedBy}`}</td>
                 {manage && <td className="num"><button type="button" className="link-button" disabled={remove.isPending}
@@ -69,6 +72,7 @@ export function Attachments({ id, readOnly }: { id: string; readOnly?: boolean }
           <span className="muted small">{t("attachments.hint")}</span>
         </div>
       )}
+      {viewing && <FileViewer path={`/api/attachments/${viewing.id}/content`} name={viewing.fileName} type={viewing.contentType} onClose={() => setViewing(null)} />}
       {scanning && <ScanDialog name={`${t("scan.fileName")}-${todayIso()}-${(files.data.length + 1)}`} saving={add.isPending} error={add.error?.message} onClose={() => setScanning(false)} onPdf={(file) => add.mutate(file)} />}
       {((add.isError && !scanning) || remove.isError) && <p className="error">{(add.error ?? remove.error)?.message}</p>}
     </>

@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post } from "../../lib/api";
-import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
+import { formatAmount, formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useBankAccounts } from "../../lib/queries";
 import { can, type VatClosingDto } from "../../lib/types";
 import { Dialog, MessageStrip, ObjectPage, ObjectStatus } from "../../ui/fiori";
@@ -113,13 +113,13 @@ export function VatClosing() {
                 {closings.data.map((c) => (
                   <tr key={c.id} className={c.status === "Cancelled" ? "muted" : ""}>
                     <td>{c.label}</td>
-                    <td className="num">{formatMoney(c.outputVat)}</td>
+                    <td className="num">{formatAmount(c.outputVat)}</td>
                     <td className="num" title={c.inputVat !== c.invoiceInputVat ? t("vatClose.byJournal", { amount: formatMoney(c.inputVat - c.invoiceInputVat) }) : undefined}>
-                      {formatMoney(c.inputVat)}</td>
-                    <td className="num">{formatMoney(c.creditBroughtForward)}</td>
-                    <td className="num strong">{formatMoney(c.payable)}{c.payable > 0 && <div className="muted small">{t("vatClose.dueOn", { date: date(c.dueDate) })}</div>}
+                      {formatAmount(c.inputVat)}</td>
+                    <td className="num">{formatAmount(c.creditBroughtForward)}</td>
+                    <td className="num strong">{formatAmount(c.payable)}{c.payable > 0 && <div className="muted small">{t("vatClose.dueOn", { date: date(c.dueDate) })}</div>}
                       {canPay && c.status === "Closed" && c.payable > 0 && <button className="link-button small" onClick={() => open("pay", c)}>{t("vatClose.pay")}</button>}</td>
-                    <td className="num">{formatMoney(c.creditCarriedForward)}</td>
+                    <td className="num">{formatAmount(c.creditCarriedForward)}</td>
                     <td>
                       {c.journalId && <Link to="/accounting/journals/$id" params={{ id: c.journalId }}>{c.journalNumber}</Link>}
                       {c.paymentJournalId && <> · <Link to="/accounting/journals/$id" params={{ id: c.paymentJournalId }}>{c.paymentJournalNumber}</Link></>}

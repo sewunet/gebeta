@@ -82,7 +82,7 @@ export function Rfqs() {
                 <td data-label={t("rfq.items")}>{x.lines.map((l) => l.itemCode).join(", ")}{x.materialRequestNumber && <span className="muted small"> · {x.materialRequestNumber}</span>}</td>
                 <td data-label={t("rfq.closes")}>{date(x.closingDate)}</td>
                 <td data-label={t("rfq.quotations")} className={`num ${x.quotations.length < 3 && x.state !== "Draft" ? "neg" : ""}`}>{x.quotations.length} / {x.invited.length}</td>
-                <td data-label={t("rfq.orders")} className="mono small">{x.orders.join(", ") || "—"}</td>
+                <td data-label={t("rfq.orders")} className="mono small">{x.orders.length ? x.orders.map((o) => <div key={o}>{o}</div>) : "—"}</td>
                 <td data-label={t("fields.status")}><ObjectStatus tone={TONE[x.state] ?? "neutral"}>{t(`rfq.states.${x.state}`)}</ObjectStatus></td>
               </tr>
             ))}</tbody>

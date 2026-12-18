@@ -4,7 +4,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post } from "../../lib/api";
-import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
+import { formatAmount, formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useBankAccounts, useParties } from "../../lib/queries";
 import { can, type CustomerAdvanceDto, type InvoiceDto } from "../../lib/types";
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus } from "../../ui/fiori";
@@ -60,18 +60,17 @@ export function Advances() {
         toolbar={manage && <button onClick={() => { receive.reset(); setReceiving(true); }}>{t("adv.receive")}</button>}>
         {rows.length ? (
           <table className="table responsive">
-            <thead><tr><th>{t("fields.number")}</th><th>{t("attendance.date")}</th><th>{t("inv.customer")}</th><th>{t("adv.order")}</th><th className="num">{t("cash.amount")}</th>
+            <thead><tr><th>{t("fields.number")}</th><th>{t("attendance.date")}</th><th>{t("inv.customer")}</th><th className="num">{t("cash.amount")}</th>
               <th className="num">{t("adv.vat")}</th><th className="num">{t("adv.remaining")}</th><th>{t("adv.appliedTo")}</th><th>{t("fields.status")}</th><th /></tr></thead>
             <tbody>{rows.map((a) => (
               <tr key={a.id}>
-                <td data-label={t("fields.number")} className="mono">{a.number}</td>
+                <td data-label={t("fields.number")} className="mono">{a.number}{a.orderReference && <div className="muted small" title={t("adv.order")}>{a.orderReference}</div>}</td>
                 <td data-label={t("attendance.date")}>{date(a.postingDate)}</td>
                 <td data-label={t("inv.customer")}>{a.customerName}{a.reference && <div className="muted small">{a.reference}</div>}</td>
-                <td data-label={t("adv.order")} className="mono small">{a.orderReference ?? "—"}</td>
-                <td data-label={t("cash.amount")} className="num">{formatMoney(a.amount)}</td>
-                <td data-label={t("adv.vat")} className="num">{a.vatAmount ? formatMoney(a.vatAmount) : "—"}</td>
-                <td data-label={t("adv.remaining")} className="num strong">{a.status === "Submitted" ? formatMoney(a.remaining) : "—"}</td>
-                <td data-label={t("adv.appliedTo")} className="small">{a.applications.map((x) => `${x.invoiceNumber} (${formatMoney(x.amount)})`).join(", ") || "—"}</td>
+                <td data-label={t("cash.amount")} className="num">{formatAmount(a.amount)}</td>
+                <td data-label={t("adv.vat")} className="num">{a.vatAmount ? formatAmount(a.vatAmount) : "—"}</td>
+                <td data-label={t("adv.remaining")} className="num strong">{a.status === "Submitted" ? formatAmount(a.remaining) : "—"}</td>
+                <td data-label={t("adv.appliedTo")} className="small">{a.applications.map((x) => `${x.invoiceNumber} (${formatAmount(x.amount)})`).join(", ") || "—"}</td>
                 <td data-label={t("fields.status")}><ObjectStatus tone={a.status === "Cancelled" ? "neutral" : a.remaining > 0 ? "information" : "positive"}>
                   {t(a.status === "Cancelled" ? "status.Cancelled" : a.remaining > 0 ? "adv.open" : "adv.used")}</ObjectStatus></td>
                 <td className="actions">

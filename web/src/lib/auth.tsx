@@ -32,7 +32,8 @@ export function signInOnce(): Promise<User | null> {
     if (window.location.pathname === "/callback") {
       const signedIn = await userManager.signinRedirectCallback();
       const returnTo = typeof signedIn.state === "string" ? signedIn.state : "/";
-      window.history.replaceState({}, "", returnTo);
+      // Its state stays: the router counts pages in it, and without the count Back cannot be held while work is unsaved (app/UnsavedGuard).
+      window.history.replaceState(window.history.state, "", returnTo);
       return signedIn;
     }
 

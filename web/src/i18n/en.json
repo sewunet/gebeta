@@ -766,7 +766,10 @@
     "confirmCancel": "Cancel this document? It stays on record as cancelled, and what it posted is reversed.",
     "confirm": "Confirm",
     "keep": "Keep it",
-    "discard": "Discard"
+    "discard": "Discard",
+    "leaveUnsaved": "You have not saved what you typed on this page. Leave without saving?",
+    "leave": "Leave without saving",
+    "stay": "Stay here"
   },
   "companies": {
     "current": "Current",
@@ -2763,7 +2766,7 @@
     "allGrades": "All grades",
     "applyHint": "Everyone placed on the scale whose salary differs from it gets a new assignment from this date, with the same structure. Months already paid are then settled by a salary back payment.",
     "applied": "Applied: {{count}} new assignments; {{skipped}} left out.",
-    "hint": "Each job grade with its steps (እርከን), step 1 the starting salary. An employee is placed on a grade and step in their salary assignment, and the base salary comes from here.",
+    "hint": "Each job grade with its steps (እርከን), step 1 the starting salary. An employee is placed on a grade and step in their salary assignment, and the base salary comes from here. Amounts in birr a month.",
     "empty": "No grades yet. Add the company's salary scale, one grade at a time.",
     "stepIncrease": "Step increase",
     "stepIncreaseHint": "Move the chosen employees up one step of their grade from this date (the annual step increase, usually after a satisfactory appraisal). Each gets a new salary assignment; those on the top step cannot move.",
@@ -4409,5 +4412,26 @@
       "no_feeder": "This scanner has no feeder. Put the page on the glass.",
       "failed": "The scan failed. Check the scanner and try again."
     }
+  },
+  "viewer": {
+    "page": "Page {{page}} of {{pages}}",
+    "pageLabel": "Page {{page}}",
+    "pageFailed": "Page {{page}} cannot be shown.",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fit": "Back to the width of the window",
+    "newTab": "Open in a new tab",
+    "download": "Download",
+    "failed": "This file cannot be shown here. Download it to open it with another program.",
+    "locked": "This PDF is locked with a password. Download it to open it with another program."
+  },
+  "problem": {
+    "failed": "This screen could not be shown",
+    "failedHint": "Something went wrong in Gebeta, not in your data. Load the page again; if it happens again, send the details below to whoever looks after Gebeta for you.",
+    "reload": "Load again",
+    "home": "Go to the home page",
+    "details": "Details",
+    "missing": "There is no such page",
+    "missingHint": "The address may be mistyped, or the link may be old. Use the menu or the search at the top to find the screen."
   }
 }

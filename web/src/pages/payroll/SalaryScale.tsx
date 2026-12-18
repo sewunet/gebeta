@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
-import { formatMoney, todayIso } from "../../lib/ethiopian";
+import { formatAmount, formatMoney, todayIso } from "../../lib/ethiopian";
 import { can, type SalaryGradeDto, type ScaleChangeDto, type ScalePlacementDto } from "../../lib/types";
 import { Dialog, ListReport, MessageStrip, ObjectStatus } from "../../ui/fiori";
 
@@ -85,7 +85,7 @@ export function SalaryScale() {
               <tr key={g.id} className={manage ? "navigable" : undefined} onClick={() => manage && open(g)}>
                 <td data-label={t("scale.grade")}><strong className="mono">{g.code}</strong> {g.name}
                   {!g.isActive && <> <ObjectStatus tone="neutral">{t("grades.inactive")}</ObjectStatus></>}</td>
-                {Array.from({ length: width }, (_, i) => <td key={i} data-label={t("scale.stepShort", { step: i + 1 })} className="num">{g.steps[i] != null ? formatMoney(g.steps[i]) : ""}</td>)}
+                {Array.from({ length: width }, (_, i) => <td key={i} data-label={t("scale.stepShort", { step: i + 1 })} className="num">{g.steps[i] != null ? formatAmount(g.steps[i]) : ""}</td>)}
               </tr>
             ))}</tbody>
           </table>

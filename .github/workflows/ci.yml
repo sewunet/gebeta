@@ -30,9 +30,10 @@ jobs:
       - name: Pending model changes
         run: |
           dotnet tool restore
-          for ctx in Core:CoreDbContext Payroll:PayrollDbContext Hr:HrDbContext Accounting:AccountingDbContext Cash:CashDbContext Stock:StockDbContext Buying:BuyingDbContext Selling:SellingDbContext; do
+          # --configuration in full: for dotnet-ef, -c means --context
+          for ctx in Core:CoreDbContext Payroll:PayrollDbContext Hr:HrDbContext Accounting:AccountingDbContext Cash:CashDbContext Stock:StockDbContext Buying:BuyingDbContext Selling:SellingDbContext Manufacturing:ManufacturingDbContext Assets:AssetsDbContext Restaurant:RestaurantDbContext; do
             module=${ctx%%:*}; context=${ctx##*:}
-            dotnet dotnet-ef migrations has-pending-model-changes --no-build -c Release \
+            dotnet dotnet-ef migrations has-pending-model-changes --no-build --configuration Release \
               --project src/Modules/$module/Gebeta.$module.Infrastructure --startup-project src/Gebeta.Api --context $context
           done
       - name: Test

@@ -1,22 +1,26 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { api, download } from "../lib/api";
+import { todayIso } from "../lib/ethiopian";
 import { can, type MeDto } from "../lib/types";
 import type { Section } from "../ui/fiori";
 import { useSession } from "./context";
+import { ScanDialog } from "./ScanDialog";
 
 type AttachmentDto = { id: string; fileName: string; contentType: string; size: number; uploadedAt: string; uploadedBy?: string };
 
 const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
-/** The files attached to a record (a supplier's invoice scan, a court order, a contract): download, add (PDF, images, Office, CSV; 10 MB) and remove. */
-export function Attachments({ id }: { id: string }) {
+/** The files attached to a record (a supplier's invoice scan, a court order, a contract): download, add (PDF, images, Office, CSV; 10 MB) and remove.
+ * `readOnly`: this user may only open them, whatever their role allows elsewhere. */
+export function Attachments({ id, readOnly }: { id: string; readOnly?: boolean }) {
   const { t, i18n } = useTranslation();
   const { company, me } = useSession();
   const queryClient = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
+  const [scanning, setScanning] = useState(false);
   const key = ["attachments", company?.id, id];
   const files = useQuery({ queryKey: key, queryFn: () => api<AttachmentDto[]>(`/api/attachments?companyId=${company!.id}&entityId=${id}`), enabled: !!company });
   const refresh = () => { void queryClient.invalidateQueries({ queryKey: key }); void queryClient.invalidateQueries({ queryKey: ["history", id] }); };
@@ -29,10 +33,10 @@ export function Attachments({ id }: { id: string }) {
       return api<AttachmentDto>("/api/attachments", { method: "POST", body: form });
     },
     onSettled: () => { if (input.current) input.current.value = ""; },
-    onSuccess: refresh,
+    onSuccess: () => { setScanning(false); refresh(); },
   });
   const remove = useMutation({ mutationFn: (fileId: string) => api<AttachmentDto>(`/api/attachments/${fileId}`, { method: "DELETE" }), onSuccess: refresh });
-  const manage = can(me, "core.attachments.manage");
+  const manage = !readOnly && can(me, "core.attachments.manage");
   if (files.isPending) return <p className="muted">{t("common.loading")}</p>;
   if (files.isError) return <p className="error">{files.error.message}</p>;
   const when = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === "am" ? "am-ET" : "en-GB", { dateStyle: "medium" });
@@ -61,10 +65,12 @@ export function Attachments({ id }: { id: string }) {
             <input ref={input} type="file" hidden accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.docx,.csv,.txt" disabled={add.isPending}
               onChange={(e) => { const file = e.target.files?.[0]; if (file) add.mutate(file); }} />
           </label>
+          <button type="button" className="secondary scan-button" onClick={() => { add.reset(); setScanning(true); }}>{t("scan.open")}</button>
           <span className="muted small">{t("attachments.hint")}</span>
         </div>
       )}
-      {(add.isError || remove.isError) && <p className="error">{(add.error ?? remove.error)?.message}</p>}
+      {scanning && <ScanDialog name={`${t("scan.fileName")}-${todayIso()}-${(files.data.length + 1)}`} saving={add.isPending} error={add.error?.message} onClose={() => setScanning(false)} onPdf={(file) => add.mutate(file)} />}
+      {((add.isError && !scanning) || remove.isError) && <p className="error">{(add.error ?? remove.error)?.message}</p>}
     </>
   );
 }

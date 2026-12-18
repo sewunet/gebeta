@@ -11,6 +11,9 @@ public interface ICurrentUser
     string? Username { get; }
     string? Email { get; }
     string? FullName { get; }
+
+    /// <summary>When the user last typed their password (the <c>auth_time</c> claim), for what needs proof that it is really them, such as signing. Null when unknown.</summary>
+    DateTimeOffset? SignedInAt => null;
 }
 
 /// <summary>
@@ -81,4 +84,14 @@ public interface IRecordPermissions
 {
     /// <summary>The permissions of this module's record with that id in that company; null when it is not one of this module's records.</summary>
     Task<RecordPermissions?> ForAsync(Guid companyId, Guid recordId, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Records that only some people may see, whatever their permissions, such as a confidential letter. The change history asks every installed module
+/// before it answers, so a hidden record's history is hidden too.
+/// </summary>
+public interface IPrivateRecords
+{
+    /// <summary>Whether the record is this module's and hidden from the current user.</summary>
+    Task<bool> IsHiddenAsync(Guid recordId, CancellationToken cancellationToken);
 }

@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode } from "react";
 import {
-  Banknote, Bell, BookOpen, Boxes, ChartColumn, ChevronDown, ChevronsLeft, ChevronsRight, CircleHelp, Factory, House, Menu, Settings, ShoppingCart, Truck,
+  Banknote, Bell, BookOpen, Boxes, ChartColumn, ChevronDown, ChevronsLeft, ChevronsRight, CircleHelp, Factory, House, Mails, Menu, Settings, ShoppingCart, Truck,
   User, Users, UtensilsCrossed, Wallet, X, type LucideProps,
 } from "lucide-react";
 import type { Group } from "./apps";
@@ -20,6 +20,7 @@ export const HelpIcon = icon(CircleHelp);
 /** One icon per menu group, shown alone in the collapsed rail. */
 export const GROUP_ICONS: Record<Group, () => ReactNode> = {
   me: icon(User),
+  documents: icon(Mails),
   restaurant: icon(UtensilsCrossed),
   selling: icon(ShoppingCart),
   buying: icon(Truck),

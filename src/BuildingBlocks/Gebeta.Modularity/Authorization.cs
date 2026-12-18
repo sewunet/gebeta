@@ -75,6 +75,8 @@ public static class AuthorizationExtensions
         public string? Username => Claim("preferred_username") ?? ExternalId;
         public string? Email => Claim("email");
         public string? FullName => Claim("name");
+        public DateTimeOffset? SignedInAt => long.TryParse(Claim("auth_time"), System.Globalization.CultureInfo.InvariantCulture, out var seconds) && seconds is > 0 and < 253402300800
+            ? DateTimeOffset.FromUnixTimeSeconds(seconds) : null;
 
         private string? Claim(string type) => Principal?.FindFirst(type)?.Value;
     }

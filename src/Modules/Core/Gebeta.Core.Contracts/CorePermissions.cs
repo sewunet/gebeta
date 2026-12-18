@@ -26,6 +26,10 @@ public static class CorePermissions
     public const string CostCentersRead = "core.cost-centers.read";
     public const string CostCentersManage = "core.cost-centers.manage";
 
+    /// <summary>See departments and who leads them; keep them.</summary>
+    public const string DepartmentsRead = "core.departments.read";
+    public const string DepartmentsManage = "core.departments.manage";
+
     /// <summary>The change history of any record (who changed what, when); checked by the platform endpoint /api/history.</summary>
     public const string HistoryRead = "core.history.read";
 
@@ -44,5 +48,5 @@ public static class CorePermissions
     public const string CreditControl = "core.parties.credit-control";
 
     public static IReadOnlyList<string> All { get; } =
-        [CompaniesRead, CompaniesCreate, CompaniesManage, CompaniesAccessAll, UsersRead, UsersManage, RolesRead, RolesManage, NamingSeriesRead, NamingSeriesManage, HolidaysRead, HolidaysManage, EmployeesRead, EmployeesManage, PartiesRead, PartiesManage, CreditControl, ItemsRead, ItemsManage, CostCentersRead, CostCentersManage, HistoryRead, AttachmentsRead, AttachmentsManage, AlertsRead, AlertsManage];
+        [CompaniesRead, CompaniesCreate, CompaniesManage, CompaniesAccessAll, UsersRead, UsersManage, RolesRead, RolesManage, NamingSeriesRead, NamingSeriesManage, HolidaysRead, HolidaysManage, EmployeesRead, EmployeesManage, PartiesRead, PartiesManage, CreditControl, ItemsRead, ItemsManage, CostCentersRead, CostCentersManage, DepartmentsRead, DepartmentsManage, HistoryRead, AttachmentsRead, AttachmentsManage, AlertsRead, AlertsManage];
 }

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Gebeta.Documents.Infrastructure</RootNamespace>
+    <Description>Documents persistence (EF Core, PostgreSQL schema "documents") and the module composition root (DocumentsModule).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="EFCore.NamingConventions" />
+    <PackageReference Include="PDFsharp" />
+    <PackageReference Include="QRCoder" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Noto Serif Ethiopic (SIL Open Font License, Pdf/Fonts/OFL.txt): has both Ethiopic and Latin letters, and the server image has no fonts of its own. -->
+    <EmbeddedResource Include="Pdf\Fonts\*.ttf" LogicalName="%(Filename)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\Gebeta.Messaging\Gebeta.Messaging.csproj" />
+    <ProjectReference Include="..\Gebeta.Documents.Application\Gebeta.Documents.Application.csproj" />
+    <ProjectReference Include="..\Gebeta.Documents.Presentation\Gebeta.Documents.Presentation.csproj" />
+  </ItemGroup>
+</Project>

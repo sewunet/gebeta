@@ -7,3 +7,7 @@ public sealed record CostCenterDto(Guid Id, Guid CompanyId, string Code, string 
 
 /// <summary>A file attached to a record.</summary>
 public sealed record AttachmentDto(Guid Id, Guid CompanyId, Guid EntityId, string FileName, string ContentType, long Size, DateTimeOffset UploadedAt, string? UploadedBy);
+
+/// <summary>A department and the users who lead it.</summary>
+public sealed record DepartmentDto(Guid Id, Guid CompanyId, string Code, string Name, string? NameAmharic, Guid? ManagerId, string? ManagerName, Guid? DeputyId, string? DeputyName,
+    bool IsActive);

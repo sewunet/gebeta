@@ -138,7 +138,7 @@ HTTP endpoint
 |---|---|
 | Auth | OIDC (Keycloak), JWT access tokens, refresh in the React app |
 | Realtime | SignalR hubs for notifications and job progress |
-| Files | S3-compatible storage (any S3 service; a local volume in development) |
+| Files | A second PostgreSQL database ([ADR 0010](adr/0010-files-database.md)) |
 | Logging | Serilog → Seq or Grafana Loki; OpenTelemetry traces |
 | Config | appsettings + environment variables; secrets never in git |
 | Localisation | English and Amharic UI strings; Ethiopian calendar display option |

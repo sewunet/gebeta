@@ -10,8 +10,9 @@ type ChangeRecord = { entityId: string; entityType: string; at: string; by: stri
 /** "BankAccountNumber" → "Bank account number". */
 const words = (field: string) => field.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase()).replace(/ ([A-Z])(?=[a-z])/g, (_, c: string) => ` ${c.toLowerCase()}`);
 
-/** Who changed what and when on this record, newest first (GET /api/history/{id}); changes to parts kept elsewhere, such as payroll details, are marked. */
-export function History({ id, entityType }: { id: string; entityType?: string }) {
+/** Who changed what and when on this record, newest first (GET /api/history/{id}); changes to parts kept elsewhere, such as payroll details, are marked.
+ * `skip`: fields the page already shows in its own way. */
+export function History({ id, entityType, skip }: { id: string; entityType?: string; skip?: string[] }) {
   const { t, i18n } = useTranslation();
   const history = useQuery({ queryKey: ["history", id], queryFn: () => api<ChangeRecord[]>(`/api/history/${id}`) });
   if (history.isPending) return <p className="muted">{t("common.loading")}</p>;
@@ -23,7 +24,7 @@ export function History({ id, entityType }: { id: string; entityType?: string })
     <table className="table responsive">
       <thead><tr><th>{t("history.when")}</th><th>{t("history.who")}</th><th>{t("history.what")}</th><th>{t("history.from")}</th><th>{t("history.to")}</th></tr></thead>
       <tbody>
-        {history.data.map((h, i) => (
+        {history.data.filter((h) => !h.field || !skip?.includes(h.field)).map((h, i) => (
           <tr key={i}>
             <td data-label={t("history.when")} className="small">{when(h.at)}</td>
             <td data-label={t("history.who")}>{h.by}</td>
@@ -31,8 +32,8 @@ export function History({ id, entityType }: { id: string; entityType?: string })
               {h.action === "Changed" ? words(h.field ?? "") : t(`history.${h.action}`)}
               {entityType && h.entityType !== entityType && <span className="muted small"> · {words(h.entityType)}</span>}
             </td>
-            <td data-label={t("history.from")} className="small">{h.action === "Changed" ? (h.oldValue ?? (h.newValue === undefined ? "" : "—")) : ""}</td>
-            <td data-label={t("history.to")} className="small">{h.action === "Changed" ? (h.newValue ?? (h.oldValue === undefined ? t("history.listChanged") : "—")) : ""}</td>
+            <td data-label={t("history.from")} className="small">{h.action === "Changed" ? (h.oldValue ?? (h.newValue == null ? "" : "—")) : ""}</td>
+            <td data-label={t("history.to")} className="small">{h.action === "Changed" ? (h.newValue ?? (h.oldValue == null ? t("history.listChanged") : "—")) : ""}</td>
           </tr>
         ))}
       </tbody>

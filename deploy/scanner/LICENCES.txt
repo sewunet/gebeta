@@ -1,0 +1,10 @@
+Gebeta Scan uses these libraries, unchanged, as separate files in this folder. You may replace the LGPL ones with your own builds.
+
+NAPS2.Sdk, NAPS2.Images, NAPS2.Images.Gdi, NAPS2.Images.Gtk, NAPS2.Escl, NAPS2.Internals, NAPS2.Sdk.Worker.Win32
+  Copyright NAPS2 Contributors. GNU Lesser General Public License 2.1 or later. Source: https://github.com/cyanfish/naps2
+NAPS2.Wia, NTwain, PdfSharpCore, ZXing.Net, SharpZipLib, Google.Protobuf, gRPC, SixLabors.Fonts, Makaretu.Dns, .NET
+  Permissive licences (MIT, Apache 2.0, BSD). See each project's page on https://www.nuget.org
+GtkSharp (Linux)
+  GNU Lesser General Public License 2.0. Source: https://github.com/GtkSharp/GtkSharp
+
+Licence texts: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt  https://www.apache.org/licenses/LICENSE-2.0  https://opensource.org/license/mit

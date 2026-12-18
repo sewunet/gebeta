@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using Gebeta.Application;
 using Gebeta.Core.Contracts;
+using Npgsql;
 
 namespace Gebeta.Api.Tests;
 
@@ -62,5 +63,37 @@ public class AttachmentTests(GebetaApiFactory factory)
         Assert.Empty((await admin.GetFromJsonAsync<List<AttachmentDto>>(U($"/api/attachments?companyId={company.Id}&entityId={employee.Id}"), Ct))!);
         Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync(U($"/api/attachments/{file.Id}/content"), Ct)).StatusCode);
         Assert.Contains((await admin.GetFromJsonAsync<List<ChangeRecord>>(U($"/api/history/{employee.Id}"), Ct))!, h => h is { EntityType: "Attachment", Action: "Deleted" });
+    }
+
+    [Fact]
+    public async Task The_bytes_are_kept_in_the_files_database_and_a_missing_file_says_so()
+    {
+        using var admin = factory.ClientFor(GebetaApiFactory.AdminUser);
+        var company = await admin.NewCompanyAsync("Files PLC", Ct);
+        var employee = (await (await admin.PostAsJsonAsync(U("/api/core/employees"),
+            new { companyId = company.Id, firstName = "Almaz", fatherName = "Test", gender = "Female", dateOfJoining = "2024-01-01" }, Ct)).Content.ReadFromJsonAsync<EmployeeDto>(Ct))!;
+        async Task<AttachmentDto> Add() => (await (await admin.PostAsync(U("/api/attachments"), Upload(company.Id, employee.Id, "letter.pdf", "%PDF-1.7 letter"u8.ToArray()), Ct))
+            .Content.ReadFromJsonAsync<AttachmentDto>(Ct))!;
+        var files = new NpgsqlConnectionStringBuilder(factory.ConnectionString);
+        files.Database += "_files";
+        await using var connection = new NpgsqlConnection(files.ConnectionString);
+        await connection.OpenAsync(Ct);
+        async Task<int> Sql(string sql, Guid id)
+        {
+            await using var command = new NpgsqlCommand(sql, connection) { Parameters = { new() { Value = id } } };
+            return Convert.ToInt32(await command.ExecuteScalarAsync(Ct), System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        const string count = "SELECT count(*) FROM files.attachment_content WHERE id = $1";
+        var removed = await Add();
+        Assert.Equal(1, await Sql(count, removed.Id));
+        (await admin.DeleteAsync(U($"/api/attachments/{removed.Id}"), Ct)).EnsureSuccessStatusCode();
+        Assert.Equal(0, await Sql(count, removed.Id));
+
+        var lost = await Add();
+        await Sql("DELETE FROM files.attachment_content WHERE id = $1", lost.Id);
+        var answer = await admin.GetAsync(U($"/api/attachments/{lost.Id}/content"), Ct);
+        Assert.Equal(HttpStatusCode.Conflict, answer.StatusCode);
+        Assert.Contains("files database", await answer.Content.ReadAsStringAsync(Ct));
     }
 }

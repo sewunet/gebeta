@@ -33,6 +33,7 @@ public static class MigrationHost
         var settings = new Dictionary<string, string?>
         {
             ["ConnectionStrings:Main"] = connectionString,
+            ["ConnectionStrings:Files"] = Environment.GetEnvironmentVariable("ConnectionStrings__Files"), // else next to the main one, as the server does
             ["Security:BootstrapAdmins:0"] = MigrationUser.Name,
             ["Messaging:Enabled"] = "false",
         };

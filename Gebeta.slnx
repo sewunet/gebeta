@@ -6,6 +6,7 @@
   <Folder Name="/src/Tools/">
     <Project Path="src/Tools/Gebeta.Demo/Gebeta.Demo.csproj" />
     <Project Path="src/Tools/Gebeta.Migration/Gebeta.Migration.csproj" />
+    <Project Path="src/Tools/Gebeta.Scanner/Gebeta.Scanner.csproj" />
   </Folder>
   <Folder Name="/src/BuildingBlocks/">
     <Project Path="src/BuildingBlocks/Gebeta.Application/Gebeta.Application.csproj" />
@@ -42,6 +43,13 @@
     <Project Path="src/Modules/Restaurant/Gebeta.Restaurant.Domain/Gebeta.Restaurant.Domain.csproj" />
     <Project Path="src/Modules/Restaurant/Gebeta.Restaurant.Infrastructure/Gebeta.Restaurant.Infrastructure.csproj" />
     <Project Path="src/Modules/Restaurant/Gebeta.Restaurant.Presentation/Gebeta.Restaurant.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Documents/">
+    <Project Path="src/Modules/Documents/Gebeta.Documents.Application/Gebeta.Documents.Application.csproj" />
+    <Project Path="src/Modules/Documents/Gebeta.Documents.Contracts/Gebeta.Documents.Contracts.csproj" />
+    <Project Path="src/Modules/Documents/Gebeta.Documents.Domain/Gebeta.Documents.Domain.csproj" />
+    <Project Path="src/Modules/Documents/Gebeta.Documents.Infrastructure/Gebeta.Documents.Infrastructure.csproj" />
+    <Project Path="src/Modules/Documents/Gebeta.Documents.Presentation/Gebeta.Documents.Presentation.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Manufacturing/">
     <Project Path="src/Modules/Manufacturing/Gebeta.Manufacturing.Application/Gebeta.Manufacturing.Application.csproj" />
@@ -100,7 +108,9 @@
     <Project Path="tests/Gebeta.Stock.Tests/Gebeta.Stock.Tests.csproj" />
     <Project Path="tests/Gebeta.Buying.Tests/Gebeta.Buying.Tests.csproj" />
     <Project Path="tests/Gebeta.Assets.Tests/Gebeta.Assets.Tests.csproj" />
+    <Project Path="tests/Gebeta.Documents.Tests/Gebeta.Documents.Tests.csproj" />
     <Project Path="tests/Gebeta.Restaurant.Tests/Gebeta.Restaurant.Tests.csproj" />
+    <Project Path="tests/Gebeta.Scanner.Tests/Gebeta.Scanner.Tests.csproj" />
     <Project Path="tests/Gebeta.Manufacturing.Tests/Gebeta.Manufacturing.Tests.csproj" />
     <Project Path="tests/Gebeta.Selling.Tests/Gebeta.Selling.Tests.csproj" />
     <Project Path="tests/Gebeta.Core.Tests/Gebeta.Core.Tests.csproj" />

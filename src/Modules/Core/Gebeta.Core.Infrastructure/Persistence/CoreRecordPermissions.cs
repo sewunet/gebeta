@@ -40,6 +40,11 @@ internal sealed class CoreRecordPermissions(CoreDbContext db) : IRecordPermissio
             return new RecordPermissions(CorePermissions.CostCentersRead, CorePermissions.CostCentersManage);
         }
 
+        if (await db.Set<Gebeta.Core.Domain.Departments.Department>().AsNoTracking().AnyAsync(e => e.Id == recordId && e.CompanyId == companyId, cancellationToken).ConfigureAwait(false))
+        {
+            return new RecordPermissions(CorePermissions.DepartmentsRead, CorePermissions.DepartmentsManage);
+        }
+
         // A user belongs to no single company.
         if (await db.Set<User>().AsNoTracking().AnyAsync(e => e.Id == recordId, cancellationToken).ConfigureAwait(false))
         {

@@ -78,3 +78,28 @@ public interface IHolidayCalendar
 {
     Task<IReadOnlySet<DateOnly>> HolidaysAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
 }
+
+/// <summary>A user who may work in a company, as other modules need them (provided by Core).</summary>
+public sealed record CompanyUser(Guid Id, string Username, string Name);
+
+/// <summary>The people a document can be sent to (provided by Core).</summary>
+public interface ICompanyUsers
+{
+    /// <summary>The user making the request; null when not signed in or inactive.</summary>
+    Task<CompanyUser?> CurrentAsync(CancellationToken cancellationToken);
+
+    /// <summary>Active users who may work in the company and hold the permission, by name: whoever is offered can also open what they are sent.</summary>
+    Task<IReadOnlyList<CompanyUser>> ListAsync(Guid companyId, string permission, CancellationToken cancellationToken);
+}
+
+/// <summary>A department with the users who lead it: the manager, and the deputy who stands in. Null when nobody is named.</summary>
+public sealed record DepartmentInfo(Guid Id, Guid CompanyId, string Code, string Name, string? NameAmharic, Guid? ManagerId, Guid? DeputyId, bool IsActive)
+{
+    public bool IsLedBy(Guid userId) => ManagerId == userId || DeputyId == userId;
+}
+
+/// <summary>The departments of a company (provided by Core).</summary>
+public interface IDepartmentDirectory
+{
+    Task<IReadOnlyList<DepartmentInfo>> ListAsync(Guid companyId, CancellationToken cancellationToken);
+}

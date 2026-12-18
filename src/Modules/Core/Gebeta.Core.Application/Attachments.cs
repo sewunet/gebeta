@@ -16,7 +16,7 @@ public sealed record AttachmentFile(string FileName, string ContentType, byte[] 
 public sealed record GetAttachmentFileQuery(Guid Id) : IQuery<AttachmentFile>;
 
 /// <summary>Files attached to records (docs/requirements/sap-features.md #5), within the companies the user may access.</summary>
-public sealed class AttachmentHandler(IAttachmentRepository attachments, ICompanyAccess access, ICurrentUser currentUser, IEnumerable<IRecordPermissions> records, IPermissionChecker permissions, Companies.ICoreUnitOfWork unitOfWork,
+public sealed class AttachmentHandler(IAttachmentRepository attachments, IFileStore files, ICompanyAccess access, ICurrentUser currentUser, IEnumerable<IRecordPermissions> records, IPermissionChecker permissions, Companies.ICoreUnitOfWork unitOfWork,
     TimeProvider clock)
     : ICommandHandler<AddAttachmentCommand, AttachmentDto>, ICommandHandler<RemoveAttachmentCommand, AttachmentDto>,
       IQueryHandler<ListAttachmentsQuery, IReadOnlyList<AttachmentDto>>, IQueryHandler<GetAttachmentFileQuery, AttachmentFile>
@@ -48,8 +48,18 @@ public sealed class AttachmentHandler(IAttachmentRepository attachments, ICompan
         var (attachment, content) = created.Value;
         attachment.CreatedAt = clock.GetUtcNow();
         attachment.CreatedBy = currentUser.Username;
-        attachments.Add(attachment, content);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await files.SaveAsync(content, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            attachments.Add(attachment);
+            await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await files.DeleteAsync(attachment.Id, CancellationToken.None).ConfigureAwait(false); // no record names the bytes
+            throw;
+        }
+
         return ToDto(attachment);
     }
 
@@ -61,8 +71,9 @@ public sealed class AttachmentHandler(IAttachmentRepository attachments, ICompan
             return Error.NotFound("Attachment", command.Id);
         }
 
-        await attachments.RemoveAsync(attachment, cancellationToken).ConfigureAwait(false);
+        attachments.Remove(attachment);
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await files.DeleteAsync(attachment.Id, CancellationToken.None).ConfigureAwait(false);
         return ToDto(attachment);
     }
 
@@ -86,10 +97,14 @@ public sealed class AttachmentHandler(IAttachmentRepository attachments, ICompan
     public async Task<Result<AttachmentFile>> Handle(GetAttachmentFileQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
-        if (await AccessibleAsync(query.Id, write: false, cancellationToken).ConfigureAwait(false) is not { } attachment
-            || await attachments.ContentAsync(attachment.Id, cancellationToken).ConfigureAwait(false) is not { } bytes)
+        if (await AccessibleAsync(query.Id, write: false, cancellationToken).ConfigureAwait(false) is not { } attachment)
         {
             return Error.NotFound("Attachment", query.Id);
+        }
+
+        if (await files.ReadAsync(attachment.Id, cancellationToken).ConfigureAwait(false) is not { } bytes)
+        {
+            return Error.Conflict($"{attachment.FileName} is listed, but its content is not in the files database. Ask your administrator to restore the files database from the same backup as the main one.");
         }
 
         return new AttachmentFile(attachment.FileName, attachment.ContentType, bytes);

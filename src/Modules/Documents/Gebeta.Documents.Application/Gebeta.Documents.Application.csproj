@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Gebeta.Documents.Application</RootNamespace>
+    <Description>Documentation Office use cases (registering, dispatching and working on letters).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\Gebeta.Application\Gebeta.Application.csproj" />
+    <ProjectReference Include="..\Gebeta.Documents.Domain\Gebeta.Documents.Domain.csproj" />
+    <ProjectReference Include="..\Gebeta.Documents.Contracts\Gebeta.Documents.Contracts.csproj" />
+  </ItemGroup>
+</Project>

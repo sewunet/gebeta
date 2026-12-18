@@ -30,6 +30,7 @@ public static class CoreEndpoints
         MapSettings(endpoints);
         MapItems(endpoints);
         MapCostCenters(endpoints);
+        MapDepartments(endpoints);
         MapAttachments(endpoints);
         MapNotifications(endpoints);
         MapAlerts(endpoints);
@@ -72,6 +73,23 @@ public static class CoreEndpoints
         items.MapPut("/{id:guid}", async (Guid id, ItemBody b, ICommandHandler<Gebeta.Core.Application.Items.UpdateItemCommand, ItemDto> h, CancellationToken ct) =>
                 (await h.Handle(new Gebeta.Core.Application.Items.UpdateItemCommand(id, b.Name, b.Uom, b.Group, b.IsStockItem, b.IsActive), ct).ConfigureAwait(false)).ToHttp())
             .WithName("UpdateItem").RequirePermission(CorePermissions.ItemsManage);
+    }
+
+    private static void MapDepartments(IEndpointRouteBuilder endpoints)
+    {
+        var departments = endpoints.MapGroup("/api/core/departments").WithTags("Core: Departments");
+        departments.MapGet("/", async (Guid companyId, IQueryHandler<Gebeta.Core.Application.Departments.ListDepartmentsQuery, IReadOnlyList<DepartmentDto>> h, CancellationToken ct) =>
+                (await h.Handle(new Gebeta.Core.Application.Departments.ListDepartmentsQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListDepartments").RequirePermission(CorePermissions.DepartmentsRead);
+        departments.MapGet("/leaders", async (Guid companyId, IQueryHandler<Gebeta.Core.Application.Departments.ListLeadersQuery, IReadOnlyList<Gebeta.Application.CompanyUser>> h, CancellationToken ct) =>
+                (await h.Handle(new Gebeta.Core.Application.Departments.ListLeadersQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListDepartmentLeaders").RequirePermission(CorePermissions.DepartmentsManage);
+        departments.MapPost("/", async (Gebeta.Core.Application.Departments.CreateDepartmentCommand command, ICommandHandler<Gebeta.Core.Application.Departments.CreateDepartmentCommand, DepartmentDto> h,
+                CancellationToken ct) => (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
+            .WithName("CreateDepartment").RequirePermission(CorePermissions.DepartmentsManage);
+        departments.MapPut("/{id:guid}", async (Guid id, DepartmentBody b, ICommandHandler<Gebeta.Core.Application.Departments.UpdateDepartmentCommand, DepartmentDto> h, CancellationToken ct) =>
+                (await h.Handle(new Gebeta.Core.Application.Departments.UpdateDepartmentCommand(id, b.Name, b.NameAmharic, b.ManagerId, b.DeputyId, b.IsActive), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateDepartment").RequirePermission(CorePermissions.DepartmentsManage);
     }
 
     private static void MapCostCenters(IEndpointRouteBuilder endpoints)
@@ -416,3 +434,5 @@ public sealed record EmployeeLinkBody(Guid? EmployeeId);
 public sealed record AmountInWordsDto(string English, string Amharic);
 
 public sealed record CostCenterBody(string Name, bool IsActive);
+
+public sealed record DepartmentBody(string Name, string? NameAmharic, Guid? ManagerId, Guid? DeputyId, bool IsActive);

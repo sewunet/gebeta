@@ -75,6 +75,13 @@ The features of URY (a restaurant app for ERPNext), designed again for Ethiopian
 shift close with the cash difference, posted to Accounting as paid sales invoices, and the credit limit (built, step 126);
 recipes, ingredients taken from Stock when a bill is paid, waste and food cost (built, step 127); reports (built, step 128); ordering from a QR code (built, step 129).
 
+## Documentation Office (መዝገብ ቤት)
+
+Letters that arrive are registered, numbered and dispatched to a department's manager or a person; letters that leave are approved, signed,
+numbered in sequence, stamped and dispatched. Attachments in a database of their own (built, step 130, [ADR 0010](adr/0010-files-database.md));
+departments with managers and incoming letters (built, step 131, [modules/documents.md](modules/documents.md)); outgoing letters and memos with approval and numbering (built, step 132); signature, stamp, final PDF and QR check
+(built, step 133); scanning from the browser with Gebeta Scan ([scanner.md](scanner.md), built, not yet tried with a physical scanner); search, overdue letters, registers to print and demo data (step 134).
+
 ## Phase 7: switch off ERPNext
 
 Archive ERPNext read-only for history (or fully migrate history), then shut it down.

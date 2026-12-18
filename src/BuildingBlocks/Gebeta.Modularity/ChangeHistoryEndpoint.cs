@@ -17,8 +17,16 @@ public static class ChangeHistoryEndpoint
     public static IEndpointRouteBuilder MapChangeHistory(this IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-        endpoints.MapGet("/api/history/{id:guid}", async (Guid id, IEnumerable<IChangeHistory> modules, ICompanyAccess access, CancellationToken ct) =>
+        endpoints.MapGet("/api/history/{id:guid}", async (Guid id, IEnumerable<IChangeHistory> modules, IEnumerable<IPrivateRecords> privacy, ICompanyAccess access, CancellationToken ct) =>
             {
+                foreach (var module in privacy)
+                {
+                    if (await module.IsHiddenAsync(id, ct).ConfigureAwait(false))
+                    {
+                        return Results.NotFound();
+                    }
+                }
+
                 var rows = new List<ChangeRecord>();
                 foreach (var module in modules)
                 {

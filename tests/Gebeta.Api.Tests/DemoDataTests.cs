@@ -45,7 +45,11 @@ public class DemoDataTests(GebetaApiFactory factory)
         Assert.Equal(("Telebirr", bill.Total, 10m), (Assert.Single(bill.Payments).Method, bill.Payments[0].Amount, bill.Packaging));
 
         var costs = await admin.GetFromJsonAsync<List<Gebeta.Restaurant.Contracts.DishCostDto>>(new Uri($"/api/restaurant/outlets/{lounge.Id}/dish-costs", UriKind.Relative), Ct);
-        Assert.Equal([51.20m, 8.59m], costs!.Where(c => c.HasRecipe).Select(c => c.Cost!.Value)); // shiro: 80 g of flour and two injera; coffee: 12 g of beans and 10 g of sugar
+        Assert.All(costs!, c => Assert.True(c.HasRecipe));
+        Assert.Equal((51.20m, 8.59m), (costs!.Single(c => c.Name == "Shiro").Cost, costs!.Single(c => c.Name == "Coffee").Cost)); // 80 g of flour and two injera; 12 g of beans and 10 g of sugar
+        Assert.Equal("5", Assert.Single((await admin.GetFromJsonAsync<List<Gebeta.Restaurant.Contracts.GuestRequestDto>>(new Uri($"/api/restaurant/outlets/{lounge.Id}/guest-requests", UriKind.Relative), Ct))!).Table);
+        var restaurantAgain = await Assert.ThrowsAsync<InvalidOperationException>(() => DemoRestaurant.AddAsync(api, TextWriter.Null, null));
+        Assert.Contains("already", restaurantAgain.Message, StringComparison.Ordinal);
 
         var vat = await admin.GetFromJsonAsync<List<VatClosingDto>>(U("/api/accounting/vat-closings?companyId={id}"), Ct);
         Assert.Equal(4, vat!.Count);

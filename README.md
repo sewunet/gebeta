@@ -18,6 +18,26 @@ GL automatically. See [Plugin architecture](docs/plugin-architecture.md).
 TIN, Ethiopian tax, pension and labour rules as dated configuration, English and Amharic. See
 [Ethiopian business and law](docs/ethiopia.md).
 
+## Screenshots
+
+The screens show the made-up demonstration company ([Demo data](docs/demo-data.md)).
+
+| Payroll: salary slips | Accounting: financial reports |
+|---|---|
+| ![Salary slips of a month](website/src/img/payroll-en.jpg) | ![Profit and loss](website/src/img/books-en.jpg) |
+| **Restaurant: the till** | **Restaurant: the kitchen display** |
+| ![Tables and orders on the till](website/src/img/till-en.jpg) | ![Tickets on the kitchen display](website/src/img/kitchen-en.jpg) |
+| **The same screens in Amharic: salary slips** | **The till in Amharic** |
+| ![Salary slips in Amharic](website/src/img/payroll-am.jpg) | ![The till in Amharic](website/src/img/till-am.jpg) |
+
+### Product website
+
+Built with `node website/build.mjs`; see [website](website/README.md).
+
+| English | Amharic |
+|---|---|
+| ![Product website in English](docs/images/website-en.jpg) | ![Product website in Amharic](docs/images/website-am.jpg) |
+
 ## Documents
 
 | Document | What it covers |

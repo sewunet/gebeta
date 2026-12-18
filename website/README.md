@@ -11,6 +11,7 @@ A static site in English (`index.html`) and Amharic (`am.html`), with no depende
 - Figures in `stats`: counted, never estimated. The build counts modules and texts; count screens, documents and tests again before changing them.
 - The order to try repeats the 10% service charge and 15% VAT of the Restaurant module.
 - Colours: the navy `#0f3b5f` and gold `#d9a441` of the Gebeta mark, and shades of them. Animations stop for visitors who ask for less motion.
+- `src/icons.mjs`: the icons of the app's menu, copied from Lucide (ISC license, `src/icons.LICENSE`).
 - `src/img`: screens of the demo company (`docs/demo-data.md`), one per language.
 
 ![The site in English](../docs/images/website-en.jpg)

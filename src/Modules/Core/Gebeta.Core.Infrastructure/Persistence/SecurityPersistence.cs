@@ -67,6 +67,17 @@ internal sealed class UserRepository(CoreDbContext db) : IUserRepository
         return db.Users.FirstOrDefaultAsync(u => u.ExternalId == null && u.Username == name, cancellationToken);
     }
 
+    public async Task<User?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var user = await db.Users.FromSqlInterpolated($"SELECT * FROM core.app_user WHERE id = {id} FOR UPDATE").FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        if (user is not null)
+        {
+            await db.Entry(user).ReloadAsync(cancellationToken).ConfigureAwait(false); // a copy tracked earlier in the request may be stale
+        }
+
+        return user;
+    }
+
     public Task<User?> GetByUsernameAsync(string username, CancellationToken cancellationToken)
     {
         var name = username.Trim().ToLowerInvariant();
@@ -159,6 +170,15 @@ internal static class CoreSeed
             ["buying.*", "stock.warehouses.read", CorePermissions.CompaniesRead, CorePermissions.ItemsRead, CorePermissions.PartiesRead, CorePermissions.PartiesManage, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
         ("Asset Accountant", "Keeps the fixed asset register, posts monthly depreciation and disposes of assets.",
             ["assets.*", "accounting.accounts.read", "accounting.reports.read", CorePermissions.CompaniesRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
+        ("Restaurant Manager", "Runs restaurants, cafés and bars: outlets, tables, kitchen stations, menus and prices.",
+            ["restaurant.*", CorePermissions.CompaniesRead, CorePermissions.PartiesRead, CorePermissions.ItemsRead, CorePermissions.ItemsManage, CorePermissions.HistoryRead]),
+        ("Restaurant Cashier", "Opens and closes their cashier shift, takes payment, and works on every order of the restaurant; discounts and refunds are the manager's.",
+            ["restaurant.setup.read", "restaurant.menus.sold-out", "restaurant.orders.read", "restaurant.orders.take", "restaurant.orders.manage", "restaurant.orders.cancel",
+             "restaurant.bills.take", "restaurant.shifts.operate", CorePermissions.CompaniesRead, CorePermissions.PartiesRead]),
+        ("Kitchen Staff", "Sees the tickets of the kitchen, bar or coffee station, moves them on, and marks dishes sold out.",
+            ["restaurant.setup.read", "restaurant.kitchen.work", "restaurant.menus.sold-out", CorePermissions.CompaniesRead]),
+        ("Waiter", "Takes orders at the tables and works on their own.",
+            ["restaurant.setup.read", "restaurant.orders.read", "restaurant.orders.take", CorePermissions.CompaniesRead]),
         ("Production Officer", "Keeps workstations and bills of materials, and plans production.",
             ["manufacturing.*", "stock.warehouses.read", "stock.reports.read", CorePermissions.CompaniesRead, CorePermissions.ItemsRead, CorePermissions.ItemsManage,
              CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),

@@ -33,18 +33,20 @@ public sealed class UserLimitOptions
 public sealed class UserLimits(IUserRepository users, ICompanyRepository companies, UserLimitOptions options)
     : IQueryHandler<UserLimitsQuery, IReadOnlyList<UserLimitDto>>
 {
-    /// <summary>Null when <paramref name="user"/> may hold <paramref name="companyIds"/> while active; otherwise why not.</summary>
+    /// <summary>
+    /// Call it inside the transaction that saves the user: a limited company is locked, so two people added at the same moment cannot share the last seat.
+    /// Null when <paramref name="user"/> may hold <paramref name="companyIds"/> while active; otherwise why not.
+    /// </summary>
     public async Task<Error?> CheckAsync(User user, IEnumerable<Guid> companyIds, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(companyIds);
-        var wanted = companyIds.Distinct().ToList();
+        var wanted = companyIds.Distinct().Order().ToList(); // always locked in the same order
         if (wanted.Count == 0)
         {
             return null;
         }
 
-        var all = await users.ListAsync(cancellationToken).ConfigureAwait(false);
         foreach (var companyId in wanted)
         {
             if (await companies.GetAsync(companyId, cancellationToken).ConfigureAwait(false) is not { } company || options.MaxFor(company) is not { } max)
@@ -52,6 +54,8 @@ public sealed class UserLimits(IUserRepository users, ICompanyRepository compani
                 continue;
             }
 
+            await companies.LockAsync(companyId, cancellationToken).ConfigureAwait(false);
+            var all = await users.ListAsync(cancellationToken).ConfigureAwait(false); // after the lock, to see who was added just before
             var others = all.Count(u => u.Id != user.Id && u.IsActive && u.CompanyIds.Contains(companyId));
             if (others + 1 > max)
             {

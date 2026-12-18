@@ -107,7 +107,8 @@ public class CashTests(GebetaApiFactory factory)
 
         // Accounting posts the four journal requests; the GL cash account equals the cashiers' balances.
         Assert.Equal(4, await DeliverCashJournalsAsync(company.Id));
-        var tb = await admin.GetFromJsonAsync<TrialBalanceDto>(U($"/api/accounting/reports/trial-balance?companyId={company.Id}&asOf=2026-11-30"), Ct);
+        var asOf = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1); // the approved top-up is posted on the day it is approved
+        var tb = await admin.GetFromJsonAsync<TrialBalanceDto>(U($"/api/accounting/reports/trial-balance?companyId={company.Id}&asOf={asOf:yyyy-MM-dd}"), Ct);
         Assert.Equal(12_000m, tb!.Rows.Single(r => r.Code == "1110").Balance);   // 7,000 + 5,000
         Assert.Equal(10_000m, tb.Rows.Single(r => r.Code == "4100").Balance);
         Assert.Equal(2_500m, tb.Rows.Single(r => r.Code == "6900").Balance);

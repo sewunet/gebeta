@@ -88,7 +88,8 @@ public sealed class UserRoleHandler(IUserRepository users, IRoleRepository roles
     public async Task<Result<UserDto>> Handle(SetUserActiveCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
-        var user = await users.GetAsync(command.UserId, cancellationToken).ConfigureAwait(false);
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var user = await users.GetForUpdateAsync(command.UserId, cancellationToken).ConfigureAwait(false);
         if (user is null)
         {
             return Error.NotFound("User", command.UserId);
@@ -113,13 +114,14 @@ public sealed class UserRoleHandler(IUserRepository users, IRoleRepository roles
             user.Deactivate();
         }
 
-        return await SaveUserAsync(user, cancellationToken).ConfigureAwait(false);
+        return await SaveUserAsync(user, transaction, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<UserDto>> Handle(AssignRoleCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
-        var user = await users.GetAsync(command.UserId, cancellationToken).ConfigureAwait(false);
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var user = await users.GetForUpdateAsync(command.UserId, cancellationToken).ConfigureAwait(false);
         if (user is null)
         {
             return Error.NotFound("User", command.UserId);
@@ -132,13 +134,14 @@ public sealed class UserRoleHandler(IUserRepository users, IRoleRepository roles
         }
 
         user.AssignRole(role);
-        return await SaveUserAsync(user, cancellationToken).ConfigureAwait(false);
+        return await SaveUserAsync(user, transaction, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<UserDto>> Handle(RemoveRoleCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
-        var user = await users.GetAsync(command.UserId, cancellationToken).ConfigureAwait(false);
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var user = await users.GetForUpdateAsync(command.UserId, cancellationToken).ConfigureAwait(false);
         if (user is null)
         {
             return Error.NotFound("User", command.UserId);
@@ -151,14 +154,15 @@ public sealed class UserRoleHandler(IUserRepository users, IRoleRepository roles
         }
 
         user.RemoveRole(command.RoleId);
-        return await SaveUserAsync(user, cancellationToken).ConfigureAwait(false);
+        return await SaveUserAsync(user, transaction, cancellationToken).ConfigureAwait(false);
     }
 
-    internal async Task<Result<UserDto>> SaveUserAsync(User user, CancellationToken cancellationToken)
+    internal async Task<Result<UserDto>> SaveUserAsync(User user, ITransactionScope transaction, CancellationToken cancellationToken)
     {
         user.ModifiedAt = clock.GetUtcNow();
         user.ModifiedBy = (await context.GetAsync(cancellationToken).ConfigureAwait(false))?.User.Username;
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         var names = (await roles.GetManyAsync(user.RoleIds.ToList(), cancellationToken).ConfigureAwait(false)).Select(r => r.Name).Order(StringComparer.Ordinal).ToList();
         return new UserDto(user.Id, user.Username, user.Email, user.FullName, user.IsActive, names, user.CompanyIds.ToList(), user.IsInvited, user.EmployeeId);
     }
@@ -170,7 +174,7 @@ public sealed class UserRoleHandler(IUserRepository users, IRoleRepository roles
 /// </summary>
 public sealed record InviteUserCommand(string Username, string Email, string? FullName, IReadOnlyList<string>? Roles, IReadOnlyList<Guid>? CompanyIds) : ICommand<UserDto>;
 
-public sealed class InviteUserHandler(IUserRepository users, IRoleRepository roles, ICompanyRepository companies, UserLimits limits, UserRoleHandler saver)
+public sealed class InviteUserHandler(IUserRepository users, IRoleRepository roles, ICompanyRepository companies, UserLimits limits, ICoreUnitOfWork unitOfWork, UserRoleHandler saver)
     : ICommandHandler<InviteUserCommand, UserDto>
 {
     public async Task<Result<UserDto>> Handle(InviteUserCommand command, CancellationToken cancellationToken)
@@ -208,13 +212,14 @@ public sealed class InviteUserHandler(IUserRepository users, IRoleRepository rol
             user.GrantCompany(companyId);
         }
 
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         if (await limits.CheckAsync(user, user.CompanyIds, cancellationToken).ConfigureAwait(false) is { } full)
         {
             return full;
         }
 
         users.Add(user);
-        return await saver.SaveUserAsync(user, cancellationToken).ConfigureAwait(false);
+        return await saver.SaveUserAsync(user, transaction, cancellationToken).ConfigureAwait(false);
     }
 }
 
@@ -222,13 +227,14 @@ public sealed record GrantCompanyAccessCommand(Guid UserId, Guid CompanyId) : IC
 
 public sealed record RevokeCompanyAccessCommand(Guid UserId, Guid CompanyId) : ICommand<UserDto>;
 
-public sealed class CompanyAccessHandler(IUserRepository users, ICompanyRepository companies, UserLimits limits, UserRoleHandler roleHandler)
+public sealed class CompanyAccessHandler(IUserRepository users, ICompanyRepository companies, UserLimits limits, ICoreUnitOfWork unitOfWork, UserRoleHandler roleHandler)
     : ICommandHandler<GrantCompanyAccessCommand, UserDto>, ICommandHandler<RevokeCompanyAccessCommand, UserDto>
 {
     public async Task<Result<UserDto>> Handle(GrantCompanyAccessCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
-        var user = await users.GetAsync(command.UserId, cancellationToken).ConfigureAwait(false);
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var user = await users.GetForUpdateAsync(command.UserId, cancellationToken).ConfigureAwait(false);
         if (user is null)
         {
             return Error.NotFound("User", command.UserId);
@@ -246,20 +252,21 @@ public sealed class CompanyAccessHandler(IUserRepository users, ICompanyReposito
         }
 
         user.GrantCompany(command.CompanyId);
-        return await roleHandler.SaveUserAsync(user, cancellationToken).ConfigureAwait(false);
+        return await roleHandler.SaveUserAsync(user, transaction, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<UserDto>> Handle(RevokeCompanyAccessCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
-        var user = await users.GetAsync(command.UserId, cancellationToken).ConfigureAwait(false);
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var user = await users.GetForUpdateAsync(command.UserId, cancellationToken).ConfigureAwait(false);
         if (user is null)
         {
             return Error.NotFound("User", command.UserId);
         }
 
         user.RevokeCompany(command.CompanyId);
-        return await roleHandler.SaveUserAsync(user, cancellationToken).ConfigureAwait(false);
+        return await roleHandler.SaveUserAsync(user, transaction, cancellationToken).ConfigureAwait(false);
     }
 }
 
@@ -316,13 +323,14 @@ internal static class RoleMapping
 /// <summary>Links a user to the employee they are (or unlinks, with no employee), for self-service. They get the employee's company too.</summary>
 public sealed record LinkUserEmployeeCommand(Guid UserId, Guid? EmployeeId) : ICommand<UserDto>;
 
-public sealed class LinkUserEmployeeHandler(IUserRepository users, Domain.Employees.IEmployeeRepository employees, UserLimits limits, UserRoleHandler saver)
+public sealed class LinkUserEmployeeHandler(IUserRepository users, Domain.Employees.IEmployeeRepository employees, UserLimits limits, ICoreUnitOfWork unitOfWork, UserRoleHandler saver)
     : ICommandHandler<LinkUserEmployeeCommand, UserDto>
 {
     public async Task<Result<UserDto>> Handle(LinkUserEmployeeCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
-        var user = await users.GetAsync(command.UserId, cancellationToken).ConfigureAwait(false);
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var user = await users.GetForUpdateAsync(command.UserId, cancellationToken).ConfigureAwait(false);
         if (user is null)
         {
             return Error.NotFound("User", command.UserId);
@@ -351,7 +359,7 @@ public sealed class LinkUserEmployeeHandler(IUserRepository users, Domain.Employ
         }
 
         user.LinkEmployee(command.EmployeeId);
-        return await saver.SaveUserAsync(user, cancellationToken).ConfigureAwait(false);
+        return await saver.SaveUserAsync(user, transaction, cancellationToken).ConfigureAwait(false);
     }
 }
 

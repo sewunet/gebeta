@@ -39,7 +39,8 @@ export function Attachments({ id, readOnly }: { id: string; readOnly?: boolean }
     onSuccess: () => { setScanning(false); refresh(); },
   });
   const remove = useMutation({ mutationFn: (fileId: string) => api<AttachmentDto>(`/api/attachments/${fileId}`, { method: "DELETE" }), onSuccess: refresh });
-  const manage = !readOnly && can(me, "core.attachments.manage");
+  const mayAdd = !readOnly && can(me, "core.attachments.create");
+  const mayRemove = !readOnly && can(me, "core.attachments.delete");
   if (files.isPending) return <p className="muted">{t("common.loading")}</p>;
   if (files.isError) return <p className="error">{files.error.message}</p>;
   const when = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === "am" ? "am-ET" : "en-GB", { dateStyle: "medium" });
@@ -48,21 +49,21 @@ export function Attachments({ id, readOnly }: { id: string; readOnly?: boolean }
     <>
       {files.data.length > 0 ? (
         <table className="table responsive">
-          <thead><tr><th>{t("attachments.file")}</th><th className="num">{t("attachments.size")}</th><th>{t("attachments.added")}</th>{manage && <th />}</tr></thead>
+          <thead><tr><th>{t("attachments.file")}</th><th className="num">{t("attachments.size")}</th><th>{t("attachments.added")}</th>{mayRemove && <th />}</tr></thead>
           <tbody>
             {files.data.map((f) => (
               <tr key={f.id}>
                 <td data-label={t("attachments.file")}><button type="button" className="link-button" onClick={() => { if (viewable(f.contentType)) setViewing(f); else void download(`/api/attachments/${f.id}/content`, f.fileName); }}>{f.fileName}</button></td>
                 <td data-label={t("attachments.size")} className="num">{size(f.size)}</td>
                 <td data-label={t("attachments.added")} className="small">{when(f.uploadedAt)}{f.uploadedBy && ` · ${f.uploadedBy}`}</td>
-                {manage && <td className="num"><button type="button" className="link-button" disabled={remove.isPending}
+                {mayRemove && <td className="num"><button type="button" className="link-button" disabled={remove.isPending}
                   onClick={() => { if (window.confirm(t("attachments.confirmRemove", { name: f.fileName }))) remove.mutate(f.id); }}>{t("ui.remove")}</button></td>}
               </tr>
             ))}
           </tbody>
         </table>
       ) : <div className="empty">{t("attachments.none")}</div>}
-      {manage && (
+      {mayAdd && (
         <div className="inline-form">
           <label className="button secondary file-button">{add.isPending ? t("common.loading") : t("attachments.add")}
             <input ref={input} type="file" hidden accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.docx,.csv,.txt" disabled={add.isPending}

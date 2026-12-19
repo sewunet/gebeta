@@ -5,8 +5,9 @@ import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { formatDate } from "../../lib/ethiopian";
-import { can, type AddressDto, type EmployeeRecordDto, type EmployeeRecordSummaryDto } from "../../lib/types";
+import { can, rightsOn, type AddressDto, type EmployeeRecordDto, type EmployeeRecordSummaryDto } from "../../lib/types";
 import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
 
 const LEVELS = ["Below grade 10", "Grade 10", "Grade 12", "TVET Level I", "TVET Level II", "TVET Level III", "TVET Level IV", "TVET Level V", "Diploma", "Degree", "Masters", "PhD"];
 const MARITAL = ["NeverMarried", "Married", "Divorced", "Widowed"];
@@ -185,7 +186,7 @@ export function EmployeeRecord({ employeeId }: { employeeId: string }) {
   if (record.isError) return <MessageStrip tone="negative">{record.error.message}</MessageStrip>;
   if (!record.data) return <p className="muted">{t("common.loading")}</p>;
   const r = record.data;
-  const manage = can(me, "hr.records.manage");
+  const may = rightsOn(me, "hr.records");
   const open = (p: Panel) => {
     save.reset();
     if (p === "children") children.reset(r.children.map((c) => ({ name: c.name ?? "", sex: c.sex ?? "Female", dateOfBirth: c.dateOfBirth })));
@@ -198,14 +199,14 @@ export function EmployeeRecord({ employeeId }: { employeeId: string }) {
   const submit = (part: string, body: () => unknown) => (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); save.mutate({ part, body: body() }); };
   return (
     <>
-      <RecordView r={r} onEdit={manage ? open : undefined} onVerify={manage ? (i) => save.mutate({ part: "verify", body: i }) : undefined} />
+      <RecordView r={r} onEdit={may.edit ? open : undefined} onVerify={may.edit ? (i) => save.mutate({ part: "verify", body: i }) : undefined} />
 
       <Dialog open={panel === "personal"} wide title={t("records.personal")} onClose={() => setPanel(null)} footer={footer("record-personal")}>
         <form id="record-personal" className="dialog-form" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); save.mutate({ part: "personal", body: {
           dateOfBirth: f.get("dateOfBirth") || null, birthPlace: readAddress(f, "b"), nationality: f.get("nationality") || null, maritalStatus: f.get("maritalStatus") || null,
           motherName: f.get("motherName") || null, spouseName: f.get("spouseName") || null, faydaNumber: f.get("faydaNumber") || null, pensionNumber: f.get("pensionNumber") || null } }); }}>
           <div className="form-columns">
-            <label>{t("records.dateOfBirth")}<input type="date" name="dateOfBirth" defaultValue={r.dateOfBirth ?? ""} /></label>
+            <label>{t("records.dateOfBirth")}<DateField name="dateOfBirth" defaultValue={r.dateOfBirth ?? ""} /></label>
             <label>{t("records.nationality")}<input name="nationality" maxLength={60} defaultValue={r.nationality} /></label>
             <label>{t("records.marital")}<select name="maritalStatus" defaultValue={r.maritalStatus ?? ""}><option value="">—</option>{MARITAL.map((m) => <option key={m} value={m}>{t(`records.maritalStates.${m}`)}</option>)}</select></label>
             <label>{t("records.mother")}<input name="motherName" maxLength={140} defaultValue={r.motherName ?? ""} /></label>
@@ -232,7 +233,7 @@ export function EmployeeRecord({ employeeId }: { employeeId: string }) {
             <div className="inline-fields" key={i}>
               <input value={c.name} onChange={(e) => children.set(i, { name: e.target.value })} placeholder={t("training.fullName")} aria-label={t("training.fullName")} required />
               <select value={c.sex} onChange={(e) => children.set(i, { sex: e.target.value })} aria-label={t("records.sexLabel")}>{["Female", "Male"].map((s) => <option key={s} value={s}>{t(`records.sex.${s}`)}</option>)}</select>
-              <input type="date" value={c.dateOfBirth} onChange={(e) => children.set(i, { dateOfBirth: e.target.value })} aria-label={t("records.dateOfBirth")} required />
+              <DateField value={c.dateOfBirth} onChange={(e) => children.set(i, { dateOfBirth: e.target.value })} aria-label={t("records.dateOfBirth")} required />
               <button type="button" className="link-button" onClick={() => children.remove(i)}>{t("ui.remove")}</button>
             </div>
           ))}
@@ -265,8 +266,8 @@ export function EmployeeRecord({ employeeId }: { employeeId: string }) {
             <div className="inline-fields" key={i}>
               <input value={x.employer} onChange={(e) => experience.set(i, { employer: e.target.value })} placeholder={t("records.employer")} aria-label={t("records.employer")} required />
               <input value={x.position} onChange={(e) => experience.set(i, { position: e.target.value })} placeholder={t("records.position")} aria-label={t("records.position")} required />
-              <input type="date" value={x.from} onChange={(e) => experience.set(i, { from: e.target.value })} aria-label={t("leave.from")} required />
-              <input type="date" value={x.to} onChange={(e) => experience.set(i, { to: e.target.value })} aria-label={t("leave.to")} required />
+              <DateField value={x.from} onChange={(e) => experience.set(i, { from: e.target.value })} aria-label={t("leave.from")} required />
+              <DateField value={x.to} onChange={(e) => experience.set(i, { to: e.target.value })} aria-label={t("leave.to")} required />
               <button type="button" className="link-button" onClick={() => experience.remove(i)}>{t("ui.remove")}</button>
             </div>
           ))}

@@ -24,6 +24,7 @@ public sealed class PayrollModule : IErpModule
     public ModuleInfo Info { get; } = new(Id, "Payroll", new Version(0, 2, 0));
     public IReadOnlyList<string> Requires { get; } = [ModuleLoader.CoreModuleId];
     public IReadOnlyList<string> Enhances { get; } = ["hr", "accounting", "cash", "manufacturing"];
+    public IReadOnlyList<Type> PermissionNames => [typeof(PayrollPermissions)];
 
     public void Register(ModuleRegistrationContext context)
     {

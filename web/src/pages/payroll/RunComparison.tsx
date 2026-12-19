@@ -5,6 +5,7 @@ import { api, download } from "../../lib/api";
 import { formatMoney } from "../../lib/ethiopian";
 import type { PayComparisonRow, PayrollComparisonDto, PayrollRunDto, PayTotals } from "../../lib/types";
 import { MessageStrip, ObjectStatus, type Tone } from "../../ui/fiori";
+import { Paged } from "../../ui/Paged";
 
 const tone: Record<PayComparisonRow["status"], Tone> = { Changed: "critical", New: "information", Missing: "negative", Same: "neutral" };
 
@@ -52,13 +53,14 @@ export function RunComparison({ run }: { run: PayrollRunDto }) {
         </>
       )}
       {rows.length > 0 && (
-        <div className="table-scroll"><table className="table responsive">
+        <Paged rows={rows} text={(r) => `${r.employeeNumber} ${r.employeeName}`}>{(part) => (
+          <div className="table-scroll"><table className="table responsive">
           <thead><tr>
             <th>{t("fields.number")}</th><th>{t("fields.name")}</th><th className="num">{t("compare.last")}</th><th className="num">{t("compare.this")}</th>
             <th className="num">{t("compare.change")}</th><th>{t("fields.status")}</th><th>{t("compare.reasons")}</th>
           </tr></thead>
           <tbody>
-            {rows.map((r) => (
+            {part.map((r) => (
               <tr key={r.employeeId} className={r.flagged ? "suggested" : ""}>
                 <td data-label={t("fields.number")} className="mono">{r.employeeNumber}</td>
                 <td data-label={t("fields.name")}>{r.employeeName}</td>
@@ -70,7 +72,7 @@ export function RunComparison({ run }: { run: PayrollRunDto }) {
               </tr>
             ))}
           </tbody>
-        </table></div>
+        </table></div>)}</Paged>
       )}
     </section>
   );

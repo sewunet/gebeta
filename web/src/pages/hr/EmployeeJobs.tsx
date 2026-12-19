@@ -7,6 +7,7 @@ import { formatDate, todayIso } from "../../lib/ethiopian";
 import { can, type EmployeeJobDto } from "../../lib/types";
 import { Dialog, MessageStrip } from "../../ui/fiori";
 import { BranchOptions } from "./BranchOffices";
+import { DateField } from "../../app/DateField";
 
 /** An employee's job: designation, department and location from each date, the change that made it; and recording it on hiring or putting it right. */
 export function EmployeeJobs({ employeeId, joined }: { employeeId: string; joined: string }) {
@@ -28,7 +29,7 @@ export function EmployeeJobs({ employeeId, joined }: { employeeId: string; joine
   };
   return (
     <>
-      {can(me, "hr.jobs.manage") && (
+      {can(me, "hr.jobs.create") && (
         <div className="table-toolbar"><span /><button className="secondary" onClick={() => { record.reset(); setAdding(true); }}>{t(rows.length ? "jobs.correct" : "jobs.record")}</button></div>
       )}
       {rows.length ? (
@@ -49,7 +50,7 @@ export function EmployeeJobs({ employeeId, joined }: { employeeId: string; joine
         footer={<><button type="submit" form="job-form" disabled={record.isPending}>{t("common.save")}</button><button className="secondary" onClick={() => setAdding(false)}>{t("common.cancel")}</button></>}>
         <form id="job-form" className="dialog-form" onSubmit={onSubmit}>
           <p className="muted small">{t(rows.length ? "jobs.correctHint" : "jobs.recordHint")}</p>
-          <label>{t("structures.from")}<span className="required" aria-hidden>*</span><input type="date" name="fromDate" min={joined} defaultValue={rows[0]?.fromDate ?? joined ?? todayIso()} required /></label>
+          <label>{t("structures.from")}<span className="required" aria-hidden>*</span><DateField name="fromDate" min={joined} defaultValue={rows[0]?.fromDate ?? joined ?? todayIso()} required /></label>
           <label>{t("jobs.designation")}<span className="required" aria-hidden>*</span><input name="designation" maxLength={140} required defaultValue={rows[0]?.designation} /></label>
           <label>{t("jobs.department")}<span className="required" aria-hidden>*</span><input name="department" maxLength={140} required defaultValue={rows[0]?.department} /></label>
           <label>{t("jobs.location")}<input list="branch-offices" name="location" maxLength={140} defaultValue={rows[0]?.location ?? ""} /><BranchOptions /></label>

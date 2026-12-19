@@ -6,6 +6,7 @@ import { api } from "../../lib/api";
 import { formatEthiopian, formatMoney, todayIso } from "../../lib/ethiopian";
 import type { AgeingReportDto, AgeingRow } from "../../lib/types";
 import { DynamicPage, FilterBar, FilterField } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
 
 /** What customers owe and what is owed to suppliers, by days past the due date. */
 export function Ageing() {
@@ -35,7 +36,7 @@ export function Ageing() {
         </div>
       }
       header={<>
-        <FilterBar><FilterField label={t("acc.asOf")}><input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} /></FilterField></FilterBar>
+        <FilterBar><FilterField label={t("acc.asOf")}><DateField value={asOf} onChange={(e) => setAsOf(e.target.value)} /></FilterField></FilterBar>
         {tot && (
           <div className="kpis" style={{ marginTop: 12 }}>
             <div className="kpi"><div className="kpi-label">{t("common.total")}</div><div className="kpi-value">{formatMoney(tot.total)}</div></div>

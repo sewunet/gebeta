@@ -99,7 +99,7 @@ refer to. Each module adds its own details in its own extension tables.
   role, in a company); the user reads only their own (`/api/notifications`). See `docs/requirements/sap-features.md` (9, Alerts) for what is
   and is not built.
 - Alert rules (step 63) turn saved conditions that modules offer (`IAlertCondition`) into inbox notifications on a daily schedule, once per
-  item, through `INotifier`; `/api/core/alerts`, permissions `core.alerts.read` / `core.alerts.manage`.
+  item, through `INotifier`; `/api/core/alerts`, permissions `core.alerts.read` / `core.alerts.create`, `.edit`, `.delete`.
 
 ## Custom fields
 

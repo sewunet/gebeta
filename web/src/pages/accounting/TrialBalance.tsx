@@ -6,6 +6,7 @@ import { api } from "../../lib/api";
 import { formatEthiopian, formatMoney, todayIso } from "../../lib/ethiopian";
 import type { TrialBalanceDto } from "../../lib/types";
 import { DynamicPage, FilterBar, FilterField, ObjectStatus } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
 
 export function TrialBalance() {
   const { t, i18n } = useTranslation();
@@ -23,7 +24,7 @@ export function TrialBalance() {
     <DynamicPage
       title={t("nav.trialBalance")}
       subtitle={<>{company.name} · {formatEthiopian(asOf, i18n.language === "am")}{tb.data && <ObjectStatus tone={balanced ? "positive" : "negative"}>{t(balanced ? "acc.balanced" : "acc.unbalanced")}</ObjectStatus>}</>}
-      header={<FilterBar><FilterField label={t("acc.asOf")}><input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} /></FilterField></FilterBar>}
+      header={<FilterBar><FilterField label={t("acc.asOf")}><DateField value={asOf} onChange={(e) => setAsOf(e.target.value)} /></FilterField></FilterBar>}
     >
       <section className="table-card">
         {tb.data?.rows.length ? (

@@ -3,15 +3,13 @@ namespace Gebeta.Accounting.Contracts;
 public static class AccountingPermissions
 {
     public const string AccountsRead = "accounting.accounts.read";
-    public const string AccountsManage = "accounting.accounts.manage";
+    public const string AccountsCreate = "accounting.accounts.create";
     public const string JournalsRead = "accounting.journals.read";
     public const string JournalsCreate = "accounting.journals.create";
     public const string JournalsSubmit = "accounting.journals.submit";
     public const string JournalsCancel = "accounting.journals.cancel";
     public const string ReportsRead = "accounting.reports.read";
     public const string PeriodsClose = "accounting.periods.close";
-
-    public static IReadOnlyList<string> All { get; } = [AccountsRead, AccountsManage, JournalsRead, JournalsCreate, JournalsSubmit, JournalsCancel, ReportsRead, PeriodsClose];
 }
 
 public sealed record AccountDto(Guid Id, string Code, string Name, string RootType, bool IsGroup, Guid? ParentId);

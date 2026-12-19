@@ -124,7 +124,16 @@ public sealed class AttachmentHandler(IAttachmentRepository attachments, IFileSt
         {
             if (await module.ForAsync(companyId, recordId, cancellationToken).ConfigureAwait(false) is { } guard)
             {
-                return await permissions.HasPermissionAsync(write ? guard.Write : guard.Read, cancellationToken).ConfigureAwait(false);
+                if (!write)
+                {
+                    return await permissions.HasPermissionAsync(guard.Read, cancellationToken).ConfigureAwait(false);
+                }
+
+                // Whoever may make the record or change it may put files on it.
+                var area = guard.Write[..(guard.Write.LastIndexOf('.') + 1)];
+                return await permissions.HasPermissionAsync(guard.Write, cancellationToken).ConfigureAwait(false)
+                    || (guard.Write == area + "edit" && await permissions.HasPermissionAsync(area + "create", cancellationToken).ConfigureAwait(false))
+                    || (guard.Write == area + "create" && await permissions.HasPermissionAsync(area + "edit", cancellationToken).ConfigureAwait(false));
             }
         }
 

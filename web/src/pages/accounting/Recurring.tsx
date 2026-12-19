@@ -7,9 +7,10 @@ import { readSchedule, scheduleLabel, ScheduleFields } from "../../app/recurring
 import { api, post, put } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { recordPath } from "../../app/recordPages";
-import { can, type RecurringDocumentDto, type RecurringRunDto } from "../../lib/types";
+import { rightsOn, type RecurringDocumentDto, type RecurringRunDto } from "../../lib/types";
 import { Dialog, EditFooter, Fields, ListReport, MessageStrip, ObjectPage, ObjectStatus } from "../../ui/fiori";
 import { historySection } from "../../app/history";
+import { DateField } from "../../app/DateField";
 
 const kindKey = (kind: string) => `recurring.kind.${kind}`;
 
@@ -39,7 +40,7 @@ export function RecurringList() {
   const due = all.filter((r) => r.dueDates.length > 0);
   const chosen = picked ?? new Set(due.map((r) => r.id)); // all due ones unless the user has chosen
   const toggle = (id: string) => setPicked(() => { const n = new Set(chosen); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const manage = can(me, "accounting.recurring.manage");
+  const may = rightsOn(me, "accounting.recurring");
   const date = (iso?: string | null) => (iso ? formatDate(iso, me.calendar, am) : "—");
 
   return (
@@ -47,7 +48,7 @@ export function RecurringList() {
       title={t("nav.recurring")}
       tableTitle={t("recurring.all")}
       count={all.length}
-      filters={<label className="inline">{t("recurring.dueBy")} <input type="date" value={asOf} onChange={(e) => { setAsOf(e.target.value); setPicked(null); }} /></label>}
+      filters={<label className="inline">{t("recurring.dueBy")} <DateField value={asOf} onChange={(e) => { setAsOf(e.target.value); setPicked(null); }} /></label>}
       messages={<>
         {run.isError && <MessageStrip tone="negative">{run.error.message}</MessageStrip>}
         {run.data && run.data.created.length > 0 && (
@@ -61,13 +62,13 @@ export function RecurringList() {
           <section className="table-card">
             <div className="table-toolbar">
               <h2>{t("recurring.dueNow")}</h2>
-              {manage && <button onClick={() => run.mutate([...chosen])} disabled={run.isPending || chosen.size === 0}>{t("recurring.makeDrafts")}</button>}
+              {may.edit && <button onClick={() => run.mutate([...chosen])} disabled={run.isPending || chosen.size === 0}>{t("recurring.makeDrafts")}</button>}
             </div>
             <table className="table responsive">
-              <thead><tr>{manage && <th />}<th>{t("fields.name")}</th><th>{t("fields.type")}</th><th>{t("recurring.dates")}</th><th className="num">{t("cash.amount")}</th></tr></thead>
+              <thead><tr>{may.edit && <th />}<th>{t("fields.name")}</th><th>{t("fields.type")}</th><th>{t("recurring.dates")}</th><th className="num">{t("cash.amount")}</th></tr></thead>
               <tbody>{due.map((r) => (
                 <tr key={r.id}>
-                  {manage && <td><input type="checkbox" aria-label={r.name} checked={chosen.has(r.id)} onChange={() => toggle(r.id)} /></td>}
+                  {may.edit && <td><input type="checkbox" aria-label={r.name} checked={chosen.has(r.id)} onChange={() => toggle(r.id)} /></td>}
                   <td data-label={t("fields.name")}><Link className="strong-link" to="/accounting/recurring/$id" params={{ id: r.id }}>{r.name}</Link>{r.partyName && <span className="muted"> · {r.partyName}</span>}</td>
                   <td data-label={t("fields.type")}>{t(kindKey(r.kind))}</td>
                   <td data-label={t("recurring.dates")}>{r.dueDates.map(date).join(", ")}</td>
@@ -85,7 +86,7 @@ export function RecurringList() {
           <thead><tr><th>{t("fields.name")}</th><th>{t("fields.type")}</th><th>{t("recurring.scheduleLabel")}</th><th>{t("recurring.next")}</th><th>{t("recurring.last")}</th><th className="num">{t("cash.amount")}</th><th>{t("fields.status")}</th></tr></thead>
           <tbody>{all.map((r) => (
             <tr key={r.id} className="navigable" onClick={() => void navigate({ to: "/accounting/recurring/$id", params: { id: r.id } })}>
-              <td data-label={t("fields.name")}><span className="strong-link">{r.name}</span>{r.partyName && <span className="muted"> · {r.partyName}</span>}</td>
+              <td data-label={t("fields.name")}><Link to="/accounting/recurring/$id" params={{ id: r.id }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="strong-link">{r.name}</span>{r.partyName && <span className="muted"> · {r.partyName}</span>}</Link></td>
               <td data-label={t("fields.type")}>{t(kindKey(r.kind))}</td>
               <td data-label={t("recurring.scheduleLabel")}>{scheduleLabel(t, r)}</td>
               <td data-label={t("recurring.next")}>{date(r.nextDate)}</td>
@@ -130,7 +131,7 @@ export function RecurringDetail() {
   if (template.isPending) return <p className="muted">{t("common.loading")}</p>;
   if (template.isError) return <MessageStrip tone="negative">{template.error.message}</MessageStrip>;
   const r = template.data;
-  const manage = can(me, "accounting.recurring.manage");
+  const may = rightsOn(me, "accounting.recurring");
   const date = (iso?: string | null) => (iso ? formatDate(iso, me.calendar, am) : "—");
   const onSave = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -156,12 +157,12 @@ export function RecurringDetail() {
         { label: t("recurring.next"), value: date(r.nextDate) },
         { label: t("recurring.made", { count: r.generatedCount }), value: String(r.generatedCount) },
       ]}
-      actions={manage && !editing && <>
-        <button onClick={() => setEditing(true)}>{t("ui.edit")}</button>
-        {r.nextDate && (r.isActive
+      actions={(may.edit || may.delete) && !editing && <>
+        {may.edit && <button onClick={() => setEditing(true)}>{t("ui.edit")}</button>}
+        {may.edit && r.nextDate && (r.isActive
           ? <button className="secondary" onClick={() => act.mutate("pause")} disabled={act.isPending}>{t("recurring.pause")}</button>
           : <button className="secondary" onClick={() => act.mutate("resume")} disabled={act.isPending}>{t("recurring.resume")}</button>)}
-        <button className="secondary" onClick={() => setConfirmDelete(true)}>{t("recurring.delete")}</button>
+        {may.delete && <button className="secondary" onClick={() => setConfirmDelete(true)}>{t("recurring.delete")}</button>}
       </>}
       footer={editing && <EditFooter form="recurring-edit" saving={save.isPending} error={save.error?.message} onCancel={() => setEditing(false)}
         saveLabel={t("common.save")} cancelLabel={t("common.cancel")} />}

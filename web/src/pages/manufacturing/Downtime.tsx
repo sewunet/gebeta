@@ -6,6 +6,7 @@ import { api } from "../../lib/api";
 import { ethiopianMonthOf, fiscalYearOf, formatMoney, todayIso } from "../../lib/ethiopian";
 import type { DowntimeReportDto } from "../../lib/types";
 import { FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
 
 const hours = (h: number) => h.toLocaleString(undefined, { maximumFractionDigits: 2 });
 const percent = (p?: number | null) => (p == null ? "—" : `${(p * 100).toLocaleString(undefined, { maximumFractionDigits: 1 })}%`);
@@ -33,8 +34,8 @@ export function DowntimeReport() {
   return (
     <ListReport title={t("nav.downtime")} tableTitle={t("dt.machines")} count={r?.machines.length}
       filters={<FilterBar>
-        <FilterField label={t("wo.from")}><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
-        <FilterField label={t("wo.to")}><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
+        <FilterField label={t("wo.from")}><DateField value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
+        <FilterField label={t("wo.to")}><DateField value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
         <FilterField label={t("dt.period")}>
           <div className="segmented">
             <button type="button" className={from === month.from && to === month.to ? "on" : ""} onClick={() => set(month)}>{t("dt.thisMonth")}</button>

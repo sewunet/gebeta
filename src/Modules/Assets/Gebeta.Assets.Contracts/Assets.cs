@@ -5,12 +5,14 @@ public static class AssetsPermissions
     public const string Read = "assets.assets.read";
 
     /// <summary>Keep categories, register, submit and cancel assets.</summary>
-    public const string Manage = "assets.assets.manage";
+    public const string Create = "assets.assets.create";
+    public const string Edit = "assets.assets.edit";
+    public const string Submit = "assets.assets.submit";
+    public const string Cancel = "assets.assets.cancel";
 
     /// <summary>Post and cancel depreciation runs, and dispose of assets (both post to the general ledger).</summary>
     public const string Post = "assets.depreciation.post";
-
-    public static IReadOnlyList<string> All { get; } = [Read, Manage, Post];
+    public const string DepreciationCancel = "assets.depreciation.cancel";
 }
 
 /// <param name="Method">StraightLine or DecliningBalance.</param>

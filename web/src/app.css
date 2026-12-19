@@ -545,8 +545,9 @@ th[aria-sort="descending"]::after { content: "↓"; opacity: 1; }
 button, a.button { font-size: 14px; font-weight: 600; min-height: 36px; padding: 0 14px; line-height: 1.2; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 button.link-button { min-height: 0; padding: 0; display: inline; }
 .icon-button { min-height: 32px; }
-.table-toolbar .toolbar-actions > button, .table-toolbar .toolbar-actions > a.button { background: transparent; color: var(--accent); border: 1px solid transparent; }
-.table-toolbar .toolbar-actions > button:hover:not(:disabled), .table-toolbar .toolbar-actions > a.button:hover { background: var(--accent-soft-blue, #ebf5fe); }
+/* One solid button in a list's toolbar: making a new one. The others, marked secondary, are text. */
+.table-toolbar .toolbar-actions > :is(button, a.button):is(.secondary, .tool-button) { background: transparent; color: var(--accent); border: 1px solid transparent; }
+.table-toolbar .toolbar-actions > :is(button, a.button):is(.secondary, .tool-button):hover:not(:disabled) { background: var(--accent-soft-blue, #ebf5fe); }
 /* Dialogs: the emphasized action first, Cancel/Close transparent. */
 .fiori-dialog > footer button.secondary { background: transparent; border-color: transparent; }
 .fiori-dialog > footer button.secondary:hover:not(:disabled) { background: #ebf5fe; }
@@ -807,7 +808,7 @@ textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--line); borde
 @media (max-width: 1023px) {
   /* Lines of a document being written: fields wide enough to read, the table scrolls inside its section. */
   .edit-table { display: block; overflow-x: auto; }
-  .edit-table td:has(> select) { min-width: 170px; } .edit-table td:has(> input.num) { min-width: 96px; } .edit-table td:has(> input:not(.num, [type=checkbox])) { min-width: 140px; }
+  .edit-table td:has(> select, > .combo) { min-width: 170px; } .edit-table td:has(> .date-field) { min-width: 150px; } .edit-table td:has(> input.num) { min-width: 96px; } .edit-table td:has(> input:not(.num, [type=checkbox])) { min-width: 140px; }
 }
 @media (max-width: 760px) { .content > .no-print > .dynamic-page, .content > form > .dynamic-page { margin: -16px; } .footer-bar { gap: 6px; } .footer-bar button { padding: 8px 12px; } }
 /* Documents on A4: long numbers and headings may take a second line; nothing runs off the paper. */
@@ -906,3 +907,131 @@ textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--line); borde
 .problem code { overflow-wrap: anywhere; font-size: 13px; }
 .problem-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
 .problem details { color: var(--muted); font-size: 13px; }
+
+/* A field to type in that finds one of many (ui/SearchSelect), and a date in the Ethiopian calendar (app/DateField). The real select or date input
+   stays in the form under the text box, unseen: it holds the value and takes part in the form's checks. */
+.combo, .date-field { position: relative; display: inline-block; min-width: 0; max-width: 100%; }
+.combo { width: 260px; }
+.date-field { width: 168px; }
+.combo > input, .date-field > input[type="text"] { width: 100%; padding-right: 30px; text-overflow: ellipsis; }
+.combo > .icon, .date-field > .icon { position: absolute; right: 9px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.combo > select, .date-field > input[type="date"] { position: absolute; inset: auto 0 0 0; width: 100%; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+.form-columns .combo, .dialog-form .combo, .edit-table .combo, .form-columns .date-field, .dialog-form .date-field, .edit-table .date-field { width: 100%; }
+.combo-list, .date-popup { position: fixed; inset: auto; margin: 0; padding: 4px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink);
+  box-shadow: 0 8px 28px rgba(16, 33, 54, .2); font-size: 14px; font-weight: 400; text-align: start; }
+.combo-option { padding: 7px 10px; border-radius: 6px; cursor: pointer; overflow-wrap: anywhere; }
+.combo-option[aria-selected="true"] { background: var(--row-hover); box-shadow: inset 2px 0 0 var(--accent); }
+.combo-note { padding: 7px 10px; color: var(--muted); font-size: 13px; }
+.combo-create { position: sticky; bottom: -4px; display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--line); border-radius: 0; background: var(--surface); color: var(--accent-hover); font-weight: 600; }
+.combo-create .icon { width: 16px; height: 16px; }
+.date-popup { width: 296px; padding: 10px; }
+.date-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.date-head select { flex: 1 1 0; width: auto; min-width: 0; }
+.date-head select + select { flex: 0 0 78px; }
+.date-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.date-week { padding: 4px 0; color: var(--muted); font-size: 12px; }
+.date-day { min-width: 0; height: 36px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink); font-weight: 500; }
+.date-day:hover:not(:disabled) { background: var(--row-hover); color: var(--ink); }
+.date-day.today { box-shadow: inset 0 0 0 1px var(--accent); }
+.date-day.chosen, .date-day.chosen:hover:not(:disabled) { background: var(--accent); color: #fff; }
+.date-day:disabled { opacity: .35; }
+.date-foot { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.date-foot > :first-child { margin-right: auto; }
+
+/* What a form still needs (app/FormCheck): the field is outlined and says why, and one message names them all. */
+[data-problem]:not([data-rule])::after { content: attr(data-problem); display: block; flex: 1 0 100%; margin-top: 2px; color: var(--danger); font-size: 12px; font-weight: 500; }
+[data-problem] :is(input, select, textarea) { border-color: var(--danger); }
+.form-rule { position: relative; height: 0; }
+.form-rule input { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+.form-message { position: fixed; inset: auto auto 76px 50%; transform: translateX(-50%); width: max-content; max-width: min(560px, calc(100vw - 32px)); margin: 0; padding: 12px 16px; border: 1px solid #fecaca;
+  border-left: 4px solid var(--danger); border-radius: 8px; background: #fef2f2; color: #7f1d1d; font-size: 14px; box-shadow: 0 8px 28px rgba(16, 33, 54, .2); }
+
+/* An invoice's totals while it is typed. */
+.invoice-totals { display: grid; gap: 6px; width: min(360px, 100%); margin: 12px 0 12px auto; }
+.invoice-totals > div { display: flex; justify-content: space-between; gap: 16px; }
+.invoice-totals dt { color: var(--muted); }
+.invoice-totals dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.invoice-totals .strong { padding-top: 6px; border-top: 1px solid var(--line); font-weight: 700; }
+.invoice-totals .strong dt { color: var(--ink); }
+.invoice-totals.old dd { opacity: .45; }
+.invoice-totals-hint { margin: 12px 0; text-align: end; }
+
+/* Home page: what waits, the figures, favourites and recent pages. */
+.home-section { margin-top: 24px; }
+.home-head { display: flex; align-items: baseline; gap: 16px; margin-bottom: 10px; }
+.home-head h2 { font-size: 16px; margin: 0; color: var(--ink); }
+.home-hint { display: flex; align-items: center; gap: 8px; margin: 0; } .home-hint svg { flex: none; }
+.waiting { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-items: start; }
+.waiting-card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.waiting-card h3 { margin: 0; font-size: 14px; border-bottom: 1px solid var(--line); }
+.waiting-card h3 a { display: flex; align-items: center; gap: 8px; padding: 12px 14px; color: var(--ink); text-decoration: none; } .waiting-card h3 svg { flex: none; color: var(--danger); }
+.waiting-card h3 a:hover, .home-list a:hover { background: #f6f9fc; }
+.waiting-count { margin-left: auto; min-width: 26px; padding: 2px 8px; border-radius: 999px; background: #e8eef5; color: var(--navy); text-align: center; font-size: 13px; }
+.waiting-card.urgent .waiting-count { background: var(--danger); color: #fff; }
+.waiting-all { display: flex; align-items: center; gap: 4px; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 13px; }
+.home-list { list-style: none; margin: 0; padding: 0; }
+.home-list li + li { border-top: 1px solid #eef1f5; }
+.home-list a { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 9px 14px; color: var(--ink); text-decoration: none; font-size: 14px; }
+.home-list a > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .home-list a > :last-child:not(:first-child) { flex: none; max-width: 50%; text-align: right; }
+.home-list.recent { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; max-width: 720px; overflow: hidden; }
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.figure { display: grid; gap: 4px; padding: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; color: var(--ink); text-decoration: none; }
+.figure strong { font-size: 22px; font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; } .figure:hover { border-color: #b9c6d6; }
+.launchpad .tile { height: auto; min-height: 104px; }
+.favourite-group { border: 0; padding: 0; margin: 0 0 16px; display: grid; gap: 4px; } .favourite-group legend { font-weight: 600; margin-bottom: 4px; } .favourite-group .check { padding: 5px 0; }
+.crumbs .star { background: transparent; border: 0; padding: 4px; min-height: 0; color: var(--muted); display: inline-flex; } .crumbs .star svg { width: 16px; height: 16px; } .crumbs .star.on { color: var(--gold-dark); } .crumbs .star.on svg { fill: currentColor; }
+.inbox-subject { margin: 2px 0; font-size: 14px; }
+
+/* A row's own link looks like the text it holds. */
+.row-link { color: inherit; text-decoration: none; } .row-link:hover { text-decoration: underline; }
+tr.navigable:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* The "More" menu of a document; in a footer it opens upwards. */
+.more { position: relative; display: inline-flex; } .more > button { display: inline-flex; align-items: center; gap: 4px; }
+.more-menu:not([hidden]) { position: absolute; right: 0; top: calc(100% + 4px); z-index: 45; display: grid; min-width: 200px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(29, 45, 62, .16); }
+footer .more-menu:not([hidden]) { top: auto; bottom: calc(100% + 4px); }
+.more-menu > button { justify-content: flex-start; text-align: left; white-space: nowrap; background: transparent; border-color: transparent; color: var(--danger); } .more-menu > button:hover:not(:disabled) { background: #fdeeee; }
+.fiori-dialog:has(.more-menu:not([hidden])) { overflow: visible; }
+
+/* On a phone the filters wait behind one button, a list row is a short card, and each line of a document is a card of its own. */
+.filter-fold { display: none; }
+@media (max-width: 640px) {
+  .filter-fold { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; } .fold-count { font-weight: 400; color: var(--muted); }
+  .waiting .home-list li:nth-child(n + 3) { display: none; } /* two of each, so favourites are not far down; the heading and "See all" lead to the rest */
+  .filter-field > .combo { width: 100%; max-width: 100%; }
+  .filter-bar.folded > .filter-field:not(:first-of-type) { display: none; }
+}
+@media screen and (max-width: 760px) {
+  :is(.table-card, .object-section) .table.responsive tbody tr:not(.detail) { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; padding: 10px 16px; }
+  :is(.table-card, .object-section) .table.responsive tbody tr:not(.detail) > td { padding: 0; min-width: 0; width: auto; font-size: 13.5px; overflow-wrap: anywhere; white-space: normal; position: static; background: transparent; }
+  :is(.table-card, .object-section) .table.responsive tbody tr:not(.detail) > td[data-label]::before { display: inline; margin-right: 6px; font-family: "Inter", "Segoe UI", "Noto Sans Ethiopic", "Nyala", system-ui, sans-serif; font-weight: 400; font-size: 12px; }
+  :is(.table-card, .object-section) .table.responsive tbody td:is([data-label=""], [colspan], .actions, :has(input, select, button)) { grid-column: 1 / -1; }
+  :is(.table-card, .object-section) .table.responsive tbody td:is(:empty, [data-none]) { display: none; }
+  :is(.table-card, .object-section) .table.responsive tbody tr:not(.detail) > td.mono:first-child { white-space: nowrap; }
+  .edit-table, .edit-table tbody, .edit-table tfoot { display: block; overflow: visible; } .edit-table thead { display: none; }
+  .edit-table tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 12px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  .edit-table tbody td { display: block; border: 0; padding: 0; min-width: 0 !important; width: auto; grid-column: 1 / -1; text-align: left; }
+  .edit-table tbody td.num, .edit-table tbody td:has(> input:is(.num, [type=number], [type=checkbox])) { grid-column: auto; }
+  .edit-table tbody td[data-label]:not([data-label=""])::before { content: attr(data-label); display: block; margin-bottom: 3px; font-size: 12px; color: var(--muted); }
+  .edit-table tbody td > :is(input:not([type=checkbox]), select, textarea, .combo, .date-field) { width: 100%; max-width: 100%; }
+  .edit-table tfoot tr { display: flex; flex-wrap: wrap; justify-content: space-between; } .edit-table tfoot td { border: 0; } .edit-table tfoot td:empty { display: none; } .edit-table tfoot button { white-space: nowrap; }
+}
+.sidebar.drawer:not(.open) { box-shadow: none; }
+.paged-search { margin: 8px 0; max-width: 360px; }
+
+/* The grid of a role's rights (app/RightsGrid). */
+.rights-find { display: grid; gap: 4px; max-width: 320px; margin: 0 0 12px; }
+.rights-whole { padding: 0 12px 10px; }
+.rights .table { table-layout: fixed; } .rights .table th:first-child { width: 26%; } .rights .table th:last-child { width: 30%; }
+.right-tick { min-height: 24px; } .right-held { display: inline-flex; align-items: center; gap: 6px; } .right-held .icon { color: var(--positive, #1f8a4c); }
+.rights-others { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.rights > summary { list-style: none; } .rights > summary::before { content: ""; width: 7px; height: 7px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); flex: none; } .rights[open] > summary::before { transform: rotate(45deg); }
+.rights-start { display: grid; gap: 4px; max-width: 320px; margin-bottom: 12px; }
+@media (max-width: 760px) {
+  .rights .table { table-layout: auto; } .rights .table th:first-child, .rights .table th:last-child { width: auto; }
+  .rights.check-group .table.responsive tbody tr { display: block; padding: 8px 12px; }
+  .rights.check-group .table.responsive tbody td { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 2px 0; } .rights.check-group .table.responsive tbody td::before { font-size: 13px; margin: 0; }
+  .rights.check-group .table.responsive tbody td:has(> span.muted) { display: none; }
+  .rights.check-group .table.responsive tbody td:first-child { font-weight: 600; } .rights.check-group .table.responsive tbody td:first-child::before { content: none; }
+  .right-tick { min-height: 44px; min-width: 44px; } .rights-others { display: grid; gap: 0; justify-items: start; }
+}

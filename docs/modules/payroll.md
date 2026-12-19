@@ -230,7 +230,7 @@ rates per item or grade of work rather than per operation; reject or rework quan
 Replaces `salary_payment_distribution_request`. An employee paid by bank transfer to an account may take a fixed amount
 of each month's net pay in cash (wages handed to family in the countryside, or an account that cannot take the whole
 amount). A **salary payment distribution** (`SPD-<FY>-#####`, `/api/payroll/distributions`) names the employee, the
-cash amount and the period (`effectiveFrom`, `effectiveTo` or open-ended); it is made by `payroll.distributions.manage`
+cash amount and the period (`effectiveFrom`, `effectiveTo` or open-ended); it is made by `payroll.distributions.create`, `.cancel`
 and approved or rejected (with a reason) by `payroll.distributions.approve`; cancelling stops it. One request at a time
 for any day of an employee's pay (drafts hold their period too). It is refused for an employee already paid in cash.
 
@@ -254,7 +254,7 @@ scale whose salary differs gets a new assignment from that date, with the same s
 already paid is then settled by a salary back payment. The **step increase** (`POST /salary-grades/step-increase` with
 the employees) moves each up one step of their grade from a date; those on the top step are listed as skipped.
 `GET /salary-grades/placements?companyId&asOf` lists everyone still employed who is placed on the scale on a date, with
-their grade, step, base and what the next step would pay. Permission `payroll.scale.manage`; reading needs
+their grade, step, base and what the next step would pay. Permission `payroll.scale.create`, `.edit`; reading needs
 `payroll.structures.read`. **Web** (Payroll → Salary scale): the grades against their steps as one table, a grade's
 steps filled from step 1 by 3, 4 or 5%, the revision applied from a date, and the step increase: the employees on the
 scale on that date (by grade), ticked and moved up together, with what it adds to monthly pay; those on the top step

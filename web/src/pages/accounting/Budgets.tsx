@@ -6,10 +6,11 @@ import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { formatMoney, todayIso } from "../../lib/ethiopian";
 import { useCostCenters } from "../../lib/queries";
-import { can, type BudgetDto, type BudgetReportDto } from "../../lib/types";
+import { can, rightsOn, type BudgetDto, type BudgetReportDto } from "../../lib/types";
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus } from "../../ui/fiori";
 import { historySection } from "../../app/history";
 import { parseBudgetPaste } from "./budgetPaste";
+import { DateField } from "../../app/DateField";
 
 const pct = (v?: number | null) => (v == null ? "—" : `${v.toLocaleString("en-US", { maximumFractionDigits: 1 })}%`);
 
@@ -41,14 +42,14 @@ export function BudgetList() {
       title={t("nav.budgets")}
       tableTitle={t("nav.budgets")}
       count={list.length}
-      toolbar={can(me, "accounting.budgets.manage") && <button onClick={() => setCreating(true)}>{t("ui.create")}</button>}
+      toolbar={can(me, "accounting.budgets.create") && <button onClick={() => setCreating(true)}>{t("budget.new")}</button>}
     >
       {list.length ? (
         <table className="table responsive">
           <thead><tr><th>{t("fields.name")}</th><th>{t("budget.year")}</th><th className="num">{t("budget.lines")}</th><th className="num">{t("budget.total")}</th><th>{t("fields.status")}</th></tr></thead>
           <tbody>{list.map((b) => (
             <tr key={b.id} className="navigable" onClick={() => void navigate({ to: "/accounting/budgets/$id", params: { id: b.id } })}>
-              <td data-label={t("fields.name")}><span className="strong-link">{b.name}</span></td>
+              <td data-label={t("fields.name")}><Link to="/accounting/budgets/$id" params={{ id: b.id }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="strong-link">{b.name}</span></Link></td>
               <td data-label={t("budget.year")}>{b.fiscalYear}</td>
               <td data-label={t("budget.lines")} className="num">{b.lines.length}</td>
               <td data-label={t("budget.total")} className="num">{formatMoney(b.total)}</td>
@@ -62,7 +63,7 @@ export function BudgetList() {
         footer={<><button type="submit" form="budget-form" disabled={create.isPending}>{t("common.save")}</button><button className="secondary" onClick={() => setCreating(false)}>{t("common.cancel")}</button></>}>
         <form id="budget-form" className="dialog-form" onSubmit={onCreate}>
           <label>{t("fields.name")}<span className="required" aria-hidden>*</span><input name="name" required maxLength={140} placeholder={t("budget.namePlaceholder")} /></label>
-          <label>{t("budget.inYear")}<input name="inYear" type="date" required defaultValue={todayIso()} /></label>
+          <label>{t("budget.inYear")}<DateField name="inYear" required defaultValue={todayIso()} /></label>
           <p className="muted small">{t("budget.yearHint")}</p>
           {create.isError && <MessageStrip tone="negative">{create.error.message}</MessageStrip>}
         </form>
@@ -109,7 +110,7 @@ export function BudgetDetail() {
   if (budget.isError) return <MessageStrip tone="negative">{budget.error.message}</MessageStrip>;
   const b = budget.data;
   const draft = b.status === "Draft";
-  const manage = can(me, "accounting.budgets.manage");
+  const may = rightsOn(me, "accounting.budgets");
   const r = report.data;
 
   return (
@@ -137,10 +138,10 @@ export function BudgetDetail() {
           ...(b.approvedBy ? [{ label: t("budget.approvedBy"), value: b.approvedBy }] : []),
         ]}
         actions={<>
-          {draft && manage && <button onClick={() => setPasting(true)}>{t("budget.paste")}</button>}
+          {draft && may.edit && <button onClick={() => setPasting(true)}>{t("budget.paste")}</button>}
           {draft && can(me, "accounting.budgets.approve") && <button className="secondary" onClick={() => act.mutate("approve")} disabled={act.isPending || b.lines.length === 0}>{t("budget.approve")}</button>}
           {!draft && can(me, "accounting.budgets.approve") && <button className="secondary" onClick={() => act.mutate("reopen")} disabled={act.isPending}>{t("budget.reopen")}</button>}
-          {draft && manage && <button className="secondary" onClick={() => remove.mutate()} disabled={remove.isPending}>{t("recurring.delete")}</button>}
+          {draft && may.delete && <button className="secondary" onClick={() => remove.mutate()} disabled={remove.isPending}>{t("recurring.delete")}</button>}
         </>}
         messages={<>
           {(act.error ?? remove.error) && <MessageStrip tone="negative">{(act.error ?? remove.error)!.message}</MessageStrip>}

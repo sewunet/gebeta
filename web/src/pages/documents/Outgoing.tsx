@@ -8,6 +8,7 @@ import { can } from "../../lib/types";
 import { FilterBar, FilterField, ListReport, MessageStrip } from "../../ui/fiori";
 import { BOXES, OUTGOING_SHOWN, type OutgoingPage } from "./model";
 import { OutgoingTable, Pager } from "./parts";
+import { DateField } from "../../app/DateField";
 
 /** The Documentation Office's register of letters and memos, from their signer's approval on. */
 export function OutgoingLetters() {
@@ -28,8 +29,8 @@ export function OutgoingLetters() {
           {OUTGOING_SHOWN.map((s) => <option key={s} value={s}>{t(s === "all" ? "ui.all" : s === "open" ? "letters.toSend" : s === "undelivered" ? "letters.undelivered" : `letters.outStatuses.${s}`)}</option>)}</select></FilterField>
         <FilterField label={t("letters.kind")}><select value={filter.kind} onChange={(e) => set({ kind: e.target.value })}>
           <option value="">{t("ui.all")}</option><option value="Letter">{t("letters.outKinds.Letter")}</option><option value="Memo">{t("letters.outKinds.Memo")}</option></select></FilterField>
-        <FilterField label={t("periods.from")}><input type="date" value={filter.from} onChange={(e) => set({ from: e.target.value })} /></FilterField>
-        <FilterField label={t("periods.to")}><input type="date" value={filter.to} onChange={(e) => set({ to: e.target.value })} /></FilterField>
+        <FilterField label={t("periods.from")}><DateField value={filter.from} onChange={(e) => set({ from: e.target.value })} /></FilterField>
+        <FilterField label={t("periods.to")}><DateField value={filter.to} onChange={(e) => set({ to: e.target.value })} /></FilterField>
       </FilterBar>}
       messages={letters.isError && <MessageStrip tone="negative">{letters.error.message}</MessageStrip>}
       toolbar={<>

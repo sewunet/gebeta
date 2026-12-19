@@ -239,8 +239,8 @@ public class AlertTests(GebetaApiFactory factory)
         var company = await admin.NewCompanyAsync("Alert Access PLC", Ct);
         var other = await admin.NewCompanyAsync("Alert Access Other PLC", Ct);
         var (viewer, _, _) = await factory.UserWithAsync(admin, "alert.access.viewer", company.Id, "core.alerts.read", "core.companies.read");
-        var (blind, _, _) = await factory.UserWithAsync(admin, "alert.access.blind", company.Id, "core.alerts.read", "core.alerts.manage"); // no core.companies.read
-        var (manager, _, _) = await factory.UserWithAsync(admin, "alert.access.manager", company.Id, "core.alerts.read", "core.alerts.manage", "core.companies.read");
+        var (blind, _, _) = await factory.UserWithAsync(admin, "alert.access.blind", company.Id, "core.alerts.read", "core.alerts.create", "core.alerts.edit", "core.alerts.delete"); // no core.companies.read
+        var (manager, _, _) = await factory.UserWithAsync(admin, "alert.access.manager", company.Id, "core.alerts.read", "core.alerts.create", "core.alerts.edit", "core.alerts.delete", "core.companies.read");
         var (nothing, _, _) = await factory.UserWithAsync(admin, "alert.access.nothing", company.Id, "core.companies.read");
         using var viewerClient = viewer;
         using var blindClient = blind;

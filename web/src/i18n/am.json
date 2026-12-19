@@ -216,7 +216,7 @@
   },
   "slips": {
     "submit": "አቅርብ",
-    "cancelSlip": "ሰርዝ",
+    "cancelSlip": "የደመወዝ ወረቀቱን ሰርዝ",
     "back": "ሁሉም የደመወዝ መግለጫዎች",
     "lines": "ዝርዝሮች",
     "searchHint": "ቁጥር ወይም ሠራተኛ",
@@ -261,7 +261,7 @@
     "days": "ቀናት",
     "reason": "ምክንያት",
     "approve": "አጽድቅ",
-    "cancel": "ሰርዝ",
+    "cancel": "ፈቃዱን ሰርዝ",
     "allocate": "የዓመት ፈቃድ መድብ",
     "fiscalYear": "በጀት ዓመት (ዓ.ም.)",
     "allocated": "{{count}} ሠራተኞች {{days}} ቀናት ተመድበዋል።",
@@ -279,7 +279,8 @@
     },
     "applications": "የፈቃድ ማመልከቻዎች",
     "applied": "{{number}} ተቀምጧል ({{days}} ቀናት)፤ ለማቅረብ ያጽድቁት።",
-    "allocateHint": "ለእያንዳንዱ ንቁ ሠራተኛ በአገልግሎት ዘመኑ መሠረት የበጀት ዓመቱን ዓመታዊ ፈቃድ ይሰጣል።"
+    "allocateHint": "ለእያንዳንዱ ንቁ ሠራተኛ በአገልግሎት ዘመኑ መሠረት የበጀት ዓመቱን ዓመታዊ ፈቃድ ይሰጣል።",
+    "waiting": "ይሁንታ የሚጠብቁ፣ ከማንኛውም ወር"
   },
   "attendance": {
     "mark": "መገኘት መዝግብ",
@@ -411,7 +412,6 @@
     "goods": "ዕቃ",
     "exempt": "ከተ.እ.ታ ነፃ",
     "net": "ያለ ግብር",
-    "taxesOnSave": "ተ.እ.ታ እና ተቀናሽ ግብር ሲቀመጥ ይሰላሉ",
     "saveDraft": "ረቂቅ አስቀምጥ",
     "withholding": "ተቀናሽ ግብር",
     "payable": "የሚከፈል",
@@ -465,7 +465,13 @@
     "partyEditHint": "ቀድመው የተሠሩ ደረሰኞች የወጡበትን ስምና ግብር ከፋይ መለያ ይይዛሉ።",
     "stockItemHint": "ወደ ክምችት ቀድመው ለገቡ ዕቃዎች ሂሳብ 2150 ይጠቀሙ፤ የዕቃ ገቢ ምዝገባው ክሬዲት አድርጎታል፣ ይህ ደረሰኝ ያወራርደዋል።",
     "paidAtTill": "በሽያጭ ጊዜ የተከፈለ",
-    "givenBackAtTill": "በካሸሩ የተመለሰ"
+    "givenBackAtTill": "በካሸሩ የተመለሰ",
+    "newCustomer": "አዲስ ደንበኛ",
+    "newSupplier": "አዲስ አቅራቢ",
+    "totals": "ድምር",
+    "totalsNeed": "ተ.እ.ታ እና ተቀናሽ ግብር ለማየት ደንበኛውን ወይም አቅራቢውን ይምረጡና መስመር ያስገቡ።",
+    "turnoverTax": "የተርን ኦቨር ታክስ",
+    "grandTotalTot": "ጠቅላላ ከተርን ኦቨር ታክስ ጋር"
   },
   "periods": {
     "closed": "{{label}} ተዘግቷል።",
@@ -742,7 +748,6 @@
   "ui": {
     "search": "ፈልግ",
     "all": "ሁሉም",
-    "create": "አዲስ",
     "general": "አጠቃላይ",
     "lines": "ዝርዝሮች",
     "taxes": "ግብሮች",
@@ -769,7 +774,12 @@
     "discard": "ጣል",
     "leaveUnsaved": "በዚህ ገጽ የጻፉትን አላስቀመጡም። ሳያስቀምጡ ይውጡ?",
     "leave": "ሳታስቀምጥ ውጣ",
-    "stay": "እዚሁ ቆይ"
+    "stay": "እዚሁ ቆይ",
+    "more": "ተጨማሪ",
+    "filters": "ማጣሪያዎች",
+    "hideFilters": "ማጣሪያዎችን ደብቅ",
+    "filtersChanged": "{{count}} ተመርጧል",
+    "searchRows": "በእነዚህ መስመሮች ፈልግ"
   },
   "companies": {
     "current": "የአሁኑ",
@@ -811,7 +821,7 @@
     "hint": "እያንዳንዱ ወጪ በደረሰኙ መስመሮች የዕቃ ዋጋ ላይ ይጨመራል፤ ስለዚህ የዕቃው ወጪ ይጨምራል፤ ከዚያ በኋላ የወጡ ዕቃዎችም እንደገና ይተመናሉ። ወጪው በተሰጠው ሂሳብ (በነባሪ 2150) ይመዘገባል፤ የአስተላላፊው ወይም የጉምሩክ ደረሰኝ ያጸዳዋል።",
     "save": "ረቂቅ አስቀምጥ",
     "post": "መዝግብ",
-    "cancel": "ሰርዝ",
+    "cancel": "የማስገቢያ ወጪውን ሰርዝ",
     "posted": "የተጨማሪ ወጪ {{number}} ተመዝግቧል።",
     "cancelled": "የተጨማሪ ወጪ {{number}} ተሰርዟል።",
     "total": "ወጪዎች"
@@ -1018,7 +1028,9 @@
     "unlink": "ግንኙነቱን አቋርጥ",
     "otherCompanyEmployee": "የሌላ ኩባንያ ሠራተኛ",
     "limits": "በፈቃዱ መሠረት ንቁ ተጠቃሚዎች፦",
-    "limitOf": "{{company}} ከ{{max}} {{active}}"
+    "limitOf": "{{company}} ከ{{max}} {{active}}",
+    "rights": "ማድረግ የሚችሉት",
+    "rightsHint": "የሁሉም ሚናዎቻቸው ድምር። ለመቀየር ሌላ ሚና ይስጧቸው ወይም ሚናውን ይቀይሩ።"
   },
   "roles": {
     "description": "መግለጫ",
@@ -1026,7 +1038,26 @@
     "custom": "ብጁ",
     "permissions": "ፈቃዶች",
     "notFound": "ይህ ሚና አልተገኘም።",
-    "permissionsHint": "በ* የሚያልቅ ፈቃድ በዚያ ዘርፍ ያለውን ሁሉ ይሸፍናል (accounting.* ሁሉንም የሂሳብ ሥራዎች ይሸፍናል)።"
+    "new": "አዲስ ሚና",
+    "copy": "ቅጂ",
+    "copyOf": "{{name}} (ቅጂ)",
+    "startFrom": "መነሻ ሚና",
+    "nothing": "ባዶ ሚና",
+    "record": "የመዝገብ ዓይነት",
+    "deleteOrCancel": "መሰረዝ ወይም መሻር",
+    "other": "ሌሎች መብቶች",
+    "everything": "በ{{area}} ያለው ሁሉ፣ ወደፊት የሚጨመረውንም ጨምሮ",
+    "count": "ከ{{total}} መብቶች {{count}}",
+    "fullAccess": "ይህ ሚና ሁሉንም ማድረግ ይችላል።",
+    "systemHint": "ይህ ሚና ከገበታ ጋር የሚመጣና በየስሪቱ የሚታደስ ስለሆነ አይቀየርም። የራስዎን ለመሥራት ይቅዱት።",
+    "deleteHint": "የሂሳብና የክምችት ሰነዶች አይሰረዙም፤ ተሽረው በመዝገብ ይቆያሉ። «መሻር» የሚለውን ባዩበት ቦታ መብቱ የሚፈቅደው ያንን ነው።",
+    "viewHint": "ማንኛውም ሌላ መብት ማየትንም ስለሚፈልግ ማየት አብሮ ይመረጣል።",
+    "saved": "{{name}} ተቀምጧል። ለእያንዳንዱ ተጠቃሚ ከሚቀጥለው ጠቅታ ጀምሮ ይሠራል።",
+    "delete": "ሚናውን ሰርዝ",
+    "confirmDelete": "{{name}} የተባለው ሚና ይሰረዝ?",
+    "inUse": "ለተጠቃሚዎች ስለተሰጠ መሰረዝ አይቻልም።",
+    "noRights": "ይህ ሚና እስካሁን ምንም አይፈቅድም።",
+    "find": "የመዝገብ ዓይነት ፈልግ"
   },
   "me": {
     "period": "ወር",
@@ -1052,7 +1083,7 @@
     "unread": "ያልተነበቡ (የሠራተኛ ቁጥር አልተገኘም ወይም መጠን የለም)፡ {{lines}}",
     "notTaxable": "ግብር አይከፈልበትም",
     "inSlips": "በደመወዝ መግለጫዎች ውስጥ",
-    "cancel": "ሰርዝ",
+    "cancel": "ክፍያውን ሰርዝ",
     "submittedHint": "ገብቷል፡ የእያንዳንዱ ሠራተኛ የዚህ ወር የደመወዝ መግለጫ መጠኑን ይወስዳል። የደመወዝ መግለጫ እስኪያካትተው ድረስ ሊሰረዝ ይችላል።"
   },
   "compare": {
@@ -1180,7 +1211,7 @@
     "resume": "ቀጥል",
     "settle": "ዝጋ",
     "stop": "አቋርጥ",
-    "cancel": "ሰርዝ",
+    "cancel": "ብድሩን ሰርዝ",
     "months_one": "በ{{count}} ወር ይከፈላል",
     "months_other": "በ{{count}} ወራት ይከፈላል",
     "loanHint": "ከመጀመሪያው የደመወዝ ወር ጀምሮ እያንዳንዱ የደመወዝ መግለጫ ብድሩ እስኪከፈል ድረስ ክፍያውን ከግብር በኋላ ይቀንሳል፤ የመጨረሻው ክፍያ ቀሪው ብቻ ነው።",
@@ -2306,7 +2337,8 @@
     "notThroughPayrollHint": "የመልቀቂያ ቀኑ ብቻ ይመዘገባል፤ ክፍያውን በክፍያ ቫውቸር ይክፈሉ።",
     "sentToPayroll": "ለደመወዝ ክፍል ተልኳል፡ የስንብት ክፍያ ({{taxed}}) እና የፈቃድ ክፍያ በመጨረሻው ወር ደመወዝ መግለጫ ላይ ናቸው፤ ያልተወራረደ ቅድመ ክፍያ እዚያው ይቀነሳል።",
     "taxed": "ግብር የሚከፈልበት",
-    "notTaxed": "ግብር የማይከፈልበት"
+    "notTaxed": "ግብር የማይከፈልበት",
+    "newTemplate": "አዲስ ዝርዝር"
   },
   "discipline": {
     "taken": "{{number}}፡ ለ{{employee}} ተመዝግቧል።",
@@ -2340,7 +2372,8 @@
       "SuspensionWithoutPay": "ያለክፍያ ከሥራ ማገድ",
       "Dismissal": "ማሰናበት",
       "Other": "ሌላ"
-    }
+    },
+    "newMeasure": "አዲስ የእርምጃ ዓይነት"
   },
   "appraisals": {
     "criterion": "መመዘኛ",
@@ -2385,7 +2418,8 @@
     "areas": "መሻሻል ያለባቸው ዘርፎች",
     "noneYet": "እስካሁን ግምገማ የለዎትም።",
     "assessMyself": "ራሴን ገምግም",
-    "changeSelf": "የራስ ግምገማዬን ቀይር"
+    "changeSelf": "የራስ ግምገማዬን ቀይር",
+    "addArea": "ዘርፍ ጨምር"
   },
   "lc": {
     "open": "ኤልሲ ክፈት",
@@ -2723,7 +2757,8 @@
     "kinds": {
       "ForOthers": "ዋስ ሆኗል",
       "OfEmployee": "ዋስ አለው"
-    }
+    },
+    "newType": "አዲስ የዋስትና ዓይነት"
   },
   "distributions": {
     "request": "ከደመወዝ በጥሬ ገንዘብ መጠየቂያ",
@@ -3916,7 +3951,6 @@
     "orders": "ትዕዛዞች",
     "lastOrder": "የመጨረሻ ትዕዛዝ",
     "nothingInPeriod": "በዚህ ጊዜ ውስጥ ምንም የለም",
-    "firstRows": "ከ{{number}} የመጀመሪያዎቹ {{shown}}",
     "period": {
       "today": "ዛሬ",
       "week": "7 ቀናት",
@@ -4433,5 +4467,301 @@
     "details": "ዝርዝር",
     "missing": "እንዲህ ያለ ገጽ የለም",
     "missingHint": "አድራሻው በስህተት ተጽፎ ወይም አገናኙ አሮጌ ሆኖ ሊሆን ይችላል። ገጹን በምናሌው ወይም ከላይ ባለው ፍለጋ ያግኙት።"
+  },
+  "pick": {
+    "search": "ለመፈለግ ይጻፉ",
+    "choices": "ምርጫዎች",
+    "none": "የሚመሳሰል የለም።",
+    "more": "ተጨማሪ {{count}} አሉ። ለማጥበብ ተጨማሪ ፊደላት ይጻፉ።",
+    "newCustomer": "አዲስ ደንበኛ ጨምር",
+    "newSupplier": "አዲስ አቅራቢ ጨምር"
+  },
+  "dates": {
+    "placeholder": "ቀን/ወር/ዓመት",
+    "choose": "ቀን ይምረጡ",
+    "previous": "ያለፈው ወር",
+    "next": "የሚቀጥለው ወር",
+    "year": "ዓመት",
+    "today": "ዛሬ",
+    "clear": "አጥፋ",
+    "notADate": "የኢትዮጵያ ቀን አይደለም። 9/4/2019 ወይም ታኅሣሥ 9 2019 ብለው ይጻፉ።"
+  },
+  "formCheck": {
+    "missing": "ይህን ይሙሉ",
+    "wrong": "ይህን ያረጋግጡ",
+    "min": "ቢያንስ {{min}}",
+    "max": "ቢበዛ {{max}}",
+    "fields": "ገና አልተቀመጠም። እነዚህን ይመልከቱ፦ {{fields}}።",
+    "some": "ገና አልተቀመጠም። ምልክት የተደረገባቸውን ይመልከቱ።",
+    "lines": "ቢያንስ አንድ መስመር ከነመጠኑ ይጨምሩ።",
+    "balance": "ዴቢት ({{debit}}) እና ክሬዲት ({{credit}}) እኩል መሆን አለባቸው።",
+    "pickPeople": "ቢያንስ አንድ ሠራተኛ ይምረጡ።",
+    "weights": "የነጥብ ክብደቶች ድምር 100 መሆን አለበት፤ አሁን {{total}} ነው።",
+    "picture": "የማኅተሙን ሥዕል ይምረጡ።",
+    "amounts": "ቢያንስ ለአንድ ሠራተኛ መጠን ያስገቡ።"
+  },
+  "cancelDoc": {
+    "invoice": "ደረሰኙን ሰርዝ",
+    "journal": "መዝገቡን ሰርዝ",
+    "order": "ትዕዛዙን ሰርዝ",
+    "lc": "የብድር ደብዳቤውን ሰርዝ",
+    "plan": "ዕቅዱን ሰርዝ",
+    "appraisal": "ግምገማውን ሰርዝ",
+    "measure": "እርምጃውን ሰርዝ",
+    "rfq": "ጥያቄውን ሰርዝ",
+    "entry": "ምዝገባውን ሰርዝ",
+    "separation": "ስንብቱን ሰርዝ",
+    "nomination": "ዕጩነቱን ሰርዝ",
+    "advance": "ቅድመ ክፍያውን ሰርዝ",
+    "agreement": "ስምምነቱን ሰርዝ",
+    "guarantee": "ዋስትናውን ሰርዝ",
+    "claim": "የክፍያ ጥያቄውን ሰርዝ",
+    "quotation": "የዋጋ ማቅረቢያውን ሰርዝ",
+    "request": "ጥያቄውን ሰርዝ",
+    "payment": "ክፍያውን ሰርዝ",
+    "asset": "ንብረቱን ሰርዝ",
+    "run": "የእርጅና ቅናሹን ሰርዝ",
+    "sheet": "ሉሁን ሰርዝ",
+    "distribution": "ክፍፍሉን ሰርዝ",
+    "workOrder": "የሥራ ትዕዛዙን ሰርዝ"
+  },
+  "home": {
+    "waiting": "እርስዎን የሚጠብቁ",
+    "nothing": "እርስዎን የሚጠብቅ ነገር የለም።",
+    "incomplete": "አንዳንድ ዝርዝሮች ስላልመጡ እዚህ የጎደለ ነገር ሊኖር ይችላል።",
+    "all": "ሁሉንም {{count}} አሳይ",
+    "days_one": "{{count}} ቀን",
+    "days_other": "{{count}} ቀናት",
+    "daysLate_one": "{{count}} ቀን ያለፈበት",
+    "daysLate_other": "{{count}} ቀናት ያለፈበት",
+    "favourites": "ተወዳጆች",
+    "screens": "የእርስዎ ገጾች",
+    "choose": "ምረጥ",
+    "chooseTitle": "ተወዳጅ ገጾችዎን ይምረጡ",
+    "noFavourites": "በብዛት የሚጠቀሙባቸውን ገጾች እዚህ ያስቀምጡ። «ምረጥ»ን ወይም በገጹ አናት ከገጹ ስም አጠገብ ያለውን ኮከብ ይጫኑ።",
+    "favourite": "ወደ ተወዳጆች ጨምር",
+    "unstar": "ከተወዳጆች አውጣ",
+    "recent": "በቅርብ የተከፈቱ",
+    "figures": "የዛሬ አኃዞች",
+    "owedToUs": "ከደንበኞች የሚሰበሰብ",
+    "weOwe": "ለአቅራቢዎች የሚከፈል",
+    "vatToPay": "የዚህ ወር የሚከፈል ተ.እ.ታ.",
+    "vatCredit": "የዚህ ወር የተ.እ.ታ. ተመላሽ",
+    "stockValue": "በመጋዘን ያለ ዕቃ ዋጋ",
+    "groups": {
+      "orders": "የሚጸድቁ የግዢ ትዕዛዞች",
+      "requests": "የሚጸድቁ የመጋዘንና የግዢ ጥያቄዎች",
+      "margins": "የሚጸድቁ የዋጋ ማቅረቢያዎች",
+      "leave": "የሚጸድቁ ፈቃዶች",
+      "claims": "የሚጸድቁ የክፍያ ጥያቄዎች",
+      "advances": "የሚጸድቁ ቅድመ ክፍያዎች",
+      "approveLetters": "የሚጸድቁ ወይም የሚፈረሙ ደብዳቤዎች",
+      "letters": "ለእርስዎ የተላኩ ደብዳቤዎች",
+      "lateLetters": "የመልስ ቀናቸው ያለፈ ደብዳቤዎች",
+      "lateCustomers": "የመክፈያ ቀን ያለፈባቸው ደንበኞች",
+      "lateSuppliers": "ክፍያቸው የዘገየ አቅራቢዎች",
+      "draftSales": "ያላለቁ የሽያጭ ደረሰኞች",
+      "draftPurchase": "ያላለቁ የግዢ ደረሰኞች",
+      "draftJournals": "ያላለቁ መዝገቦች"
+    },
+    "neededBy": "እስከ {{date}}"
+  },
+  "rights": {
+    "area": {
+      "accounting": "ሂሳብ",
+      "assets": "ቋሚ ንብረቶች",
+      "buying": "ግዢ",
+      "cash": "ጥሬ ገንዘብ",
+      "core": "ኩባንያና ተጠቃሚዎች",
+      "documents": "መዝገብ ቤት",
+      "hr": "የሰው ኃይል",
+      "manufacturing": "ማምረቻ",
+      "payroll": "ደመወዝ",
+      "restaurant": "ምግብ ቤት",
+      "selling": "ሽያጭ",
+      "stock": "ንብረት ክምችት"
+    },
+    "of": {
+      "accounting": {
+        "accounts": "የሂሳብ መደቦች",
+        "journals": "የሂሳብ መዝገቦች",
+        "reports": "የሂሳብ ሪፖርቶች",
+        "periods": "የወራትና የዓመታት መዝጊያ",
+        "banking": "ባንኮችና የባንክ መግለጫዎች",
+        "budgets": "በጀቶች",
+        "invoices": "ደረሰኞች",
+        "payments": "ክፍያዎችና የደንበኞች ቅድመ ክፍያ",
+        "recurring": "ተደጋጋሚ ሰነዶች"
+      },
+      "assets": {
+        "assets": "ቋሚ ንብረቶችና ውሰታቸው",
+        "depreciation": "የእርጅና ቅናሽ"
+      },
+      "buying": {
+        "orders": "የግዢ ትዕዛዞች",
+        "rfq": "የአቅራቢ ዋጋ ማቅረቢያዎች",
+        "agreements": "የማዕቀፍ ስምምነቶች",
+        "lc": "የብድር ሰነዶች (ኤልሲ)",
+        "tenders": "ጨረታዎች",
+        "transport": "የትራንስፖርት ትዕዛዞች"
+      },
+      "cash": {
+        "cashiers": "ካሸሮች",
+        "transactions": "የጥሬ ገንዘብ ገቢ፣ ወጪና ዝውውር",
+        "petty-cash": "አነስተኛ ወጪ ገንዘብ",
+        "settings": "የጥሬ ገንዘብ ቅንብሮች"
+      },
+      "core": {
+        "companies": "ኩባንያዎች",
+        "users": "ተጠቃሚዎች",
+        "roles": "ሚናዎች",
+        "naming-series": "የቁጥር አሰጣጥ",
+        "holidays": "ሕዝባዊ በዓላት",
+        "employees": "ሠራተኞች",
+        "parties": "ደንበኞችና አቅራቢዎች",
+        "items": "ዕቃዎች",
+        "cost-centers": "የወጪ ማዕከላት",
+        "departments": "የሥራ ክፍሎች",
+        "history": "የለውጥ ታሪክ",
+        "attachments": "የተያያዙ ፋይሎች",
+        "alerts": "ማንቂያዎች"
+      },
+      "documents": {
+        "letters": "የራስ ደብዳቤዎች",
+        "incoming": "ገቢ ደብዳቤዎች",
+        "confidential": "ምስጢራዊ ደብዳቤዎች",
+        "outgoing": "ወጪ ደብዳቤዎች",
+        "stamps": "ማኅተሞች"
+      },
+      "hr": {
+        "leave": "ፈቃድ",
+        "attendance": "መገኘትና የሰዓት ፊርማ",
+        "self": "የራስ ፈቃድ፣ ማኅደርና ሥልጠና",
+        "claims": "የውሎ አበል፣ ወጪና ቅድመ ክፍያ",
+        "grades": "የውሎ አበል ደረጃዎች",
+        "separations": "ስንብት",
+        "discipline": "የዲሲፕሊን እርምጃዎች",
+        "appraisals": "የሥራ አፈጻጸም ግምገማ",
+        "guarantees": "ዋስትናዎች",
+        "jobs": "የሥራ መደቦች፣ ዕድገትና ዝውውር",
+        "vacancies": "የውስጥ ክፍት የሥራ መደቦች",
+        "leave-plans": "የፈቃድ ዕቅዶች",
+        "training": "ሥልጠና",
+        "records": "የግል ማኅደሮች"
+      },
+      "manufacturing": {
+        "workstations": "የሥራ ጣቢያዎች",
+        "boms": "የግብዓት ዝርዝሮች",
+        "work-orders": "የሥራ ትዕዛዞች",
+        "job-cards": "የሥራ ካርዶች",
+        "maintenance": "ጥገና"
+      },
+      "payroll": {
+        "calculator": "የደመወዝ ማስያ",
+        "tax-tables": "የገቢ ግብር ሠንጠረዦች",
+        "structures": "የደመወዝ መዋቅሮች",
+        "assignments": "የሠራተኞች ደመወዝ",
+        "salary-slips": "የደመወዝ መግለጫዎች",
+        "back-payments": "ውዝፍ ክፍያዎች",
+        "profiles": "የሠራተኞች የክፍያ መረጃ",
+        "runs": "የወር ደመወዝ ክፍያ",
+        "reports": "የደመወዝ ሪፖርቶች",
+        "additional-salary": "ተጨማሪ ክፍያ",
+        "loans": "ብድርና ቋሚ ተቀናሾች",
+        "self": "የራስ የደመወዝ መግለጫዎች",
+        "overtime": "ትርፍ ሰዓት",
+        "piecework": "የምርት ክፍያ",
+        "distributions": "የደመወዝ የጥሬ ገንዘብ ክፍል",
+        "scale": "የደመወዝ ስኬል"
+      },
+      "restaurant": {
+        "setup": "ምግብ ቤቶች፣ ጠረጴዛዎችና የምግብ ዝርዝሮች",
+        "menus": "የምግብ ዝርዝሮችና ዋጋዎች",
+        "orders": "የምግብ ቤት ትዕዛዞች",
+        "bills": "ሂሳቦች",
+        "kitchen": "የኩሽና ስክሪን",
+        "shifts": "የካሸር ፈረቃዎች",
+        "recipes": "የምግብ አሰራርና ወጪ",
+        "reports": "የምግብ ቤት ሪፖርቶች"
+      },
+      "selling": {
+        "orders": "የሽያጭ ትዕዛዞች",
+        "quotations": "የዋጋ ማቅረቢያዎች",
+        "prices": "የዋጋ ዝርዝሮች",
+        "margins": "ዝቅተኛ የትርፍ ህዳግ",
+        "guarantees": "የጨረታ ዋስትናዎች"
+      },
+      "stock": {
+        "warehouses": "መጋዘኖችና የክምችት ቅንብሮች",
+        "entries": "የክምችት ምዝገባዎች",
+        "reports": "የክምችት ሪፖርቶች",
+        "landedcosts": "ተጨማሪ የግዢ ወጪዎች",
+        "requests": "የዕቃ ጥያቄዎችና የአቅርቦት ዕቅዶች"
+      }
+    },
+    "action": {
+      "read": "ማየት",
+      "create": "መፍጠር",
+      "edit": "ማስተካከል",
+      "delete": "መሰረዝ",
+      "cancel": "መሻር",
+      "submit": "ማስገባት",
+      "approve": "ማጽደቅ",
+      "accept-differences": "ከትዕዛዙ የተለየውን መቀበል",
+      "close": "መዝጋትና መክፈት",
+      "post": "መመዝገብና ንብረት ማስወገድ",
+      "evaluate": "ጨረታ መመዘን",
+      "request": "መጠየቅ",
+      "access-all": "ሁሉንም ኩባንያዎች ማየት",
+      "credit-control": "የብድር ገደብ መወሰን",
+      "work": "መሥራት",
+      "sign": "ደብዳቤ መፈረም",
+      "apply": "ማመልከት",
+      "allocate": "የፈቃድ ቀናት መስጠት",
+      "pay": "መክፈል",
+      "clear": "ከሥራ ክፍል ነጻ ማድረግ",
+      "review": "መገምገምና ነጥብ መስጠት",
+      "log": "ሰዓት መመዝገብ",
+      "use": "መጠቀም",
+      "sold-out": "አልቋል ማለት",
+      "take": "መቀበል",
+      "manage": "የሌሎችን መሥራት",
+      "discount": "ቅናሽ መስጠት",
+      "refund": "ገንዘብ መመለስ",
+      "operate": "የራስ ፈረቃ መክፈትና መዝጋት",
+      "overcommit": "ከክምችት በላይ መሸጥ"
+    },
+    "special": {
+      "documents": {
+        "letters": {
+          "work": "ደብዳቤ መጻፍና ለተቀበሉት መልስ መስጠት"
+        }
+      },
+      "restaurant": {
+        "kitchen": {
+          "work": "በኩሽና ትዕዛዞች ላይ መሥራት"
+        },
+        "orders": {
+          "take": "ትዕዛዝ መቀበልና የራስን መሥራት",
+          "manage": "በሌሎች አስተናጋጆች ትዕዛዝ መሥራት"
+        },
+        "shifts": {
+          "manage": "የሌሎችን ፈረቃ ማየትና መዝጋት"
+        },
+        "bills": {
+          "take": "ክፍያ መቀበል"
+        }
+      },
+      "payroll": {
+        "runs": {
+          "edit": "መግለጫዎቹን ማዘጋጀት"
+        }
+      },
+      "cash": {
+        "petty-cash": {
+          "request": "አነስተኛ ወጪ መጠየቅ"
+        }
+      }
+    }
   }
 }

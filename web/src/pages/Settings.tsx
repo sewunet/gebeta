@@ -4,8 +4,9 @@ import { useTranslation } from "react-i18next";
 import { useSession } from "../app/context";
 import { api, post, put } from "../lib/api";
 import { formatDate, toEthiopian, todayIso } from "../lib/ethiopian";
-import { can, type HolidayDto, type NamingSeriesDto } from "../lib/types";
+import { can, rightsOn, type HolidayDto, type NamingSeriesDto } from "../lib/types";
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus } from "../ui/fiori";
+import { DateField } from "../app/DateField";
 
 /** The document types numbered by a naming series, for choosing one (any other name is allowed too). */
 const DOCUMENT_TYPES = ["Journal Entry", "Sales Invoice", "Purchase Invoice", "Credit Note", "Debit Note", "Payment", "Withholding Receipt", "Stock Entry", "Landed Cost",
@@ -24,7 +25,7 @@ export function NamingSeries() {
     onSuccess: () => { setEditing(null); void queryClient.invalidateQueries({ queryKey: ["naming-series"] }); },
   });
   if (!company) return <p>{t("common.noCompany")}</p>;
-  const manage = can(me, "core.naming-series.manage");
+  const may = rightsOn(me, "core.naming-series");
   const onSave = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -33,13 +34,13 @@ export function NamingSeries() {
 
   return (
     <ListReport title={t("nav.namingSeries")} tableTitle={company.name} count={list.data?.length}
-      toolbar={manage && <button onClick={() => setEditing({ documentType: "", pattern: "" })}>{t("ui.create")}</button>}
+      toolbar={may.edit && <button onClick={() => setEditing({ documentType: "", pattern: "" })}>{t("naming.new")}</button>}
       messages={<MessageStrip tone="information">{t("naming.hint")}</MessageStrip>}>
       {list.data?.length ? (
         <table className="table responsive">
           <thead><tr><th>{t("naming.documentType")}</th><th>{t("naming.pattern")}</th><th>{t("naming.example")}</th></tr></thead>
           <tbody>{list.data.map((n) => (
-            <tr key={n.id} className={manage ? "navigable" : undefined} onClick={() => manage && setEditing({ documentType: n.documentType, pattern: n.pattern })}>
+            <tr key={n.id} className={may.edit ? "navigable" : undefined} onClick={() => may.edit && setEditing({ documentType: n.documentType, pattern: n.pattern })}>
               <td data-label={t("naming.documentType")} className="strong-link">{n.documentType}</td>
               <td data-label={t("naming.pattern")} className="mono">{n.pattern}</td>
               <td data-label={t("naming.example")} className="mono">{n.example}</td>
@@ -90,7 +91,7 @@ export function Holidays() {
       filters={<FilterBar><FilterField label={t("holidays.ethiopianYear")}>
         <input type="number" min={1990} max={2100} value={year} onChange={(e) => setYear(Number(e.target.value))} />
       </FilterField></FilterBar>}
-      toolbar={can(me, "core.holidays.manage") && <button onClick={() => setAdding(true)}>{t("ui.add")}</button>}
+      toolbar={can(me, "core.holidays.create") && <button onClick={() => setAdding(true)}>{t("ui.add")}</button>}
       messages={<MessageStrip tone="information">{t("holidays.hint")}</MessageStrip>}>
       {list.data?.length ? (
         <table className="table responsive">
@@ -109,7 +110,7 @@ export function Holidays() {
       <Dialog open={adding} title={t("holidays.add")} onClose={() => setAdding(false)}
         footer={<><button type="submit" form="holiday-form" disabled={add.isPending}>{t("common.save")}</button><button className="secondary" onClick={() => setAdding(false)}>{t("common.cancel")}</button></>}>
         <form id="holiday-form" className="dialog-form" onSubmit={onAdd}>
-          <label>{t("attendance.date")}<input name="date" type="date" required /></label>
+          <label>{t("attendance.date")}<DateField name="date" required /></label>
           <label>{t("fields.name")}<span className="required" aria-hidden>*</span><input name="name" required maxLength={140} placeholder={t("holidays.nameHint")} /></label>
           <label>{t("holidays.amharicName")}<input name="amharicName" maxLength={140} /></label>
           <label>{t("holidays.scope")}

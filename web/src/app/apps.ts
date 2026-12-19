@@ -36,7 +36,7 @@ export const APPS: AppEntry[] = [
   { id: "incoming-letters", group: "documents", path: "/letters/incoming", title: "nav.incomingLetters", subtitle: "tiles.incomingLetters", permission: "documents.incoming.read", module: "documents" },
   { id: "overdue-letters", group: "documents", path: "/letters/overdue", title: "nav.overdueLetters", subtitle: "tiles.overdueLetters", permission: "documents.incoming.read", module: "documents" },
   { id: "outgoing-letters", group: "documents", path: "/letters/outgoing", title: "nav.outgoingLetters", subtitle: "tiles.outgoingLetters", permission: "documents.outgoing.read", module: "documents" },
-  { id: "stamps", group: "documents", path: "/letters/stamps", title: "nav.stamps", subtitle: "tiles.stamps", permission: "documents.stamps.manage", module: "documents" },
+  { id: "stamps", group: "documents", path: "/letters/stamps", title: "nav.stamps", subtitle: "tiles.stamps", permission: "documents.stamps.edit", module: "documents" },
 
   { id: "restaurant-orders", group: "restaurant", path: "/pos", title: "nav.restaurantOrders", subtitle: "tiles.restaurantOrders", permission: "restaurant.orders.read", module: "restaurant" },
   { id: "restaurant-kitchen", group: "restaurant", path: "/kds", title: "nav.kitchen", subtitle: "tiles.kitchen", permission: "restaurant.kitchen.work", module: "restaurant" },

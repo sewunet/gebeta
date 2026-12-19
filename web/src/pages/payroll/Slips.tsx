@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api } from "../../lib/api";
@@ -56,7 +56,7 @@ export function Slips() {
           <tbody>
             {rows.map((s) => (
               <tr key={s.id} className="navigable" onClick={() => void navigate({ to: "/payroll/slips/$id", params: { id: s.id } })}>
-                <td data-label={t("fields.number")}><span className="mono strong-link">{s.number}</span></td>
+                <td data-label={t("fields.number")}><Link to="/payroll/slips/$id" params={{ id: s.id }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="mono strong-link">{s.number}</span></Link></td>
                 <td data-label={t("fields.employee")}>{s.employeeName}<div className="muted small mono">{s.employeeNumber}</div></td>
                 <td data-label={t("fields.period")}>{s.ethiopianPeriod}</td>
                 <td data-label={t("fields.gross")} className="num">{formatMoney(s.grossPay)}</td>

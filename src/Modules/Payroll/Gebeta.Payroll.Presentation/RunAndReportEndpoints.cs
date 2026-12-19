@@ -26,7 +26,7 @@ public static class RunAndReportEndpoints
                     .ConfigureAwait(false)).ToHttp())
             .WithTags("Payroll")
             .WithName("UpdatePayrollProfile")
-            .RequirePermission(PayrollPermissions.ProfilesManage);
+            .RequirePermission(PayrollPermissions.ProfilesEdit);
 
         var runs = endpoints.MapGroup("/api/payroll/runs").WithTags("Payroll: Runs");
 
@@ -36,7 +36,7 @@ public static class RunAndReportEndpoints
                 return result.IsSuccess ? Results.Created($"/api/payroll/runs/{result.Value.Id}", result.Value) : result.ToHttp();
             })
             .WithName("CreatePayrollRun")
-            .RequirePermission(PayrollPermissions.RunsManage);
+            .RequirePermission(PayrollPermissions.RunsCreate);
 
         runs.MapGet("/{id:guid}/comparison", async (Guid id, string? format, IQueryHandler<PayrollComparisonQuery, PayrollComparisonDto> handler, CancellationToken ct) =>
             {
@@ -77,12 +77,12 @@ public static class RunAndReportEndpoints
         runs.MapPost("/{id:guid}/generate", async (Guid id, ICommandHandler<GeneratePayrollRunCommand, PayrollRunDto> handler, CancellationToken ct) =>
                 (await handler.Handle(new GeneratePayrollRunCommand(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("GeneratePayrollRun")
-            .RequirePermission(PayrollPermissions.RunsManage);
+            .RequirePermission(PayrollPermissions.RunsEdit);
 
         runs.MapPost("/{id:guid}/submit", async (Guid id, ICommandHandler<SubmitPayrollRunCommand, PayrollRunDto> handler, CancellationToken ct) =>
                 (await handler.Handle(new SubmitPayrollRunCommand(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("SubmitPayrollRun")
-            .RequirePermission(PayrollPermissions.RunsManage);
+            .RequirePermission(PayrollPermissions.RunsSubmit);
 
         var reports = endpoints.MapGroup("/api/payroll/reports").WithTags("Payroll: Reports");
 

@@ -8,6 +8,7 @@ import type { LeaveApplicationDto, MyLeaveDto } from "../../lib/types";
 import { can } from "../../lib/types";
 import { Dialog, DynamicPage, MessageStrip, ObjectStatus, statusTone } from "../../ui/fiori";
 import { MyLeavePlan } from "../hr/LeavePlans";
+import { DateField } from "../../app/DateField";
 
 const TYPES = ["Annual", "Sick", "Maternity", "Paternity", "Marriage", "Bereavement", "Unpaid"] as const;
 
@@ -71,8 +72,8 @@ export function MyLeave() {
         <form id="my-leave-form" className="dialog-form" onSubmit={onSubmit}>
           <p className="muted small">{t("me.applyHint")}</p>
           <label>{t("leave.type")}<select name="type">{TYPES.map((x) => <option key={x} value={x}>{t(`leave.types.${x}`)}</option>)}</select></label>
-          <label>{t("leave.from")}<span className="required" aria-hidden>*</span><input type="date" name="fromDate" required /></label>
-          <label>{t("leave.to")}<span className="required" aria-hidden>*</span><input type="date" name="toDate" required /></label>
+          <label>{t("leave.from")}<span className="required" aria-hidden>*</span><DateField name="fromDate" required /></label>
+          <label>{t("leave.to")}<span className="required" aria-hidden>*</span><DateField name="toDate" required /></label>
           <label>{t("leave.reason")}<input name="reason" /></label>
           {apply.isError && <MessageStrip tone="negative">{apply.error.message}</MessageStrip>}
         </form>

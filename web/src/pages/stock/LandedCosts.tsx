@@ -3,9 +3,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api, post } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
-import { can, type LandedCostDto, type StockEntryDto } from "../../lib/types";
-import { MessageStrip, ObjectStatus, statusTone } from "../../ui/fiori";
+import { can, rightsOn, type LandedCostDto, type StockEntryDto } from "../../lib/types";
+import { MessageStrip, More, ObjectStatus, statusTone } from "../../ui/fiori";
 import { useSession } from "../../app/context";
+import { DateField } from "../../app/DateField";
 
 const BASES = ["Value", "Quantity", "Weight", "Volume"] as const;
 type ChargeRow = { description: string; amount: string; basis: (typeof BASES)[number]; accountCode: string };
@@ -43,7 +44,7 @@ export function LandedCosts({ receipt }: { receipt: StockEntryDto }) {
   const needs = (b: string) => charges.some((c) => c.basis === b);
   const setCharge = (i: number, patch: Partial<ChargeRow>) => setCharges(charges.map((c, j) => (j === i ? { ...c, ...patch } : c)));
   const setSize = (i: number, patch: Partial<{ weight: string; volume: string }>) => setSizes(sizes.map((s, j) => (j === i ? { ...s, ...patch } : s)));
-  const manage = can(me, "stock.landedcosts.create");
+  const may = rightsOn(me, "stock.landedcosts");
   const submit = can(me, "stock.landedcosts.submit");
 
   return (
@@ -65,14 +66,14 @@ export function LandedCosts({ receipt }: { receipt: StockEntryDto }) {
               <td className="num">{formatMoney(l.allocated)}</td><td className="num">{formatMoney(l.receivedValue + l.allocated)}</td></tr>)}</tbody>
           </table>
           {submit && c.status === "Draft" && <button onClick={() => act.mutate({ id: c.id, action: "submit" })} disabled={act.isPending}>{t("landed.post")}</button>}
-          {submit && c.status === "Submitted" && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate({ id: c.id, action: "cancel" })} disabled={act.isPending}>{t("landed.cancel")}</button>}
+          <More>{submit && c.status === "Submitted" && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate({ id: c.id, action: "cancel" })} disabled={act.isPending}>{t("landed.cancel")}</button>}</More>
         </div>
       ))}
-      {manage && !adding && <button className="secondary" onClick={() => setAdding(true)}>{t("landed.add")}</button>}
-      {manage && adding && (
+      {may.submit && !adding && <button className="secondary" onClick={() => setAdding(true)}>{t("landed.add")}</button>}
+      {may.submit && adding && (
         <form onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
           <div className="form-columns">
-            <label>{t("attendance.date")}<input type="date" value={date} min={receipt.postingDate} max={todayIso()} onChange={(e) => setDate(e.target.value)} required /></label>
+            <label>{t("attendance.date")}<DateField value={date} min={receipt.postingDate} max={todayIso()} onChange={(e) => setDate(e.target.value)} required /></label>
             <label>{t("acc.remark")}<input value={remark} onChange={(e) => setRemark(e.target.value)} /></label>
           </div>
           <table className="table edit-table">

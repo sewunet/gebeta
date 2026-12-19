@@ -11,6 +11,7 @@ import { can } from "../../lib/types";
 import { Dialog, Fields, MessageStrip, ObjectPage, ObjectStatus } from "../../ui/fiori";
 import { letterOf, recipientName, STATUS_TONE, toRecipient, type Letter, type OutgoingRow } from "./model";
 import { LetterFields, Movements, OutgoingTable, Picker, RecipientOptions, useChoiceName, useChoices } from "./parts";
+import { DateField } from "../../app/DateField";
 
 type Step = "correct" | "dispatch" | "forward" | "return" | "close" | "reopen" | "cancel";
 
@@ -55,7 +56,7 @@ export function LetterDetail() {
 
   return (
     <>
-      <ObjectPage title={l.subject} subtitle={`${l.number} · ${l.senderName}`}
+      <ObjectPage title={l.subject} tab={l.number} subtitle={`${l.number} · ${l.senderName}`}
         breadcrumb={register ? <Link to="/letters/incoming">{t("nav.incomingLetters")}</Link> : <Link to="/me/letters">{t("nav.myLetters")}</Link>}
         status={<>
           <ObjectStatus tone={STATUS_TONE[l.status]}>{t(`letters.statuses.${l.status}`)}</ObjectStatus>{" "}
@@ -80,7 +81,7 @@ export function LetterDetail() {
             { label: t("letters.letterDate"), value: l.letterDate && date(l.letterDate) }, { label: t("letters.channel"), value: t(`letters.channels.${l.channel}`) },
             { label: t("letters.urgency"), value: t(`letters.urgencies.${l.urgency}`) }, { label: t("letters.enclosures"), value: l.enclosures },
             { label: t("letters.notes"), value: l.notes, hidden: !l.notes }]} /> },
-          { id: "scans", title: t("letters.scans"), content: <Attachments id={l.id} readOnly={!can(me, "documents.incoming.manage")} />, hidden: !can(me, "core.attachments.read") },
+          { id: "scans", title: t("letters.scans"), content: <Attachments id={l.id} readOnly={!can(me, "documents.incoming.edit") && !can(me, "documents.incoming.create")} />, hidden: !can(me, "core.attachments.read") },
           { id: "answers", title: t("letters.answers"), content: <OutgoingTable rows={answers.data ?? []} />, hidden: !answers.data?.length },
           { id: "movements", title: t("letters.movements"), content: <Movements movements={l.movements} /> },
           { id: "history", title: t("history.title"), content: <History id={l.id} entityType="IncomingLetter" skip={SHOWN_AS_MOVEMENTS} />, hidden: !can(me, "core.history.read") },
@@ -95,7 +96,7 @@ export function LetterDetail() {
               <select name="to" required defaultValue="" key={String(choices.isSuccess)}><option value="" disabled>—</option><RecipientOptions choices={choices.data} /></select></label>}
             {step === "dispatch" && <>
               <label>{t("letters.copies")}<Picker name="copies" value={copies} onChange={setCopies} label={choiceName}><RecipientOptions choices={choices.data} /></Picker></label>
-              <label>{t("letters.replyBy")}<input name="replyBy" type="date" min={l.receivedOn} defaultValue={l.replyBy ?? ""} /></label>
+              <label>{t("letters.replyBy")}<DateField name="replyBy" min={l.receivedOn} defaultValue={l.replyBy ?? ""} /></label>
             </>}
             <label>{t(sending ? "letters.note" : `letters.ask.${step}`)}{!sending && <span className="required" aria-hidden>*</span>}
               <textarea name="note" rows={3} maxLength={1000} required={!sending} /></label>

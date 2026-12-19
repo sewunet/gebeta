@@ -40,6 +40,12 @@ public sealed record CreateInvoiceCommand(InvoiceKind Kind, Guid CompanyId, Guid
     IReadOnlyList<InvoiceLineInput> Lines, string? SupplierInvoiceNumber, bool CustomerWithholds = false, string? OrderReference = null, VoucherSellerInput? Seller = null)
     : ICommand<InvoiceDto>;
 
+/// <summary>The totals of an invoice still being typed. Only the quantities, rates and tax marks of its lines count; nothing is checked against the books or saved.</summary>
+public sealed record PreviewInvoiceTotalsQuery(InvoiceKind Kind, Guid CompanyId, Guid PartyId, DateOnly PostingDate, IReadOnlyList<InvoiceTotalsLine> Lines,
+    bool CustomerWithholds = false) : IQuery<InvoiceTotalsDto>;
+
+public sealed record InvoiceTotalsLine(decimal Quantity, decimal Rate, bool IsService, bool VatApplicable = true);
+
 public sealed record VoucherSellerInput(string? Name, string? IdNumber, string? Address, string? Phone);
 
 /// <summary>Names the seller of a draft purchase for its purchase voucher.</summary>
@@ -120,7 +126,7 @@ public sealed class InvoicingHandler(
     TimeProvider clock,
     IEmployeeAdvances employeeAdvances,
     ICustomerAdvanceRepository advanceRecords)
-    : ICommandHandler<CreateInvoiceCommand, InvoiceDto>,
+    : ICommandHandler<CreateInvoiceCommand, InvoiceDto>, IQueryHandler<PreviewInvoiceTotalsQuery, InvoiceTotalsDto>,
       ICommandHandler<SubmitInvoiceCommand, InvoiceDto>,
       ICommandHandler<CancelInvoiceCommand, InvoiceDto>,
       ICommandHandler<SetSupplierInvoiceNumberCommand, InvoiceDto>,
@@ -175,6 +181,47 @@ public sealed class InvoicingHandler(
     private static Error SupplierInvoiceTaken(string number, string supplier, string existing) =>
         Error.Validation($"{supplier}'s invoice {number} is already recorded as {existing}; a supplier's tax invoice can be recorded only once (its input VAT is claimed once).");
 
+    public async Task<Result<InvoiceTotalsDto>> Handle(PreviewInvoiceTotalsQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (!await access.CanAccessAsync(query.CompanyId, cancellationToken).ConfigureAwait(false)
+            || await companies.GetAsync(query.CompanyId, cancellationToken).ConfigureAwait(false) is not { } company)
+        {
+            return Error.NotFound("Company", query.CompanyId);
+        }
+
+        var party = await parties.GetAsync(query.PartyId, cancellationToken).ConfigureAwait(false);
+        if (party is null || party.CompanyId != query.CompanyId)
+        {
+            return Error.NotFound(query.Kind == InvoiceKind.Sales ? "Customer" : "Supplier", query.PartyId);
+        }
+
+        try
+        {
+            var invoice = Draft(query.Kind, company, party, query.PostingDate, query.PostingDate,
+                (query.Lines ?? []).Select(l => new InvoiceLine("-", l.Quantity, l.Rate, "-", l.IsService, l.VatApplicable)).ToList(), query.CustomerWithholds, null);
+            return new InvoiceTotalsDto(invoice.NetTotal, invoice.VatAmount, invoice.TotAmount, invoice.GrandTotal, invoice.WithholdingAmount, invoice.WithholdingRatePercent,
+                invoice.PayableAmount);
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+    }
+
+    /// <summary>The invoice with its taxes, the same whether it is being saved or only worked out.</summary>
+    private Invoice Draft(InvoiceKind kind, CompanyInfo company, PartyInfo party, DateOnly postingDate, DateOnly dueDate, IReadOnlyList<InvoiceLine> lines, bool customerWithholds,
+        string? supplierInvoiceNumber)
+    {
+        var vatCharged = kind == InvoiceKind.Sales ? company.IsVatRegistered : party.IsVatRegistered;
+        // Withholding only between businesses and government bodies (B2B, B2G); never in B2C or G2C dealings.
+        var withholding = party.IsSubjectToWithholding && (kind == InvoiceKind.Purchase ? options.IsWithholdingAgent : customerWithholds);
+        return Invoice.Create(kind, company.Id, party.Id, party.Name, party.Tin, postingDate, dueDate, lines, options.Rules, vatCharged, withholding, supplierInvoiceNumber,
+            kind == InvoiceKind.Sales && !company.IsVatRegistered && company.ChargesTurnoverTax
+                ? new TurnoverTaxRates(options.TotGoodsRatePercent, company.TotServicesAtLowerRate ? options.TotLowerServicesRatePercent : options.TotServicesRatePercent)
+                : null);
+    }
+
     public async Task<Result<InvoiceDto>> Handle(CreateInvoiceCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -222,16 +269,10 @@ public sealed class InvoicingHandler(
         Invoice invoice;
         try
         {
-            var vatCharged = command.Kind == InvoiceKind.Sales ? company.IsVatRegistered : party.IsVatRegistered;
-            // Withholding only between businesses and government bodies (B2B, B2G); never in B2C or G2C dealings.
-            var withholding = party.IsSubjectToWithholding && (command.Kind == InvoiceKind.Purchase ? options.IsWithholdingAgent : command.CustomerWithholds);
-            invoice = Invoice.Create(command.Kind, command.CompanyId, party.Id, party.Name, party.Tin, command.PostingDate, command.DueDate ?? command.PostingDate.AddDays(30),
+            invoice = Draft(command.Kind, company, party, command.PostingDate, command.DueDate ?? command.PostingDate.AddDays(30),
                 (command.Lines ?? []).Select(l => new InvoiceLine(l.Description, l.Quantity, l.Rate, l.AccountCode, l.IsService, l.VatApplicable, l.ItemId,
                     l.ItemId is { } item ? itemCodes[item] : null)).ToList(),
-                options.Rules, vatCharged, withholding, command.SupplierInvoiceNumber,
-                command.Kind == InvoiceKind.Sales && !company.IsVatRegistered && company.ChargesTurnoverTax
-                    ? new TurnoverTaxRates(options.TotGoodsRatePercent, company.TotServicesAtLowerRate ? options.TotLowerServicesRatePercent : options.TotServicesRatePercent)
-                    : null);
+                command.CustomerWithholds, command.SupplierInvoiceNumber);
             invoice.SetOrderReference(command.OrderReference);
             if (command.Kind == InvoiceKind.Purchase && command.Seller is { } seller)
             {

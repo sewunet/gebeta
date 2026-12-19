@@ -6,8 +6,9 @@ import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useParties, useWarehouses } from "../../lib/queries";
-import { can, type PurchaseOrderDto, type RouteDistanceDto, type TransportOrderDto } from "../../lib/types";
+import { can, rightsOn, type PurchaseOrderDto, type RouteDistanceDto, type TransportOrderDto } from "../../lib/types";
 import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus, type Tone } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
 
 const TONE: Record<string, Tone> = { Draft: "critical", OnTheRoad: "information", Delivered: "critical", Billed: "positive", Cancelled: "neutral" };
 
@@ -26,7 +27,7 @@ export function Transport() {
   const [step, setStep] = useState<"destination" | "deliver" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [draft, setDraft] = useState({ from: "", fromPlace: "", to: "", km: "", rate: "", quintals: "" });
-  const manage = can(me, "buying.transport.manage");
+  const may = rightsOn(me, "buying.transport");
   const list = useQuery({ queryKey: ["transport-orders", company?.id], queryFn: () => api<TransportOrderDto[]>(`/api/buying/transport/orders?companyId=${company!.id}`), enabled: !!company });
   const routes = useQuery({ queryKey: ["routes", company?.id], queryFn: () => api<RouteDistanceDto[]>(`/api/buying/transport/routes?companyId=${company!.id}`), enabled: !!company });
   const since = new Date(Date.now() - 120 * 86_400_000).toISOString().slice(0, 10);
@@ -89,10 +90,10 @@ export function Transport() {
         messages={notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
         tableTitle={t("nav.transport")}
         count={rows.length}
-        toolbar={manage && <>
-          <button className="secondary" onClick={() => setRouting(true)}>{t("transport.routes")}</button>
-          <button onClick={() => { setDraft({ from: "", fromPlace: "", to: "", km: "", rate: "", quintals: "" }); setCreating(true); }}>{t("ui.create")}</button>
-        </>}
+        toolbar={(may.edit || may.create) && <>
+        {may.edit && <button className="secondary" onClick={() => setRouting(true)}>{t("transport.routes")}</button>}
+        {may.create && <button onClick={() => { setDraft({ from: "", fromPlace: "", to: "", km: "", rate: "", quintals: "" }); setCreating(true); }}>{t("transport.newDestination")}</button>}
+      </>}
       >
         {rows.length ? (
           <table className="table responsive">
@@ -118,7 +119,7 @@ export function Transport() {
         <form id="transport-new" className="dialog-form" onSubmit={onCreate}>
           <label>{t("transport.transporter")}<span className="required" aria-hidden>*</span><select name="transporterId" required defaultValue=""><option value="" disabled>—</option>
             {transporters.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-          <label>{t("attendance.date")}<input type="date" name="date" defaultValue={todayIso()} max={todayIso()} required /></label>
+          <label>{t("attendance.date")}<DateField name="date" defaultValue={todayIso()} max={todayIso()} required /></label>
           <label>{t("transport.from")}<span className="required" aria-hidden>*</span>
             <select value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value, km: "" })}>
               <option value="">{t("transport.otherPlace")}</option>{stores.map((w) => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}</select></label>
@@ -150,14 +151,14 @@ export function Transport() {
       <Dialog open={!!order} wide title={order ? `${order.number} · ${order.transporterName}` : ""} onClose={() => { setOpenId(null); setStep(null); }}
         footer={order && <>
           {!step && <Link to="/print/transport-order/$id" params={{ id: order.id }} className="button secondary">{t("print.waybillButton")}</Link>}
-          {order.stage === "OnTheRoad" && manage && !step && <>
+          {order.stage === "OnTheRoad" && may.edit && !step && <>
             <button onClick={() => setStep("deliver")}>{t("transport.recordDelivery")}</button>
             <button className="secondary" onClick={() => setStep("destination")}>{t("transport.changeDestination")}</button></>}
-          {(order.stage === "Delivered" || (order.stage === "Billed" && order.billStatus === "Cancelled")) && manage && !step && can(me, "accounting.invoices.create") &&
+          {(order.stage === "Delivered" || (order.stage === "Billed" && order.billStatus === "Cancelled")) && may.edit && !step && can(me, "accounting.invoices.edit") &&
             <button onClick={() => void navigate({ to: "/accounting/invoices/new", search: { kind: "Purchase", transport: order.id } })}>{t("transport.bill")}</button>}
-          {["OnTheRoad", "Delivered"].includes(order.stage) && manage && !step &&
-            <button className="danger" disabled={act.isPending}
-              onClick={() => window.confirm(t("transport.confirmCancel", { number: order.number })) && act.mutate({ path: "cancel" })}>{t("transport.cancel")}</button>}
+          {["OnTheRoad", "Delivered"].includes(order.stage) && may.cancel && !step &&
+            <button className="danger" disabled={act.isPending} data-confirm={t("transport.confirmCancel", { number: order.number })}
+              onClick={() => act.mutate({ path: "cancel" })}>{t("transport.cancel")}</button>}
           {step && <button type="submit" form="transport-step" disabled={act.isPending}>{t("common.save")}</button>}
           {step && <button className="secondary" onClick={() => setStep(null)}>{t("common.back")}</button>}
           {!step && <button className="secondary" onClick={() => setOpenId(null)}>{t("common.close")}</button>}
@@ -218,7 +219,7 @@ export function Transport() {
                 deliveredQtys: order.lines.length ? order.lines.map((_, i) => Number(f.get(`qty${i}`))) : null } });
             }}>
               <h3 className="step-title">{t("transport.recordDelivery")}</h3>
-              <label>{t("transport.deliveredOn")}<input type="date" name="date" defaultValue={todayIso()} min={order.date} max={todayIso()} required /></label>
+              <label>{t("transport.deliveredOn")}<DateField name="date" defaultValue={todayIso()} min={order.date} max={todayIso()} required /></label>
               <label>{t("transport.quintals")}{!order.quintals && <span className="required" aria-hidden>*</span>}
                 <input type="number" name="quintals" min="0.01" step="0.01" required={!order.quintals} defaultValue={order.quintals ?? ""} /></label>
               {order.lines.map((l, i) => <label key={l.itemId}>{l.itemCode} ({t("transport.loaded", { qty: l.qty, uom: l.uom })})

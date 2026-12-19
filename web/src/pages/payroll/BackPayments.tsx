@@ -7,8 +7,10 @@ import { api, post } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useSalaryStructures } from "../../lib/queries";
 import { can, type EmployeeDto, type SalaryBackPaymentDto, type SalaryStructureAssignmentDto } from "../../lib/types";
-import { Dialog, Fields, ListReport, MessageStrip, ObjectPage, ObjectStatus, statusTone } from "../../ui/fiori";
+import { Dialog, Fields, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, statusTone } from "../../ui/fiori";
 import { historySection } from "../../app/history";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 /**
  * Salary back payments (replaces the custom salary_back_payment): a raise that applies from an earlier date is paid in arrears with one month's slip,
@@ -43,14 +45,14 @@ export function BackPaymentList() {
 
   return (
     <ListReport title={t("nav.backPayments")} tableTitle={t("nav.backPayments")} count={list.data?.length}
-      toolbar={can(me, "payroll.back-payments.create") && <button onClick={() => setCreating(true)}>{t("ui.create")}</button>}>
+      toolbar={can(me, "payroll.back-payments.create") && <button onClick={() => setCreating(true)}>{t("bp.new")}</button>}>
       {list.data?.length ? (
         <table className="table responsive">
           <thead><tr><th>{t("fields.number")}</th><th>{t("nav.employees")}</th><th>{t("bp.period")}</th><th>{t("bp.paidWith")}</th><th className="num">{t("bp.gross")}</th>
             <th className="num">{t("bp.tax")}</th><th className="num">{t("bp.net")}</th><th>{t("fields.status")}</th></tr></thead>
           <tbody>{list.data.map((b) => (
             <tr key={b.id} className="navigable" onClick={() => void navigate({ to: "/payroll/back-payments/$id", params: { id: b.id } })}>
-              <td data-label={t("fields.number")} className="mono strong-link">{b.number ?? t("status.Draft")}</td>
+              <td data-label={t("fields.number")} className="mono strong-link"><Link to="/payroll/back-payments/$id" params={{ id: b.id }} className="row-link" onClick={(e) => e.stopPropagation()}>{b.number ?? t("status.Draft")}</Link></td>
               <td data-label={t("nav.employees")}>{b.employeeName} <span className="muted mono">{b.employeeNumber}</span></td>
               <td data-label={t("bp.period")}>{date(b.effectiveFrom)} – {date(b.effectiveTo)}</td>
               <td data-label={t("bp.paidWith")}>{date(b.payrollDate)}</td>
@@ -64,12 +66,12 @@ export function BackPaymentList() {
       ) : <div className="empty">{list.isPending ? t("common.loading") : t("bp.none")}</div>}
 
       <Dialog open={creating} title={t("bp.new")} onClose={() => setCreating(false)}
-        footer={<><button type="submit" form="bp-form" disabled={create.isPending || !employeeId}>{t("common.save")}</button><button className="secondary" onClick={() => setCreating(false)}>{t("common.cancel")}</button></>}>
+        footer={<><button type="submit" form="bp-form" disabled={create.isPending}>{t("common.save")}</button><button className="secondary" onClick={() => setCreating(false)}>{t("common.cancel")}</button></>}>
         <form id="bp-form" className="dialog-form" onSubmit={onCreate}>
           <label>{t("nav.employees")}<span className="required" aria-hidden>*</span>
-            <select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} required>
+            <SearchSelect value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} required>
               <option value="" disabled>—</option>{employees.data?.map((e) => <option key={e.id} value={e.id}>{e.number} · {e.fullName}</option>)}
-            </select>
+            </SearchSelect>
           </label>
           <label>{t("bp.newSalary")}<span className="required" aria-hidden>*</span>
             <select name="assignmentId" required defaultValue="" key={employeeId}>
@@ -79,9 +81,9 @@ export function BackPaymentList() {
             </select>
           </label>
           <p className="muted small">{t("bp.newSalaryHint")}</p>
-          <label>{t("bp.effectiveFrom")}<input name="effectiveFrom" type="date" required /></label>
-          <label>{t("bp.effectiveTo")}<input name="effectiveTo" type="date" required /></label>
-          <label>{t("bp.payrollDate")}<input name="payrollDate" type="date" required defaultValue={todayIso()} /></label>
+          <label>{t("bp.effectiveFrom")}<DateField name="effectiveFrom" required /></label>
+          <label>{t("bp.effectiveTo")}<DateField name="effectiveTo" required /></label>
+          <label>{t("bp.payrollDate")}<DateField name="payrollDate" required defaultValue={todayIso()} /></label>
           <label>{t("bp.reason")}<span className="required" aria-hidden>*</span><input name="reason" required maxLength={300} placeholder={t("bp.reasonHint")} /></label>
           <label>{t("bp.reference")}<input name="reference" maxLength={100} placeholder={t("bp.referenceHint")} /></label>
           {create.isError && <MessageStrip tone="negative">{create.error.message}</MessageStrip>}
@@ -111,8 +113,8 @@ export function BackPaymentDetail() {
 
   return (
     <>
-      <Dialog open={confirmCancel} title={t("common.cancel")} onClose={() => setConfirmCancel(false)}
-        footer={<><button data-confirm={t("ui.confirmCancel")} className="danger" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button><button className="secondary" onClick={() => setConfirmCancel(false)}>{t("common.close")}</button></>}>
+      <Dialog open={confirmCancel} title={t("cancelDoc.payment")} onClose={() => setConfirmCancel(false)}
+        footer={<><button className="danger" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("cancelDoc.payment")}</button><button className="secondary" onClick={() => setConfirmCancel(false)}>{t("common.close")}</button></>}>
         <p>{t("bp.cancelHint")}</p>
       </Dialog>
       <ObjectPage
@@ -128,7 +130,7 @@ export function BackPaymentDetail() {
         ]}
         actions={<>
           {b.status === "Draft" && can(me, "payroll.back-payments.submit") && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
-          {b.status === "Submitted" && can(me, "payroll.back-payments.cancel") && <button className="secondary" onClick={() => setConfirmCancel(true)}>{t("common.cancel")}</button>}
+          <More>{b.status === "Submitted" && can(me, "payroll.back-payments.cancel") && <button className="secondary" onClick={() => setConfirmCancel(true)}>{t("cancelDoc.payment")}</button>}</More>
         </>}
         messages={<>
           {act.isError && <MessageStrip tone="negative">{act.error.message}</MessageStrip>}

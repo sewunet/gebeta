@@ -10,6 +10,7 @@ import { PAYMENT_METHODS, needsTransaction, type PaymentMethod } from "./bill";
 import { OutletPicker, birr, clock, useOutlet } from "./outlet";
 import { usePaper } from "./paper";
 import { Receipt } from "./Receipt";
+import { DateField } from "../../app/DateField";
 
 /** The bills of a business day: receipts again, the number from the sales register machine, and money given back. In the till (`embedded`) they are rows to tap. */
 export function Bills({ embedded }: { embedded?: boolean }) {
@@ -43,7 +44,7 @@ export function Bills({ embedded }: { embedded?: boolean }) {
         {embedded ? <section className="pos-bills">
           <header><p><span>{t("nav.restaurantBills")} · {bills.data?.length ?? 0}</span><strong>{birr(sum)}</strong></p>
             <button type="button" className="chip" aria-pressed={untyped} onClick={() => setUntyped(!untyped)}>{t("pos.noFiscal")} <b>{bills.data?.filter((b) => !b.fiscalReceiptNumber).length ?? 0}</b></button>
-            <label>{t("rest.businessDay")}<input type="date" value={day} onChange={(e) => setDay(e.target.value)} /></label></header>
+            <label>{t("rest.businessDay")}<DateField value={day} onChange={(e) => setDay(e.target.value)} /></label></header>
           {bills.isError && <MessageStrip tone="negative">{bills.error.message}</MessageStrip>}
           <ul>{bills.data?.filter((b) => !untyped || !b.fiscalReceiptNumber).map((b) => (
             <li key={b.id}><time>{clock(b.at)}</time>
@@ -54,7 +55,7 @@ export function Bills({ embedded }: { embedded?: boolean }) {
                 {can(me, "restaurant.bills.refund") && b.refunded < b.total && <button type="button" onClick={() => start(b, true)}><Undo2 size={18} aria-hidden="true" />{t("rest.refund")}</button>}</div></li>))}</ul>
           {!bills.data?.length && <p className="screen-empty">{bills.isPending ? t("common.loading") : t("rest.noBills")}</p>}
         </section> : <ListReport title={t("nav.restaurantBills")} tableTitle={`${outlet.name} · ${birr(sum)}`} count={bills.data?.length ?? 0}
-          filters={<div className="rest-bar"><OutletPicker outlets={outlets.data} outlet={outlet} onChoose={choose} /><label>{t("rest.businessDay")}<input type="date" value={day} onChange={(e) => setDay(e.target.value)} /></label></div>}
+          filters={<div className="rest-bar"><OutletPicker outlets={outlets.data} outlet={outlet} onChoose={choose} /><label>{t("rest.businessDay")}<DateField value={day} onChange={(e) => setDay(e.target.value)} /></label></div>}
           messages={bills.isError && <MessageStrip tone="negative">{bills.error.message}</MessageStrip>}>
           {bills.data?.length ? (
             <table className="table responsive">

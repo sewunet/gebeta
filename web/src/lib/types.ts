@@ -89,6 +89,12 @@ export type RoleDto = { id: string; name: string; description?: string; isSystem
 export const can = (me: MeDto | undefined, permission: string) =>
   !!me?.permissions.some((p) => p === "*" || p === permission || (p.endsWith(".*") && permission.startsWith(p.slice(0, -1))));
 
+/** What the user may do with one kind of record ("core.items"): each button asks for its own right. */
+export const rightsOn = (me: MeDto | undefined, resource: string) => {
+  const may = (action: string) => can(me, `${resource}.${action}`);
+  return { create: may("create"), edit: may("edit"), delete: may("delete"), submit: may("submit"), cancel: may("cancel"), approve: may("approve") };
+};
+
 export type LeaveApplicationDto = {
   id: string; number?: string; companyId: string; employeeId: string; employeeName: string; type: string;
   fromDate: string; toDate: string; days: number; isPaid: boolean; reason?: string; status: string; approvedBy?: string;
@@ -123,6 +129,8 @@ export type PartyDto = { id: string; companyId: string; name: string; type: "Cus
 export type TransactionType = "B2B" | "B2G" | "B2C" | "G2C";
 export const TRANSACTION_TYPES: TransactionType[] = ["B2B", "B2G", "B2C", "G2C"];
 export const withholdingApplies = (t: TransactionType | undefined) => t !== "B2C" && t !== "G2C";
+/** What an invoice comes to while it is typed (POST /api/accounting/invoices/totals). */
+export type InvoiceTotalsDto = { netTotal: number; vatAmount: number; totAmount: number; grandTotal: number; withholdingAmount: number; withholdingRatePercent: number; payableAmount: number };
 export type RecurringJournalLineDto = { accountCode: string; debit: number; credit: number; description?: string | null; costCenterId?: string | null };
 export type RecurringInvoiceLineDto = { description: string; quantity: number; rate: number; accountCode: string; isService: boolean; vatApplicable: boolean; itemId?: string | null };
 /** A recurring journal or invoice (GET /api/accounting/recurring). */

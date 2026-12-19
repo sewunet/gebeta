@@ -19,6 +19,7 @@ public sealed class DocumentsModule : IErpModule
     public ModuleInfo Info { get; } = new(Id, "Documentation Office", new Version(0, 1, 0));
     public IReadOnlyList<string> Requires { get; } = [ModuleLoader.CoreModuleId];
     public IReadOnlyList<string> Enhances { get; } = [];
+    public IReadOnlyList<Type> PermissionNames => [typeof(DocumentsPermissions)];
 
     public void Register(ModuleRegistrationContext context)
     {

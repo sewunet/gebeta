@@ -27,6 +27,7 @@ public sealed class SellingModule : IErpModule
     public ModuleInfo Info { get; } = new(Id, "Selling", new Version(0, 1, 0));
     public IReadOnlyList<string> Requires { get; } = [ModuleLoader.CoreModuleId];
     public IReadOnlyList<string> Enhances { get; } = ["stock", "accounting"];
+    public IReadOnlyList<Type> PermissionNames => [typeof(SellingPermissions)];
 
     public void Register(ModuleRegistrationContext context)
     {

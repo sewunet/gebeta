@@ -326,12 +326,12 @@ internal sealed class ManufacturingRecordPermissions(ManufacturingDbContext db) 
     {
         if (await db.Boms.AsNoTracking().AnyAsync(b => b.Id == recordId && b.CompanyId == companyId, cancellationToken).ConfigureAwait(false))
         {
-            return new RecordPermissions(ManufacturingPermissions.BomsRead, ManufacturingPermissions.BomsManage);
+            return new RecordPermissions(ManufacturingPermissions.BomsRead, ManufacturingPermissions.BomsEdit);
         }
 
         if (await db.WorkOrders.AsNoTracking().AnyAsync(o => o.Id == recordId && o.CompanyId == companyId, cancellationToken).ConfigureAwait(false))
         {
-            return new RecordPermissions(ManufacturingPermissions.WorkOrdersRead, ManufacturingPermissions.WorkOrdersManage);
+            return new RecordPermissions(ManufacturingPermissions.WorkOrdersRead, ManufacturingPermissions.WorkOrdersEdit);
         }
 
         if (await db.MaintenanceRequests.AsNoTracking().AnyAsync(r => r.Id == recordId && r.CompanyId == companyId, cancellationToken).ConfigureAwait(false))
@@ -341,7 +341,7 @@ internal sealed class ManufacturingRecordPermissions(ManufacturingDbContext db) 
 
         if (await db.Workstations.AsNoTracking().AnyAsync(w => w.Id == recordId && w.CompanyId == companyId, cancellationToken).ConfigureAwait(false))
         {
-            return new RecordPermissions(ManufacturingPermissions.WorkstationsRead, ManufacturingPermissions.WorkstationsManage);
+            return new RecordPermissions(ManufacturingPermissions.WorkstationsRead, ManufacturingPermissions.WorkstationsEdit);
         }
 
         return null;

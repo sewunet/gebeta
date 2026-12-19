@@ -6,13 +6,15 @@ import { useSession } from "../../app/context";
 import { api, post } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { can, type StockEntryDto } from "../../lib/types";
-import { DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, statusTone } from "../../ui/fiori";
+import { DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, statusTone } from "../../ui/fiori";
 import { currentMonth, monthRange } from "../payroll/month";
 import { useItems, useMaterialRequest, useParties, usePurchaseOrder, useSalesOrder, useWarehouses } from "../../lib/queries";
 import { historySection } from "../../app/history";
 import { attachmentsSection } from "../../app/attachments";
 import { relatedSection } from "../../app/related";
 import { LandedCosts } from "./LandedCosts";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 const refreshKeys = ["stock-entries", "stock-entry", "stock-balance", "stock-ledger", "item-setting"];
 
@@ -54,8 +56,8 @@ export function StockEntries() {
               <option value="">{t("ui.all")}</option>{["Draft", "Submitted", "Cancelled"].map((s) => <option key={s} value={s}>{t(`status.${s}`)}</option>)}
             </select>
           </FilterField>
-          <FilterField label={t("periods.from")}><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
-          <FilterField label={t("periods.to")}><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
+          <FilterField label={t("periods.from")}><DateField value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
+          <FilterField label={t("periods.to")}><DateField value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
         </FilterBar>
       }
       tableTitle={t("nav.stockEntries")}
@@ -69,7 +71,7 @@ export function StockEntries() {
           <thead><tr><th>{t("fields.number")}</th><th>{t("attendance.date")}</th><th>{t("stock.purpose")}</th><th>{t("nav.items")}</th><th className="num">{t("stock.value")}</th><th>{t("fields.status")}</th></tr></thead>
           <tbody>{rows.map((e) => (
             <tr key={e.id} className="navigable" onClick={() => void navigate({ to: "/stock/entries/$id", params: { id: e.id } })}>
-              <td data-label={t("fields.number")}><span className="mono strong-link">{e.number}</span></td>
+              <td data-label={t("fields.number")}><Link to="/stock/entries/$id" params={{ id: e.id }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="mono strong-link">{e.number}</span></Link></td>
               <td data-label={t("attendance.date")}>{formatDate(e.postingDate, me.calendar, am)}</td>
               <td data-label={t("stock.purpose")}>{t(`stock.purposes.${e.purpose}`)}{e.isReturn && <span className="neg small"> · {t("returns.return")}</span>}{e.partyName && <div className="muted small">{e.partyName}</div>}</td>
               <td data-label={t("nav.items")}>{e.lines.map((l) => `${l.itemCode} × ${l.qty}`).join(", ")}{e.remark && <div className="muted small">{e.remark}</div>}</td>
@@ -205,13 +207,13 @@ export function StockEntryCreate() {
         <section className="object-section">
           <h2>{t("ui.general")}</h2>
           <div className="form-columns">
-            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><input type="date" name="postingDate" defaultValue={todayIso()} max={todayIso()} required /></label>
+            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><DateField name="postingDate" defaultValue={todayIso()} max={todayIso()} required /></label>
             {(purpose === "Receipt" || purpose === "Issue") && <>
               <label>{t((purpose === "Receipt") !== !!ret ? "inv.supplier" : "inv.customer")}
-                <select value={partyId} onChange={(e) => setPartyId(e.target.value)}>
+                <SearchSelect value={partyId} onChange={(e) => setPartyId(e.target.value)}>
                   <option value="">{t("stock.noParty")}</option>
-                  {parties.data?.filter((p) => p.type === "Both" || p.type === ((purpose === "Receipt") !== !!ret ? "Supplier" : "Customer")).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
+                  {parties.data?.filter((p) => p.type === "Both" || p.type === ((purpose === "Receipt") !== !!ret ? "Supplier" : "Customer")).map((p) => <option data-search={p.tin ?? undefined} key={p.id} value={p.id}>{p.name}</option>)}
+                </SearchSelect>
               </label>
               <label>{t("inv.reference")}<input name="reference" key={reference ?? "none"} defaultValue={reference ?? ""} placeholder={purpose === "Receipt" ? "DN / GRN" : "SINV"} /></label>
             </>}
@@ -290,8 +292,8 @@ export function StockEntryDetail() {
         {e.status === "Draft" && can(me, "stock.entries.submit") && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("acc.post")}</button>}
         {e.viaTransit && e.status === "Submitted" && can(me, "stock.entries.create") &&
           <button onClick={() => void navigate({ to: "/stock/transit", search: { receive: e.id } })}>{t("transit.receive")}</button>}
-        {e.status === "Submitted" && !e.transferReceiptId && can(me, "stock.entries.submit") &&
-          <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
+        <More>{e.status === "Submitted" && !e.transferReceiptId && can(me, "stock.entries.cancel") &&
+          <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("cancelDoc.entry")}</button>}</More>
           {e?.id && <Link to="/print/stock-entry/$id" params={{ id: e.id }} className="button secondary">{t("print.print")}</Link>}
       </>}
       messages={<>

@@ -26,6 +26,7 @@ public sealed class ManufacturingModule : IErpModule
     public ModuleInfo Info { get; } = new(Id, "Manufacturing", new Version(0, 1, 0));
     public IReadOnlyList<string> Requires { get; } = [ModuleLoader.CoreModuleId];
     public IReadOnlyList<string> Enhances { get; } = ["stock", "accounting", "payroll"];
+    public IReadOnlyList<Type> PermissionNames => [typeof(ManufacturingPermissions)];
 
     public void Register(ModuleRegistrationContext context)
     {

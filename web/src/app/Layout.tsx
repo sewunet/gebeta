@@ -6,7 +6,9 @@ import { useUnreadNotifications } from "../lib/queries";
 import { can } from "../lib/types";
 import { APPS, GROUPS, fitsCompany, type Group } from "./apps";
 import { useSession } from "./context";
-import { Building2, ChevronRight, Search } from "lucide-react";
+import { usePageWatch } from "./pageWatch";
+import { favourites, remember, setFavourites, worthKeeping } from "../lib/visits";
+import { Building2, ChevronRight, Search, Star } from "lucide-react";
 import { ConfirmHost, Dialog } from "../ui/fiori";
 import { CommandPalette } from "./CommandPalette";
 import { BellIcon, ChevronIcon, CloseIcon, GROUP_ICONS, HelpIcon, HomeIcon, MenuIcon } from "./icons";
@@ -77,6 +79,7 @@ export function Layout() {
   const [openGroupId, setOpenGroupId] = useOpenGroup();
   const [filter, setFilter] = useState("");
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const arrived = useRouterState({ select: (s) => s.resolvedLocation?.pathname === s.location.pathname });
   const navigate = useNavigate();
   const navigateTo = (to: string) => navigate({ to });
   const userRef = useRef<HTMLDivElement>(null);
@@ -146,6 +149,27 @@ export function Layout() {
     return () => document.removeEventListener("keydown", trap);
   }, [drawer, desktop]);
 
+  // The browser tab says which page it is, and the page joins the recent ones once its title has settled.
+  const [title, setTitle] = useState("");
+  const companyId = company?.id;
+  const isScreen = current?.path === path;
+  usePageWatch(setTitle);
+  useEffect(() => {
+    const name = isScreen && current ? t(current.title) : title;
+    document.title = path !== "/" && name ? `${name} · ${t("app.name")}` : t("app.name");
+    if (!arrived || !companyId || !worthKeeping(path) || (!isScreen && !title)) return;
+    const timer = setTimeout(() => remember(me.username, companyId, isScreen ? { path } : { path, title }), 800);
+    return () => clearTimeout(timer);
+  }, [title, path, arrived, isScreen, current, companyId, me.username, t]);
+
+  const [starred, setStarred] = useState(() => favourites(me.username));
+  useEffect(() => setStarred(favourites(me.username)), [path, me.username]); // the home page can change them too
+  const toggleStar = (id: string) => {
+    const next = starred.includes(id) ? starred.filter((x) => x !== id) : [...starred, id];
+    setFavourites(me.username, next);
+    setStarred(next);
+  };
+
   const toggleMenu = () => (desktop ? setRail(!rail) : setDrawer((d) => !d));
   // In the rail, a group's icon opens the sidebar on that group.
   const toggleGroup = (g: Group) => setOpenGroupId(openGroupId === g ? null : g);
@@ -183,6 +207,8 @@ export function Layout() {
             <Link to="/">{t("nav.home")}</Link>
             <ChevronRight className="icon" aria-hidden /><span>{t(`nav.${current.group}`)}</span>
             <ChevronRight className="icon" aria-hidden /><span aria-current="page">{t(current.title)}</span>
+            {isScreen && <button type="button" className={`star ${starred.includes(current.id) ? "on" : ""}`} aria-pressed={starred.includes(current.id)} onClick={() => toggleStar(current.id)}
+              aria-label={t("home.favourite")} title={t(starred.includes(current.id) ? "home.unstar" : "home.favourite")}><Star size={16} aria-hidden /></button>}
           </> : <span aria-current="page">{t("nav.home")}</span>}
         </nav>
         <button type="button" className="shell-search" onClick={() => setSearching(true)} aria-label={t("search.title")} aria-keyshortcuts="Control+K Meta+K">

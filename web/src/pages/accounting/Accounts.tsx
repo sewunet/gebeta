@@ -47,7 +47,7 @@ export function Accounts() {
       messages={accounts.data && accounts.data.length === 0 && (
         <MessageStrip tone="information">
           {t("acc.noChart")}{" "}
-          {can(me, "accounting.accounts.manage") && <button onClick={() => setUp.mutate()} disabled={setUp.isPending}>{t("acc.setUpChart")}</button>}
+          {can(me, "accounting.accounts.create") && <button onClick={() => setUp.mutate()} disabled={setUp.isPending}>{t("acc.setUpChart")}</button>}
         </MessageStrip>
       )}
     >

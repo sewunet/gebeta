@@ -64,8 +64,10 @@ public interface ILetterRepository
 /// <summary>Who the current user is to a company's letters, and which they may open.</summary>
 public sealed class LetterAccess(ICompanyAccess companies, ICompanyUsers people, IDepartmentDirectory departments, IPermissionChecker permissions)
 {
-    /// <param name="office">The permission that makes the user the office: for incoming letters, or for outgoing ones.</param>
-    public async Task<Actor?> ActorAsync(Guid companyId, CancellationToken cancellationToken, string office = DocumentsPermissions.IncomingManage)
+    private static readonly string[] IncomingOffice = [DocumentsPermissions.IncomingEdit, DocumentsPermissions.IncomingCreate, DocumentsPermissions.IncomingCancel];
+
+    /// <param name="office">The permission that makes the user the office for outgoing letters; without it, any of those for incoming ones (each address asks for its own).</param>
+    public async Task<Actor?> ActorAsync(Guid companyId, CancellationToken cancellationToken, string? office = null)
     {
         if (!await companies.CanAccessAsync(companyId, cancellationToken).ConfigureAwait(false) || await people.CurrentAsync(cancellationToken).ConfigureAwait(false) is not { } me)
         {
@@ -73,7 +75,13 @@ public sealed class LetterAccess(ICompanyAccess companies, ICompanyUsers people,
         }
 
         var led = (await departments.ListAsync(companyId, cancellationToken).ConfigureAwait(false)).Where(d => d.IsActive && d.IsLedBy(me.Id)).Select(d => d.Id).ToList();
-        return new Actor(me.Id, me.Name, led, await permissions.HasPermissionAsync(office, cancellationToken).ConfigureAwait(false));
+        var isOffice = false;
+        foreach (var permission in office is null ? IncomingOffice : [office])
+        {
+            isOffice = isOffice || await permissions.HasPermissionAsync(permission, cancellationToken).ConfigureAwait(false);
+        }
+
+        return new Actor(me.Id, me.Name, led, isOffice);
     }
 
     public Task<bool> SeesConfidentialAsync(CancellationToken cancellationToken) => permissions.HasPermissionAsync(DocumentsPermissions.Confidential, cancellationToken);

@@ -5,8 +5,10 @@ import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { formatDate } from "../../lib/ethiopian";
 import { useEmployees } from "../../lib/hooks";
-import { can, type AppraisalDto, type AppraisalTemplateDto, type ImprovementAreaDto } from "../../lib/types";
-import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus, type Tone } from "../../ui/fiori";
+import { can, rightsOn, type AppraisalDto, type AppraisalTemplateDto, type ImprovementAreaDto } from "../../lib/types";
+import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectStatus, type Tone } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 const TONE: Record<AppraisalDto["state"], Tone> = { Open: "critical", SelfAssessed: "information", Reviewed: "positive", Cancelled: "neutral" };
 
@@ -72,7 +74,7 @@ export function Appraisals() {
   const [areasChosen, setAreasChosen] = useState<string[]>([]);
   const [setup, setSetup] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const manage = can(me, "hr.appraisals.manage");
+  const may = rightsOn(me, "hr.appraisals");
   const list = useQuery({ queryKey: ["appraisals", company?.id], queryFn: () => api<AppraisalDto[]>(`/api/hr/appraisals?companyId=${company!.id}`), enabled: !!company });
   const templates = useQuery({ queryKey: ["appraisal-templates", company?.id],
     queryFn: () => api<AppraisalTemplateDto[]>(`/api/hr/appraisal-templates?companyId=${company!.id}`), enabled: !!company });
@@ -105,7 +107,7 @@ export function Appraisals() {
         tableTitle={t("nav.appraisals")}
         count={rows.length}
         toolbar={<>
-          {manage && <button onClick={() => setOpening(true)} disabled={!templates.data?.length}>{t("appraisals.open")}</button>}
+          {may.create && <button onClick={() => setOpening(true)} disabled={!templates.data?.length}>{t("appraisals.open")}</button>}
           <button className="secondary" onClick={() => setSetup(true)}>{t("appraisals.setup")}</button>
         </>}
       >
@@ -137,15 +139,15 @@ export function Appraisals() {
           open.mutate({ employeeId: f.get("employeeId"), templateId: f.get("templateId"), periodFrom: f.get("periodFrom"), periodTo: f.get("periodTo"), reviewer: f.get("reviewer") || null });
         }}>
           <label>{t("fields.employee")}<span className="required" aria-hidden>*</span>
-            <select name="employeeId" required defaultValue=""><option value="" disabled>—</option>
-              {employees.data?.filter((x) => x.status === "Active").map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}</select>
+            <SearchSelect name="employeeId" required defaultValue=""><option value="" disabled>—</option>
+              {employees.data?.filter((x) => x.status === "Active").map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}</SearchSelect>
           </label>
           <label>{t("appraisals.template")}<span className="required" aria-hidden>*</span>
             <select name="templateId" required defaultValue=""><option value="" disabled>—</option>
               {templates.data?.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
           </label>
-          <label>{t("appraisals.periodFrom")}<span className="required" aria-hidden>*</span><input type="date" name="periodFrom" required /></label>
-          <label>{t("appraisals.periodTo")}<span className="required" aria-hidden>*</span><input type="date" name="periodTo" required /></label>
+          <label>{t("appraisals.periodFrom")}<span className="required" aria-hidden>*</span><DateField name="periodFrom" required /></label>
+          <label>{t("appraisals.periodTo")}<span className="required" aria-hidden>*</span><DateField name="periodTo" required /></label>
           <label>{t("appraisals.reviewer")}<input name="reviewer" placeholder={t("appraisals.reviewerHint")} maxLength={140} /></label>
           {open.isError && <MessageStrip tone="negative">{open.error.message}</MessageStrip>}
         </form>
@@ -155,9 +157,9 @@ export function Appraisals() {
         footer={a && <>
           {mode === "self" && <button type="submit" form="appraisal-self" disabled={assess.isPending}>{t("common.save")}</button>}
           {mode === "review" && <button type="submit" form="appraisal-review" disabled={review.isPending}>{t("appraisals.finishReview")}</button>}
-          {!mode && a.status === "Draft" && manage && <button className="secondary" onClick={() => setMode("self")}>{t("appraisals.enterSelf")}</button>}
+          {!mode && a.status === "Draft" && may.edit && <button className="secondary" onClick={() => setMode("self")}>{t("appraisals.enterSelf")}</button>}
           {!mode && a.status === "Draft" && can(me, "hr.appraisals.review") && <button onClick={() => { setAreasChosen([]); setMode("review"); }}>{t("appraisals.review")}</button>}
-          {!mode && a.status !== "Cancelled" && manage && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => cancel.mutate()} disabled={cancel.isPending}>{t("common.cancel")}</button>}
+          <More>{!mode && a.status !== "Cancelled" && may.cancel && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => cancel.mutate()} disabled={cancel.isPending}>{t("cancelDoc.appraisal")}</button>}</More>
           {mode && <button className="secondary" onClick={() => setMode(null)}>{t("common.back")}</button>}
         </>}>
         {a && (mode === "self"
@@ -183,7 +185,7 @@ export function Appraisals() {
         <ul className="help-list">{templates.data?.map((x) => (
           <li key={x.id}><strong>{x.name}</strong> <span className="muted small">{x.criteria.map((c) => `${c.name} ${c.weight}%`).join(" · ")}</span></li>
         ))}</ul>
-        {manage && <form className="dialog-form" onSubmit={(e) => {
+        {may.create && <form className="dialog-form" onSubmit={(e) => {
           e.preventDefault();
           const form = e.currentTarget;
           const f = new FormData(form);
@@ -200,12 +202,12 @@ export function Appraisals() {
         </form>}
         <h3>{t("appraisals.areas")}</h3>
         <p className="muted small">{areas.data?.map((x) => x.name).join(" · ") || "—"}</p>
-        {manage && <form className="inline-form" onSubmit={(e) => {
+        {may.create && <form className="inline-form" onSubmit={(e) => {
           e.preventDefault();
           const input = e.currentTarget.elements.namedItem("area") as HTMLInputElement;
           saveArea.mutate(input.value, { onSuccess: () => { input.value = ""; } });
         }}>
-          <input name="area" aria-label={t("appraisals.areas")} maxLength={140} required /><button type="submit" className="secondary" disabled={saveArea.isPending}>{t("ui.create")}</button>
+          <input name="area" aria-label={t("appraisals.areas")} maxLength={140} required /><button type="submit" className="secondary" disabled={saveArea.isPending}>{t("appraisals.addArea")}</button>
           {saveArea.isError && <span className="error">{saveArea.error.message}</span>}
         </form>}
       </Dialog>

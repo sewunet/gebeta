@@ -23,7 +23,7 @@ everything else to the default one.
 
 ## Menus
 
-`/api/restaurant/menus` (permission `restaurant.menus.manage`): sections and dishes (items of the company) with a price, and names in English
+`/api/restaurant/menus` (permission `restaurant.menus.create`, `.edit`): sections and dishes (items of the company) with a price, and names in English
 and Amharic. An outlet has a usual menu and may use others for a way of serving or a room (VIP prices). For an order at a table the room's
 menu comes first, then the one for the way of serving, then the usual one. A menu in use cannot be made inactive.
 
@@ -60,7 +60,7 @@ With Accounting installed, closing a shift publishes `RestaurantShiftClosed`, an
 The tax is what the guests were charged, not worked out again, so the VAT and turnover tax reports agree with the receipts. The sale is dated on the business day. A **difference
 in the drawer** is posted too: missing cash to an expense, too much to other income.
 
-`PUT .../outlets/{id}/accounts` (`restaurant.setup.manage`) sets the outlet's accounts: sales 4100, service charge 4100, cash 1110, each other way of paying 1120, cash missing 6900, too
+`PUT .../outlets/{id}/accounts` (`restaurant.setup.edit`) sets the outlet's accounts: sales 4100, service charge 4100, cash 1110, each other way of paying 1120, cash missing 6900, too
 much 4200. They are checked against the chart of accounts, and a change applies to shifts closed afterwards. The Shifts screen shows the invoice numbers once Accounting has made them.
 Without Accounting the shift keeps its own figures and nothing is posted.
 

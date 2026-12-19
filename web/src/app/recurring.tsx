@@ -8,6 +8,7 @@ import { post } from "../lib/api";
 import { todayIso } from "../lib/ethiopian";
 import type { RecurringDocumentDto, RecurringInvoiceLineDto, RecurringJournalLineDto } from "../lib/types";
 import { Dialog, MessageStrip } from "../ui/fiori";
+import { DateField } from "./DateField";
 
 export type RecurringSchedule = {
   name: string; calendar: string; frequency: string; dayOfMonth: number; startDate: string; endDate: string | null; dueDays: number; remark: string | null;
@@ -36,8 +37,8 @@ export function ScheduleFields({ value, kind }: { value?: Partial<RecurringSched
         </select>
       </label>
       <label>{t("recurring.day")}<input name="dayOfMonth" type="number" min={1} max={calendar === "Ethiopian" ? 30 : 31} required defaultValue={value?.dayOfMonth ?? 1} /></label>
-      <label>{t("recurring.start")}<input name="startDate" type="date" required defaultValue={value?.startDate ?? todayIso()} /></label>
-      <label>{t("recurring.end")}<input name="endDate" type="date" defaultValue={value?.endDate ?? ""} /></label>
+      <label>{t("recurring.start")}<DateField name="startDate" required defaultValue={value?.startDate ?? todayIso()} /></label>
+      <label>{t("recurring.end")}<DateField name="endDate" defaultValue={value?.endDate ?? ""} /></label>
       {kind === "Journal"
         ? <label>{t("acc.remark")}<span className="required" aria-hidden>*</span><input name="remark" required maxLength={500} defaultValue={value?.remark ?? ""} /></label>
         : <label>{t("recurring.dueDays")}<input name="dueDays" type="number" min={0} max={365} defaultValue={value?.dueDays ?? 30} /></label>}

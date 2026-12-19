@@ -6,8 +6,10 @@ import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { formatDate, todayIso } from "../../lib/ethiopian";
 import { useEmployees } from "../../lib/hooks";
-import { can, type DisciplinaryActionDto, type DisciplinaryActionTypeDto } from "../../lib/types";
+import { rightsOn, type DisciplinaryActionDto, type DisciplinaryActionTypeDto } from "../../lib/types";
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus, type Tone } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 const KINDS = ["OralWarning", "WrittenWarning", "FinalWarning", "SuspensionWithoutPay", "Dismissal", "Other"] as const;
 const TONE: Record<DisciplinaryActionDto["state"], Tone> = { Draft: "critical", InForce: "negative", Expired: "neutral", Cancelled: "neutral" };
@@ -25,7 +27,7 @@ export function Discipline() {
   const [measures, setMeasures] = useState(false);
   const [editing, setEditing] = useState<DisciplinaryActionTypeDto | "new" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const manage = can(me, "hr.discipline.manage");
+  const may = rightsOn(me, "hr.discipline");
   const types = useQuery({ queryKey: ["disciplinary-types", company?.id],
     queryFn: () => api<DisciplinaryActionTypeDto[]>(`/api/hr/disciplinary-types?companyId=${company!.id}`), enabled: !!company });
   const actions = useQuery({ queryKey: ["disciplinary-actions", company?.id],
@@ -73,10 +75,10 @@ export function Discipline() {
         filters={
           <FilterBar>
             <FilterField label={t("fields.employee")}>
-              <select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
+              <SearchSelect value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
                 <option value="">{t("ui.all")}</option>
                 {employees.data?.map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}
-              </select>
+              </SearchSelect>
             </FilterField>
             <FilterField label={t("fields.status")}>
               <select value={state} onChange={(e) => setState(e.target.value)}>
@@ -93,7 +95,7 @@ export function Discipline() {
         tableTitle={t("nav.discipline")}
         count={rows.length}
         toolbar={<>
-          {manage && <button onClick={() => { setTypeId(""); setTaking(true); }} disabled={!types.data?.length}>{t("discipline.take")}</button>}
+          {may.create && <button onClick={() => { setTypeId(""); setTaking(true); }} disabled={!types.data?.length}>{t("discipline.take")}</button>}
           <button className="secondary" onClick={() => setMeasures(true)}>{t("discipline.measures")}</button>
         </>}
       >
@@ -113,8 +115,8 @@ export function Discipline() {
                 <td data-label={t("discipline.onRecordUntil")}>{a.expiresOn ? date(a.expiresOn) : t("discipline.noExpiry")}</td>
                 <td data-label={t("fields.status")}><ObjectStatus tone={TONE[a.state]}>{t(`discipline.states.${a.state}`)}</ObjectStatus></td>
                 <td className="actions">{a.status !== "Draft" && <Link to="/print/discipline/$id" params={{ id: a.id }} className="link-button">{t("print.letter")}</Link>}
-                  {manage && a.status === "Submitted" &&
-                  <button data-confirm={t("ui.confirmCancel")} className="link-button" onClick={() => cancel.mutate(a.id)} disabled={cancel.isPending}>{t("common.cancel")}</button>}</td>
+                  {may.cancel && a.status === "Submitted" &&
+                  <button data-confirm={t("ui.confirmCancel")} className="link-button" onClick={() => cancel.mutate(a.id)} disabled={cancel.isPending}>{t("cancelDoc.measure")}</button>}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -122,23 +124,23 @@ export function Discipline() {
       </ListReport>
 
       <Dialog open={taking} title={t("discipline.take")} onClose={() => setTaking(false)}
-        footer={<><button type="submit" form="discipline-take" disabled={take.isPending || !typeId}>{t("common.save")}</button>
+        footer={<><button type="submit" form="discipline-take" disabled={take.isPending}>{t("common.save")}</button>
           <button className="secondary" onClick={() => setTaking(false)}>{t("common.cancel")}</button></>}>
         <form id="discipline-take" className="dialog-form" onSubmit={onTake}>
           <label>{t("fields.employee")}<span className="required" aria-hidden>*</span>
-            <select name="employeeId" required defaultValue=""><option value="" disabled>—</option>
-              {employees.data?.filter((x) => x.status === "Active").map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}</select>
+            <SearchSelect name="employeeId" required defaultValue=""><option value="" disabled>—</option>
+              {employees.data?.filter((x) => x.status === "Active").map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}</SearchSelect>
           </label>
           <label>{t("discipline.measure")}<span className="required" aria-hidden>*</span>
             <select value={typeId} onChange={(e) => setTypeId(e.target.value)} required><option value="" disabled>—</option>
               {types.data?.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
           </label>
-          <label>{t("discipline.incidentDate")}<span className="required" aria-hidden>*</span><input type="date" name="incidentDate" required /></label>
-          <label>{t("discipline.knownOn")}<span className="required" aria-hidden>*</span><input type="date" name="knownOn" required /></label>
-          <label>{t("discipline.decidedOn")}<input type="date" name="date" defaultValue={todayIso()} /></label>
+          <label>{t("discipline.incidentDate")}<span className="required" aria-hidden>*</span><DateField name="incidentDate" required /></label>
+          <label>{t("discipline.knownOn")}<span className="required" aria-hidden>*</span><DateField name="knownOn" required /></label>
+          <label>{t("discipline.decidedOn")}<DateField name="date" defaultValue={todayIso()} /></label>
           {chosen?.kind === "SuspensionWithoutPay" && <>
-            <label>{t("discipline.suspendedFrom")}<span className="required" aria-hidden>*</span><input type="date" name="suspensionFrom" required /></label>
-            <label>{t("discipline.suspendedTo")}<span className="required" aria-hidden>*</span><input type="date" name="suspensionTo" required /></label>
+            <label>{t("discipline.suspendedFrom")}<span className="required" aria-hidden>*</span><DateField name="suspensionFrom" required /></label>
+            <label>{t("discipline.suspendedTo")}<span className="required" aria-hidden>*</span><DateField name="suspensionTo" required /></label>
           </>}
           <label>{t("discipline.what")}<span className="required" aria-hidden>*</span><textarea name="description" rows={3} maxLength={1000} required /></label>
           {chosen?.kind === "Dismissal" && <MessageStrip tone="critical">{t("discipline.dismissalHint")}</MessageStrip>}
@@ -166,9 +168,9 @@ export function Discipline() {
           <ul className="help-list">{types.data?.map((x) => (
             <li key={x.id}><strong>{x.name}</strong> <span className="muted small">{t(`discipline.kinds.${x.kind}`)} · {x.validityMonths
               ? t("discipline.months", { count: x.validityMonths }) : t("discipline.noExpiry")}{x.isActive ? "" : ` · ${t("grades.inactive")}`}</span>
-              {manage && <button className="link-button" onClick={() => setEditing(x)}>{t("ui.edit")}</button>}</li>
+              {may.edit && <button className="link-button" onClick={() => setEditing(x)}>{t("ui.edit")}</button>}</li>
           ))}</ul>
-          {manage && <button onClick={() => setEditing("new")}>{t("ui.create")}</button>}
+          {may.create && <button onClick={() => setEditing("new")}>{t("discipline.newMeasure")}</button>}
         </>}
       </Dialog>
     </>

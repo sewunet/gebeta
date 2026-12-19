@@ -42,7 +42,7 @@ export function EmployeePayment({ employeeId }: { employeeId: string }) {
           { label: t("payment.pension"), value: p.pensionNumber ?? "—" },
           { label: t("nav.costCenters"), value: centerName(p.costCenterId), hidden: !centers.data },
         ]} />
-        {can(me, "payroll.profiles.manage") && <button className="secondary" onClick={() => { setMethod(p.paymentMethod); setEditing(true); }}>{t("ui.edit")}</button>}
+        {can(me, "payroll.profiles.edit") && <button className="secondary" onClick={() => { setMethod(p.paymentMethod); setEditing(true); }}>{t("ui.edit")}</button>}
       </>
     );
   }

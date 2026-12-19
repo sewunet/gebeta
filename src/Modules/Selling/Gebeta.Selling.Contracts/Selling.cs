@@ -5,30 +5,32 @@ public static class SellingPermissions
     public const string OrdersRead = "selling.orders.read";
     public const string OrdersCreate = "selling.orders.create";
     public const string OrdersSubmit = "selling.orders.submit";
+    public const string OrdersCancel = "selling.orders.cancel";
 
     /// <summary>Quotations (pro-forma invoices): see them; make, send, accept and mark lost.</summary>
     public const string QuotationsRead = "selling.quotations.read";
-    public const string QuotationsManage = "selling.quotations.manage";
+    public const string QuotationsCreate = "selling.quotations.create";
+    public const string QuotationsEdit = "selling.quotations.edit";
+    public const string QuotationsCancel = "selling.quotations.cancel";
 
     /// <summary>Price lists: see prices; keep the lists, their prices and which customers are on them.</summary>
     public const string PricesRead = "selling.prices.read";
-    public const string PricesManage = "selling.prices.manage";
+    public const string PricesCreate = "selling.prices.create";
+    public const string PricesEdit = "selling.prices.edit";
 
     /// <summary>Submit an order for more than is available (on hand less what other open orders hold): a back order.</summary>
     public const string OrdersOvercommit = "selling.orders.overcommit";
 
     /// <summary>Keep the company's minimum margins per item group.</summary>
-    public const string MarginsManage = "selling.margins.manage";
+    public const string MarginsEdit = "selling.margins.edit";
 
     /// <summary>Approve (or reject) a quotation or tender bid priced under the minimum margin. Never one's own.</summary>
     public const string MarginsApprove = "selling.margins.approve";
 
     /// <summary>Bid bonds and performance guarantees given to buyers: see them; record, extend, return and forfeit them.</summary>
     public const string GuaranteesRead = "selling.guarantees.read";
-    public const string GuaranteesManage = "selling.guarantees.manage";
-
-    public static IReadOnlyList<string> All { get; } =
-        [OrdersRead, OrdersCreate, OrdersSubmit, QuotationsRead, QuotationsManage, PricesRead, PricesManage, OrdersOvercommit, MarginsManage, MarginsApprove, GuaranteesRead, GuaranteesManage];
+    public const string GuaranteesCreate = "selling.guarantees.create";
+    public const string GuaranteesEdit = "selling.guarantees.edit";
 }
 
 /// <param name="Rate">The net rate the customer pays; <paramref name="ListRate"/> less <paramref name="DiscountPercent"/>.</param>

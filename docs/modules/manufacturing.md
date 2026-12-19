@@ -74,7 +74,7 @@ Runs alone on Core; Stock and Accounting make it much richer (see below).
 > **off-crop overhaul** in the rainy season, improvement) and a priority, for a **maintenance department**
 > (mechanical, electrical, instrumentation…; `/api/manufacturing/maintenance-departments`). Operators raise it
 > (`manufacturing.maintenance.request`, given to the Machine Operator role); a Maintenance Supervisor
-> (`manufacturing.maintenance.manage`) logs technicians' hours (employees, at most 24 a day each), uses **spare
+> (`manufacturing.maintenance.create`, `.edit`, `.cancel`) logs technicians' hours (employees, at most 24 a day each), uses **spare
 > parts** (with Stock, a stock issue from the store at its value to **6500 Repairs and Maintenance**, the request's
 > number as reference; without Stock, quantities only) and completes it. **Downtime** runs from when the machine
 > stopped to when it ran again (stored in UTC, shown in Addis Ababa time). Open requests list the most urgent first.

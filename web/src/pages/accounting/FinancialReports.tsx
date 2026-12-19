@@ -8,6 +8,8 @@ import { formatDate, formatEthiopian, formatMoney, todayIso } from "../../lib/et
 import type { AccountDto, BalanceSheetDto, ComparativeReportDto, ComparativeRow, GeneralLedgerDto, ProfitAndLossDto, ReportRow } from "../../lib/types";
 import { DynamicPage, FilterBar, FilterField, MessageStrip, ObjectStatus } from "../../ui/fiori";
 import { currentMonth, monthRange } from "../payroll/month";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 type Tab = "pl" | "bs" | "gl";
 type Compare = "None" | "PreviousPeriod" | "LastYear" | "LastYearToDate";
@@ -84,13 +86,13 @@ export function FinancialReports() {
         <FilterBar>
           {tab === "gl" && (
             <FilterField label={t("reports.account")}>
-              <select value={account} onChange={(e) => setAccount(e.target.value)}>
+              <SearchSelect value={account} onChange={(e) => setAccount(e.target.value)}>
                 {accounts.data?.filter((a) => !a.isGroup).map((a) => <option key={a.id} value={a.code}>{a.code} · {a.name}</option>)}
-              </select>
+              </SearchSelect>
             </FilterField>
           )}
-          {tab !== "bs" && <FilterField label={t("periods.from")}><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>}
-          <FilterField label={tab === "bs" ? t("acc.asOf") : t("periods.to")}><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
+          {tab !== "bs" && <FilterField label={t("periods.from")}><DateField value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>}
+          <FilterField label={tab === "bs" ? t("acc.asOf") : t("periods.to")}><DateField value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
           {tab === "pl" && (centers.data?.length ?? 0) > 1 && (
             <FilterField label={t("nav.costCenters")}>
               <select value={costCenter} onChange={(e) => setCostCenter(e.target.value)}>

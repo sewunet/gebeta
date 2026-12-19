@@ -22,7 +22,7 @@ public static class DocumentsEndpoints
             .WithName("ListIncomingLetters").RequirePermission(DocumentsPermissions.IncomingRead);
         r.MapPost("/incoming", async (RegisterLetterCommand command, ICommandHandler<RegisterLetterCommand, IncomingLetterDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
-            .WithName("RegisterIncomingLetter").RequirePermission(DocumentsPermissions.IncomingManage);
+            .WithName("RegisterIncomingLetter").RequirePermission(DocumentsPermissions.IncomingCreate);
         r.MapGet("/mine", async (Guid companyId, bool? all, int? page, IQueryHandler<MyLettersQuery, IncomingLetterPageDto> h, CancellationToken ct) =>
                 (await h.Handle(new MyLettersQuery(companyId, all ?? false, page ?? 1), ct).ConfigureAwait(false)).ToHttp())
             .WithName("ListMyLetters").RequirePermission(DocumentsPermissions.LettersWork);
@@ -37,7 +37,7 @@ public static class DocumentsEndpoints
             .WithName("PrintLetterRegister").RequirePermission(DocumentsPermissions.LettersWork); // which register needs which permission is checked with it
         r.MapPost("/incoming/{id:guid}/remind", async (Guid id, ICommandHandler<LetterStepCommand, IncomingLetterDto> h, CancellationToken ct) =>
                 (await h.Handle(new LetterStepCommand(id, LetterStep.Remind, null), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("RemindOfLetter").RequirePermission(DocumentsPermissions.IncomingManage);
+            .WithName("RemindOfLetter").RequirePermission(DocumentsPermissions.IncomingEdit);
         r.MapGet("/recipients", async (Guid companyId, IQueryHandler<RecipientChoicesQuery, RecipientChoicesDto> h, CancellationToken ct) =>
                 (await h.Handle(new RecipientChoicesQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
             .WithName("ListLetterRecipients").RequirePermission(DocumentsPermissions.LettersWork);
@@ -48,10 +48,10 @@ public static class DocumentsEndpoints
             .WithName("GetIncomingLetter").RequirePermission(DocumentsPermissions.LettersWork);
         r.MapPut("/incoming/{id:guid}", async (Guid id, LetterDetails body, ICommandHandler<CorrectLetterCommand, IncomingLetterDto> h, CancellationToken ct) =>
                 (await h.Handle(new CorrectLetterCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CorrectIncomingLetter").RequirePermission(DocumentsPermissions.IncomingManage);
+            .WithName("CorrectIncomingLetter").RequirePermission(DocumentsPermissions.IncomingEdit);
         r.MapPost("/incoming/{id:guid}/dispatch", async (Guid id, DispatchBody body, ICommandHandler<DispatchLetterCommand, IncomingLetterDto> h, CancellationToken ct) =>
                 (await h.Handle(new DispatchLetterCommand(id, body.To, body.Copies, body.ReplyBy, body.Note), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("DispatchIncomingLetter").RequirePermission(DocumentsPermissions.IncomingManage);
+            .WithName("DispatchIncomingLetter").RequirePermission(DocumentsPermissions.IncomingEdit);
         r.MapPost("/incoming/{id:guid}/forward", async (Guid id, ForwardBody body, ICommandHandler<ForwardLetterCommand, IncomingLetterDto> h, CancellationToken ct) =>
                 (await h.Handle(new ForwardLetterCommand(id, body.To, body.Note), ct).ConfigureAwait(false)).ToHttp())
             .WithName("ForwardIncomingLetter").RequirePermission(DocumentsPermissions.LettersWork);
@@ -66,10 +66,10 @@ public static class DocumentsEndpoints
             .WithName("CloseIncomingLetter").RequirePermission(DocumentsPermissions.LettersWork);
         r.MapPost("/incoming/{id:guid}/reopen", async (Guid id, StepBody body, ICommandHandler<LetterStepCommand, IncomingLetterDto> h, CancellationToken ct) =>
                 (await h.Handle(new LetterStepCommand(id, LetterStep.Reopen, body.Note), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("ReopenIncomingLetter").RequirePermission(DocumentsPermissions.IncomingManage);
+            .WithName("ReopenIncomingLetter").RequirePermission(DocumentsPermissions.IncomingEdit);
         r.MapPost("/incoming/{id:guid}/cancel", async (Guid id, StepBody body, ICommandHandler<LetterStepCommand, IncomingLetterDto> h, CancellationToken ct) =>
                 (await h.Handle(new LetterStepCommand(id, LetterStep.Cancel, body.Note), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CancelIncomingLetter").RequirePermission(DocumentsPermissions.IncomingManage);
+            .WithName("CancelIncomingLetter").RequirePermission(DocumentsPermissions.IncomingCancel);
         r.MapGet("/incoming/{id:guid}/answers", async (Guid id, IQueryHandler<AnswersQuery, IReadOnlyList<OutgoingLetterRowDto>> h, CancellationToken ct) =>
                 (await h.Handle(new AnswersQuery(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("ListAnswersToLetter").RequirePermission(DocumentsPermissions.LettersWork);
@@ -111,10 +111,10 @@ public static class DocumentsEndpoints
 
         r.MapGet("/stamps", async (Guid companyId, IQueryHandler<ListStampsQuery, IReadOnlyList<StampDto>> h, CancellationToken ct) =>
                 (await h.Handle(new ListStampsQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("ListStamps").RequirePermission(DocumentsPermissions.OutgoingManage);
+            .WithName("ListStamps").RequirePermission(DocumentsPermissions.OutgoingEdit);
         r.MapGet("/stamps/{id:guid}/picture", async (Guid id, HttpResponse response, IQueryHandler<StampPictureQuery, LetterFile> h, CancellationToken ct) =>
                 Picture(response, await h.Handle(new StampPictureQuery(id), ct).ConfigureAwait(false)))
-            .WithName("GetStampPicture").RequirePermission(DocumentsPermissions.StampsManage);
+            .WithName("GetStampPicture").RequirePermission(DocumentsPermissions.StampsEdit);
         r.MapPost("/stamps", async (HttpRequest request, ICommandHandler<AddStampCommand, StampDto> h, CancellationToken ct) =>
             {
                 var (form, picture, refused) = await UploadAsync(request, ct).ConfigureAwait(false);
@@ -122,10 +122,10 @@ public static class DocumentsEndpoints
                     ? (await h.Handle(new AddStampCommand(companyId, form["name"].ToString(), picture), ct).ConfigureAwait(false)).ToHttp()
                     : Results.Problem(title: "Say which company the stamp belongs to.", statusCode: StatusCodes.Status400BadRequest));
             })
-            .DisableAntiforgery().WithMetadata(Limit).WithName("AddStamp").RequirePermission(DocumentsPermissions.StampsManage);
+            .DisableAntiforgery().WithMetadata(Limit).WithName("AddStamp").RequirePermission(DocumentsPermissions.StampsCreate);
         r.MapPut("/stamps/{id:guid}", async (Guid id, StampBody body, ICommandHandler<UpdateStampCommand, StampDto> h, CancellationToken ct) =>
                 (await h.Handle(new UpdateStampCommand(id, body.Name, body.IsActive), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("UpdateStamp").RequirePermission(DocumentsPermissions.StampsManage);
+            .WithName("UpdateStamp").RequirePermission(DocumentsPermissions.StampsEdit);
     }
 
     private static readonly Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute Limit = new(SealImage.MaxBytes + (64 * 1024));
@@ -182,8 +182,8 @@ public static class DocumentsEndpoints
         {
             ("submit", OutgoingStep.Submit, DocumentsPermissions.LettersWork), ("take-back", OutgoingStep.TakeBack, DocumentsPermissions.LettersWork),
             ("approve", OutgoingStep.Approve, DocumentsPermissions.LettersWork), ("send-back", OutgoingStep.SendBack, DocumentsPermissions.LettersWork),
-            ("cancel", OutgoingStep.Cancel, DocumentsPermissions.LettersWork), ("sign", OutgoingStep.Sign, DocumentsPermissions.OutgoingSign), ("finalise", OutgoingStep.Finalise, DocumentsPermissions.OutgoingManage), ("number", OutgoingStep.Number, DocumentsPermissions.OutgoingManage),
-            ("dispatch", OutgoingStep.Dispatch, DocumentsPermissions.OutgoingManage), ("deliver", OutgoingStep.Deliver, DocumentsPermissions.OutgoingManage),
+            ("cancel", OutgoingStep.Cancel, DocumentsPermissions.LettersWork), ("sign", OutgoingStep.Sign, DocumentsPermissions.OutgoingSign), ("finalise", OutgoingStep.Finalise, DocumentsPermissions.OutgoingEdit), ("number", OutgoingStep.Number, DocumentsPermissions.OutgoingEdit),
+            ("dispatch", OutgoingStep.Dispatch, DocumentsPermissions.OutgoingEdit), ("deliver", OutgoingStep.Deliver, DocumentsPermissions.OutgoingEdit),
         })
         {
             r.MapPost($"/{{id:guid}}/{path}", async (Guid id, OutgoingStepBody body, HttpRequest request, IConfiguration configuration, ICommandHandler<OutgoingStepCommand, OutgoingLetterDto> h, CancellationToken ct) =>

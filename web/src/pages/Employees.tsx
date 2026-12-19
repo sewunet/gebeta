@@ -6,10 +6,11 @@ import { useSession } from "../app/context";
 import { api, post, put } from "../lib/api";
 import { formatDate } from "../lib/ethiopian";
 import { useEmployees } from "../lib/hooks";
-import { can, type EmployeeDto } from "../lib/types";
+import { can, rightsOn, type EmployeeDto } from "../lib/types";
 import { Dialog, EditFooter, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, statusTone } from "../ui/fiori";
 import { historySection } from "../app/history";
 import { attachmentsSection } from "../app/attachments";
+import { DateField } from "../app/DateField";
 
 // Payroll's part of the employee page, loaded only when shown (and only when Payroll is installed).
 const EmployeeTraining = lazy(() => import("./hr/Training").then((m) => ({ default: m.EmployeeTraining })));
@@ -61,7 +62,7 @@ export function Employees() {
       tableTitle={t("nav.employees")}
       count={rows.length}
       messages={message && <MessageStrip tone="positive" onClose={() => setMessage(null)}>{message}</MessageStrip>}
-      toolbar={can(me, "core.employees.manage") && <button onClick={() => setAdding(true)}>{t("ui.create")}</button>}
+      toolbar={can(me, "core.employees.create") && <button onClick={() => setAdding(true)}>{t("employees.add")}</button>}
     >
       {rows.length ? (
         <table className="table responsive">
@@ -69,7 +70,7 @@ export function Employees() {
           <tbody>
             {rows.map((e) => (
               <tr key={e.id} className="navigable" onClick={() => void navigate({ to: "/employees/$id", params: { id: e.id } })}>
-                <td data-label={t("fields.number")} className="mono">{e.number}</td>
+                <td data-label={t("fields.number")} className="mono"><Link to="/employees/$id" params={{ id: e.id }} className="row-link" onClick={(e) => e.stopPropagation()}>{e.number}</Link></td>
                 <td data-label={t("fields.name")}><span className="strong-link">{e.fullName}</span></td>
                 <td data-label={t("fields.gender")}>{t(`fields.${e.gender.toLowerCase()}`)}</td>
                 <td data-label={t("fields.joined")}>{formatDate(e.dateOfJoining, me.calendar, i18n.language === "am")}</td>
@@ -88,7 +89,7 @@ export function Employees() {
           <label>{t("fields.fatherName")}<span className="required" aria-hidden>*</span><input name="fatherName" required /></label>
           <label>{t("fields.grandfatherName")}<input name="grandfatherName" /></label>
           <label>{t("fields.gender")}<select name="gender"><option value="Female">{t("fields.female")}</option><option value="Male">{t("fields.male")}</option></select></label>
-          <label>{t("fields.joined")}<span className="required" aria-hidden>*</span><input name="dateOfJoining" type="date" required /></label>
+          <label>{t("fields.joined")}<span className="required" aria-hidden>*</span><DateField name="dateOfJoining" required /></label>
           <label>{t("fields.tin")}<input name="tin" inputMode="numeric" maxLength={12} /></label>
           {add.isError && <MessageStrip tone="negative">{add.error.message}</MessageStrip>}
         </form>
@@ -124,7 +125,7 @@ export function EmployeeDetail() {
   if (query.isError) return <MessageStrip tone="negative">{t("employees.notFound")}</MessageStrip>;
   const e = query.data;
   const am = i18n.language === "am";
-  const manage = can(me, "core.employees.manage");
+  const may = rightsOn(me, "core.employees");
   const onSave = (ev: FormEvent<HTMLFormElement>) => { ev.preventDefault(); save.mutate(Object.fromEntries(new FormData(ev.currentTarget)) as Record<string, string>); };
 
   return (
@@ -140,7 +141,7 @@ export function EmployeeDetail() {
           { label: t("fields.gender"), value: t(`fields.${e.gender.toLowerCase()}`) },
           { label: t("fields.tin"), value: e.tin ? <span className="mono">{e.tin}</span> : "—" },
         ]}
-        actions={manage && !editing && <>
+        actions={may.edit && !editing && <>
           <button onClick={() => { setNotice(null); setEditing(true); }}>{t("ui.edit")}</button>
           {e.status === "Left"
             ? <button className="secondary" onClick={() => setLeavingDate.mutate(null)} disabled={setLeavingDate.isPending}>{t("employees.takeBack")}</button>
@@ -158,7 +159,7 @@ export function EmployeeDetail() {
             <label>{t("fields.fatherName")}<span className="required" aria-hidden>*</span><input name="fatherName" defaultValue={e.fatherName} required /></label>
             <label>{t("fields.grandfatherName")}<input name="grandfatherName" defaultValue={e.grandfatherName ?? ""} /></label>
             <label>{t("fields.gender")}<select name="gender" defaultValue={e.gender}><option value="Female">{t("fields.female")}</option><option value="Male">{t("fields.male")}</option></select></label>
-            <label>{t("fields.joined")}<span className="required" aria-hidden>*</span><input name="dateOfJoining" type="date" defaultValue={e.dateOfJoining} required /></label>
+            <label>{t("fields.joined")}<span className="required" aria-hidden>*</span><DateField name="dateOfJoining" defaultValue={e.dateOfJoining} required /></label>
             <label>{t("fields.tin")}<input name="tin" inputMode="numeric" maxLength={12} defaultValue={e.tin ?? ""} /></label>
           </form>
         ) : (
@@ -199,7 +200,7 @@ export function EmployeeDetail() {
           <button className="secondary" onClick={() => setLeaving(false)}>{t("common.cancel")}</button></>}>
         <form id="employee-leaving" className="dialog-form" onSubmit={(ev) => { ev.preventDefault(); setLeavingDate.mutate(String(new FormData(ev.currentTarget).get("date"))); }}>
           <p className="muted small">{t("employees.leavingHint")}</p>
-          <label>{t("employees.left")}<input type="date" name="date" min={e.dateOfJoining} required /></label>
+          <label>{t("employees.left")}<DateField name="date" min={e.dateOfJoining} required /></label>
           {setLeavingDate.isError && <MessageStrip tone="negative">{setLeavingDate.error.message}</MessageStrip>}
         </form>
       </Dialog>

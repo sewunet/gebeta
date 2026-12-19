@@ -1,6 +1,7 @@
 using Gebeta.Application;
 using Gebeta.Core.Application.Companies;
 using Gebeta.Core.Contracts;
+using Gebeta.Core.Domain.Alerts;
 using Gebeta.Core.Domain.Companies;
 using Gebeta.Core.Domain.Security;
 using Gebeta.SharedKernel;
@@ -100,6 +101,11 @@ public sealed class UserRoleHandler(IUserRepository users, IRoleRepository roles
             return Error.Conflict("You cannot deactivate yourself.");
         }
 
+        if (!command.Active && await RoleRules.RefuseFullAccessAsync(context, await roles.GetManyAsync(user.RoleIds.ToList(), cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false) is { } notYours)
+        {
+            return notYours;
+        }
+
         if (command.Active)
         {
             if (!user.IsActive && await limits.CheckAsync(user, user.CompanyIds, cancellationToken).ConfigureAwait(false) is { } full)
@@ -133,6 +139,16 @@ public sealed class UserRoleHandler(IUserRepository users, IRoleRepository roles
             return Error.NotFound("Role", command.RoleId);
         }
 
+        if (await RoleRules.RefuseFullAccessAsync(context, [role], cancellationToken).ConfigureAwait(false) is { } refused)
+        {
+            return refused;
+        }
+
+        if ((await context.GetAsync(cancellationToken).ConfigureAwait(false))?.User.Id == user.Id && !await context.HasFullAccessAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return Error.Conflict("You cannot give yourself a role. Ask another administrator.");
+        }
+
         user.AssignRole(role);
         return await SaveUserAsync(user, transaction, cancellationToken).ConfigureAwait(false);
     }
@@ -151,6 +167,11 @@ public sealed class UserRoleHandler(IUserRepository users, IRoleRepository roles
         if (role?.Name == Role.SystemManager && (await context.GetAsync(cancellationToken).ConfigureAwait(false))?.User.Id == user.Id)
         {
             return Error.Conflict("You cannot remove your own System Manager role.");
+        }
+
+        if (role is not null && await RoleRules.RefuseFullAccessAsync(context, [role], cancellationToken).ConfigureAwait(false) is { } refused)
+        {
+            return refused;
         }
 
         user.RemoveRole(command.RoleId);
@@ -174,7 +195,8 @@ public sealed class UserRoleHandler(IUserRepository users, IRoleRepository roles
 /// </summary>
 public sealed record InviteUserCommand(string Username, string Email, string? FullName, IReadOnlyList<string>? Roles, IReadOnlyList<Guid>? CompanyIds) : ICommand<UserDto>;
 
-public sealed class InviteUserHandler(IUserRepository users, IRoleRepository roles, ICompanyRepository companies, UserLimits limits, ICoreUnitOfWork unitOfWork, UserRoleHandler saver)
+public sealed class InviteUserHandler(IUserRepository users, IRoleRepository roles, ICompanyRepository companies, UserLimits limits, ICoreUnitOfWork unitOfWork, UserRoleHandler saver,
+    UserContext context)
     : ICommandHandler<InviteUserCommand, UserDto>
 {
     public async Task<Result<UserDto>> Handle(InviteUserCommand command, CancellationToken cancellationToken)
@@ -197,6 +219,11 @@ public sealed class InviteUserHandler(IUserRepository users, IRoleRepository rol
             if (await roles.GetByNameAsync(name, cancellationToken).ConfigureAwait(false) is not { } role)
             {
                 return Error.Validation($"There is no role named {name}.");
+            }
+
+            if (await RoleRules.RefuseFullAccessAsync(context, [role], cancellationToken).ConfigureAwait(false) is { } refused)
+            {
+                return refused;
             }
 
             user.AssignRole(role);
@@ -280,9 +307,39 @@ public sealed class ListRolesHandler(IRoleRepository roles) : IQueryHandler<List
         Result.Success<IReadOnlyList<RoleDto>>((await roles.ListAsync(cancellationToken).ConfigureAwait(false)).Select(RoleMapping.ToDto).ToList());
 }
 
+/// <summary>Every permission that exists here, for the role editor.</summary>
+public sealed record ListPermissionsQuery : IQuery<IReadOnlyList<string>>;
+
+public sealed class ListPermissionsHandler(IPermissionCatalogue catalogue) : IQueryHandler<ListPermissionsQuery, IReadOnlyList<string>>
+{
+    public Task<Result<IReadOnlyList<string>>> Handle(ListPermissionsQuery query, CancellationToken cancellationToken) => Task.FromResult(Result.Success(catalogue.Permissions));
+}
+
 public sealed record CreateRoleCommand(string Name, string? Description, IReadOnlyList<string> Permissions) : ICommand<RoleDto>;
 
-public sealed class CreateRoleHandler(IRoleRepository roles, ICoreUnitOfWork unitOfWork, TimeProvider clock) : ICommandHandler<CreateRoleCommand, RoleDto>
+public sealed record UpdateRoleCommand(Guid Id, string Name, string? Description, IReadOnlyList<string> Permissions) : ICommand<RoleDto>;
+
+public sealed record DeleteRoleCommand(Guid Id) : ICommand<bool>;
+
+/// <summary>What keeps the right to manage roles from becoming the right to everything.</summary>
+internal static class RoleRules
+{
+    /// <summary>Only someone with full access may give, take away or make a role with full access.</summary>
+    public static async Task<Error?> RefuseFullAccessAsync(UserContext context, IEnumerable<Role> roles, CancellationToken cancellationToken) =>
+        roles.Any(r => r.IsFullAccess) && !await context.HasFullAccessAsync(cancellationToken).ConfigureAwait(false)
+            ? Error.Conflict("Only a System Manager can give or take away full access.")
+            : null;
+
+    /// <summary>Permissions no installed module knows are refused, except those the role already had (their module may be switched off for now).</summary>
+    public static Error? RefuseUnknown(IPermissionCatalogue catalogue, IEnumerable<string> asked, IReadOnlyCollection<string> had) =>
+        asked.Select(p => p?.Trim().ToLowerInvariant() ?? string.Empty)
+            .FirstOrDefault(p => !had.Contains(p, StringComparer.Ordinal) && !catalogue.Permissions.Any(known => PermissionPattern.Matches(p, known))) is { } unknown
+            ? Error.Validation($"There is no permission '{unknown}'.")
+            : null;
+}
+
+public sealed class RoleHandler(IRoleRepository roles, IUserRepository users, IAlertRuleRepository alerts, IPermissionCatalogue catalogue, UserContext context, ICoreUnitOfWork unitOfWork,
+    TimeProvider clock) : ICommandHandler<CreateRoleCommand, RoleDto>, ICommandHandler<UpdateRoleCommand, RoleDto>, ICommandHandler<DeleteRoleCommand, bool>
 {
     public async Task<Result<RoleDto>> Handle(CreateRoleCommand command, CancellationToken cancellationToken)
     {
@@ -294,13 +351,19 @@ public sealed class CreateRoleHandler(IRoleRepository roles, ICoreUnitOfWork uni
         }
 
         var role = created.Value;
-        foreach (var permission in command.Permissions ?? [])
+        if (role.Change(command.Name, command.Description, command.Permissions ?? []) is { IsFailure: true } refused)
         {
-            var granted = role.Grant(permission);
-            if (granted.IsFailure)
-            {
-                return granted.Error!;
-            }
+            return refused.Error!;
+        }
+
+        if (RoleRules.RefuseUnknown(catalogue, role.Permissions, []) is { } unknown)
+        {
+            return unknown;
+        }
+
+        if (await RoleRules.RefuseFullAccessAsync(context, [role], cancellationToken).ConfigureAwait(false) is { } full)
+        {
+            return full;
         }
 
         if (await roles.GetByNameAsync(role.Name, cancellationToken).ConfigureAwait(false) is not null)
@@ -309,10 +372,104 @@ public sealed class CreateRoleHandler(IRoleRepository roles, ICoreUnitOfWork uni
         }
 
         role.CreatedAt = clock.GetUtcNow();
+        role.CreatedBy = await UsernameAsync(cancellationToken).ConfigureAwait(false);
         roles.Add(role);
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return RoleMapping.ToDto(role);
     }
+
+    public async Task<Result<RoleDto>> Handle(UpdateRoleCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        if (await roles.GetForUpdateAsync(command.Id, cancellationToken).ConfigureAwait(false) is not { } role)
+        {
+            return Error.NotFound("Role", command.Id);
+        }
+
+        if (await RoleRules.RefuseFullAccessAsync(context, [role], cancellationToken).ConfigureAwait(false) is { } notYours)
+        {
+            return notYours;
+        }
+
+        if (await IsMineAsync(role, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.Conflict("You hold this role, so you cannot change it yourself. Ask another administrator.");
+        }
+
+        var oldName = role.Name;
+        var had = role.Permissions.ToList();
+        if (role.Change(command.Name, command.Description, command.Permissions ?? []) is { IsFailure: true } refused)
+        {
+            return refused.Error!;
+        }
+
+        if (RoleRules.RefuseUnknown(catalogue, role.Permissions, had) is { } unknown)
+        {
+            return unknown;
+        }
+
+        if (await RoleRules.RefuseFullAccessAsync(context, [role], cancellationToken).ConfigureAwait(false) is { } full)
+        {
+            return full;
+        }
+
+        if (role.Name != oldName)
+        {
+            if (await roles.GetByNameAsync(role.Name, cancellationToken).ConfigureAwait(false) is { } other && other.Id != role.Id)
+            {
+                return Error.Conflict($"A role named '{role.Name}' already exists.");
+            }
+
+            foreach (var rule in await alerts.ListTellingRoleAsync(oldName, cancellationToken).ConfigureAwait(false)) // alert rules know a role by its name
+            {
+                rule.RoleRenamed(oldName, role.Name);
+            }
+        }
+
+        role.ModifiedAt = clock.GetUtcNow();
+        role.ModifiedBy = await UsernameAsync(cancellationToken).ConfigureAwait(false);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return RoleMapping.ToDto(role);
+    }
+
+    public async Task<Result<bool>> Handle(DeleteRoleCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        if (await roles.GetForUpdateAsync(command.Id, cancellationToken).ConfigureAwait(false) is not { } role)
+        {
+            return Error.NotFound("Role", command.Id);
+        }
+
+        if (role.IsSystem)
+        {
+            return Error.Conflict($"{role.Name} comes with Gebeta and cannot be deleted.");
+        }
+
+        var holders = (await users.ListAsync(cancellationToken).ConfigureAwait(false)).Count(u => u.RoleIds.Contains(role.Id));
+        if (holders > 0)
+        {
+            return Error.Conflict($"{role.Name} is still given to {holders} user(s). Take it away from them first.");
+        }
+
+        if ((await alerts.ListTellingRoleAsync(role.Name, cancellationToken).ConfigureAwait(false)).Count > 0)
+        {
+            return Error.Conflict($"An alert tells the users with {role.Name}. Change that alert first.");
+        }
+
+        roles.Remove(role);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    private async Task<string?> UsernameAsync(CancellationToken cancellationToken) => (await context.GetAsync(cancellationToken).ConfigureAwait(false))?.User.Username;
+
+    private async Task<bool> IsMineAsync(Role role, CancellationToken cancellationToken) =>
+        !await context.HasFullAccessAsync(cancellationToken).ConfigureAwait(false)
+        && (await context.GetAsync(cancellationToken).ConfigureAwait(false))?.User.RoleIds.Contains(role.Id) == true;
 }
 
 internal static class RoleMapping

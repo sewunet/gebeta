@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, download, post } from "../../lib/api";
 import { formatDate, formatMoney } from "../../lib/ethiopian";
-import { can, type PayrollRunDto } from "../../lib/types";
+import { can, rightsOn, type PayrollRunDto } from "../../lib/types";
 import { DynamicPage, FilterBar, FilterField, MessageStrip, ObjectStatus, statusTone } from "../../ui/fiori";
 import { currentMonth, monthRange } from "./month";
 import { RunChecks, useRunChecks } from "./RunChecks";
@@ -37,7 +37,7 @@ export function Run() {
 
   if (!company) return <p>{t("common.noCompany")}</p>;
   const query = `companyId=${company.id}&periodStart=${start}&periodEnd=${end}&format=csv`;
-  const manage = can(me, "payroll.runs.manage");
+  const may = rightsOn(me, "payroll.runs");
   const stage = !run ? 0 : !run.slipsGenerated ? 1 : run.status === "Draft" ? 2 : 3;
   const steps = [
     { label: t("run.create"), action: "create" as const, enabled: !run },
@@ -78,7 +78,7 @@ export function Run() {
             <li key={s.action} className={i < stage ? "done" : i === stage ? "current" : ""}>
               <span className="step-no">{i < stage ? "✓" : i + 1}</span>
               <span className="step-label">{s.label}</span>
-              {manage && i === stage && <button onClick={() => (s.action === "submit" && (checks.data?.flaggedEmployees ?? 0) > 0 ? setConfirming(true) : step.mutate(s.action))}
+              {(s.action === "submit" ? may.submit : s.action === "create" ? may.create : may.edit) && i === stage && <button onClick={() => (s.action === "submit" && (checks.data?.flaggedEmployees ?? 0) > 0 ? setConfirming(true) : step.mutate(s.action))}
                 disabled={!s.enabled || step.isPending || (s.action === "submit" && checks.isPending)}>{s.label}</button>}
             </li>
           ))}

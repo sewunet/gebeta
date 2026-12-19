@@ -199,9 +199,9 @@ public class BlanketAgreementApiTests(GebetaApiFactory factory)
             return client;
         }
 
-        using var blind = await UserWith("agreement.blind", "core.attachments.read", "core.attachments.manage");
+        using var blind = await UserWith("agreement.blind", "core.attachments.read", "core.attachments.create", "core.attachments.delete");
         Assert.Equal(HttpStatusCode.NotFound, (await blind.GetAsync(U($"/api/attachments?companyId={s.CompanyId}&entityId={agreement.Id}"), Ct)).StatusCode);
-        using var reader = await UserWith("agreement.reader", "core.attachments.read", "core.attachments.manage", BuyingPermissions.AgreementsRead);
+        using var reader = await UserWith("agreement.reader", "core.attachments.read", "core.attachments.create", "core.attachments.delete", BuyingPermissions.AgreementsRead);
         Assert.Equal(HttpStatusCode.OK, (await reader.GetAsync(U($"/api/attachments?companyId={s.CompanyId}&entityId={agreement.Id}"), Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await reader.PostAsync(U("/api/attachments"), Upload(), Ct)).StatusCode); // adding needs agreements.create
     }

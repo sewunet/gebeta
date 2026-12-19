@@ -9,7 +9,9 @@ public static class DocumentsPermissions
     public const string IncomingRead = "documents.incoming.read";
 
     /// <summary>The Documentation Office: register, correct, dispatch, cancel and reopen incoming letters.</summary>
-    public const string IncomingManage = "documents.incoming.manage";
+    public const string IncomingCreate = "documents.incoming.create";
+    public const string IncomingEdit = "documents.incoming.edit";
+    public const string IncomingCancel = "documents.incoming.cancel";
 
     /// <summary>Open confidential letters one did not register and was not sent; for the head of the office.</summary>
     public const string Confidential = "documents.confidential.read";
@@ -18,13 +20,14 @@ public static class DocumentsPermissions
     public const string OutgoingRead = "documents.outgoing.read";
 
     /// <summary>The Documentation Office: number, dispatch and cancel outgoing letters, and record their delivery.</summary>
-    public const string OutgoingManage = "documents.outgoing.manage";
+    public const string OutgoingEdit = "documents.outgoing.edit";
 
     /// <summary>Be chosen as the signer of letters, and approve them as such.</summary>
     public const string OutgoingSign = "documents.outgoing.sign";
 
-    /// <summary>Keep the company's stamps. Using one is the office's (<see cref="OutgoingManage"/>).</summary>
-    public const string StampsManage = "documents.stamps.manage";
+    /// <summary>Keep the company's stamps. Using one is the office's (<see cref="OutgoingEdit"/>).</summary>
+    public const string StampsCreate = "documents.stamps.create";
+    public const string StampsEdit = "documents.stamps.edit";
 }
 
 /// <summary>A department or a person a letter goes to. A department's letter reaches its manager and deputy.</summary>

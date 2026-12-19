@@ -238,7 +238,7 @@ public sealed class PurchaseOrderHandler(
             && !string.Equals(creator, currentUser.Username, StringComparison.OrdinalIgnoreCase))
         {
             await (notifier ?? NoNotifier.Instance).NotifyUserAsync(order.CompanyId, creator,
-                new NotificationMessage($"Purchase order {order.Name} was cancelled", $"{currentUser.Username ?? "Someone"} cancelled the order to {order.SupplierName}.",
+                new NotificationMessage($"Purchase order cancelled · የግዢ ትዕዛዝ ተሰርዟል: {order.Name}", string.Join(" · ", new[] { order.SupplierName, currentUser.Username }.Where(x => x is { Length: > 0 })),
                     "PurchaseOrder", order.Id, NotificationSeverity.Warning), cancellationToken).ConfigureAwait(false);
         }
 
@@ -297,8 +297,8 @@ public sealed class PurchaseOrderHandler(
         if (order.ApprovalRequestedBy is { Length: > 0 } requester)
         {
             await (notifier ?? NoNotifier.Instance).NotifyUserAsync(order.CompanyId, requester, new NotificationMessage(
-                command.Approve ? $"Purchase order {order.Name} approved" : $"Purchase order {order.Name} rejected",
-                command.Approve ? $"{currentUser.Username} approved the order to {order.SupplierName}; it is submitted." : $"{currentUser.Username}: {order.RejectReason}",
+                command.Approve ? $"Purchase order approved · የግዢ ትዕዛዝ ጸድቋል: {order.Name}" : $"Purchase order rejected · የግዢ ትዕዛዝ አልጸደቀም: {order.Name}",
+                command.Approve ? $"{order.SupplierName} · {currentUser.Username}" : $"{currentUser.Username}: {order.RejectReason}",
                 "PurchaseOrder", order.Id, command.Approve ? NotificationSeverity.Info : NotificationSeverity.Warning), cancellationToken).ConfigureAwait(false);
         }
 

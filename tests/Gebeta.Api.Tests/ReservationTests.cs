@@ -36,7 +36,7 @@ public class ReservationTests(GebetaApiFactory factory)
         }
 
         await Stock(new { companyId = id, purpose = "Receipt", postingDate = "2026-11-02", lines = new[] { new { itemId = sugar.Id, qty = 100m, rate = 4_000m, targetWarehouseId = store.Id } } });
-        var (clerk, _, _) = await factory.UserWithAsync(admin, "reserve.clerk", id, SellingPermissions.OrdersRead, SellingPermissions.OrdersCreate, SellingPermissions.OrdersSubmit,
+        var (clerk, _, _) = await factory.UserWithAsync(admin, "reserve.clerk", id, SellingPermissions.OrdersRead, SellingPermissions.OrdersCreate, SellingPermissions.OrdersSubmit, SellingPermissions.OrdersCancel,
             CorePermissions.PartiesRead);
         async Task<SalesOrderDto> Order(PartyDto c, decimal qty) => await OkAsync<SalesOrderDto>(await clerk.PostAsJsonAsync(U("/api/selling/sales-orders"), new
         {

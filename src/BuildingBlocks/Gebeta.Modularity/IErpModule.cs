@@ -19,6 +19,12 @@ public interface IErpModule
     /// <summary>Modules that add features to this one when installed too. Never required.</summary>
     IReadOnlyList<string> Enhances { get; }
 
+    /// <summary>
+    /// The classes of permission names the module's endpoints and use cases ask for. Their constants are the catalogue the role editor offers
+    /// (<see cref="Gebeta.Application.IPermissionCatalogue"/>), so a permission cannot be used without being on offer.
+    /// </summary>
+    IReadOnlyList<Type> PermissionNames { get; }
+
     /// <summary>Registers services, capabilities and fallbacks.</summary>
     void Register(ModuleRegistrationContext context);
 

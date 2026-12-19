@@ -8,12 +8,16 @@ import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { can, type CustomerAdvanceDto, type SalesOrderDto } from "../../lib/types";
 import { CreditWarning } from "../../app/credit";
 import { usePriceLookup } from "../../lib/prices";
-import { DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, type Tone } from "../../ui/fiori";
+import { DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, type Tone } from "../../ui/fiori";
 import { currentMonth, monthRange } from "../payroll/month";
 import { useItems, useParties, useSalesOrder, useWarehouses } from "../../lib/queries";
 import { historySection } from "../../app/history";
 import { attachmentsSection } from "../../app/attachments";
 import { relatedSection } from "../../app/related";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
+import { FormRule } from "../../app/FormCheck";
+import { NewParty } from "../../app/NewParty";
 
 const TONE: Record<SalesOrderDto["state"], Tone> = {
   Draft: "critical", ToDeliverAndBill: "information", ToDeliver: "information", ToBill: "information", Completed: "positive", Closed: "neutral", Cancelled: "negative",
@@ -51,13 +55,13 @@ export function SalesOrders() {
               {(Object.keys(TONE) as SalesOrderDto["state"][]).map((s) => <option key={s} value={s}>{t(`sell.states.${s}`)}</option>)}
             </select>
           </FilterField>
-          <FilterField label={t("periods.from")}><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
-          <FilterField label={t("periods.to")}><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
+          <FilterField label={t("periods.from")}><DateField value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
+          <FilterField label={t("periods.to")}><DateField value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
         </FilterBar>
       }
       tableTitle={t("nav.salesOrders")}
       count={rows.length}
-      toolbar={can(me, "selling.orders.create") && <button onClick={() => void navigate({ to: "/selling/orders/new" })}>{t("ui.create")}</button>}
+      toolbar={can(me, "selling.orders.create") && <button onClick={() => void navigate({ to: "/selling/orders/new" })}>{t("sell.newOrder")}</button>}
     >
       {rows.length ? (
         <table className="table responsive">
@@ -65,7 +69,7 @@ export function SalesOrders() {
             <th className="num">{t("inv.net")}</th><th className="num">{t("sell.delivered")}</th><th className="num">{t("sell.billed")}</th><th>{t("fields.status")}</th></tr></thead>
           <tbody>{rows.map((o) => (
             <tr key={o.id} className="navigable" onClick={() => void navigate({ to: "/selling/orders/$id", params: { id: o.id } })}>
-              <td data-label={t("fields.number")}><span className="mono strong-link">{o.number}</span></td>
+              <td data-label={t("fields.number")}><Link to="/selling/orders/$id" params={{ id: o.id }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="mono strong-link">{o.number}</span></Link></td>
               <td data-label={t("attendance.date")}>{formatDate(o.orderDate, me.calendar, am)}</td>
               <td data-label={t("inv.customer")}>{o.customerName}</td>
               <td data-label={t("sell.deliveryDate")}>{formatDate(o.deliveryDate, me.calendar, am)}</td>
@@ -86,13 +90,14 @@ type Line = { itemId: string; qty: string; rate: string; discount: string; wareh
 /** A new purchase order. */
 export function SalesOrderCreate() {
   const { t } = useTranslation();
-  const { company } = useSession();
+  const { me, company } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const parties = useParties();
   const items = useItems();
   const warehouses = useWarehouses();
   const [lines, setLines] = useState<Line[]>([{ itemId: "", qty: "", rate: "", discount: "", warehouseId: "" }]);
+  const [adding, setAdding] = useState<string | null>(null); // the name typed for someone not there yet
   const [customerId, setCustomerId] = useState("");
   // Copying an order: same customer, items, quantities, rates and warehouses; dated today.
   const { copy } = useSearch({ from: "/selling/orders/new" });
@@ -135,23 +140,25 @@ export function SalesOrderCreate() {
       footer={<>
         {create.isError && <span className="error">{create.error.message}</span>}
         <span className="muted">{t("inv.net")} {formatMoney(total)}</span>
-        <button type="submit" form="po-create" disabled={create.isPending || total <= 0}>{t("inv.saveDraft")}</button>
+        <button type="submit" form="po-create" disabled={create.isPending}>{t("inv.saveDraft")}</button>
         <button className="secondary" onClick={() => void navigate({ to: "/selling/orders" })}>{t("common.cancel")}</button>
       </>}
     >
       {source.data && <MessageStrip tone="information">{t("copy.from", { number: source.data.number ?? "" })}</MessageStrip>}
       <form id="po-create" onSubmit={onSubmit}>
+        <FormRule ok={total > 0} message={t("formCheck.lines")} />
         <section className="object-section">
           <h2>{t("ui.general")}</h2>
           <div className="form-columns">
             <label>{t("inv.customer")}<span className="required" aria-hidden>*</span>
-              <select name="customerId" required value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
+              <SearchSelect name="customerId" required value={customerId} onChange={(e) => setCustomerId(e.target.value)}
+                create={can(me, "core.parties.create") ? { label: t("pick.newCustomer"), onCreate: setAdding } : undefined}>
                 <option value="" disabled>—</option>
-                {parties.data?.filter((p) => p.type !== "Supplier").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+                {parties.data?.filter((p) => p.type !== "Supplier").map((p) => <option data-search={p.tin ?? undefined} key={p.id} value={p.id}>{p.name}</option>)}
+              </SearchSelect>
             </label>
-            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><input type="date" name="orderDate" defaultValue={todayIso()} required /></label>
-            <label>{t("sell.deliveryDate")}<input type="date" name="deliveryDate" /></label>
+            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><DateField name="orderDate" defaultValue={todayIso()} required /></label>
+            <label>{t("sell.deliveryDate")}<DateField name="deliveryDate" /></label>
             <label>{t("acc.remark")}<input name="remark" /></label>
           </div>
           <CreditWarning customerId={customerId} orderNet={Math.round(total * 100) / 100} />
@@ -162,9 +169,9 @@ export function SalesOrderCreate() {
             <thead><tr><th>{t("nav.items")}</th><th className="num">{t("stock.qty")}</th><th className="num">{t("inv.rate")}</th><th className="num">{t("qtn.discount")}</th><th>{t("stock.from")}</th><th className="num">{t("cash.amount")}</th><th /></tr></thead>
             <tbody>{lines.map((l, i) => (
               <tr key={i}>
-                <td><select aria-label={t("nav.items")} value={l.itemId} onChange={(e) => priceLine(i, { itemId: e.target.value })} required={i === 0}>
+                <td><SearchSelect aria-label={t("nav.items")} value={l.itemId} onChange={(e) => priceLine(i, { itemId: e.target.value })} required={i === 0}>
                   <option value="">—</option>{items.data?.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name} ({x.uom})</option>)}
-                </select></td>
+                </SearchSelect></td>
                 <td><input aria-label={t("stock.qty")} className="num" type="number" step="0.001" min="0" value={l.qty} onChange={(e) => priceLine(i, { qty: e.target.value })} /></td>
                 <td><input aria-label={t("inv.rate")} className="num" type="number" step="0.01" min="0" value={l.rate} onChange={(e) => setLine(i, { rate: e.target.value, auto: undefined })} />
                   {l.auto && <div className="muted small">{l.auto}</div>}</td>
@@ -181,6 +188,7 @@ export function SalesOrderCreate() {
           </table>
         </section>
       </form>
+      <NewParty open={adding !== null} name={adding ?? ""} type="Customer" onClose={() => setAdding(null)} onSaved={(p) => { setAdding(null); setCustomerId(p.id); }} />
     </DynamicPage>
   );
 }
@@ -234,8 +242,8 @@ export function SalesOrderDetail() {
           <button className="secondary" onClick={() => void navigate({ to: "/accounting/invoices/new", search: { kind: "Sales", so: o.id } })}>{t("sell.bill")}</button>}
         {open && can(me, "selling.orders.submit") && <button className="secondary" onClick={() => act.mutate("close")} disabled={act.isPending}>{t("sell.close")}</button>}
         {o.state === "Closed" && can(me, "selling.orders.submit") && <button className="secondary" onClick={() => act.mutate("reopen")} disabled={act.isPending}>{t("sell.reopen")}</button>}
-        {o.status === "Submitted" && o.percentDelivered === 0 && o.percentBilled === 0 && can(me, "selling.orders.submit") &&
-          <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
+        <More>{o.status === "Submitted" && o.percentDelivered === 0 && o.percentBilled === 0 && can(me, "selling.orders.cancel") &&
+          <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("cancelDoc.order")}</button>}</More>
           {o?.id && <Link to="/print/sales-order/$id" params={{ id: o.id }} className="button secondary">{t("print.print")}</Link>}
       </>}
       messages={<>

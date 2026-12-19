@@ -8,9 +8,10 @@ import type { DishSalesDto, OutletDto, SalesReportDto, SalesRowDto } from "../..
 import { MessageStrip, ObjectPage, ObjectStatus } from "../../ui/fiori";
 import { birr, clock, useDishName } from "./outlet";
 import { businessToday, hourLabel, monthLabel, periodOf, type Period } from "./report";
+import { DateField } from "../../app/DateField";
+import { Paged } from "../../ui/Paged";
 
 const PERIODS: Period[] = ["today", "week", "month", "lastMonth"];
-const MOST = 100; // rows on the screen; the CSV file has them all
 
 type Column<T> = { title: string; num?: boolean; cell: (row: T) => ReactNode };
 
@@ -41,8 +42,8 @@ export function Reports() {
       filters={<div className="rest-bar">
         {(outlets.data?.length ?? 0) > 1 && <label>{t("rest.outlet")}<select value={outletId} onChange={(e) => setOutletId(e.target.value)}>
           <option value="">{t("rest.allOutlets")}</option>{outlets.data?.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>}
-        <label>{t("periods.from")}<input type="date" value={from} max={to} onChange={(e) => setPeriod({ from: e.target.value, to })} /></label>
-        <label>{t("periods.to")}<input type="date" value={to} min={from} onChange={(e) => setPeriod({ from, to: e.target.value })} /></label>
+        <label>{t("periods.from")}<DateField value={from} max={to} onChange={(e) => setPeriod({ from: e.target.value, to })} /></label>
+        <label>{t("periods.to")}<DateField value={to} min={from} onChange={(e) => setPeriod({ from, to: e.target.value })} /></label>
         {PERIODS.map((p) => <button key={p} type="button" className="secondary" onClick={() => setPeriod(periodOf(p, businessToday()))}>{t(`rest.period.${p}`)}</button>)}
       </div>}
       kpis={r && [{ label: t("rest.guestsPaid"), value: birr(r.totals.total) }, { label: t("rest.netSales"), value: birr(r.totals.net) }, { label: t("rest.account.serviceCharge"), value: birr(r.totals.serviceCharge) },
@@ -99,11 +100,12 @@ function Rows<T>({ rows, columns, id, action }: { rows: T[]; columns: Column<T>[
   if (!rows.length) return <div className="empty">{t("rest.nothingInPeriod")}</div>;
   return (
     <>
-      <table className="table responsive">
+      <Paged rows={rows}>{(part) => (
+        <table className="table responsive">
         <thead><tr>{columns.map((c) => <th key={c.title} className={c.num ? "num" : undefined}>{c.title}</th>)}</tr></thead>
-        <tbody>{rows.slice(0, MOST).map((row, i) => <tr key={id(row, i)}>{columns.map((c) => <td key={c.title} data-label={c.title} className={c.num ? "num" : undefined}>{c.cell(row)}</td>)}</tr>)}</tbody>
-      </table>
-      <div className="rest-bar">{action}{rows.length > MOST && <span className="muted">{t("rest.firstRows", { shown: MOST, number: rows.length })}</span>}</div>
+        <tbody>{part.map((row, i) => <tr key={id(row, i)}>{columns.map((c) => <td key={c.title} data-label={c.title} className={c.num ? "num" : undefined}>{c.cell(row)}</td>)}</tr>)}</tbody>
+      </table>)}</Paged>
+      <div className="rest-bar">{action}</div>
     </>
   );
 }

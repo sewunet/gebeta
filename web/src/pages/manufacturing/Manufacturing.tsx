@@ -6,9 +6,10 @@ import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { formatMoney } from "../../lib/ethiopian";
 import { useCostCenters, useItems } from "../../lib/queries";
-import { can, type AccountDto, type BomDto, type WorkstationDto } from "../../lib/types";
+import { can, rightsOn, type AccountDto, type BomDto, type WorkstationDto } from "../../lib/types";
 import { Dialog, DynamicPage, Fields, ListReport, MessageStrip, ObjectPage, ObjectStatus } from "../../ui/fiori";
 import { historySection } from "../../app/history";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 const KINDS = ["Electricity", "Labour", "Depreciation", "Maintenance", "Fuel", "Other"] as const;
 type ComponentRow = { name: string; kind: string; quantityPerHour: string; rate: string; unit: string; accountCode: string; costCenterId: string };
@@ -55,16 +56,16 @@ export function Workstations() {
     });
   };
   const current = editing && editing !== "new" ? editing : null;
-  const manage = can(me, "manufacturing.workstations.manage");
+  const may = rightsOn(me, "manufacturing.workstations");
 
   return (
     <ListReport title={t("nav.workstations")} tableTitle={t("nav.workstations")} count={list.data?.length}
-      toolbar={manage && <button onClick={() => open("new")}>{t("ui.create")}</button>}>
+      toolbar={may.create && <button onClick={() => open("new")}>{t("mfg.newWorkstation")}</button>}>
       {list.data?.length ? (
         <table className="table responsive">
           <thead><tr><th>{t("acc.code")}</th><th>{t("fields.name")}</th><th className="num">{t("mfg.machines")}</th><th>{t("mfg.components")}</th><th className="num">{t("mfg.hourRate")}</th><th>{t("fields.status")}</th></tr></thead>
           <tbody>{list.data.map((w) => (
-            <tr key={w.id} className={manage ? "navigable" : undefined} onClick={() => manage && open(w)}>
+            <tr key={w.id} className={may.edit ? "navigable" : undefined} onClick={() => may.edit && open(w)}>
               <td data-label={t("acc.code")} className="mono strong-link">{w.code}</td>
               <td data-label={t("fields.name")}>{w.name}</td>
               <td data-label={t("mfg.machines")} className="num">{w.machines}</td>
@@ -122,13 +123,13 @@ export function BomList() {
   if (!company) return <p>{t("common.noCompany")}</p>;
   return (
     <ListReport title={t("nav.boms")} tableTitle={t("nav.boms")} count={list.data?.length}
-      toolbar={can(me, "manufacturing.boms.manage") && <button onClick={() => void navigate({ to: "/manufacturing/boms/new" })}>{t("ui.create")}</button>}>
+      toolbar={can(me, "manufacturing.boms.create") && <button onClick={() => void navigate({ to: "/manufacturing/boms/new" })}>{t("mfg.newBom")}</button>}>
       {list.data?.length ? (
         <table className="table responsive">
           <thead><tr><th>{t("fields.number")}</th><th>{t("nav.items")}</th><th className="num">{t("stock.qty")}</th><th className="num">{t("mfg.unitCost")}</th><th>{t("fields.status")}</th></tr></thead>
           <tbody>{list.data.map((b) => (
             <tr key={b.id} className="navigable" onClick={() => void navigate({ to: "/manufacturing/boms/$id", params: { id: b.id } })}>
-              <td data-label={t("fields.number")} className="mono strong-link">{b.name}</td>
+              <td data-label={t("fields.number")} className="mono strong-link"><Link to="/manufacturing/boms/$id" params={{ id: b.id }} className="row-link" onClick={(e) => e.stopPropagation()}>{b.name}</Link></td>
               <td data-label={t("nav.items")}>{b.itemName}</td>
               <td data-label={t("stock.qty")} className="num">{b.quantity} {b.uom}</td>
               <td data-label={t("mfg.unitCost")} className="num">{b.costProblem ? "—" : formatMoney(b.unitCost)}</td>
@@ -181,10 +182,10 @@ function BomEditor({ bom, onSaved, onCancel }: { bom?: BomDto; onSaved: (b: BomD
       outputs: outputs.filter((o) => o.itemId).map((o) => ({ itemId: o.itemId, qty: Number(o.qty), kind: o.kind, rate: Number(o.rate || 0) })),
     });
   };
-  const itemSelect = (value: string, onChange: (v: string) => void, label: string) => (
-    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
+  const itemSelect = (value: string, onChange: (v: string) => void, label: string, required = false) => (
+    <SearchSelect required={required} value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
       <option value="">—</option>{active.map((i) => <option key={i.id} value={i.id}>{i.code} · {i.name} ({i.uom})</option>)}
-    </select>
+    </SearchSelect>
   );
 
   return (
@@ -193,7 +194,7 @@ function BomEditor({ bom, onSaved, onCancel }: { bom?: BomDto; onSaved: (b: BomD
         <h2>{t("ui.general")}</h2>
         <div className="form-columns">
           <label>{t("mfg.makes")}<span className="required" aria-hidden>*</span>
-            {bom ? <input value={`${bom.itemCode} · ${bom.itemName}`} disabled /> : itemSelect(itemId, setItemId, t("mfg.makes"))}
+            {bom ? <input value={`${bom.itemCode} · ${bom.itemName}`} disabled /> : itemSelect(itemId, setItemId, t("mfg.makes"), true)}
           </label>
           <label>{t("mfg.quantity")}<input type="number" min={0.001} step="any" required value={quantity} onChange={(e) => setQuantity(e.target.value)} /></label>
           <label>{t("acc.remark")}<input value={remark} onChange={(e) => setRemark(e.target.value)} maxLength={500} /></label>
@@ -254,7 +255,7 @@ function BomEditor({ bom, onSaved, onCancel }: { bom?: BomDto; onSaved: (b: BomD
       </section>
       <div className="form-actions">
         {save.isError && <span className="error">{save.error.message}</span>}
-        <button type="submit" disabled={save.isPending || !itemId}>{t("inv.saveDraft")}</button>
+        <button type="submit" disabled={save.isPending}>{t("inv.saveDraft")}</button>
         <button type="button" className="secondary" onClick={onCancel}>{t("common.cancel")}</button>
       </div>
     </form>
@@ -294,7 +295,7 @@ export function BomDetail() {
   if (bom.isPending) return <p className="muted">{t("common.loading")}</p>;
   if (bom.isError) return <MessageStrip tone="negative">{bom.error.message}</MessageStrip>;
   const b = bom.data;
-  const manage = can(me, "manufacturing.boms.manage");
+  const may = rightsOn(me, "manufacturing.boms");
   const submit = can(me, "manufacturing.boms.submit");
   if (editing) {
     return (
@@ -317,12 +318,12 @@ export function BomDetail() {
         { label: t("mfg.unitCostPer", { uom: b.uom }), value: b.costProblem ? "—" : formatMoney(b.unitCost) },
       ]}
       actions={<>
-        {b.status === "Draft" && manage && <button onClick={() => setEditing(true)}>{t("ui.edit")}</button>}
+        {b.status === "Draft" && may.edit && <button onClick={() => setEditing(true)}>{t("ui.edit")}</button>}
         {b.status === "Draft" && submit && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
         {b.status === "Submitted" && !b.isDefault && submit && <button className="secondary" onClick={() => act.mutate("make-default")} disabled={act.isPending}>{t("mfg.makeDefault")}</button>}
-        {b.status !== "Draft" && manage && <button className="secondary" onClick={() => act.mutate("new-version")} disabled={act.isPending}>{t("mfg.newVersion")}</button>}
+        {b.status !== "Draft" && may.create && <button className="secondary" onClick={() => act.mutate("new-version")} disabled={act.isPending}>{t("mfg.newVersion")}</button>}
         {b.status === "Submitted" && submit && <button className="secondary" onClick={() => act.mutate("deactivate")} disabled={act.isPending}>{t("mfg.deactivate")}</button>}
-        {b.status === "Draft" && manage && <button className="secondary" onClick={() => remove.mutate()} disabled={remove.isPending}>{t("recurring.delete")}</button>}
+        {b.status === "Draft" && may.delete && <button className="secondary" onClick={() => remove.mutate()} disabled={remove.isPending}>{t("recurring.delete")}</button>}
       </>}
       messages={<>
         {(act.error ?? remove.error) && <MessageStrip tone="negative">{(act.error ?? remove.error)!.message}</MessageStrip>}

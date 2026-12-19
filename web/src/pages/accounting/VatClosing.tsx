@@ -8,6 +8,7 @@ import { formatAmount, formatDate, formatMoney, todayIso } from "../../lib/ethio
 import { useBankAccounts } from "../../lib/queries";
 import { can, type VatClosingDto } from "../../lib/types";
 import { Dialog, MessageStrip, ObjectPage, ObjectStatus } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
 
 /** The first day of the previous Gregorian month: a date inside the month most likely to be closed next. */
 const lastMonth = () => {
@@ -140,7 +141,7 @@ export function VatClosing() {
       <Dialog open={dialog === "close"} title={t("vatClose.closeMonth")} onClose={() => setDialog(null)} footer={footer("close-vat", close.isPending || !p, t("periods.close"))}>
         <form id="close-vat" className="dialog-form" onSubmit={(e) => { e.preventDefault(); close.mutate(); }}>
           <p className="muted small">{t("vatClose.closeHint")}</p>
-          <label>{t("vatClose.monthOf")}<input type="date" value={monthDate} onChange={(e) => setMonthDate(e.target.value)} max={todayIso()} required /></label>
+          <label>{t("vatClose.monthOf")}<DateField value={monthDate} onChange={(e) => setMonthDate(e.target.value)} max={todayIso()} required /></label>
           {preview.isError && <MessageStrip tone="negative">{preview.error.message}</MessageStrip>}
           {p && (
             <table className="table inner"><tbody>
@@ -161,7 +162,7 @@ export function VatClosing() {
       <Dialog open={dialog === "pay"} title={selected ? t("vatClose.payTitle", { label: selected.label }) : ""} onClose={() => setDialog(null)} footer={footer("pay-vat", pay.isPending, t("vatClose.pay"))}>
         <form id="pay-vat" className="dialog-form" onSubmit={(e) => pay.mutate(field(e))}>
           {selected && <p>{t("vatClose.payAmount", { amount: formatMoney(selected.payable), due: date(selected.dueDate) })}</p>}
-          <label>{t("attendance.date")}<input name="postingDate" type="date" defaultValue={todayIso()} required /></label>
+          <label>{t("attendance.date")}<DateField name="postingDate" defaultValue={todayIso()} required /></label>
           <label>{t("vatClose.reference")}<input name="reference" placeholder={t("vatClose.referenceHint")} /></label>
           {!!bankAccounts.data?.length && (
             <label>{t("bank.bank")}

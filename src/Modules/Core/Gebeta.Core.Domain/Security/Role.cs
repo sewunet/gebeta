@@ -7,7 +7,7 @@ namespace Gebeta.Core.Domain.Security;
 /// <c>module.resource.action</c>, for example <c>core.companies.create</c>. A role may hold
 /// wildcards: <c>*</c> (everything) or <c>core.*</c> / <c>core.companies.*</c>.
 /// </summary>
-public sealed class Role : Entity
+public sealed class Role : Entity, IAudited
 {
     public const string SystemManager = "System Manager";
 
@@ -40,8 +40,46 @@ public sealed class Role : Entity
             return Error.Validation("A role name is required (at most 80 characters).");
         }
 
-        return new Role(name.Trim(), description?.Trim(), isSystem);
+        if (description?.Trim().Length > 500)
+        {
+            return Error.Validation("The description is at most 500 characters.");
+        }
+
+        return new Role(name.Trim(), string.IsNullOrWhiteSpace(description) ? null : description.Trim(), isSystem);
     }
+
+    /// <summary>Changes a role a company made itself. Gebeta's own roles change with each release, so a company copies one instead.</summary>
+    public Result Change(string name, string? description, IEnumerable<string> permissions)
+    {
+        ArgumentNullException.ThrowIfNull(permissions);
+        if (IsSystem)
+        {
+            return Result.Failure(Error.Conflict($"{Name} comes with Gebeta and cannot be changed. Copy it and change the copy."));
+        }
+
+        var checkedRole = Create(name, description);
+        if (checkedRole.IsFailure)
+        {
+            return Result.Failure(checkedRole.Error!);
+        }
+
+        foreach (var permission in permissions)
+        {
+            if (checkedRole.Value.Grant(permission) is { IsFailure: true } refused)
+            {
+                return refused;
+            }
+        }
+
+        Name = checkedRole.Value.Name;
+        Description = checkedRole.Value.Description;
+        _permissions.Clear();
+        _permissions.AddRange(checkedRole.Value.Permissions);
+        return Result.Success();
+    }
+
+    /// <summary>Holds everything, now and in later releases.</summary>
+    public bool IsFullAccess => _permissions.Contains("*", StringComparer.Ordinal);
 
     public Result Grant(string permission)
     {

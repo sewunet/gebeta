@@ -60,6 +60,10 @@ public sealed class AlertRule : Entity
 
     public void SetEnabled(bool enabled) => IsEnabled = enabled;
 
+    /// <summary>A role this rule tells has a new name.</summary>
+    public void RoleRenamed(string from, string to) =>
+        _roleNames = _roleNames.Select(r => string.Equals(r, from, StringComparison.OrdinalIgnoreCase) ? to : r).ToList();
+
     /// <summary>Records a run. <paramref name="error"/> null means the condition was evaluated; the counts then say what it found.</summary>
     public void RecordRun(DateOnly on, DateTimeOffset at, int matched, int notified, string? error)
     {
@@ -135,6 +139,9 @@ public interface IAlertRuleRepository
     Task<AlertRule?> TryLockAsync(Guid id, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<AlertRule>> ListAsync(Guid companyId, CancellationToken cancellationToken);
+
+    /// <summary>The rules of any company that tell the holders of this role, to change.</summary>
+    Task<IReadOnlyList<AlertRule>> ListTellingRoleAsync(string roleName, CancellationToken cancellationToken);
 
     /// <summary>Ids of enabled rules that have not yet run on this date.</summary>
     Task<IReadOnlyList<Guid>> ListDueAsync(DateOnly today, CancellationToken cancellationToken);

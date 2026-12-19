@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, put } from "../../lib/api";
-import { can, type MarginPolicyDto } from "../../lib/types";
+import { rightsOn, type MarginPolicyDto } from "../../lib/types";
 import { ListReport, MessageStrip } from "../../ui/fiori";
 
 type Row = { itemGroup: string; min: string };
@@ -13,7 +13,7 @@ export function Margins() {
   const { t } = useTranslation();
   const { me, company } = useSession();
   const queryClient = useQueryClient();
-  const manage = can(me, "selling.margins.manage");
+  const may = rightsOn(me, "selling.margins");
   const policy = useQuery({ queryKey: ["margin-policy", company?.id], queryFn: () => api<MarginPolicyDto>(`/api/selling/margin-policy?companyId=${company!.id}`), enabled: !!company });
   const [edit, setEdit] = useState<{ def: string; rows: Row[] } | null>(null);
   const save = useMutation({
@@ -28,7 +28,7 @@ export function Margins() {
   return (
     <ListReport title={t("nav.margins")} tableTitle={t("margins.byGroup")} count={p?.rules.length}
       messages={<MessageStrip tone="information">{t("margins.hint")}</MessageStrip>}
-      toolbar={manage && !edit && <button onClick={start}>{t("ui.edit")}</button>}>
+      toolbar={may.edit && !edit && <button onClick={start}>{t("ui.edit")}</button>}>
       {edit ? (
         <form className="dialog-form" onSubmit={(e) => { e.preventDefault();
           save.mutate({ companyId: company.id, defaultMinPercent: edit.def === "" ? null : Number(edit.def),

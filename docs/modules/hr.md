@@ -16,7 +16,7 @@
 > submit → approve or reject (with a reason) → pay from a cash or bank account: with Accounting installed the payment
 > posts Dr 6700 Travel and Per Diem (per diem) or the claim's expense account (6900 by default) / Cr that account
 > (`HrJournalRequested`); cancelling a paid claim reverses it. Permissions `hr.claims.read|create|approve|pay` and
-> `hr.grades.manage`; the Accountant role reads and pays.
+> `hr.grades.create`, `.edit`; the Accountant role reads and pays.
 >
 > **Components, trip rules, salary percentage, categories, payment with salary** (step 119, replaces `per_diem_component`,
 > `per_diem_breakdown`, `employee_grade_per_diem_component`, `per_diem_expense_category`, `per_diem_default_account` and

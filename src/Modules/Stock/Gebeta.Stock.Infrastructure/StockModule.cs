@@ -23,6 +23,7 @@ public sealed class StockModule : IErpModule
     public ModuleInfo Info { get; } = new(Id, "Stock", new Version(0, 1, 0));
     public IReadOnlyList<string> Requires { get; } = [ModuleLoader.CoreModuleId];
     public IReadOnlyList<string> Enhances { get; } = ["manufacturing", "accounting", "buying", "selling"];
+    public IReadOnlyList<Type> PermissionNames => [typeof(StockPermissions)];
 
     public void Register(ModuleRegistrationContext context)
     {

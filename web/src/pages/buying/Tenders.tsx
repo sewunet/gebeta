@@ -6,9 +6,11 @@ import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useBankAccounts, useItems, useParties, useWarehouses } from "../../lib/queries";
-import { can, type TenderBidType, type TenderDto } from "../../lib/types";
+import { can, rightsOn, type TenderBidType, type TenderDto } from "../../lib/types";
 import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus, type Tone } from "../../ui/fiori";
 import { SpecificationTemplates } from "./SpecificationTemplates";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 const TONE: Record<string, Tone> = { Draft: "critical", Open: "information", Evaluation: "information", Awarded: "positive", Cancelled: "neutral" };
 const BID_TYPES: TenderBidType[] = ["TechnicalAndCommercial", "Technical", "Commercial"];
@@ -32,7 +34,7 @@ export function Tenders() {
   const [notice, setNotice] = useState<string | null>(null);
   const [specsOpen, setSpecsOpen] = useState(false);
   const [fillNote, setFillNote] = useState<string | null>(null);
-  const manage = can(me, "buying.tenders.manage");
+  const may = rightsOn(me, "buying.tenders");
   const list = useQuery({ queryKey: ["tenders", company?.id], queryFn: () => api<TenderDto[]>(`/api/buying/tenders?companyId=${company!.id}`), enabled: !!company });
   const tender = list.data?.find((x) => x.id === openId);
   const done = (x: TenderDto, path?: string) => {
@@ -98,10 +100,10 @@ export function Tenders() {
         count={rows.length}
         toolbar={<>
           <button className="secondary" onClick={() => setSpecsOpen(true)}>{t("specs.title")}</button>
-          {manage && <button onClick={() => {
+          {may.create && <button onClick={() => {
             setLines([{ itemId: "", qty: "1" }]); setCriteria([{ name: "", recommendedSpec: "", meritPoints: "" }]); setBidType("TechnicalAndCommercial");
             setFillNote(null); fill.reset(); setCreating(true);
-          }}>{t("ui.create")}</button>}
+          }}>{t("tenders.new")}</button>}
         </>}
       >
         {rows.length ? (
@@ -126,7 +128,7 @@ export function Tenders() {
         footer={<><button type="submit" form="tender-new" disabled={create.isPending}>{t("common.save")}</button><button className="secondary" onClick={() => setCreating(false)}>{t("common.cancel")}</button></>}>
         <form id="tender-new" className="dialog-form" onSubmit={onCreate}>
           <label>{t("tenders.title")}<span className="required" aria-hidden>*</span><input name="title" maxLength={200} required /></label>
-          <label>{t("tenders.closing")}<span className="required" aria-hidden>*</span><input type="date" name="closingDate" defaultValue={todayIso()} required /></label>
+          <label>{t("tenders.closing")}<span className="required" aria-hidden>*</span><DateField name="closingDate" defaultValue={todayIso()} required /></label>
           <label>{t("tenders.bidType")}
             <select value={bidType} onChange={(e) => setBidType(e.target.value as TenderBidType)}>
               {BID_TYPES.map((b) => <option key={b} value={b}>{t(`tenders.bidTypes.${b}`)}</option>)}</select>
@@ -146,8 +148,8 @@ export function Tenders() {
             <thead><tr><th>{t("nav.items")}</th><th className="num">{t("stock.qty")}</th><th /></tr></thead>
             <tbody>{lines.map((l, i) => (
               <tr key={i}>
-                <td><select aria-label={t("nav.items")} value={l.itemId} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, itemId: e.target.value } : x)))}>
-                  <option value="">—</option>{items.data?.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</select></td>
+                <td><SearchSelect aria-label={t("nav.items")} value={l.itemId} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, itemId: e.target.value } : x)))}>
+                  <option value="">—</option>{items.data?.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</SearchSelect></td>
                 <td><input aria-label={t("stock.qty")} className="num" type="number" min="0.001" step="0.001" value={l.qty}
                   onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} /></td>
                 <td>{lines.length > 1 && <button type="button" className="link-button" aria-label={t("ui.remove")} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>×</button>}</td>
@@ -186,16 +188,16 @@ export function Tenders() {
 
       <Dialog open={!!tender} wide title={tender ? `${tender.number} · ${tender.title}` : ""} onClose={() => { setOpenId(null); setStep(null); }}
         footer={tender && <>
-          {tender.stage === "Draft" && manage && <button onClick={() => act.mutate({ path: "publish" })} disabled={act.isPending}>{t("tenders.publish")}</button>}
-          {tender.stage === "Open" && manage && !step && <>
+          {tender.stage === "Draft" && may.edit && <button onClick={() => act.mutate({ path: "publish" })} disabled={act.isPending}>{t("tenders.publish")}</button>}
+          {tender.stage === "Open" && may.edit && !step && <>
             <button className="secondary" onClick={() => setStep("document")}>{t("tenders.sellDocument")}</button>
             <button onClick={() => setStep("bid")} disabled={!tender.documentSales.some((d) => !tender.bids.some((b) => b.supplierId === d.supplierId))}
               title={t("tenders.bidNeedsDocument")}>{t("tenders.recordBid")}</button>
             <button className="secondary" onClick={() => act.mutate({ path: "close-bidding" })} disabled={act.isPending || !tender.bids.length}>{t("tenders.closeBidding")}</button></>}
-          {tender.stage === "Evaluation" && manage && !step &&
+          {tender.stage === "Evaluation" && may.edit && !step &&
             <button onClick={() => setStep("award")} disabled={tender.bids.some((b) => !b.scoredBy)}>{t("tenders.award")}</button>}
-          {["Draft", "Open", "Evaluation"].includes(tender.stage) && manage && !step && tender.stage !== "Draft" &&
-            <button className="danger" onClick={() => window.confirm(t("tenders.confirmCancel", { number: tender.number })) && act.mutate({ path: "cancel" })}
+          {["Draft", "Open", "Evaluation"].includes(tender.stage) && may.cancel && !step && tender.stage !== "Draft" &&
+            <button className="danger" data-confirm={t("tenders.confirmCancel", { number: tender.number })} onClick={() => act.mutate({ path: "cancel" })}
               disabled={act.isPending}>{t("tenders.cancelTender")}</button>}
           {step && <button type="submit" form="tender-step" disabled={act.isPending}>{t(step === "award" ? "tenders.award" : "common.save")}</button>}
           {step && <button className="secondary" onClick={() => setStep(null)}>{t("common.back")}</button>}
@@ -245,9 +247,9 @@ export function Tenders() {
                 accountCode: tender.bidDocumentPrice ? f.get("accountCode") : null } });
             }}>
               <p className="muted small">{tender.bidDocumentPrice ? t("tenders.documentHint", { price: formatMoney(tender.bidDocumentPrice) }) : t("tenders.documentFreeHint")}</p>
-              <label>{t("inv.supplier")}<span className="required" aria-hidden>*</span><select name="supplierId" required defaultValue=""><option value="" disabled>—</option>
-                {suppliers.filter((s) => !tender.documentSales.some((d) => d.supplierId === s.id)).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-              <label>{t("attendance.date")}<input type="date" name="date" defaultValue={todayIso()} min={tender.date} max={tender.closingDate} required /></label>
+              <label>{t("inv.supplier")}<span className="required" aria-hidden>*</span><SearchSelect name="supplierId" required defaultValue=""><option value="" disabled>—</option>
+                {suppliers.filter((s) => !tender.documentSales.some((d) => d.supplierId === s.id)).map((s) => <option data-search={s.tin ?? undefined} key={s.id} value={s.id}>{s.name}</option>)}</SearchSelect></label>
+              <label>{t("attendance.date")}<DateField name="date" defaultValue={todayIso()} min={tender.date} max={tender.closingDate} required /></label>
               <label>{t("tenders.receipt")}<input name="receiptNumber" maxLength={60} /></label>
               {tender.bidDocumentPrice > 0 && <label>{t("tenders.paidInto")}<select name="accountCode" defaultValue="1110" required>
                 <option value="1110">1110 · {t("claims.cash")}</option>
@@ -269,7 +271,7 @@ export function Tenders() {
               <label>{t("inv.supplier")}<select name="supplierId" required defaultValue=""><option value="" disabled>—</option>
                 {tender.documentSales.filter((d) => !tender.bids.some((b) => b.supplierId === d.supplierId))
                   .map((d) => <option key={d.supplierId} value={d.supplierId}>{d.supplierName}</option>)}</select></label>
-              <label>{t("tenders.submittedOn")}<input type="date" name="submittedOn" defaultValue={todayIso()} max={tender.closingDate} required /></label>
+              <label>{t("tenders.submittedOn")}<DateField name="submittedOn" defaultValue={todayIso()} max={tender.closingDate} required /></label>
               {tender.bidType !== "Technical" && tender.lines.map((l, i) => <label key={l.itemId}>{t("tenders.unitPrice", { item: `${l.itemCode} × ${l.qty.toLocaleString("en-US")}` })}<input type="number" name={`price${i}`} min="0.01" step="0.01" required /></label>)}
               {tender.criteria.map((c, i) => <label key={c.name}>{c.name}{c.recommendedSpec && <span className="muted small"> ({c.recommendedSpec})</span>}<input name={`spec${i}`} maxLength={500} /></label>)}
             </form>
@@ -305,7 +307,7 @@ export function Tenders() {
               <label>{t("tenders.winner")}<select name="bidId" defaultValue={tender.bids.find((b) => b.rank === 1)?.id ?? ""}>
                 {tender.bids.filter((b) => b.qualified).map((b) => <option key={b.id} value={b.id}>{b.rank}. {b.supplierName} · {b.combined}</option>)}</select></label>
               {tender.bidType !== "Technical" && <>
-                <label>{t("buy.requiredBy")}<input type="date" name="requiredBy" /></label>
+                <label>{t("buy.requiredBy")}<DateField name="requiredBy" /></label>
                 <label>{t("wo.intoWarehouse")}<select name="warehouseId" defaultValue=""><option value="">—</option>
                   {warehouses.data?.map((w) => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}</select></label>
               </>}
@@ -338,7 +340,7 @@ export function Tenders() {
         </>}
       </Dialog>
 
-      <SpecificationTemplates companyId={company.id} open={specsOpen} manage={manage} onClose={() => setSpecsOpen(false)} />
+      <SpecificationTemplates companyId={company.id} open={specsOpen} manage={may.edit} onClose={() => setSpecsOpen(false)} />
     </>
   );
 }

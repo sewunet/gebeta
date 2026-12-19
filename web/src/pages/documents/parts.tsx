@@ -7,6 +7,7 @@ import { api } from "../../lib/api";
 import { formatDate, todayIso } from "../../lib/ethiopian";
 import { ObjectStatus } from "../../ui/fiori";
 import { addressee, CHANNELS, OUTGOING_TONE, PAGE, recipientName, STATUS_TONE, URGENCIES, type Choices, type Letter, type LetterRow, type Movement, type OutgoingRow } from "./model";
+import { DateField } from "../../app/DateField";
 
 /** Letters in a table: the register and "my letters". What a confidential letter says is missing for a reader who may not open it. */
 export function LetterTable({ rows }: { rows: LetterRow[] }) {
@@ -58,11 +59,11 @@ export function LetterFields({ letter }: { letter?: Letter }) {
       <label>{t("letters.sender")}{star}<input name="senderName" required maxLength={200} defaultValue={letter?.senderName} placeholder={t("letters.senderHint")} autoFocus /></label>
       <label>{t("letters.subject")}{star}<input name="subject" required maxLength={300} defaultValue={letter?.subject} /></label>
       <label>{t("letters.senderReference")}<input name="senderReference" maxLength={80} defaultValue={letter?.senderReference ?? ""} /></label>
-      <label>{t("letters.letterDate")}<input name="letterDate" type="date" max={todayIso()} defaultValue={letter?.letterDate ?? ""} /></label>
-      <label>{t("letters.receivedOn")}{star}<input name="receivedOn" type="date" required max={todayIso()} defaultValue={letter?.receivedOn ?? todayIso()} /></label>
+      <label>{t("letters.letterDate")}<DateField name="letterDate" max={todayIso()} defaultValue={letter?.letterDate ?? ""} /></label>
+      <label>{t("letters.receivedOn")}{star}<DateField name="receivedOn" required max={todayIso()} defaultValue={letter?.receivedOn ?? todayIso()} /></label>
       <label>{t("letters.channel")}<select name="channel" defaultValue={letter?.channel ?? "Hand"}>{CHANNELS.map((c) => <option key={c} value={c}>{t(`letters.channels.${c}`)}</option>)}</select></label>
       <label>{t("letters.urgency")}<select name="urgency" defaultValue={letter?.urgency ?? "Normal"}>{URGENCIES.map((u) => <option key={u} value={u}>{t(`letters.urgencies.${u}`)}</option>)}</select></label>
-      <label>{t("letters.replyBy")}<input name="replyBy" type="date" defaultValue={letter?.replyBy ?? ""} /></label>
+      <label>{t("letters.replyBy")}<DateField name="replyBy" defaultValue={letter?.replyBy ?? ""} /></label>
       <label>{t("letters.enclosures")}<input name="enclosures" type="number" min={0} max={999} defaultValue={letter?.enclosures ?? 0} /></label>
       <label>{t("letters.notes")}<textarea name="notes" rows={2} maxLength={2000} defaultValue={letter?.notes ?? ""} /></label>
       <label className="check"><input name="confidential" type="checkbox" defaultChecked={letter?.confidential} /> {t("letters.confidentialHint")}</label>

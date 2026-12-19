@@ -3,7 +3,7 @@
  * dynamic page with a header that shrinks on scroll, list report (filter bar + table toolbar), object page
  * (header with key figures, anchor bar, sections), object status, message strip, dialog and footer bar.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Children, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { ListAddress } from "../lib/listAddress";
@@ -146,8 +146,8 @@ function KpiRow({ kpis }: { kpis: Kpi[] }) {
  * A full-screen page with a title area, actions at the top right, header content and the page body. The filters in its header are kept in the page address
  * (useListAddress); a list report adds its own parts with address.
  */
-export function DynamicPage({ title, subtitle, breadcrumb, actions, header, footer, address, children }: {
-  title: ReactNode; subtitle?: ReactNode; breadcrumb?: ReactNode; actions?: ReactNode; header?: ReactNode; footer?: ReactNode; address?: ListExtras; children: ReactNode;
+export function DynamicPage({ title, tab, subtitle, breadcrumb, actions, header, footer, address, children }: {
+  title: ReactNode; /** A shorter or more discreet name for the browser tab; the title unless given. */ tab?: string; subtitle?: ReactNode; breadcrumb?: ReactNode; actions?: ReactNode; header?: ReactNode; footer?: ReactNode; address?: ListExtras; children: ReactNode;
 }) {
   const scrolled = useScrolled();
   const page = useRef<HTMLDivElement>(null);
@@ -175,7 +175,7 @@ export function DynamicPage({ title, subtitle, breadcrumb, actions, header, foot
         {breadcrumb && <div className="breadcrumb">{breadcrumb}</div>}
         <div className="page-title-row">
           <div className="page-title">
-            <h1>{title}</h1>
+            <h1 data-tab={tab}>{title}</h1>
             {subtitle && <div className="page-subtitle">{subtitle}</div>}
           </div>
           {actions && <div className="page-actions">{actions}</div>}
@@ -190,7 +190,53 @@ export function DynamicPage({ title, subtitle, breadcrumb, actions, header, foot
 
 /** Filter fields with their labels above, as in the Fiori filter bar. */
 export function FilterBar({ children }: { children: ReactNode }) {
-  return <div className="filter-bar">{children}</div>;
+  const { t } = useTranslation();
+  const bar = useRef<HTMLDivElement>(null);
+  const first = useRef<Map<Element, string>>(new Map());
+  const [open, setOpen] = useState(false);
+  const [state, setState] = useState({ folded: 0, changed: 0 });
+  // On a phone everything but the first field (the search box, on most lists) waits behind one button, which says how many filters differ from how the page opens.
+  useEffect(() => {
+    const fields = Array.from(bar.current?.querySelectorAll<HTMLElement>(":scope > .filter-field") ?? []).slice(1);
+    const controls = fields.map((f) => f.querySelector<HTMLInputElement | HTMLSelectElement>("select:not([data-helper]), input:not([data-helper])")).filter((c) => !!c);
+    const value = (c: HTMLInputElement | HTMLSelectElement) => (c instanceof HTMLInputElement && c.type === "checkbox" ? String(c.checked) : c.value);
+    for (const c of controls) if (!first.current.has(c)) first.current.set(c, value(c));
+    const now = { folded: controls.length, changed: controls.filter((c) => first.current.get(c) !== value(c)).length };
+    setState((was) => (was.folded === now.folded && was.changed === now.changed ? was : now));
+  });
+  return (
+    <div ref={bar} className={`filter-bar ${state.folded > 1 && !open ? "folded" : ""}`}>
+      {children}
+      {state.folded > 1 && (
+        <button type="button" className="secondary filter-fold" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <SlidersHorizontal className="icon" aria-hidden="true" focusable="false" />{t(open ? "ui.hideFilters" : "ui.filters")}
+          {state.changed > 0 && !open && <span className="fold-count">{t("ui.filtersChanged", { count: state.changed })}</span>}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Actions of a document that are seldom needed or cannot simply be undone (cancelling it), behind one "More" button. Shows nothing when there are none. */
+export function More({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    box.current?.querySelector<HTMLElement>(".more-menu button:not(:disabled), .more-menu a")?.focus();
+    const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", away);
+    return () => document.removeEventListener("mousedown", away);
+  }, [open]);
+  if (!Children.toArray(children).length) return null;
+  // The menu stays in the page while closed: a confirmed action (data-confirm) clicks its button again afterwards.
+  return (
+    <span ref={box} className="more" onKeyDown={(e) => { if (e.key === "Escape" && open) { e.preventDefault(); e.stopPropagation(); setOpen(false); box.current?.querySelector("button")?.focus(); } }}>
+      <button type="button" className="secondary" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)}>{t("ui.more")}<ChevronDown className="icon" aria-hidden="true" focusable="false" /></button>
+      <span className="more-menu" hidden={!open} onClickCapture={() => setOpen(false)}>{children}</span>
+    </span>
+  );
 }
 
 export function FilterField({ label, children }: { label: string; children: ReactNode }) {
@@ -299,6 +345,7 @@ function useTableTools(container: React.RefObject<HTMLDivElement | null>, column
       // A cell holding only a date in both calendars shows them on two lines (app.css td[data-date]).
       for (const g of groups) for (const cell of Array.from(g[0]?.cells ?? [])) {
         const text = cell.textContent ?? "";
+        if (text.trim() === "—") cell.dataset.none = ""; else delete cell.dataset.none; // a phone leaves it out
         if (text.includes("\n(") && /^[^\n]+\n\([^\n]+\)$/.test(text.trim()) && dateValue(text) !== null) cell.dataset.date = "";
       }
 
@@ -359,7 +406,7 @@ type ListViews = { views: ListView[]; defaultName: string | null };
 function filterFields(head: HTMLElement | null) {
   return Array.from(head?.querySelectorAll<HTMLElement>(".filter-field") ?? []).map((field) => ({
     field, label: (field.querySelector("span")?.textContent ?? field.textContent ?? "").trim(),
-    control: field.querySelector<HTMLInputElement | HTMLSelectElement>("select, input"),
+    control: field.querySelector<HTMLInputElement | HTMLSelectElement>("select:not([data-helper]), input:not([data-helper])"),
   })).filter((f) => f.label && f.control);
 }
 
@@ -636,8 +683,8 @@ function SaveViewDialog({ open, onClose, existing, current, onSave }: {
 export type Section = { id: string; title: string; content: ReactNode; hidden?: boolean };
 
 /** Object page: header with key figures, an anchor bar that jumps to each section, and the sections below. */
-export function ObjectPage({ title, subtitle, breadcrumb, status, kpis, filters, actions, messages, sections, footer }: {
-  title: ReactNode; subtitle?: ReactNode; breadcrumb?: ReactNode; status?: ReactNode; kpis?: Kpi[]; filters?: ReactNode; actions?: ReactNode; messages?: ReactNode;
+export function ObjectPage({ title, tab, subtitle, breadcrumb, status, kpis, filters, actions, messages, sections, footer }: {
+  title: ReactNode; tab?: string; subtitle?: ReactNode; breadcrumb?: ReactNode; status?: ReactNode; kpis?: Kpi[]; filters?: ReactNode; actions?: ReactNode; messages?: ReactNode;
   sections: Section[]; footer?: ReactNode;
 }) {
   const visible = sections.filter((s) => !s.hidden);
@@ -661,7 +708,7 @@ export function ObjectPage({ title, subtitle, breadcrumb, status, kpis, filters,
 
   return (
     <DynamicPage
-      title={title} breadcrumb={breadcrumb} actions={actions} footer={footer}
+      title={title} tab={tab} breadcrumb={breadcrumb} actions={actions} footer={footer}
       subtitle={<>{subtitle}{status && <span className="title-status">{status}</span>}</>}
       header={filters || kpis?.length ? <>{filters}{kpis?.length ? <div className={filters ? "kpis-gap" : ""}><KpiRow kpis={kpis} /></div> : null}</> : undefined}
     >

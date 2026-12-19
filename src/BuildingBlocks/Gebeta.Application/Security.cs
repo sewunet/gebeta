@@ -25,6 +25,12 @@ public interface IPermissionChecker
     Task<bool> HasPermissionAsync(string permission, CancellationToken cancellationToken);
 }
 
+/// <summary>Every permission that exists in this installation, so a role can only be given real ones. Provided by the host from its modules.</summary>
+public interface IPermissionCatalogue
+{
+    IReadOnlyList<string> Permissions { get; }
+}
+
 /// <summary>
 /// Which companies the current user may work in. Every module filters its records with it, so a
 /// clerk of one sugar factory never sees another factory's documents. Provided by the Core module.

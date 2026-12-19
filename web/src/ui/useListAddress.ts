@@ -20,9 +20,9 @@ export function setControl(control: Control, value: string) {
   control.dispatchEvent(new Event(control instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
 }
 
-/** The filters in a page header, in their order. Not a form's own fields: those are entered, not filtered by. */
+/** The filters in a page header, in their order. Not a form's own fields: those are entered, not filtered by; nor the typing part of a field (data-helper). */
 const controlsOf = (head: HTMLElement | null) =>
-  Array.from(head?.querySelectorAll<Control>(".page-header-content select, .page-header-content input:not([type=radio], [type=file])") ?? []).filter((c) => !c.closest("form"));
+  Array.from(head?.querySelectorAll<Control>(".page-header-content select, .page-header-content input:not([type=radio], [type=file])") ?? []).filter((c) => !c.closest("form") && !("helper" in c.dataset));
 const valueOf = (c: Control) => (c instanceof HTMLInputElement && c.type === "checkbox" ? (c.checked ? "1" : "0") : c.value);
 /** The page's tabs, unless the page keeps them in the address itself (data-address="own"). */
 const tabsOf = (head: HTMLElement | null) => Array.from(head?.querySelectorAll<HTMLButtonElement>('.segmented[role="tablist"]:not([data-address="own"]) > button') ?? []);

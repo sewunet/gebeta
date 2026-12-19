@@ -5,8 +5,9 @@ import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { formatDate, todayIso } from "../../lib/ethiopian";
-import { can, type MaintenanceDepartmentDto, type MaintenancePlanDto, type MaintenanceRequestDto, type WorkstationDto } from "../../lib/types";
+import { rightsOn, type MaintenanceDepartmentDto, type MaintenancePlanDto, type MaintenanceRequestDto, type WorkstationDto } from "../../lib/types";
 import { Dialog, ListReport, MessageStrip, ObjectStatus } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
 
 /** Preventive maintenance: plans by days or running hours (from job cards), the due ones first; raise their requests in one click. */
 export function MaintenancePlans() {
@@ -30,7 +31,7 @@ export function MaintenancePlans() {
   });
   if (!company) return <p>{t("common.noCompany")}</p>;
   const am = i18n.language === "am";
-  const manage = can(me, "manufacturing.maintenance.manage");
+  const may = rightsOn(me, "manufacturing.maintenance");
   const due = (plans.data ?? []).filter((p) => p.due);
   const current = editing && editing !== "new" ? editing : null;
   const onSave = (e: FormEvent<HTMLFormElement>) => {
@@ -44,9 +45,9 @@ export function MaintenancePlans() {
 
   return (
     <ListReport title={t("nav.maintenancePlans")} tableTitle={t("nav.maintenancePlans")} count={plans.data?.length}
-      toolbar={manage && <>
-        <button onClick={() => raise.mutate(undefined)} disabled={raise.isPending || due.length === 0}>{t("mp.raiseDue", { count: due.length })}</button>
-        <button className="secondary" onClick={() => setEditing("new")}>{t("ui.create")}</button>
+      toolbar={(may.edit || may.create) && <>
+        {may.edit && <button onClick={() => raise.mutate(undefined)} disabled={raise.isPending || due.length === 0}>{t("mp.raiseDue", { count: due.length })}</button>}
+        {may.create && <button className="secondary" onClick={() => setEditing("new")}>{t("mp.new")}</button>}
       </>}
       messages={<>
         {raise.isError && <MessageStrip tone="negative">{raise.error.message}</MessageStrip>}
@@ -59,7 +60,7 @@ export function MaintenancePlans() {
         <table className="table responsive">
           <thead><tr><th>{t("fields.name")}</th><th>{t("repair.equipment")}</th><th>{t("mp.every")}</th><th>{t("mp.progress")}</th><th>{t("mp.next")}</th><th>{t("fields.status")}</th><th /></tr></thead>
           <tbody>{plans.data.map((p) => (
-            <tr key={p.id} className={manage ? "navigable" : undefined} onClick={() => manage && setEditing(p)}>
+            <tr key={p.id} className={may.edit ? "navigable" : undefined} onClick={() => may.edit && setEditing(p)}>
               <td data-label={t("fields.name")} className="strong-link">{p.name}<span className="muted small"> · {t(`repair.type.${p.type}`)}</span></td>
               <td data-label={t("repair.equipment")}>{p.equipment}{p.departmentName && <span className="muted"> · {p.departmentName}</span>}</td>
               <td data-label={t("mp.every")}>{[p.everyDays && t("mp.days", { count: p.everyDays }), p.everyRunningHours && t("mp.hours", { count: p.everyRunningHours })].filter(Boolean).join(" / ")}</td>
@@ -73,7 +74,7 @@ export function MaintenancePlans() {
                   : p.openRequestId ? <Link to="/manufacturing/maintenance/$id" params={{ id: p.openRequestId }} onClick={(e) => e.stopPropagation()}>{p.openRequestNumber}</Link>
                   : p.due ? <ObjectStatus tone="negative">{t("mp.due")}</ObjectStatus> : <ObjectStatus tone="positive">{t("mp.ok")}</ObjectStatus>}
               </td>
-              <td>{manage && p.isActive && !p.openRequestId &&
+              <td>{may.edit && p.isActive && !p.openRequestId &&
                 <button className="secondary" onClick={(e) => { e.stopPropagation(); raise.mutate(p.id); }} disabled={raise.isPending}>{t("mp.raiseNow")}</button>}</td>
             </tr>
           ))}</tbody>
@@ -101,7 +102,7 @@ export function MaintenancePlans() {
           <label>{t("mp.everyDays")}<input name="everyDays" type="number" min={1} max={3650} defaultValue={current?.everyDays ?? ""} /></label>
           <label>{t("mp.everyHours")}<input name="everyRunningHours" type="number" min={1} step="any" defaultValue={current?.everyRunningHours ?? ""} /></label>
           <p className="muted small">{t("mp.intervalHint")}</p>
-          <label>{t("mp.start")}<input name="startDate" type="date" required defaultValue={current?.startDate ?? todayIso()} /></label>
+          <label>{t("mp.start")}<DateField name="startDate" required defaultValue={current?.startDate ?? todayIso()} /></label>
           {current && <label className="check"><input type="checkbox" name="isActive" defaultChecked={current.isActive} /> {t("recurring.active")}</label>}
           {save.isError && <MessageStrip tone="negative">{save.error.message}</MessageStrip>}
         </form>

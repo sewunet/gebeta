@@ -26,6 +26,7 @@ public sealed class AccountingModule : IErpModule
     public ModuleInfo Info { get; } = new(Id, "Accounting", new Version(0, 1, 0));
     public IReadOnlyList<string> Requires { get; } = [ModuleLoader.CoreModuleId];
     public IReadOnlyList<string> Enhances { get; } = ["payroll", "hr", "cash", "stock", "buying", "selling", "manufacturing"];
+    public IReadOnlyList<Type> PermissionNames => [typeof(AccountingPermissions), typeof(InvoicingPermissions), typeof(BankingPermissions), typeof(BudgetPermissions), typeof(RecurringPermissions)];
 
     public void Register(ModuleRegistrationContext context)
     {
@@ -126,6 +127,7 @@ public sealed class AccountingModule : IErpModule
         services.AddScoped<IQueryHandler<BalanceSheetQuery, BalanceSheetDto>>(sp => sp.GetRequiredService<PeriodsAndReportsHandler>());
         services.AddScoped<IQueryHandler<GeneralLedgerQuery, GeneralLedgerDto>>(sp => sp.GetRequiredService<PeriodsAndReportsHandler>());
         services.AddScoped<ICommandHandler<CreateInvoiceCommand, InvoiceDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
+        services.AddScoped<IQueryHandler<PreviewInvoiceTotalsQuery, InvoiceTotalsDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
         services.AddScoped<ICommandHandler<SetSupplierInvoiceNumberCommand, InvoiceDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
         services.AddScoped<ICommandHandler<SetVoucherSellerCommand, InvoiceDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
         services.AddScoped<ICommandHandler<SubmitInvoiceCommand, InvoiceDto>>(sp => sp.GetRequiredService<InvoicingHandler>());

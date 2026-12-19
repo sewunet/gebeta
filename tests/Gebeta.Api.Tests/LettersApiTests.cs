@@ -14,7 +14,7 @@ public class LettersApiTests(GebetaApiFactory factory)
     private static Uri U(string path) => new(path, UriKind.Relative);
 
     private static readonly string[] Staff = [DocumentsPermissions.LettersWork, "core.attachments.read"];
-    private static readonly string[] Clerk = [.. Staff, DocumentsPermissions.IncomingRead, DocumentsPermissions.IncomingManage, "core.attachments.manage", "core.history.read"];
+    private static readonly string[] Clerk = [.. Staff, DocumentsPermissions.IncomingRead, DocumentsPermissions.IncomingCreate, DocumentsPermissions.IncomingEdit, DocumentsPermissions.IncomingCancel, "core.attachments.create", "core.attachments.delete", "core.history.read"];
 
     private static async Task<T> Read<T>(HttpResponseMessage response)
     {
@@ -115,7 +115,7 @@ public class LettersApiTests(GebetaApiFactory factory)
         var (registrar, _) = await UserAsync(admin, company.Id, "secret.registrar", Clerk);
         var (clerk, _) = await UserAsync(admin, company.Id, "secret.clerk", Clerk);
         var (head, _) = await UserAsync(admin, company.Id, "secret.head", [.. Clerk, DocumentsPermissions.Confidential]);
-        var (director, directorId) = await UserAsync(admin, company.Id, "secret.director", [.. Staff, "core.history.read", "core.attachments.manage"]);
+        var (director, directorId) = await UserAsync(admin, company.Id, "secret.director", [.. Staff, "core.history.read", "core.attachments.create", "core.attachments.delete"]);
         var (stranger, _) = await UserAsync(admin, other.Id, "secret.stranger", [.. Clerk, DocumentsPermissions.Confidential]);
         var letter = await RegisterAsync(registrar, company.Id, Letter("Dismissal of the director", confidential: true));
         MultipartFormDataContent Scan() => new()
@@ -160,10 +160,10 @@ public class LettersApiTests(GebetaApiFactory factory)
     {
         using var admin = factory.ClientFor(GebetaApiFactory.AdminUser);
         var company = await admin.NewCompanyAsync("Outgoing Letters PLC", Ct);
-        string[] office = [.. Clerk, DocumentsPermissions.OutgoingRead, DocumentsPermissions.OutgoingManage];
+        string[] office = [.. Clerk, DocumentsPermissions.OutgoingRead, DocumentsPermissions.OutgoingEdit];
         var (clerk, _) = await UserAsync(admin, company.Id, "out.office", office);
         var (head, _) = await UserAsync(admin, company.Id, "out.head", [.. office, DocumentsPermissions.Confidential]);
-        var (writer, writerId) = await UserAsync(admin, company.Id, "out.writer", [.. Staff, "core.attachments.manage"]);
+        var (writer, writerId) = await UserAsync(admin, company.Id, "out.writer", [.. Staff, "core.attachments.create", "core.attachments.delete"]);
         var (lawyer, lawyerId) = await UserAsync(admin, company.Id, "out.lawyer", [.. Staff, "core.history.read"]);
         var (signer, signerId) = await UserAsync(admin, company.Id, "out.signer", [.. Staff, DocumentsPermissions.OutgoingSign]);
         var (reader, readerId) = await UserAsync(admin, company.Id, "out.reader", Staff);
@@ -254,8 +254,8 @@ public class LettersApiTests(GebetaApiFactory factory)
     {
         using var admin = factory.ClientFor(GebetaApiFactory.AdminUser);
         var company = await admin.NewCompanyAsync("Sealed Letters PLC", Ct);
-        var (head, _) = await UserAsync(admin, company.Id, "seal.head", [.. Clerk, DocumentsPermissions.OutgoingRead, DocumentsPermissions.OutgoingManage, DocumentsPermissions.StampsManage, DocumentsPermissions.Confidential]);
-        var (clerk, _) = await UserAsync(admin, company.Id, "seal.clerk", [.. Clerk, DocumentsPermissions.OutgoingRead, DocumentsPermissions.OutgoingManage]);
+        var (head, _) = await UserAsync(admin, company.Id, "seal.head", [.. Clerk, DocumentsPermissions.OutgoingRead, DocumentsPermissions.OutgoingEdit, DocumentsPermissions.StampsCreate, DocumentsPermissions.StampsEdit, DocumentsPermissions.Confidential]);
+        var (clerk, _) = await UserAsync(admin, company.Id, "seal.clerk", [.. Clerk, DocumentsPermissions.OutgoingRead, DocumentsPermissions.OutgoingEdit]);
         var (signer, signerId) = await UserAsync(admin, company.Id, "seal.signer", [.. Staff, DocumentsPermissions.OutgoingSign]);
         var (other, _) = await UserAsync(admin, company.Id, "seal.other", [.. Staff, DocumentsPermissions.OutgoingSign]);
         static void SignedIn(HttpClient who, int minutesAgo)
@@ -337,7 +337,7 @@ public class LettersApiTests(GebetaApiFactory factory)
     {
         using var admin = factory.ClientFor(GebetaApiFactory.AdminUser);
         var company = await admin.NewCompanyAsync("Found Letters PLC", Ct);
-        var (head, _) = await UserAsync(admin, company.Id, "find.head", [.. Clerk, DocumentsPermissions.OutgoingRead, DocumentsPermissions.OutgoingManage, DocumentsPermissions.Confidential]);
+        var (head, _) = await UserAsync(admin, company.Id, "find.head", [.. Clerk, DocumentsPermissions.OutgoingRead, DocumentsPermissions.OutgoingEdit, DocumentsPermissions.Confidential]);
         var (clerk, _) = await UserAsync(admin, company.Id, "find.clerk", Clerk);
         var (reader, readerId) = await UserAsync(admin, company.Id, "find.reader", Staff);
         var (writer, _) = await UserAsync(admin, company.Id, "find.writer", Staff);

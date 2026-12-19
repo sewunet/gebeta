@@ -48,7 +48,7 @@ public class AttachmentAccessTests(GebetaApiFactory factory)
         var file = (await (await admin.PostAsync(U("/api/attachments"), Upload(company.Id, employee.Id), Ct)).Content.ReadFromJsonAsync<AttachmentDto>(Ct))!;
 
         // Attachments permission only: every way in is refused as if the record were not there, and the file stays.
-        using var blind = await UserWithAsync(admin, "attachment.blind", company.Id, "core.attachments.read", "core.attachments.manage");
+        using var blind = await UserWithAsync(admin, "attachment.blind", company.Id, "core.attachments.read", "core.attachments.create", "core.attachments.delete");
         Assert.Equal(HttpStatusCode.NotFound, (await blind.GetAsync(U($"/api/attachments?companyId={company.Id}&entityId={employee.Id}"), Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await blind.GetAsync(U($"/api/attachments/{file.Id}/content"), Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await blind.PostAsync(U("/api/attachments"), Upload(company.Id, employee.Id), Ct)).StatusCode);
@@ -56,7 +56,7 @@ public class AttachmentAccessTests(GebetaApiFactory factory)
         Assert.Single(await ListAsync(admin, company.Id, employee.Id));
 
         // May read the employee: lists and downloads, but may not add or remove (that needs the employee's manage permission).
-        using var reader = await UserWithAsync(admin, "attachment.reader", company.Id, "core.attachments.read", "core.attachments.manage", "core.employees.read");
+        using var reader = await UserWithAsync(admin, "attachment.reader", company.Id, "core.attachments.read", "core.attachments.create", "core.attachments.delete", "core.employees.read");
         Assert.Equal(file.Id, Assert.Single(await ListAsync(reader, company.Id, employee.Id)).Id);
         Assert.Equal(Pdf, await (await reader.GetAsync(U($"/api/attachments/{file.Id}/content"), Ct)).Content.ReadAsByteArrayAsync(Ct));
         Assert.Equal(HttpStatusCode.NotFound, (await reader.PostAsync(U("/api/attachments"), Upload(company.Id, employee.Id), Ct)).StatusCode);
@@ -65,7 +65,7 @@ public class AttachmentAccessTests(GebetaApiFactory factory)
 
         // May manage the employee: adds and removes.
         using var manager = await UserWithAsync(admin, "attachment.manager", company.Id,
-            "core.attachments.read", "core.attachments.manage", "core.employees.read", "core.employees.manage");
+            "core.attachments.read", "core.attachments.create", "core.attachments.delete", "core.employees.read", "core.employees.create", "core.employees.edit");
         var added = await manager.PostAsync(U("/api/attachments"), Upload(company.Id, employee.Id), Ct);
         Assert.Equal(HttpStatusCode.OK, added.StatusCode);
         Assert.Equal(2, (await ListAsync(manager, company.Id, employee.Id)).Count);
@@ -87,14 +87,14 @@ public class AttachmentAccessTests(GebetaApiFactory factory)
         var file = (await (await admin.PostAsync(U("/api/attachments"), Upload(company.Id, slip.Id), Ct)).Content.ReadFromJsonAsync<AttachmentDto>(Ct))!;
 
         // Reads the employee but not salary slips: the slip's file is closed to them.
-        using var hr = await UserWithAsync(admin, "attachment.hr", company.Id, "core.attachments.read", "core.attachments.manage", "core.employees.read", "core.employees.manage");
+        using var hr = await UserWithAsync(admin, "attachment.hr", company.Id, "core.attachments.read", "core.attachments.create", "core.attachments.delete", "core.employees.read", "core.employees.create", "core.employees.edit");
         Assert.Equal(HttpStatusCode.NotFound, (await hr.GetAsync(U($"/api/attachments?companyId={company.Id}&entityId={slip.Id}"), Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await hr.GetAsync(U($"/api/attachments/{file.Id}/content"), Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await hr.PostAsync(U("/api/attachments"), Upload(company.Id, slip.Id), Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await hr.DeleteAsync(U($"/api/attachments/{file.Id}"), Ct)).StatusCode);
 
         using var payroll = await UserWithAsync(admin, "attachment.payroll", company.Id,
-            "core.attachments.read", "core.attachments.manage", PayrollPermissions.SlipsRead, PayrollPermissions.SlipsCreate);
+            "core.attachments.read", "core.attachments.create", "core.attachments.delete", PayrollPermissions.SlipsRead, PayrollPermissions.SlipsCreate);
         Assert.Equal(file.Id, Assert.Single(await ListAsync(payroll, company.Id, slip.Id)).Id);
         Assert.Equal(HttpStatusCode.OK, (await payroll.GetAsync(U($"/api/attachments/{file.Id}/content"), Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await payroll.PostAsync(U("/api/attachments"), Upload(company.Id, slip.Id), Ct)).StatusCode);

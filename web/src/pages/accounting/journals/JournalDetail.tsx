@@ -7,7 +7,7 @@ import { useSession } from "../../../app/context";
 import { api, post } from "../../../lib/api";
 import { formatDate, formatMoney } from "../../../lib/ethiopian";
 import { can, type JournalEntryDto } from "../../../lib/types";
-import { Fields, MessageStrip, ObjectPage, ObjectStatus, statusTone } from "../../../ui/fiori";
+import { Fields, MessageStrip, More, ObjectPage, ObjectStatus, statusTone } from "../../../ui/fiori";
 import { historySection } from "../../../app/history";
 import { attachmentsSection } from "../../../app/attachments";
 import { RepeatDialog } from "../../../app/recurring";
@@ -55,11 +55,11 @@ export function JournalDetail() {
         <Link to="/accounting/journals/$id/voucher" params={{ id: j.id }} className="button secondary">{t("voucher.print")}</Link>
         {j.source === "Manual" && can(me, "accounting.journals.create") &&
           <Link to="/accounting/journals/new" search={{ copy: j.id }} className="button secondary">{t("copy.action")}</Link>}
-        {j.source === "Manual" && can(me, "accounting.recurring.manage") &&
+        {j.source === "Manual" && can(me, "accounting.recurring.create") &&
           <button className="secondary" onClick={() => setRepeating(true)}>{t("recurring.repeat")}</button>}
         {j.status === "Draft" && can(me, "accounting.journals.submit") && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
-        {j.status === "Submitted" && CANCELLABLE.includes(j.source) && can(me, "accounting.journals.cancel") &&
-          <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
+        <More>{j.status === "Submitted" && CANCELLABLE.includes(j.source) && can(me, "accounting.journals.cancel") &&
+          <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("cancelDoc.journal")}</button>}</More>
       </>}
       messages={<>
         {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}

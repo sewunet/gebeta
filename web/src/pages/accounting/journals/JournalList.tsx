@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../../app/context";
 import { api } from "../../../lib/api";
@@ -8,6 +8,7 @@ import { formatDate, formatMoney } from "../../../lib/ethiopian";
 import { can, type JournalEntryDto } from "../../../lib/types";
 import { FilterBar, FilterField, ListReport, ObjectStatus, statusTone } from "../../../ui/fiori";
 import { currentMonth, monthRange } from "../../payroll/month";
+import { DateField } from "../../../app/DateField";
 
 const SOURCES = ["Manual", "Payroll", "Cash", "SalesInvoice", "PurchaseInvoice", "Payment", "Opening", "YearEnd", "Bank", "Stock", "Manufacturing", "Hr", "Assets", "Buying", "Restaurant", "VatClosing"];
 
@@ -54,13 +55,13 @@ export function JournalList() {
               {["Draft", "Submitted", "Cancelled"].map((s) => <option key={s} value={s}>{t(`status.${s}`)}</option>)}
             </select>
           </FilterField>
-          <FilterField label={t("periods.from")}><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
-          <FilterField label={t("periods.to")}><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
+          <FilterField label={t("periods.from")}><DateField value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
+          <FilterField label={t("periods.to")}><DateField value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
         </FilterBar>
       }
       tableTitle={t("nav.journals")}
       count={rows.length}
-      toolbar={can(me, "accounting.journals.create") && <button onClick={() => void navigate({ to: "/accounting/journals/new" })}>{t("ui.create")}</button>}
+      toolbar={can(me, "accounting.journals.create") && <button onClick={() => void navigate({ to: "/accounting/journals/new" })}>{t("acc.newJournal")}</button>}
     >
       {rows.length ? (
         <table className="table responsive">
@@ -68,7 +69,7 @@ export function JournalList() {
           <tbody>
             {rows.map((j) => (
               <tr key={j.id} className="navigable" onClick={() => void navigate({ to: "/accounting/journals/$id", params: { id: j.id } })}>
-                <td data-label={t("fields.number")}><span className="mono strong-link">{j.number}</span></td>
+                <td data-label={t("fields.number")}><Link to="/accounting/journals/$id" params={{ id: j.id }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="mono strong-link">{j.number}</span></Link></td>
                 <td data-label={t("attendance.date")}>{formatDate(j.postingDate, me.calendar, am)}</td>
                 <td data-label={t("acc.remark")}>{j.remark}</td>
                 <td data-label={t("acc.source")}>{t(`acc.sources.${j.source}`)}{j.sourceNumber && <div className="muted small mono">{j.sourceNumber}</div>}</td>

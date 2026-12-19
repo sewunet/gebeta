@@ -342,7 +342,7 @@ internal sealed class LetterPrivacy(DocumentsDbContext db, LetterAccess access) 
     {
         var letter = await db.IncomingLetters.AsNoTracking().FirstOrDefaultAsync(l => l.Id == recordId && l.CompanyId == companyId, cancellationToken).ConfigureAwait(false);
         return letter is not null && await MayOpenAsync(letter, cancellationToken).ConfigureAwait(false)
-            ? new RecordPermissions(DocumentsPermissions.LettersWork, DocumentsPermissions.IncomingManage)
+            ? new RecordPermissions(DocumentsPermissions.LettersWork, DocumentsPermissions.IncomingEdit)
             : await ForOutgoingAsync(companyId, recordId, cancellationToken).ConfigureAwait(false);
     }
 
@@ -363,11 +363,11 @@ internal sealed class LetterPrivacy(DocumentsDbContext db, LetterAccess access) 
         var letter = await db.OutgoingLetters.AsNoTracking().FirstOrDefaultAsync(l => l.Id == recordId && l.CompanyId == companyId, cancellationToken).ConfigureAwait(false);
         return letter is null || await ReaderAsync(letter, cancellationToken).ConfigureAwait(false) is not { } reader ? null
             : new RecordPermissions(DocumentsPermissions.LettersWork,
-                letter.CanCorrect(reader) ? DocumentsPermissions.LettersWork : letter.IsInRegister ? DocumentsPermissions.OutgoingManage : Nobody);
+                letter.CanCorrect(reader) ? DocumentsPermissions.LettersWork : letter.IsInRegister ? DocumentsPermissions.OutgoingEdit : Nobody);
     }
 
     private async Task<Actor?> ReaderAsync(OutgoingLetter letter, CancellationToken cancellationToken) =>
-        await access.ActorAsync(letter.CompanyId, cancellationToken, DocumentsPermissions.OutgoingManage).ConfigureAwait(false) is { } actor
+        await access.ActorAsync(letter.CompanyId, cancellationToken, DocumentsPermissions.OutgoingEdit).ConfigureAwait(false) is { } actor
             && await access.MayOpenAsync(letter, actor, cancellationToken).ConfigureAwait(false) ? actor : null;
 
     private async Task<bool> MayOpenAsync(IncomingLetter letter, CancellationToken cancellationToken) =>

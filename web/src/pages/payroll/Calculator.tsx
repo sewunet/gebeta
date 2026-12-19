@@ -5,6 +5,7 @@ import { post } from "../../lib/api";
 import { formatMoney, todayIso } from "../../lib/ethiopian";
 import type { SalaryCalculationDto } from "../../lib/types";
 import { DynamicPage, FilterBar, FilterField, MessageStrip } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
 
 /** Net pay and tax for a basic salary, with the formula behind each line. */
 export function Calculator() {
@@ -27,7 +28,7 @@ export function Calculator() {
           <FilterBar>
             <FilterField label={t("fields.base")}><input type="number" min="0" step="0.01" value={base} onChange={(e) => setBase(e.target.value)} /></FilterField>
             <FilterField label={t("fields.paymentDays")}><input type="number" min="0" max="30" value={days} onChange={(e) => setDays(e.target.value)} /></FilterField>
-            <FilterField label={t("fields.payrollDate")}><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></FilterField>
+            <FilterField label={t("fields.payrollDate")}><DateField value={date} onChange={(e) => setDate(e.target.value)} /></FilterField>
             <button type="submit" disabled={calc.isPending}>{t("calculator.calculate")}</button>
           </FilterBar>
         </form>

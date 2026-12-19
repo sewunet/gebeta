@@ -164,8 +164,8 @@ public sealed class QuotationHandler(
         {
             var under = string.Join("; ", q.Lines.Where(l => l.BelowMinimum).Select(l => l.MarginPercent is { } m ? $"{l.ItemCode} {m:0.##}% (min. {l.MinMarginPercent:0.##}%)" : $"{l.ItemCode} cost not known"));
             await (notifier ?? NoNotifier.Instance).NotifyRoleAsync(q.CompanyId, ApproverRole, new NotificationMessage(
-                $"{(q.IsTender ? "Tender bid" : "Quotation")} {q.Name} to {q.To} needs margin approval",
-                $"{currentUser.Username} asks to quote under the minimum margin: {under}.", "SalesQuotation", q.Id, NotificationSeverity.Warning), cancellationToken).ConfigureAwait(false);
+                $"{(q.IsTender ? "Tender bid needs approval · የጨረታ ዋጋ ይሁንታ ይፈልጋል" : "Quotation needs approval · የዋጋ ማቅረቢያ ይሁንታ ይፈልጋል")}: {q.Name}",
+                $"{q.To} · {currentUser.Username}: {under}", "SalesQuotation", q.Id, NotificationSeverity.Warning), cancellationToken).ConfigureAwait(false);
         }
 
         return result;
@@ -196,8 +196,8 @@ public sealed class QuotationHandler(
         if (result.IsSuccess && q.ApprovalRequestedBy is { Length: > 0 } requester)
         {
             await (notifier ?? NoNotifier.Instance).NotifyUserAsync(q.CompanyId, requester, new NotificationMessage(
-                command.Approve ? $"Margin on {q.Name} approved" : $"Margin on {q.Name} not approved",
-                command.Approve ? $"{by} approved the prices; the quotation can be sent." : $"{by}: {command.Comment}",
+                command.Approve ? $"Quotation prices approved · የዋጋ ማቅረቢያው ዋጋ ጸድቋል: {q.Name}" : $"Quotation prices not approved · የዋጋ ማቅረቢያው ዋጋ አልጸደቀም: {q.Name}",
+                command.Approve ? $"{q.To} · {by}" : $"{by}: {command.Comment}",
                 "SalesQuotation", q.Id, command.Approve ? NotificationSeverity.Info : NotificationSeverity.Warning), cancellationToken).ConfigureAwait(false);
         }
 

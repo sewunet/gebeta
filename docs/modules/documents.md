@@ -118,11 +118,11 @@ of the office with `documents.confidential.read`, so at least one person there n
 |---|---|
 | `documents.letters.work` | Write letters, review them, and open and work on those sent to oneself or to a department one leads (`/api/letters/mine`, `/api/letters/outgoing/mine`). Only users with it can be chosen as recipients |
 | `documents.incoming.read` | The whole register |
-| `documents.incoming.manage` | Register, correct, dispatch, open again, cancel; add and remove scans |
+| `documents.incoming.create`, `.edit`, `.cancel` | Register, correct, dispatch, open again, cancel; add and remove scans |
 | `documents.outgoing.read` | The register of outgoing letters and memos, without drafts and those still in approval |
-| `documents.outgoing.manage` | Number, stamp, dispatch, record delivery, cancel; add the signed scan |
+| `documents.outgoing.edit` | Number, stamp, dispatch, record delivery, cancel; add the signed scan |
 | `documents.outgoing.sign` | Be chosen as a signer, and keep one's own signature |
-| `documents.stamps.manage` | Add stamps, rename them, take them out of use |
+| `documents.stamps.create`, `.edit` | Add stamps, rename them, take them out of use |
 | `documents.confidential.read` | Confidential letters one has no part in |
 
 A letter once sent or copied to someone stays open to them. A **confidential** letter opens only for its registrar, those it was sent or copied to and

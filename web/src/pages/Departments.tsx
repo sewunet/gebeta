@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../app/context";
 import { api, post, put } from "../lib/api";
-import { can } from "../lib/types";
+import { rightsOn } from "../lib/types";
 import { Dialog, ListReport, MessageStrip, ObjectStatus } from "../ui/fiori";
 
 type Department = { id: string; code: string; name: string; nameAmharic?: string; managerId?: string; managerName?: string; deputyId?: string; deputyName?: string; isActive: boolean };
@@ -14,9 +14,9 @@ export function Departments() {
   const { me, company } = useSession();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<Department | "new" | null>(null);
-  const manage = can(me, "core.departments.manage");
+  const may = rightsOn(me, "core.departments");
   const list = useQuery({ queryKey: ["departments", company?.id], queryFn: () => api<Department[]>(`/api/core/departments?companyId=${company!.id}`), enabled: !!company });
-  const leaders = useQuery({ queryKey: ["department-leaders", company?.id], enabled: !!company && manage,
+  const leaders = useQuery({ queryKey: ["department-leaders", company?.id], enabled: !!company && (may.create || may.edit),
     queryFn: () => api<{ id: string; username: string; name: string }[]>(`/api/core/departments/leaders?companyId=${company!.id}`) });
   const save = useMutation({
     mutationFn: (body: object) => editing === "new" ? post<Department>("/api/core/departments", { companyId: company!.id, ...body }) : put<Department>(`/api/core/departments/${(editing as Department).id}`, body),
@@ -40,9 +40,9 @@ export function Departments() {
     <>
       <ListReport title={t("nav.departments")} tableTitle={t("nav.departments")} count={rows.length}
         messages={<><MessageStrip tone="information">{t("departments.explain")}</MessageStrip>{list.isError && <MessageStrip tone="negative">{list.error.message}</MessageStrip>}</>}
-        toolbar={manage && <button onClick={() => { save.reset(); setEditing("new"); }}>{t("departments.add")}</button>}>
+        toolbar={may.create && <button onClick={() => { save.reset(); setEditing("new"); }}>{t("departments.add")}</button>}>
         {rows.length ? <table className="table responsive">
-          <thead><tr><th>{t("acc.code")}</th><th>{t("fields.name")}</th><th>{t("departments.manager")}</th><th>{t("departments.deputy")}</th><th>{t("fields.status")}</th>{manage && <th />}</tr></thead>
+          <thead><tr><th>{t("acc.code")}</th><th>{t("fields.name")}</th><th>{t("departments.manager")}</th><th>{t("departments.deputy")}</th><th>{t("fields.status")}</th>{may.edit && <th />}</tr></thead>
           <tbody>{rows.map((d) => (
             <tr key={d.id}>
               <td data-label={t("acc.code")} className="mono">{d.code}</td>
@@ -50,7 +50,7 @@ export function Departments() {
               <td data-label={t("departments.manager")}>{d.managerName ?? <ObjectStatus tone="critical">{t("departments.noManager")}</ObjectStatus>}</td>
               <td data-label={t("departments.deputy")}>{d.deputyName ?? "—"}</td>
               <td data-label={t("fields.status")}><ObjectStatus tone={d.isActive ? "positive" : "neutral"}>{t(d.isActive ? "status.Active" : "status.Inactive")}</ObjectStatus></td>
-              {manage && <td className="num"><button className="link-button" onClick={() => { save.reset(); setEditing(d); }}>{t("ui.edit")}</button></td>}
+              {may.edit && <td className="num"><button className="link-button" onClick={() => { save.reset(); setEditing(d); }}>{t("ui.edit")}</button></td>}
             </tr>))}</tbody>
         </table> : <div className="empty">{list.isPending ? t("common.loading") : t("departments.none")}</div>}
       </ListReport>

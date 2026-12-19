@@ -27,9 +27,9 @@ public class CreditLimitApiTests(GebetaApiFactory factory)
         var company = await admin.NewCompanyAsync("Credit PLC", Ct);
         var id = company.Id;
         var cement = await OkAsync<ItemDto>(await admin.PostAsJsonAsync(U("/api/core/items"), new { companyId = id, code = "CEM", name = "Cement", uom = "bag", isStockItem = false }, Ct));
-        var (clerk, _, _) = await factory.UserWithAsync(admin, "credit.clerk", id, SellingPermissions.OrdersRead, SellingPermissions.OrdersCreate, SellingPermissions.OrdersSubmit,
-            InvoicingPermissions.InvoicesRead, InvoicingPermissions.InvoicesCreate, InvoicingPermissions.InvoicesSubmit, InvoicingPermissions.PaymentsCreate,
-            CorePermissions.PartiesRead, CorePermissions.PartiesManage);
+        var (clerk, _, _) = await factory.UserWithAsync(admin, "credit.clerk", id, SellingPermissions.OrdersRead, SellingPermissions.OrdersCreate, SellingPermissions.OrdersSubmit, SellingPermissions.OrdersCancel,
+            InvoicingPermissions.InvoicesRead, InvoicingPermissions.InvoicesCreate, InvoicingPermissions.InvoicesEdit, InvoicingPermissions.InvoicesSubmit, InvoicingPermissions.InvoicesCancel, InvoicingPermissions.PaymentsCreate, InvoicingPermissions.PaymentsCancel,
+            CorePermissions.PartiesRead, CorePermissions.PartiesCreate, CorePermissions.PartiesEdit);
         using var clerkClient = clerk;
 
         // Whoever sells may add customers but not give them a limit, nor change one.
@@ -105,7 +105,7 @@ public class CreditLimitApiTests(GebetaApiFactory factory)
         var outsider = await admin.NewCompanyAsync("No Limit Outsider PLC", Ct);
         var item = await OkAsync<ItemDto>(await admin.PostAsJsonAsync(U("/api/core/items"), new { companyId = company.Id, code = "SUG", name = "Sugar", uom = "qt", isStockItem = false }, Ct));
         var customer = await OkAsync<PartyDto>(await admin.PostAsJsonAsync(U("/api/core/parties"), new { companyId = company.Id, name = "Merkato Traders", type = "Customer" }, Ct));
-        var (clerk, _, _) = await factory.UserWithAsync(admin, "credit.nolimit", company.Id, SellingPermissions.OrdersCreate, SellingPermissions.OrdersSubmit, CorePermissions.PartiesRead);
+        var (clerk, _, _) = await factory.UserWithAsync(admin, "credit.nolimit", company.Id, SellingPermissions.OrdersCreate, SellingPermissions.OrdersSubmit, SellingPermissions.OrdersCancel, CorePermissions.PartiesRead);
         using var clerkClient = clerk;
 
         var order = await OkAsync<SalesOrderDto>(await clerkClient.PostAsJsonAsync(U("/api/selling/sales-orders"), new
@@ -131,7 +131,7 @@ public class CreditLimitApiTests(GebetaApiFactory factory)
         var sugar = await OkAsync<ItemDto>(await admin.PostAsJsonAsync(U("/api/core/items"), new { companyId = company.Id, code = "SUG", name = "Sugar", uom = "qt", isStockItem = false }, Ct));
         var customer = await OkAsync<PartyDto>(await admin.PostAsJsonAsync(U("/api/core/parties"),
             new { companyId = company.Id, name = "Piassa Wholesale", type = "Customer", tin = TestData.Tin(), creditLimit = 100_000m }, Ct));
-        var (clerk, _, _) = await factory.UserWithAsync(admin, "credit.vat", company.Id, SellingPermissions.OrdersRead, SellingPermissions.OrdersCreate, SellingPermissions.OrdersSubmit,
+        var (clerk, _, _) = await factory.UserWithAsync(admin, "credit.vat", company.Id, SellingPermissions.OrdersRead, SellingPermissions.OrdersCreate, SellingPermissions.OrdersSubmit, SellingPermissions.OrdersCancel,
             CorePermissions.PartiesRead);
         using var clerkClient = clerk;
 

@@ -3,7 +3,8 @@ namespace Gebeta.Accounting.Contracts;
 public static class BankingPermissions
 {
     public const string Read = "accounting.banking.read";
-    public const string Manage = "accounting.banking.manage";
+    public const string Create = "accounting.banking.create";
+    public const string Edit = "accounting.banking.edit";
 }
 
 public sealed record BankAccountDto(Guid Id, Guid CompanyId, string Name, string BankName, string AccountNumber, string LedgerAccountCode, decimal BookBalance);

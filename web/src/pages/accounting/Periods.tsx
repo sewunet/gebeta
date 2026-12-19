@@ -7,6 +7,9 @@ import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { can, type AccountDto, type InvoiceDto, type JournalEntryDto, type PeriodClosingDto, type PeriodClosingsDto } from "../../lib/types";
 import { Dialog, MessageStrip, ObjectPage, ObjectStatus } from "../../ui/fiori";
 import { useParties } from "../../lib/queries";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
+import { FormRule } from "../../app/FormCheck";
 
 type Line = { accountCode: string; debit: string; credit: string };
 const emptyLine = (): Line => ({ accountCode: "", debit: "", credit: "" });
@@ -124,15 +127,16 @@ export function Periods() {
               {!showOpening && <button className="secondary" onClick={() => setShowOpening(true)}>{t("periods.enterOpening")}</button>}
               {showOpening && (
                 <form onSubmit={(e) => opening.mutate(field(e, "date"))}>
-                  <div className="form-columns"><label>{t("attendance.date")}<span className="required" aria-hidden>*</span><input type="date" name="date" required /></label></div>
+          <FormRule ok={debit === credit && debit > 0} message={debit === 0 && credit === 0 ? t("formCheck.lines") : t("formCheck.balance", { debit: formatMoney(debit), credit: formatMoney(credit) })} />
+                  <div className="form-columns"><label>{t("attendance.date")}<span className="required" aria-hidden>*</span><DateField name="date" required /></label></div>
                   <table className="table edit-table">
                     <thead><tr><th>{t("acc.code")}</th><th className="num">{t("acc.debit")}</th><th className="num">{t("acc.credit")}</th></tr></thead>
                     <tbody>{lines.map((l, i) => (
                       <tr key={i}>
-                        <td><select aria-label={t("acc.code")} value={l.accountCode} onChange={(e) => setLine(i, { accountCode: e.target.value })}>
+                        <td><SearchSelect aria-label={t("acc.code")} value={l.accountCode} onChange={(e) => setLine(i, { accountCode: e.target.value })}>
                           <option value="">—</option>
                           {accounts.data?.filter((a) => !a.isGroup).map((a) => <option key={a.id} value={a.code}>{a.code} · {a.name}</option>)}
-                        </select></td>
+                        </SearchSelect></td>
                         <td><input aria-label={t("acc.debit")} className="num" type="number" step="0.01" min="0" value={l.debit} onChange={(e) => setLine(i, { debit: e.target.value, credit: "" })} /></td>
                         <td><input aria-label={t("acc.credit")} className="num" type="number" step="0.01" min="0" value={l.credit} onChange={(e) => setLine(i, { credit: e.target.value, debit: "" })} /></td>
                       </tr>
@@ -141,7 +145,7 @@ export function Periods() {
                       <td className="num">{formatMoney(debit)}</td><td className="num">{formatMoney(credit)}</td></tr></tfoot>
                   </table>
                   <div className="inline-fields toolbar">
-                    <button type="submit" disabled={opening.isPending || debit !== credit || debit === 0}>{t("periods.postOpening")}</button>
+                    <button type="submit" disabled={opening.isPending}>{t("periods.postOpening")}</button>
                     <button type="button" className="secondary" onClick={() => setShowOpening(false)}>{t("common.cancel")}</button>
                     {debit !== credit && <span className="error">{t("acc.notBalanced", { diff: formatMoney(Math.abs(debit - credit)) })}</span>}
                   </div>
@@ -157,10 +161,10 @@ export function Periods() {
                   <select name="kind" defaultValue="Sales"><option value="Sales">{t("ageing.receivables")}</option><option value="Purchase">{t("ageing.payables")}</option></select>
                 </label>
                 <label>{t("inv.customer")} / {t("inv.supplier")}
-                  <select name="partyId" required defaultValue=""><option value="" disabled>—</option>{parties.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+                  <SearchSelect name="partyId" required defaultValue=""><option value="" disabled>—</option>{parties.data?.map((p) => <option data-search={p.tin ?? undefined} key={p.id} value={p.id}>{p.name}</option>)}</SearchSelect>
                 </label>
-                <label>{t("attendance.date")}<input type="date" name="postingDate" required /></label>
-                <label>{t("inv.dueDate")}<input type="date" name="dueDate" /></label>
+                <label>{t("attendance.date")}<DateField name="postingDate" required /></label>
+                <label>{t("inv.dueDate")}<DateField name="dueDate" /></label>
                 <label>{t("inv.outstanding")}<input type="number" name="amount" step="0.01" min="0.01" required /></label>
                 <label>{t("inv.oldNumber")}<input name="reference" /></label>
                 <div><button type="submit" disabled={openingInvoice.isPending}>{t("periods.addOpeningInvoice")}</button></div>
@@ -173,7 +177,7 @@ export function Periods() {
       <Dialog open={dialog === "month"} title={t("periods.closeMonth")} onClose={() => setDialog(null)} footer={dialogFooter("close-month", closeMonth.isPending, t("periods.close"))}>
         <form id="close-month" className="dialog-form" onSubmit={(e) => closeMonth.mutate(field(e, "date"))}>
           <p className="muted small">{t("periods.closeMonthHint")}</p>
-          <label>{t("attendance.date")}<input type="date" name="date" defaultValue={todayIso()} required /></label>
+          <label>{t("attendance.date")}<DateField name="date" defaultValue={todayIso()} required /></label>
           {closeMonth.isError && <MessageStrip tone="negative">{closeMonth.error.message}</MessageStrip>}
         </form>
       </Dialog>
@@ -187,7 +191,7 @@ export function Periods() {
       <Dialog open={dialog === "year"} title={t("periods.closeYear")} onClose={() => setDialog(null)} footer={dialogFooter("close-year", closeYear.isPending, t("periods.close"))}>
         <form id="close-year" className="dialog-form" onSubmit={(e) => closeYear.mutate(field(e, "date"))}>
           <p className="muted small">{t("periods.closeYearHint")}</p>
-          <label>{t("attendance.date")}<input type="date" name="date" defaultValue={todayIso()} required /></label>
+          <label>{t("attendance.date")}<DateField name="date" defaultValue={todayIso()} required /></label>
           {closeYear.isError && <MessageStrip tone="negative">{closeYear.error.message}</MessageStrip>}
         </form>
       </Dialog>

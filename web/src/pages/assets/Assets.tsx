@@ -5,10 +5,12 @@ import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { formatAmount, formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
-import { can, type AssetCategoryDto, type AssetDto, type AssetLoanDto, type AssetMovementsDto, type AssetRegisterDto, type CompanyDto, type DepreciationRunDto } from "../../lib/types";
-import { Dialog, DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, type Tone } from "../../ui/fiori";
+import { can, rightsOn, type AssetCategoryDto, type AssetDto, type AssetLoanDto, type AssetMovementsDto, type AssetRegisterDto, type CompanyDto, type DepreciationRunDto } from "../../lib/types";
+import { Dialog, DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, type Tone } from "../../ui/fiori";
 import { historySection } from "../../app/history";
 import { attachmentsSection } from "../../app/attachments";
+import { DateField } from "../../app/DateField";
+import { Paged } from "../../ui/Paged";
 
 const TONE: Record<AssetDto["state"], Tone> = { Draft: "critical", InUse: "information", FullyDepreciated: "positive", Disposed: "neutral", Cancelled: "negative" };
 const METHODS = ["StraightLine", "DecliningBalance"] as const;
@@ -71,7 +73,7 @@ export function AssetList() {
       )}
       tableTitle={t("nav.assets")}
       count={rows.length}
-      toolbar={can(me, "assets.assets.manage") && <button onClick={() => void navigate({ to: "/assets/new" })}>{t("ui.create")}</button>}
+      toolbar={can(me, "assets.assets.create") && <button onClick={() => void navigate({ to: "/assets/new" })}>{t("assets.new")}</button>}
     >
       {rows.length ? (
         <table className="table responsive">
@@ -79,7 +81,7 @@ export function AssetList() {
             <th className="num">{t("assets.cost")}</th><th className="num">{t("assets.accumulated")}</th><th className="num">{t("assets.bookValue")}</th><th>{t("fields.status")}</th></tr></thead>
           <tbody>{rows.map((a) => (
             <tr key={a.id} className="navigable" onClick={() => void navigate({ to: "/assets/$id", params: { id: a.id } })}>
-              <td data-label={t("fields.number")}><span className="mono strong-link">{a.number}</span>{a.tagNumber && <div className="muted small">{a.tagNumber}</div>}</td>
+              <td data-label={t("fields.number")}><Link to="/assets/$id" params={{ id: a.id }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="mono strong-link">{a.number}</span>{a.tagNumber && <div className="muted small">{a.tagNumber}</div>}</Link></td>
               <td data-label={t("assets.description")}>{a.description}{a.location && <div className="muted small">{a.location}</div>}</td>
               <td data-label={t("assets.category")}>{a.categoryName}</td>
               <td data-label={t("assets.availableForUse")}>{formatDate(a.availableForUse, me.calendar, am)}</td>
@@ -169,7 +171,7 @@ export function AssetCreate() {
         <section className="object-section">
           <h2>{t("assets.depreciation")}</h2>
           <div className="form-columns">
-            <label>{t("assets.availableForUse")}<span className="required" aria-hidden>*</span><input type="date" name="availableForUse" defaultValue={todayIso()} required /></label>
+            <label>{t("assets.availableForUse")}<span className="required" aria-hidden>*</span><DateField name="availableForUse" defaultValue={todayIso()} required /></label>
             <label>{t("assets.cost")}<span className="required" aria-hidden>*</span><input type="number" name="cost" step="0.01" min="0.01" required /></label>
             <label>{t("assets.residualValue")}<input type="number" name="residualValue" step="0.01" min="0" defaultValue="0" /></label>
             <label>{t("assets.method")}
@@ -179,7 +181,7 @@ export function AssetCreate() {
             </label>
             <label>{t("assets.lifeMonths")}<input type="number" name="usefulLifeMonths" min="1" key={`l${category?.id}`} defaultValue={category?.usefulLifeMonths ?? ""} /></label>
             <label>{t("assets.ratePercent")}<input type="number" name="decliningRatePercent" step="0.01" min="0" key={`r${category?.id}`} defaultValue={category?.decliningRatePercent ?? ""} /></label>
-            <label>{t("assets.depreciationStart")}<input type="date" name="depreciationStart" /></label>
+            <label>{t("assets.depreciationStart")}<DateField name="depreciationStart" /></label>
             <label>{t("assets.openingAccumulated")}<input type="number" name="openingAccumulatedDepreciation" step="0.01" min="0" defaultValue="0" /></label>
           </div>
           <p className="muted small">{t("assets.openingHint")}</p>
@@ -222,7 +224,7 @@ export function AssetDetail() {
   const a = asset.data;
   const am = i18n.language === "am";
   const date = (iso: string) => formatDate(iso, me.calendar, am);
-  const manage = can(me, "assets.assets.manage");
+  const may = rightsOn(me, "assets.assets");
   const onDispose = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
@@ -257,14 +259,14 @@ export function AssetDetail() {
           { label: t("assets.depreciatedUpTo"), value: a.depreciatedUpTo ? date(a.depreciatedUpTo) : "—" },
         ]}
         actions={<>
-          {a.status === "Draft" && manage && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("assets.putInUse")}</button>}
-          {held && manage && !a.onLoanId && <button className="secondary" onClick={() => setDialog("transfer")}>{t("assetLoan.transfer")}</button>}
-          {held && manage && !a.onLoanId && <button className="secondary" onClick={() => { setBorrower(""); setDialog("lend"); }}>{t("assetLoan.lend")}</button>}
-          {a.onLoanId && openLoan && manage && <button onClick={() => setDialog("return")}>{t("assetLoan.return")}</button>}
+          {a.status === "Draft" && may.submit && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("assets.putInUse")}</button>}
+          {held && may.edit && !a.onLoanId && <button className="secondary" onClick={() => setDialog("transfer")}>{t("assetLoan.transfer")}</button>}
+          {held && may.create && !a.onLoanId && <button className="secondary" onClick={() => { setBorrower(""); setDialog("lend"); }}>{t("assetLoan.lend")}</button>}
+          {a.onLoanId && openLoan && may.edit && <button onClick={() => setDialog("return")}>{t("assetLoan.return")}</button>}
           {held && !a.onLoanId && can(me, "assets.depreciation.post") &&
             <button className="secondary" onClick={() => setDisposing(true)}>{t("assets.dispose")}</button>}
-          {a.status === "Submitted" && a.state !== "Disposed" && a.accumulatedDepreciation === a.openingAccumulatedDepreciation && manage &&
-            <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
+          <More>{a.status === "Submitted" && a.state !== "Disposed" && a.accumulatedDepreciation === a.openingAccumulatedDepreciation && may.cancel &&
+            <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("cancelDoc.asset")}</button>}</More>
         </>}
         messages={<>
           {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
@@ -333,7 +335,7 @@ export function AssetDetail() {
       <Dialog open={dialog === "transfer"} title={t("assetLoan.transfer")} onClose={() => setDialog(null)}
         footer={<><button type="submit" form="transfer" disabled={transfer.isPending}>{t("common.save")}</button><button className="secondary" onClick={() => setDialog(null)}>{t("common.cancel")}</button></>}>
         <form id="transfer" className="dialog-form" onSubmit={onTransfer}>
-          <label>{t("attendance.date")}<input type="date" name="date" defaultValue={todayIso()} min={a.availableForUse} required /></label>
+          <label>{t("attendance.date")}<DateField name="date" defaultValue={todayIso()} min={a.availableForUse} required /></label>
           <label>{t("assets.location")}<input name="location" defaultValue={a.location ?? ""} maxLength={140} /></label>
           <label>{t("assets.custodian")}<input name="custodian" defaultValue={a.custodian ?? ""} maxLength={140} /></label>
           <label>{t("periods.reason")}<input name="reason" maxLength={300} /></label>
@@ -342,7 +344,7 @@ export function AssetDetail() {
       </Dialog>
 
       <Dialog open={dialog === "lend"} title={t("assetLoan.lend")} onClose={() => setDialog(null)}
-        footer={<><button type="submit" form="lend" disabled={lend.isPending || !borrower}>{t("assetLoan.lend")}</button><button className="secondary" onClick={() => setDialog(null)}>{t("common.cancel")}</button></>}>
+        footer={<><button type="submit" form="lend" disabled={lend.isPending}>{t("assetLoan.lend")}</button><button className="secondary" onClick={() => setDialog(null)}>{t("common.cancel")}</button></>}>
         <form id="lend" className="dialog-form" onSubmit={onLend}>
           <p className="muted small">{t("assetLoan.lendHint")}</p>
           <label>{t("assetLoan.borrower")}<span className="required" aria-hidden>*</span>
@@ -353,8 +355,8 @@ export function AssetDetail() {
             </select>
           </label>
           {borrower === "outside" && <label>{t("assetLoan.borrowerName")}<span className="required" aria-hidden>*</span><input name="borrowerName" maxLength={140} required /></label>}
-          <label>{t("assetLoan.start")}<input type="date" name="startDate" defaultValue={todayIso()} min={a.availableForUse} required /></label>
-          <label>{t("assetLoan.expectedReturn")}<input type="date" name="expectedReturnDate" /></label>
+          <label>{t("assetLoan.start")}<DateField name="startDate" defaultValue={todayIso()} min={a.availableForUse} required /></label>
+          <label>{t("assetLoan.expectedReturn")}<DateField name="expectedReturnDate" /></label>
           <label>{t("acc.remark")}<input name="remark" maxLength={300} /></label>
           {lend.isError && <MessageStrip tone="negative">{lend.error.message}</MessageStrip>}
         </form>
@@ -363,7 +365,7 @@ export function AssetDetail() {
       <Dialog open={dialog === "return"} title={t("assetLoan.return")} onClose={() => setDialog(null)}
         footer={<><button type="submit" form="return" disabled={giveBack.isPending}>{t("assetLoan.return")}</button><button className="secondary" onClick={() => setDialog(null)}>{t("common.cancel")}</button></>}>
         <form id="return" className="dialog-form" onSubmit={onReturn}>
-          <label>{t("attendance.date")}<input type="date" name="date" defaultValue={todayIso()} min={openLoan?.startDate} required /></label>
+          <label>{t("attendance.date")}<DateField name="date" defaultValue={todayIso()} min={openLoan?.startDate} required /></label>
           <label>{t("assetLoan.condition")}<input name="condition" maxLength={300} /></label>
           {giveBack.isError && <MessageStrip tone="negative">{giveBack.error.message}</MessageStrip>}
         </form>
@@ -374,7 +376,7 @@ export function AssetDetail() {
           <button className="secondary" onClick={() => setDisposing(false)}>{t("common.cancel")}</button></>}>
         <form id="dispose" className="dialog-form" onSubmit={onDispose}>
           <p className="muted small">{t("assets.disposeHint", { book: formatMoney(a.bookValue) })}</p>
-          <label>{t("attendance.date")}<input type="date" name="date" defaultValue={todayIso()} required /></label>
+          <label>{t("attendance.date")}<DateField name="date" defaultValue={todayIso()} required /></label>
           <label>{t("assets.disposalMethod")}
             <select value={method} onChange={(e) => setMethod(e.target.value)}>
               {(["Sale", "Scrap", "Donation", "WriteOff"] as const).map((m) => <option key={m} value={m}>{t(`assets.disposalMethods.${m}`)}</option>)}
@@ -424,14 +426,14 @@ export function AssetCategories() {
       title={t("nav.assetCategories")}
       tableTitle={t("nav.assetCategories")}
       count={categories.data?.length}
-      toolbar={can(me, "assets.assets.manage") && <button onClick={() => open("new")}>{t("ui.create")}</button>}
+      toolbar={can(me, "assets.assets.create") && <button onClick={() => open("new")}>{t("assets.newCategory")}</button>}
       messages={<MessageStrip tone="information">{t("assets.taxHint")}</MessageStrip>}
     >
       {categories.data?.length ? (
         <table className="table responsive">
           <thead><tr><th>{t("acc.code")}</th><th>{t("fields.name")}</th><th>{t("assets.method")}</th><th>{t("assets.taxClass")}</th><th>{t("assets.accounts")}</th></tr></thead>
           <tbody>{categories.data.map((c) => (
-            <tr key={c.id} className={can(me, "assets.assets.manage") ? "navigable" : ""} onClick={() => can(me, "assets.assets.manage") && open(c)}>
+            <tr key={c.id} className={can(me, "assets.assets.edit") ? "navigable" : ""} onClick={() => can(me, "assets.assets.edit") && open(c)}>
               <td className="mono">{c.code}</td><td>{c.name}</td>
               <td>{t(`assets.methods.${c.method}`)} · {c.method === "StraightLine" ? `${c.usefulLifeMonths} ${t("assets.months")}` : `${c.decliningRatePercent}%`}</td>
               <td>{t(`assets.taxClasses.${c.taxClass}`)}</td>
@@ -505,7 +507,7 @@ export function Depreciation() {
       subtitle={company.name}
       header={
         <FilterBar>
-          <FilterField label={t("assets.monthOf")}><input type="date" value={month} onChange={(e) => setMonth(e.target.value)} /></FilterField>
+          <FilterField label={t("assets.monthOf")}><DateField value={month} onChange={(e) => setMonth(e.target.value)} /></FilterField>
         </FilterBar>
       }
     >
@@ -519,16 +521,17 @@ export function Depreciation() {
           {canPost && <button onClick={() => postRun.mutate()} disabled={postRun.isPending || !p?.lines.length}>{t("assets.post")}</button>}
         </div>
         {p?.lines.length ? (
-          <table className="table responsive">
+          <Paged rows={p.lines} text={(l) => `${l.assetNumber} ${l.description}`}>{(part) => (
+            <table className="table responsive">
             <thead><tr><th>{t("fields.number")}</th><th>{t("assets.description")}</th><th>{t("assets.accounts")}</th><th className="num">{t("assets.charge")}</th></tr></thead>
-            <tbody>{p.lines.map((l) => (
+            <tbody>{part.map((l) => (
               <tr key={l.assetId}>
                 <td><Link to="/assets/$id" params={{ id: l.assetId }} className="mono">{l.assetNumber}</Link></td><td>{l.description}</td>
                 <td className="mono small">{l.expenseAccountCode} / {l.accumulatedAccountCode}</td><td className="num">{formatMoney(l.amount)}</td>
               </tr>
             ))}</tbody>
             <tfoot><tr><td colSpan={3}>{t("common.total")}</td><td className="num strong">{formatMoney(p.total)}</td></tr></tfoot>
-          </table>
+          </table>)}</Paged>
         ) : <div className="empty">{preview.isPending ? t("common.loading") : t("assets.nothingDue")}</div>}
       </section>
 
@@ -543,7 +546,7 @@ export function Depreciation() {
                 <td className="mono">{r.number}</td><td>{r.label}</td><td className="num">{r.lines.length}</td><td className="num">{formatMoney(r.total)}</td>
                 <td>{r.postedBy} · {r.postedAt && formatDate(r.postedAt.slice(0, 10), me.calendar, am)}</td>
                 <td><ObjectStatus tone={r.status === "Posted" ? "positive" : "negative"}>{t(`assets.runStates.${r.status}`)}{r.cancelReason ? ` · ${r.cancelReason}` : ""}</ObjectStatus></td>
-                <td>{canPost && r.id === latest?.id && <button className="secondary" onClick={() => setCancelling(r)}>{t("common.cancel")}</button>}</td>
+                <td>{can(me, "assets.depreciation.cancel") && r.id === latest?.id && <button className="secondary" onClick={() => setCancelling(r)}>{t("cancelDoc.run")}</button>}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -552,8 +555,8 @@ export function Depreciation() {
       <p className="muted small">{t("assets.runHint")}</p>
 
       <Dialog open={!!cancelling} title={cancelling ? t("assets.cancelRun", { label: cancelling.label }) : ""} onClose={() => setCancelling(null)}
-        footer={<><button type="submit" form="cancel-run" disabled={cancel.isPending}>{t("common.cancel")}</button>
-          <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => setCancelling(null)}>{t("common.close")}</button></>}>
+        footer={<><button type="submit" form="cancel-run" className="danger" disabled={cancel.isPending}>{t("cancelDoc.run")}</button>
+          <button className="secondary" onClick={() => setCancelling(null)}>{t("common.close")}</button></>}>
         <form id="cancel-run" className="dialog-form" onSubmit={(e) => { e.preventDefault(); cancel.mutate(String(new FormData(e.currentTarget).get("reason") ?? "")); }}>
           <label>{t("periods.reason")}<input name="reason" required /></label>
           {cancel.isError && <MessageStrip tone="negative">{cancel.error.message}</MessageStrip>}

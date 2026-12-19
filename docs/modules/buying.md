@@ -13,7 +13,7 @@
 > only for a company set up as an importer (`isImporter` on the company; the Letters of credit tile shows only for
 > importers and opening an LC is refused otherwise). `/api/buying/letters-of-credit`, numbered by the bank's LC number (unique per company), for one submitted purchase
 > order of the supplier (one LC per order). Amount in the LC's currency and the bank's rate give the FOB value in birr.
-> Costs are recorded as paid (`/costs`, permission `buying.lc.manage`, also given to accountants): each posts a journal
+> Costs are recorded as paid (`/costs`, permission `buying.lc.create`, `.edit`, `.cancel`, also given to accountants): each posts a journal
 > through Accounting (`BuyingJournalRequested`): freight, insurance, customs duty, excise, surtax, clearing and
 > forwarding, LC bank charges, inland transport and other costs to **1360 Goods in Transit (Import LC)**; import VAT to
 > 1250 (input VAT, claimed back); the withholding collected at customs to 1260 (a tax credit); the LC margin to **1365
@@ -54,13 +54,13 @@
 > each name starts with the item code (`PP-BAG-50: Fabric weight`) so the names stay unique. Items without a template
 > add nothing. The new-tender form's **Fill from specifications** adds those criteria to whatever was already typed,
 > and they can still be changed before saving. A tender keeps its own copy, so changing a template later never
-> changes a published tender. Reading needs `buying.tenders.read`, keeping templates `buying.tenders.manage`. The old
+> changes a published tender. Reading needs `buying.tenders.read`, keeping templates `buying.tenders.edit`. The old
 > app allowed several templates per item, with one marked standard, and used only the standard one; Gebeta keeps just
 > that one.
 
 > **Transport orders** (step 97, replaces `transport_order`, `transport_order_item`, `transport_order_warehouse_change` and
 > `warehouse_distance`): `/api/buying/transport` (`TO-<FY>-#####`, permissions `buying.transport.read` and
-> `buying.transport.manage`). **Route distances** (`PUT /routes`) keep the road kilometres between two of our warehouses,
+> `buying.transport.create`, `.edit`, `.cancel`). **Route distances** (`PUT /routes`) keep the road kilometres between two of our warehouses,
 > either direction. A transport order hires a transporter (a supplier) to carry goods from one of our warehouses or a
 > named place (the supplier's store, a port) to one of our warehouses: truck plate, driver and phone, the items and
 > quantities carried, and the goods it carries, which are either a submitted purchase order or a stock dispatch (by

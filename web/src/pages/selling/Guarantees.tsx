@@ -4,8 +4,9 @@ import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
-import { can, type SalesGuaranteeDto } from "../../lib/types";
+import { rightsOn, type SalesGuaranteeDto } from "../../lib/types";
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus, type Tone } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
 
 const TONE: Record<string, Tone> = { Active: "positive", Expired: "negative", Returned: "neutral", Forfeited: "negative" };
 
@@ -14,7 +15,7 @@ export function SalesGuarantees() {
   const { t, i18n } = useTranslation();
   const { me, company } = useSession();
   const queryClient = useQueryClient();
-  const manage = can(me, "selling.guarantees.manage");
+  const may = rightsOn(me, "selling.guarantees");
   const [state, setState] = useState("open");
   const [current, setCurrent] = useState<SalesGuaranteeDto | null>(null);
   const [action, setAction] = useState<"extend" | "return" | "forfeit" | null>(null);
@@ -52,7 +53,7 @@ export function SalesGuarantees() {
                   <div className={`small ${g.daysToExpiry <= 14 ? "negative-text" : "muted"}`}>{g.daysToExpiry < 0 ? t("bg.daysAgo", { count: -g.daysToExpiry }) : t("bg.daysLeft", { count: g.daysToExpiry })}</div>}</td>
                 <td data-label={t("bg.bid")} className="mono small">{g.quotationNumber ?? "—"}</td>
                 <td data-label={t("fields.status")}><ObjectStatus tone={TONE[g.state] ?? "neutral"}>{t(`bg.states.${g.state}`)}</ObjectStatus>{g.settledOn && <div className="muted small">{date(g.settledOn)}</div>}</td>
-                <td>{manage && (g.state === "Active" || g.state === "Expired") && <span className="toolbar">
+                <td>{may.edit && (g.state === "Active" || g.state === "Expired") && <span className="toolbar">
                   {(["extend", "return", "forfeit"] as const).map((a) => <button key={a} type="button" className="link-button" onClick={() => { act.reset(); setCurrent(g); setAction(a); }}>{t(`bg.actions.${a}`)}</button>)}
                 </span>}</td>
               </tr>
@@ -64,7 +65,7 @@ export function SalesGuarantees() {
       <Dialog open={!!action && !!current} title={action ? `${t(`bg.actions.${action}`)} · ${current?.number}` : ""} onClose={() => setAction(null)}
         footer={<><button type="submit" form="bg-act" disabled={act.isPending}>{action && t(`bg.actions.${action}`)}</button><button className="secondary" onClick={() => setAction(null)}>{t("common.cancel")}</button></>}>
         <form id="bg-act" className="dialog-form" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); act.mutate({ date: f.get("date") || null, remark: f.get("remark") || null }); }}>
-          <label>{action === "extend" ? t("bg.newExpiry") : t("attendance.date")}<input type="date" name="date" required={action === "extend"} defaultValue={action === "extend" ? "" : todayIso()} /></label>
+          <label>{action === "extend" ? t("bg.newExpiry") : t("attendance.date")}<DateField name="date" required={action === "extend"} defaultValue={action === "extend" ? "" : todayIso()} /></label>
           {action !== "extend" && <label>{action === "forfeit" ? t("bg.forfeitReason") : t("acc.remark")}{action === "forfeit" && <span className="required" aria-hidden>*</span>}
             <textarea name="remark" rows={2} maxLength={500} required={action === "forfeit"} /></label>}
           {act.isError && <MessageStrip tone="negative">{act.error.message}</MessageStrip>}

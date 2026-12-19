@@ -3,18 +3,23 @@ namespace Gebeta.Manufacturing.Contracts;
 public static class ManufacturingPermissions
 {
     public const string WorkstationsRead = "manufacturing.workstations.read";
-    public const string WorkstationsManage = "manufacturing.workstations.manage";
+    public const string WorkstationsCreate = "manufacturing.workstations.create";
+    public const string WorkstationsEdit = "manufacturing.workstations.edit";
     public const string BomsRead = "manufacturing.boms.read";
-    public const string BomsManage = "manufacturing.boms.manage";
+    public const string BomsCreate = "manufacturing.boms.create";
+    public const string BomsEdit = "manufacturing.boms.edit";
+    public const string BomsDelete = "manufacturing.boms.delete";
 
     /// <summary>Submit a BOM (lock it for work orders), make it the item's default, or make it inactive.</summary>
     public const string BomsSubmit = "manufacturing.boms.submit";
 
     public const string WorkOrdersRead = "manufacturing.work-orders.read";
-    public const string WorkOrdersManage = "manufacturing.work-orders.manage";
+    public const string WorkOrdersCreate = "manufacturing.work-orders.create";
+    public const string WorkOrdersEdit = "manufacturing.work-orders.edit";
 
     /// <summary>Submit a work order (creating its job cards), stop, resume, close or cancel it.</summary>
     public const string WorkOrdersSubmit = "manufacturing.work-orders.submit";
+    public const string WorkOrdersCancel = "manufacturing.work-orders.cancel";
 
     public const string JobCardsRead = "manufacturing.job-cards.read";
 
@@ -27,11 +32,9 @@ public static class ManufacturingPermissions
     public const string MaintenanceRequest = "manufacturing.maintenance.request";
 
     /// <summary>Work on requests: log technicians' hours, use spare parts, complete or cancel; keep the departments.</summary>
-    public const string MaintenanceManage = "manufacturing.maintenance.manage";
-
-    public static IReadOnlyList<string> All { get; } =
-        [WorkstationsRead, WorkstationsManage, BomsRead, BomsManage, BomsSubmit, WorkOrdersRead, WorkOrdersManage, WorkOrdersSubmit, JobCardsRead, JobCardsLog,
-         MaintenanceRead, MaintenanceRequest, MaintenanceManage];
+    public const string MaintenanceCreate = "manufacturing.maintenance.create";
+    public const string MaintenanceEdit = "manufacturing.maintenance.edit";
+    public const string MaintenanceCancel = "manufacturing.maintenance.cancel";
 }
 
 /// <param name="Kind">Electricity, Labour, Depreciation, Maintenance, Fuel or Other.</param>

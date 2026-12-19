@@ -428,7 +428,7 @@ public sealed class OutgoingHandler(IOutgoingRepository letters, ILetterReposito
                 await Tell(directory.People.Where(p => p.Id == next), "Letter for your approval · ለእርስዎ ይሁንታ የቀረበ ደብዳቤ").ConfigureAwait(false);
                 break;
             case OutgoingStep.Approve or OutgoingStep.Sign:
-                var office = await people.ListAsync(letter.CompanyId, DocumentsPermissions.OutgoingManage, cancellationToken).ConfigureAwait(false);
+                var office = await people.ListAsync(letter.CompanyId, DocumentsPermissions.OutgoingEdit, cancellationToken).ConfigureAwait(false);
                 if (letter.Confidential)
                 {
                     var trusted = await people.ListAsync(letter.CompanyId, DocumentsPermissions.Confidential, cancellationToken).ConfigureAwait(false);
@@ -454,7 +454,7 @@ public sealed class OutgoingHandler(IOutgoingRepository letters, ILetterReposito
         }
     }
 
-    private Task<Actor?> ActorAsync(Guid companyId, CancellationToken cancellationToken) => access.ActorAsync(companyId, cancellationToken, DocumentsPermissions.OutgoingManage);
+    private Task<Actor?> ActorAsync(Guid companyId, CancellationToken cancellationToken) => access.ActorAsync(companyId, cancellationToken, DocumentsPermissions.OutgoingEdit);
 
     private async Task<Actor?> OpenAsync(OutgoingLetter letter, CancellationToken cancellationToken) =>
         await ActorAsync(letter.CompanyId, cancellationToken).ConfigureAwait(false) is { } actor

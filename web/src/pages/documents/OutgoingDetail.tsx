@@ -13,6 +13,7 @@ import { Dialog, Fields, MessageStrip, ObjectPage, ObjectStatus } from "../../ui
 import { addressee, CHANNELS, OUTGOING_TONE, paragraphs, recipientName, stepsOf, type Outgoing, type OutgoingStep, type Signature, type Stamp } from "./model";
 import { Movements } from "./parts";
 import { passwordFresh } from "./seal";
+import { DateField } from "../../app/DateField";
 
 /** Told by "Where it has been" already, so History is left with the changes of the text. */
 const SHOWN_AS_MOVEMENTS = ["Status", "WaitingForId", "ApprovedAt", "movements", "shownTo", "sentToUsers", "sentToDepartments", "SentOn", "DeliveredOn", "ReceivedBy", "Channel", "Number", "LetterDate", "SignedAt", "SignatureFileId",
@@ -71,7 +72,7 @@ export function OutgoingDetail() {
 
   return (
     <>
-      <ObjectPage title={l.subject} subtitle={`${t(`letters.outKinds.${l.kind}`)} · ${l.number ?? t("letters.noNumber")} · ${addressee(l)}`}
+      <ObjectPage title={l.subject} tab={l.number ?? t("letters.noNumber")} subtitle={`${t(`letters.outKinds.${l.kind}`)} · ${l.number ?? t("letters.noNumber")} · ${addressee(l)}`}
         breadcrumb={register ? <Link to="/letters/outgoing">{t("nav.outgoingLetters")}</Link> : <Link to="/me/writing">{t("nav.myWriting")}</Link>}
         status={<>
           <ObjectStatus tone={OUTGOING_TONE[l.status]}>{t(`letters.outStatuses.${l.status}`)}</ObjectStatus>{" "}
@@ -108,7 +109,7 @@ export function OutgoingDetail() {
               { label: t("letters.inReplyTo"), value: l.inReplyToId && <Link to="/letters/incoming/$id" params={{ id: l.inReplyToId }}>{l.inReplyToNumber}</Link>, hidden: !l.inReplyToId }]} />
             <div className="letter-view" lang={l.language === "Amharic" ? "am" : "en"}>{paragraphs(l.body).map((p, i) => <p key={i}>{p}</p>)}</div>
           </> },
-          { id: "files", title: t("letters.files"), content: <Attachments key={l.status} id={l.id} readOnly={!(mine || (filed && can(me, "documents.outgoing.manage")))} />, hidden: !can(me, "core.attachments.read") },
+          { id: "files", title: t("letters.files"), content: <Attachments key={l.status} id={l.id} readOnly={!(mine || (filed && can(me, "documents.outgoing.edit")))} />, hidden: !can(me, "core.attachments.read") },
           { id: "movements", title: t("letters.movements"), content: <Movements movements={l.movements} /> },
           { id: "history", title: t("history.title"), content: <History id={l.id} entityType="OutgoingLetter" skip={SHOWN_AS_MOVEMENTS} />, hidden: !can(me, "core.history.read") },
         ]} />
@@ -133,7 +134,7 @@ export function OutgoingDetail() {
           {step === "dispatch" && l.kind === "Letter" && !l.stampName && <label className="check"><input type="checkbox" name="onPaper" required /> {t(l.hasPdf ? "letters.paperStamped" : "letters.paperDone")}</label>}
           {step === "deliver" && <>
             <label>{t("letters.receivedBy")}{star}<input name="note" required maxLength={140} autoFocus /></label>
-            <label>{t("letters.deliveryDay")}{star}<input name="on" type="date" required min={l.sentOn ?? undefined} max={todayIso()} defaultValue={todayIso()} /></label>
+            <label>{t("letters.deliveryDay")}{star}<DateField name="on" required min={l.sentOn ?? undefined} max={todayIso()} defaultValue={todayIso()} /></label>
           </>}
           {(step === "send-back" || step === "cancel") && <label>{t(step === "cancel" ? "letters.ask.cancel" : "letters.askChange")}{star}<textarea name="note" rows={3} maxLength={1000} required autoFocus /></label>}
           {(step === "approve" || step === "dispatch") && <label>{t("letters.note")}<textarea name="note" rows={3} maxLength={1000} defaultValue={step === "approve" && returned ? sessionStorage.getItem(noteKey) ?? "" : ""} /></label>}

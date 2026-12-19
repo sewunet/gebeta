@@ -6,10 +6,12 @@ import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useItems, useParties, useWarehouses } from "../../lib/queries";
-import { can, type AvailabilityDto, type MarginPolicyDto, type SalesGuaranteeDto, type SalesQuotationDto } from "../../lib/types";
+import { can, rightsOn, type AvailabilityDto, type MarginPolicyDto, type SalesGuaranteeDto, type SalesQuotationDto } from "../../lib/types";
 import { usePriceLookup } from "../../lib/prices";
 import { currentMonth, monthRange } from "../payroll/month";
-import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus, type Tone } from "../../ui/fiori";
+import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectStatus, type Tone } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 const TONE: Record<string, Tone> = { Draft: "critical", Sent: "information", Expired: "negative", Accepted: "positive", Lost: "negative", Cancelled: "neutral" };
 const APPROVAL_TONE: Record<string, Tone> = { Pending: "critical", Approved: "positive", Rejected: "negative" };
@@ -47,7 +49,7 @@ export function Quotations({ initialId = null }: { initialId?: string | null } =
   const lookup = usePriceLookup(customerId);
   const [openId, setOpenId] = useState<string | null>(initialId);
   const [dialog, setDialog] = useState<"accept" | "lost" | "approve" | "reject" | "bond" | null>(null);
-  const manage = can(me, "selling.quotations.manage");
+  const may = rightsOn(me, "selling.quotations");
   const approver = can(me, "selling.margins.approve");
   const customers = (parties.data ?? []).filter((p) => p.type !== "Supplier");
   const list = useQuery({ queryKey: ["quotations", company?.id, from, to], queryFn: () => api<SalesQuotationDto[]>(`/api/selling/quotations?companyId=${company!.id}&from=${from}&to=${to}`),
@@ -115,8 +117,8 @@ export function Quotations({ initialId = null }: { initialId?: string | null } =
   };
 
   const sendLabel = q?.tenderReference ? t("qtn.submitBid") : t("qtn.send");
-  const canAskApproval = !!q && manage && q.state === "Draft" && q.needsApproval && (q.approval === "NotRequired" || q.approval === "Rejected");
-  const canSend = !!q && manage && q.state === "Draft" && (!q.needsApproval || q.approval === "Approved");
+  const canAskApproval = !!q && may.edit && q.state === "Draft" && q.needsApproval && (q.approval === "NotRequired" || q.approval === "Rejected");
+  const canSend = !!q && may.edit && q.state === "Draft" && (!q.needsApproval || q.approval === "Approved");
 
   return (
     <>
@@ -124,8 +126,8 @@ export function Quotations({ initialId = null }: { initialId?: string | null } =
         filters={<FilterBar>
           <FilterField label={t("fields.status")}><select value={state} onChange={(e) => setState(e.target.value)}><option value="">{t("ui.all")}</option>
             {Object.keys(TONE).map((s) => <option key={s} value={s}>{t(`qtn.states.${s}`)}</option>)}</select></FilterField>
-          <FilterField label={t("periods.from")}><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
-          <FilterField label={t("periods.to")}><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
+          <FilterField label={t("periods.from")}><DateField value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
+          <FilterField label={t("periods.to")}><DateField value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
         </FilterBar>}
         messages={list.data && list.data.length > 0 && <div className="kpis kpis-gap">
           <div className="kpi"><div className="kpi-label">{t("qtn.open")}</div><div className="kpi-value">{formatMoney(list.data.filter((x) => x.state === "Sent").reduce((a, x) => a + x.netTotal, 0))}</div></div>
@@ -133,7 +135,7 @@ export function Quotations({ initialId = null }: { initialId?: string | null } =
           <div className="kpi"><div className="kpi-label">{t("qtn.awaitingApproval")}</div><div className="kpi-value">{list.data.filter((x) => x.approval === "Pending").length}</div></div>
         </div>}
         tableTitle={t("nav.quotations")} count={rows.length}
-        toolbar={<>{manage && <button onClick={openNew}>{t("qtn.new")}</button>}
+        toolbar={<>{may.create && <button onClick={openNew}>{t("qtn.new")}</button>}
           {can(me, "selling.guarantees.read") && <Link to="/selling/guarantees" className="button secondary">{t("nav.salesGuarantees")}</Link>}
           <Link to="/selling/margins" className="button secondary">{t("nav.margins")}</Link></>}>
         {rows.length ? (
@@ -174,17 +176,17 @@ export function Quotations({ initialId = null }: { initialId?: string | null } =
               : prospect ? <>
                 <label>{t("qtn.prospectName")}<span className="required" aria-hidden>*</span><input name="prospectName" maxLength={140} required /></label>
                 <label>{t("fields.tin")}<input name="prospectTin" maxLength={10} inputMode="numeric" /></label>
-              </> : <label>{t("inv.customer")}<span className="required" aria-hidden>*</span><select name="customerId" required value={customerId} onChange={(e) => setCustomerId(e.target.value)}><option value="" disabled>—</option>
-                {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
+              </> : <label>{t("inv.customer")}<span className="required" aria-hidden>*</span><SearchSelect name="customerId" required value={customerId} onChange={(e) => setCustomerId(e.target.value)}><option value="" disabled>—</option>
+                {customers.map((c) => <option data-search={c.tin ?? undefined} key={c.id} value={c.id}>{c.name}</option>)}</SearchSelect></label>}
             <label>{t("qtn.salesOwner")}<input value={editing?.salesOwner ?? me.username} readOnly /></label>
             {tender && <>
               <label>{t("qtn.tenderReference")}<span className="required" aria-hidden>*</span><input name="tenderReference" maxLength={100} required defaultValue={editing?.tenderReference ?? ""} placeholder="e.g. ERA/NCB/045/2026" /></label>
-              <label>{t("qtn.closingDate")}<span className="required" aria-hidden>*</span><input type="date" name="tenderClosingDate" required min={todayIso()} defaultValue={editing?.tenderClosingDate ?? ""} /></label>
+              <label>{t("qtn.closingDate")}<span className="required" aria-hidden>*</span><DateField name="tenderClosingDate" required min={todayIso()} defaultValue={editing?.tenderClosingDate ?? ""} /></label>
               <label>{t("qtn.bidBondRequired")}<input type="number" name="bidBondRequired" min={0} step="0.01" defaultValue={editing?.bidBondRequired ?? ""} /></label>
             </>}
             <label>{t("qtn.productLine")}<select name="productLine" defaultValue={editing?.productLine ?? ""}><option value="">{t("qtn.productLineAuto")}</option>
               {policy.data?.itemGroups.map((g) => <option key={g} value={g}>{g}</option>)}</select></label>
-            <label>{t("qtn.validUntil")}<input type="date" name="validUntil" defaultValue={editing?.validUntil ?? (tender ? "" : addDays(todayIso(), 30))} />
+            <label>{t("qtn.validUntil")}<DateField name="validUntil" defaultValue={editing?.validUntil ?? (tender ? "" : addDays(todayIso(), 30))} />
               {tender && <span className="muted small">{t("qtn.bidValidityHint")}</span>}</label>
           </div>
           <table className="table">
@@ -197,8 +199,8 @@ export function Quotations({ initialId = null }: { initialId?: string | null } =
               const low = info?.minMarginPercent != null && (m == null || m < info.minMarginPercent);
               return (
                 <tr key={i}>
-                  <td><select value={l.itemId} onChange={(e) => price(i, { itemId: e.target.value })} aria-label={t("nav.items")}><option value="">—</option>
-                    {items.data?.filter((it) => it.isActive).map((it) => <option key={it.id} value={it.id}>{it.code} · {it.name}</option>)}</select>
+                  <td><SearchSelect value={l.itemId} onChange={(e) => price(i, { itemId: e.target.value })} aria-label={t("nav.items")}><option value="">—</option>
+                    {items.data?.filter((it) => it.isActive).map((it) => <option key={it.id} value={it.id}>{it.code} · {it.name}</option>)}</SearchSelect>
                     {where && <div className={`small ${Number(l.qty || 0) > where.available ? "negative-text" : "muted"}`}>
                       {t("qtn.availableNow", { available: where.available, onHand: where.onHand, held: where.held })}</div>}</td>
                   <td><input type="number" min={0} step="any" value={l.qty} onChange={(e) => price(i, { qty: e.target.value })} aria-label={t("stock.qty")} style={{ width: 90 }} /></td>
@@ -234,12 +236,12 @@ export function Quotations({ initialId = null }: { initialId?: string | null } =
           {canSend && <button onClick={() => act.mutate({ path: "send" })}>{sendLabel}</button>}
           {approver && q.approval === "Pending" && <><button onClick={() => { act.reset(); setDialog("approve"); }}>{t("qtn.approve")}</button>
             <button className="secondary" onClick={() => { act.reset(); setDialog("reject"); }}>{t("qtn.reject")}</button></>}
-          {manage && q.state === "Draft" && q.approval !== "Pending" && <button className="secondary" onClick={() => openEdit(q)}>{t("qtn.edit")}</button>}
-          {q.tenderReference && can(me, "selling.guarantees.manage") && (q.state === "Draft" || q.state === "Sent") && <button className="secondary" onClick={() => { bond.reset(); setDialog("bond"); }}>{t("qtn.recordBond")}</button>}
+          {may.edit && q.state === "Draft" && q.approval !== "Pending" && <button className="secondary" onClick={() => openEdit(q)}>{t("qtn.edit")}</button>}
+          {q.tenderReference && can(me, "selling.guarantees.create") && (q.state === "Draft" || q.state === "Sent") && <button className="secondary" onClick={() => { bond.reset(); setDialog("bond"); }}>{t("qtn.recordBond")}</button>}
           {q.state === "Sent" && can(me, "selling.orders.create") && <button onClick={() => { act.reset(); setDialog("accept"); }}>{t("qtn.accept")}</button>}
-          {manage && (q.state === "Sent" || q.state === "Expired") && <button className="secondary" onClick={() => { act.reset(); setDialog("lost"); }}>{t("qtn.lost")}</button>}
+          {may.edit && (q.state === "Sent" || q.state === "Expired") && <button className="secondary" onClick={() => { act.reset(); setDialog("lost"); }}>{t("qtn.lost")}</button>}
           <Link to="/print/quotation/$id" params={{ id: q.id }} className="button secondary">{t("qtn.print")}</Link>
-          {manage && (q.state === "Draft" || q.state === "Sent") && <button className="secondary" data-confirm={t("qtn.confirmCancel")} onClick={() => act.mutate({ path: "cancel" })}>{t("common.cancel")}</button>}
+          <More>{may.cancel && (q.state === "Draft" || q.state === "Sent") && <button className="secondary" data-confirm={t("qtn.confirmCancel")} onClick={() => act.mutate({ path: "cancel" })}>{t("cancelDoc.quotation")}</button>}</More>
         </>}>
         {q && <>
           <p className="small"><ObjectStatus tone={TONE[q.state] ?? "neutral"}>{t(`qtn.states.${q.state}`)}</ObjectStatus> · {date(q.date)} · {t("qtn.validUntil")} {date(q.validUntil)}
@@ -306,8 +308,8 @@ export function Quotations({ initialId = null }: { initialId?: string | null } =
             <label>{t("cash.amount")}<span className="required" aria-hidden>*</span><input type="number" name="amount" min={0.01} step="0.01" required defaultValue={q.bidBondRequired ?? ""} /></label>
             <label>{t("bg.issuer")}<span className="required" aria-hidden>*</span><input name="issuer" maxLength={140} required placeholder={t("bg.issuerHint")} /></label>
             <label>{t("bg.reference")}<input name="reference" maxLength={60} /></label>
-            <label>{t("bg.issueDate")}<input type="date" name="issueDate" required defaultValue={todayIso()} /></label>
-            <label>{t("bg.expiryDate")}<span className="required" aria-hidden>*</span><input type="date" name="expiryDate" required defaultValue={q.tenderClosingDate ? addDays(q.tenderClosingDate, 28) : ""} /></label>
+            <label>{t("bg.issueDate")}<DateField name="issueDate" required defaultValue={todayIso()} /></label>
+            <label>{t("bg.expiryDate")}<span className="required" aria-hidden>*</span><DateField name="expiryDate" required defaultValue={q.tenderClosingDate ? addDays(q.tenderClosingDate, 28) : ""} /></label>
           </div>
           <p className="muted small">{t("bg.coverHint")}</p>
           {bond.isError && <MessageStrip tone="negative">{bond.error.message}</MessageStrip>}
@@ -319,9 +321,9 @@ export function Quotations({ initialId = null }: { initialId?: string | null } =
         {q && <form id="qtn-accept" className="dialog-form" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget);
           act.mutate({ path: "accept", body: { customerId: f.get("customerId") || null, deliveryDate: f.get("deliveryDate") || null } }); }}>
           <p className="muted small">{t("qtn.acceptHint")}</p>
-          {!q.customerId && <label>{t("qtn.customerNow")}<span className="required" aria-hidden>*</span><select name="customerId" required defaultValue="">
-            <option value="" disabled>—</option>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
-          <label>{t("print.deliveryDate")}<input type="date" name="deliveryDate" defaultValue={todayIso()} /></label>
+          {!q.customerId && <label>{t("qtn.customerNow")}<span className="required" aria-hidden>*</span><SearchSelect name="customerId" required defaultValue="">
+            <option value="" disabled>—</option>{customers.map((c) => <option data-search={c.tin ?? undefined} key={c.id} value={c.id}>{c.name}</option>)}</SearchSelect></label>}
+          <label>{t("print.deliveryDate")}<DateField name="deliveryDate" defaultValue={todayIso()} /></label>
           {act.isError && <MessageStrip tone="negative">{act.error.message}</MessageStrip>}
         </form>}
       </Dialog>

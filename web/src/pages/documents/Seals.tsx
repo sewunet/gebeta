@@ -7,6 +7,7 @@ import { userManager } from "../../lib/auth";
 import { Dialog, ListReport, MessageStrip, ObjectStatus, confirmAction } from "../../ui/fiori";
 import type { Signature, Stamp } from "./model";
 import { inkOf, passwordFresh, toCanvas } from "./seal";
+import { FormRule } from "../../app/FormCheck";
 
 /** A picture only the API may hand out, shown on the page. */
 function SealPicture({ path, version, alt }: { path: string; version: string; alt: string }) {
@@ -149,9 +150,10 @@ export function Stamps() {
         </table> : <div className="empty">{list.isPending ? t("common.loading") : t("letters.noStamps")}</div>}
       </ListReport>
       <Dialog open={!!editing} title={editing && editing !== "new" ? editing.name : t("letters.addStamp")} onClose={() => setEditing(null)}
-        footer={<><button type="submit" form="stamp-form" disabled={save.isPending || (editing === "new" && !picture)}>{t("common.save")}</button>
+        footer={<><button type="submit" form="stamp-form" disabled={save.isPending}>{t("common.save")}</button>
           <button className="secondary" onClick={() => setEditing(null)}>{t("common.cancel")}</button></>}>
         {editing && <form id="stamp-form" key={editing === "new" ? "new" : editing.id} className="dialog-form" onSubmit={(e: FormEvent<HTMLFormElement>) => { e.preventDefault(); save.mutate(new FormData(e.currentTarget)); }}>
+          <FormRule ok={editing !== "new" || !!picture} message={t("formCheck.picture")} />
           {save.isError && <MessageStrip tone="negative">{save.error.message}</MessageStrip>}
           <label>{t("fields.name")}<span className="required" aria-hidden>*</span><input name="name" required maxLength={100} autoFocus defaultValue={editing === "new" ? "" : editing.name} /></label>
           {editing === "new" ? <ChoosePicture onPicture={setPicture} /> : <label className="check"><input type="checkbox" name="isActive" defaultChecked={editing.isActive} /> {t("status.Active")}</label>}

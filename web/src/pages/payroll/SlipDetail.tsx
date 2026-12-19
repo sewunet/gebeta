@@ -6,7 +6,7 @@ import { useSession } from "../../app/context";
 import { api, post } from "../../lib/api";
 import { formatDate, formatMoney } from "../../lib/ethiopian";
 import { can, type SalarySlipDto } from "../../lib/types";
-import { Fields, MessageStrip, ObjectPage, ObjectStatus, statusTone } from "../../ui/fiori";
+import { Fields, MessageStrip, More, ObjectPage, ObjectStatus, statusTone } from "../../ui/fiori";
 import { historySection } from "../../app/history";
 import { attachmentsSection } from "../../app/attachments";
 import { relatedSection } from "../../app/related";
@@ -59,7 +59,7 @@ export function SlipDetail() {
       ]}
       actions={<>
         {s.status === "Draft" && can(me, "payroll.salary-slips.submit") && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
-        {s.status === "Submitted" && !s.isHistory && can(me, "payroll.salary-slips.cancel") && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("slips.cancelSlip")}</button>}
+        <More>{s.status === "Submitted" && !s.isHistory && can(me, "payroll.salary-slips.cancel") && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("slips.cancelSlip")}</button>}</More>
       </>}
       messages={<>
         {s.isHistory && <MessageStrip tone="information">{t("slips.history")}</MessageStrip>}

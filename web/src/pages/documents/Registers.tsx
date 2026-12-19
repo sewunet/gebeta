@@ -8,6 +8,7 @@ import { can } from "../../lib/types";
 import { ListReport, MessageStrip, ObjectStatus } from "../../ui/fiori";
 import { useChoices } from "./parts";
 import { recipientName, REGISTERS, type OverdueLetter, type RegisterKind, type RegisterRow } from "./model";
+import { DateField } from "../../app/DateField";
 
 /** Open letters past their reply-by date, the longest overdue first, with a way to remind whoever has them. */
 export function OverdueLetters() {
@@ -75,8 +76,8 @@ export function RegisterPrint() {
         <Link className="back" to={incoming ? "/letters/incoming" : "/letters/outgoing"}>← {t(incoming ? "nav.incomingLetters" : "nav.outgoingLetters")}</Link>
         <label>{t("letters.registerBook")}<select value={kind} onChange={(e) => set({ kind: e.target.value })}>
           {REGISTERS.filter(mayRead).map((k) => <option key={k} value={k}>{t(`letters.registers.${k}`)}</option>)}</select></label>
-        <label>{t("periods.from")}<input type="date" value={from} max={to} onChange={(e) => e.target.value && set({ from: e.target.value })} /></label>
-        <label>{t("periods.to")}<input type="date" value={to} min={from} onChange={(e) => e.target.value && set({ to: e.target.value })} /></label>
+        <label>{t("periods.from")}<DateField value={from} max={to} onChange={(e) => e.target.value && set({ from: e.target.value })} /></label>
+        <label>{t("periods.to")}<DateField value={to} min={from} onChange={(e) => e.target.value && set({ to: e.target.value })} /></label>
         <button onClick={() => window.print()} disabled={!rows.length}>{t("me.print")}</button>
       </div>
       {register.isError && <MessageStrip tone="negative">{register.error.message}</MessageStrip>}

@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { post } from "../../lib/api";
@@ -47,8 +47,8 @@ export function Cashiers() {
       tableTitle={t("nav.cashiers")}
       count={rows.length}
       toolbar={<>
-        {can(me, "cash.cashiers.manage") && <button onClick={() => setAdding(true)}>{t("ui.create")}</button>}
-        {can(me, "cash.settings.manage") && <CashSettingsButton />}
+        {can(me, "cash.cashiers.create") && <button onClick={() => setAdding(true)}>{t("cash.addCashier")}</button>}
+        {can(me, "cash.settings.edit") && <CashSettingsButton />}
       </>}
     >
       {rows.length ? (
@@ -57,7 +57,7 @@ export function Cashiers() {
           <tbody>
             {rows.map((c) => (
               <tr key={c.id} className="navigable" onClick={() => void navigate({ to: "/cash/cashiers/$id", params: { id: c.id } })}>
-                <td data-label={t("cash.code")}><span className="mono strong-link">{c.code}</span></td>
+                <td data-label={t("cash.code")}><Link to="/cash/cashiers/$id" params={{ id: c.id }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="mono strong-link">{c.code}</span></Link></td>
                 <td data-label={t("fields.name")}>{c.name}</td>
                 <td data-label={t("fields.type")}>{t(`cash.types.${c.type}`)}</td>
                 <td data-label={t("fields.status")}><ObjectStatus tone={statusTone(c.status)}>{t(`status.${c.status}`, c.status)}</ObjectStatus></td>

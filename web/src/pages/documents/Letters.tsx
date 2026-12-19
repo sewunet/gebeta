@@ -8,6 +8,7 @@ import { can } from "../../lib/types";
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip } from "../../ui/fiori";
 import { letterOf, SHOWN, type Letter, type LetterPage } from "./model";
 import { LetterFields, LetterTable, Pager } from "./parts";
+import { DateField } from "../../app/DateField";
 
 /** The Documentation Office's register of letters that arrived, and the form that adds one. */
 export function Letters() {
@@ -35,13 +36,13 @@ export function Letters() {
           <FilterField label={t("letters.search")}><input type="search" value={filter.search} placeholder={t("letters.searchHint")} onChange={(e) => set({ search: e.target.value })} /></FilterField>
           <FilterField label={t("fields.status")}><select value={filter.show} onChange={(e) => set({ show: e.target.value })}>
             {SHOWN.map((s) => <option key={s} value={s}>{t(s === "all" ? "ui.all" : s === "open" || s === "overdue" ? `letters.${s}` : `letters.statuses.${s}`)}</option>)}</select></FilterField>
-          <FilterField label={t("periods.from")}><input type="date" value={filter.from} onChange={(e) => set({ from: e.target.value })} /></FilterField>
-          <FilterField label={t("periods.to")}><input type="date" value={filter.to} onChange={(e) => set({ to: e.target.value })} /></FilterField>
+          <FilterField label={t("periods.from")}><DateField value={filter.from} onChange={(e) => set({ from: e.target.value })} /></FilterField>
+          <FilterField label={t("periods.to")}><DateField value={filter.to} onChange={(e) => set({ to: e.target.value })} /></FilterField>
         </FilterBar>}
         messages={letters.isError && <MessageStrip tone="negative">{letters.error.message}</MessageStrip>}
         toolbar={<>
           <Link className="button secondary" to="/print/letter-register" search={{ kind: "Incoming", from: filter.from, to: filter.to }}>{t("letters.printRegister")}</Link>
-          {can(me, "documents.incoming.manage") && <button onClick={() => setRegistering(true)}>{t("letters.register")}</button>}
+          {can(me, "documents.incoming.create") && <button onClick={() => setRegistering(true)}>{t("letters.register")}</button>}
         </>}>
         {rows.length ? <LetterTable rows={rows} /> : <div className="empty">{letters.isPending ? t("common.loading") : t("letters.none")}</div>}
         <Pager page={filter.page} total={letters.data?.total ?? 0} onPage={(page) => set({ page })} />

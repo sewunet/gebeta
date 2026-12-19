@@ -3,25 +3,25 @@ namespace Gebeta.Stock.Contracts;
 public static class StockPermissions
 {
     public const string WarehousesRead = "stock.warehouses.read";
-    public const string WarehousesManage = "stock.warehouses.manage";
+    public const string WarehousesCreate = "stock.warehouses.create";
+    public const string WarehousesEdit = "stock.warehouses.edit";
     public const string EntriesRead = "stock.entries.read";
     public const string EntriesCreate = "stock.entries.create";
     public const string EntriesSubmit = "stock.entries.submit";
+    public const string EntriesCancel = "stock.entries.cancel";
     public const string ReportsRead = "stock.reports.read";
     public const string LandedCostsRead = "stock.landedcosts.read";
     public const string LandedCostsCreate = "stock.landedcosts.create";
     public const string LandedCostsSubmit = "stock.landedcosts.submit";
+    public const string LandedCostsCancel = "stock.landedcosts.cancel";
     public const string RequestsRead = "stock.requests.read";
 
     /// <summary>Write, submit and cancel material requests.</summary>
     public const string RequestsCreate = "stock.requests.create";
+    public const string RequestsCancel = "stock.requests.cancel";
 
     /// <summary>Approve, reject and stop material requests (the department head or store manager).</summary>
     public const string RequestsApprove = "stock.requests.approve";
-
-    public static IReadOnlyList<string> All { get; } =
-        [WarehousesRead, WarehousesManage, EntriesRead, EntriesCreate, EntriesSubmit, ReportsRead, LandedCostsRead, LandedCostsCreate, LandedCostsSubmit,
-            RequestsRead, RequestsCreate, RequestsApprove];
 }
 
 public sealed record WarehouseDto(Guid Id, Guid CompanyId, string Code, string Name, string StockAccountCode, bool IsTransit = false);

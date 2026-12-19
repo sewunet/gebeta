@@ -2,15 +2,18 @@ import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { RightsGrid } from "../app/RightsGrid";
+import { areasOf, unpack } from "../lib/rights";
 import { useSession } from "../app/context";
 import { api, post, put } from "../lib/api";
 import { useEmployees } from "../lib/hooks";
-import { seesAllCompanies, useRoles, useUsers } from "../lib/queries";
-import { can, type UserDto, type UserLimitDto } from "../lib/types";
+import { seesAllCompanies, useRightsCatalogue, useRoles, useUsers } from "../lib/queries";
+import { can, rightsOn, type UserDto, type UserLimitDto } from "../lib/types";
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus } from "../ui/fiori";
 import { userStatus } from "./userStatus";
 import { historySection } from "../app/history";
 import { attachmentsSection } from "../app/attachments";
+import { SearchSelect } from "../ui/SearchSelect";
 
 /** List report of users with search and status; "Invite" sets someone up before their first sign-in. */
 export function Users() {
@@ -61,7 +64,7 @@ export function Users() {
           {t("users.limits")} {capped.map((l) => t("users.limitOf", { company: l.companyName, active: l.activeUsers, max: l.maxUsers })).join(" · ")}
         </MessageStrip>}
       </>}
-      toolbar={can(me, "core.users.manage") && <button onClick={() => { invite.reset(); setPicked({ roles: [], companies: [] }); setInviting(true); }}>{t("users.invite")}</button>}
+      toolbar={can(me, "core.users.create") && <button onClick={() => { invite.reset(); setPicked({ roles: [], companies: [] }); setInviting(true); }}>{t("users.invite")}</button>}
     >
       {rows.length ? (
         <table className="table responsive">
@@ -71,7 +74,7 @@ export function Users() {
               const s = userStatus(u);
               return (
                 <tr key={u.id} className="navigable" onClick={() => void navigate({ to: "/users/$id", params: { id: u.id } })}>
-                  <td data-label={t("users.username")} className="mono"><span className="strong-link">{u.username}</span></td>
+                  <td data-label={t("users.username")} className="mono"><Link to="/users/$id" params={{ id: u.id }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="strong-link">{u.username}</span></Link></td>
                   <td data-label={t("fields.name")}>{u.fullName ?? "—"}</td>
                   <td data-label={t("users.roles")} className="small">{u.roles.length ? u.roles.join(", ") : <span className="muted">{t("users.noRoles")}</span>}</td>
                   <td data-label={t("nav.companies")}>{u.companyIds.length}</td>
@@ -117,6 +120,8 @@ export function UserDetail() {
   const [company, setCompany] = useState("");
   const [employee, setEmployee] = useState("");
   const employees = useEmployees();
+  const catalogue = useRightsCatalogue();
+  const areas = useMemo(() => areasOf(catalogue.data ?? []), [catalogue.data]);
   const link = useMutation({
     mutationFn: (employeeId: string | null) => put<UserDto>(`/api/core/users/${id}/employee`, { employeeId }),
     onSuccess: (u) => { queryClient.setQueryData<UserDto[]>(["users"], (all) => all?.map((x) => (x.id === u.id ? u : x))); setEmployee(""); },
@@ -128,12 +133,12 @@ export function UserDetail() {
   if (users.isPending) return <p className="muted">{t("common.loading")}</p>;
   const u = users.data?.find((x) => x.id === id);
   if (!u) return <MessageStrip tone="negative">{t("users.notFound")}</MessageStrip>;
-  const manage = can(me, "core.users.manage");
+  const may = rightsOn(me, "core.users");
   const s = userStatus(u);
   const roleByName = new Map((roles.data ?? []).map((r) => [r.name, r]));
   const allCompanies = u.roles.some((r) => seesAllCompanies(roleByName.get(r)));
   const companyName = (cid: string) => companies.find((c) => c.id === cid)?.name ?? cid;
-  const remove = (label: string, path: string) => manage && (
+  const remove = (label: string, path: string) => may.edit && (
     <button type="button" className="link-button" aria-label={t("ui.remove") + " " + label} disabled={change.isPending} onClick={() => change.mutate({ path, method: "DELETE" })}>×</button>
   );
 
@@ -148,7 +153,7 @@ export function UserDetail() {
         { label: t("users.roles"), value: String(u.roles.length) },
         { label: t("nav.companies"), value: allCompanies ? t("users.allCompanies") : String(u.companyIds.length) },
       ]}
-      actions={manage && (u.isActive
+      actions={may.edit && (u.isActive
         ? <button className="secondary" disabled={change.isPending || u.id === me.id} onClick={() => change.mutate({ path: "deactivate", method: "POST" })}>{t("users.deactivate")}</button>
         : <button disabled={change.isPending} onClick={() => change.mutate({ path: "activate", method: "POST" })}>{t("users.activate")}</button>)}
       messages={<>
@@ -167,7 +172,7 @@ export function UserDetail() {
                 })}
               </ul>
             ) : <p className="muted">{t("users.noRoles")}</p>}
-            {manage && (
+            {may.edit && (
               <div className="inline-form">
                 <select aria-label={t("users.addRole")} value={role} onChange={(e) => setRole(e.target.value)}>
                   <option value="">{t("users.addRole")}</option>
@@ -178,6 +183,12 @@ export function UserDetail() {
             )}
           </>
         ) },
+        { id: "rights", title: t("users.rights"), hidden: !catalogue.data || !roles.data, content: (
+          <>
+            <p className="muted small">{t("users.rightsHint")}</p>
+            <RightsGrid key={u.roles.join()} areas={areas} picked={unpack(u.roles.flatMap((r) => roleByName.get(r)?.permissions ?? []), areas)} />
+          </>
+        ) },
         { id: "employee", title: t("users.employee"), content: (
           <>
             <p className="muted small">{t("users.employeeHint")}</p>
@@ -185,15 +196,15 @@ export function UserDetail() {
               <ul className="plain-list">
                 <li>
                   <Link to="/employees/$id" params={{ id: u.employeeId }}>{employees.data?.find((e) => e.id === u.employeeId)?.fullName ?? t("users.otherCompanyEmployee")}</Link>{" "}
-                  {manage && <button type="button" className="link-button" disabled={link.isPending} onClick={() => link.mutate(null)}>{t("users.unlink")}</button>}
+                  {may.edit && <button type="button" className="link-button" disabled={link.isPending} onClick={() => link.mutate(null)}>{t("users.unlink")}</button>}
                 </li>
               </ul>
-            ) : manage && (
+            ) : may.edit && (
               <div className="inline-form">
-                <select aria-label={t("users.employee")} value={employee} onChange={(e) => setEmployee(e.target.value)}>
+                <SearchSelect aria-label={t("users.employee")} value={employee} onChange={(e) => setEmployee(e.target.value)}>
                   <option value="">{t("users.pickEmployee")}</option>
                   {employees.data?.filter((e) => e.status !== "Left").map((e) => <option key={e.id} value={e.id}>{e.fullName} · {e.number}</option>)}
-                </select>
+                </SearchSelect>
                 <button type="button" className="secondary" disabled={!employee || link.isPending} onClick={() => link.mutate(employee)}>{t("users.link")}</button>
               </div>
             )}
@@ -205,7 +216,7 @@ export function UserDetail() {
             {u.companyIds.length ? (
               <ul className="plain-list">{u.companyIds.map((cid) => <li key={cid}>{companyName(cid)} {remove(companyName(cid), `companies/${cid}`)}</li>)}</ul>
             ) : <p className="muted">{t("users.noCompanies")}</p>}
-            {manage && (
+            {may.edit && (
               <div className="inline-form">
                 <select aria-label={t("users.addCompany")} value={company} onChange={(e) => setCompany(e.target.value)}>
                   <option value="">{t("users.addCompany")}</option>

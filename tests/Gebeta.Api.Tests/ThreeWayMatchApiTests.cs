@@ -48,7 +48,7 @@ public class ThreeWayMatchApiTests(GebetaApiFactory factory)
             kind = "Purchase", companyId = id, partyId = party, postingDate = "2026-11-14", supplierInvoiceNumber = number, orderReference = order.Number,
             lines = new[] { new { itemId = caustic.Id, description = "Caustic soda", quantity = qty, rate, accountCode = "2150", isService = false } },
         }, Ct);
-        var (clerk, _, _) = await factory.UserWithAsync(admin, "match.clerk", id, InvoicingPermissions.InvoicesRead, InvoicingPermissions.InvoicesSubmit);
+        var (clerk, _, _) = await factory.UserWithAsync(admin, "match.clerk", id, InvoicingPermissions.InvoicesRead, InvoicingPermissions.InvoicesSubmit, InvoicingPermissions.InvoicesCancel);
         using var clerkClient = clerk;
 
         // 100 billed, 60 received, at 2,100 instead of 2,000: two differences.

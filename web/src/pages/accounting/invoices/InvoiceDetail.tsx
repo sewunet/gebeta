@@ -8,12 +8,13 @@ import { formatDate, formatMoney, todayIso } from "../../../lib/ethiopian";
 import { can, type EmployeeAdvanceDto, type InvoiceDto, type InvoiceMatchDto, type PaymentDto } from "../../../lib/types";
 import { CreditWarning } from "../../../app/credit";
 import { RepeatDialog } from "../../../app/recurring";
-import { Dialog, Fields, MessageStrip, ObjectPage, ObjectStatus } from "../../../ui/fiori";
+import { Dialog, Fields, MessageStrip, More, ObjectPage, ObjectStatus } from "../../../ui/fiori";
 import { paymentState, useInvoiceRefresh } from "./shared";
 import { useBankAccounts } from "../../../lib/queries";
 import { historySection } from "../../../app/history";
 import { attachmentsSection } from "../../../app/attachments";
 import { relatedSection } from "../../../app/related";
+import { DateField } from "../../../app/DateField";
 
 /** Object page of one invoice: header with key figures and actions, then General, Lines, Taxes and Payments. */
 export function InvoiceDetail() {
@@ -108,7 +109,7 @@ export function InvoiceDetail() {
         actions={<>
           {!inv.isReturn && !inv.isOpening && can(me, "accounting.invoices.create") &&
             <Link to="/accounting/invoices/new" search={{ kind: inv.kind, copy: inv.id }} className="button secondary">{t("copy.action")}</Link>}
-          {!inv.isReturn && !inv.isOpening && can(me, "accounting.recurring.manage") &&
+          {!inv.isReturn && !inv.isOpening && can(me, "accounting.recurring.create") &&
             <button className="secondary" onClick={() => setDialog("repeat")}>{t("recurring.repeat")}</button>}
           {inv.status === "Draft" && can(me, "accounting.invoices.submit") && (match.data?.result === "Differences"
             ? match.data.canAccept && <button className="danger" onClick={() => act.mutate("accept")} disabled={act.isPending}>{t("match.acceptSubmit")}</button>
@@ -117,8 +118,8 @@ export function InvoiceDetail() {
           {payable && !inv.isOpening && can(me, "accounting.invoices.create") && <button className="secondary" onClick={() => setDialog("return")}>{t(sales ? "inv.creditNote" : "inv.debitNote")}</button>}
           {inv.purchaseVoucherNumber && <Link to="/accounting/invoices/$id/voucher" params={{ id: inv.id }} className="button secondary">{t("voucher.purchase")}</Link>}
           {inv.withholdingReceiptNumber && <Link to="/accounting/invoices/$id/receipt" params={{ id: inv.id }} className="button secondary">{t("receipt.short")}</Link>}
-          {inv.status === "Submitted" && (inv.isReturn || inv.outstanding === inv.payableAmount - inv.paidAtTill) && can(me, "accounting.invoices.submit") &&
-            <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
+          <More>{inv.status === "Submitted" && (inv.isReturn || inv.outstanding === inv.payableAmount - inv.paidAtTill) && can(me, "accounting.invoices.cancel") &&
+            <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("cancelDoc.invoice")}</button>}</More>
         </>}
         messages={<>
           {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
@@ -131,7 +132,7 @@ export function InvoiceDetail() {
             </MessageStrip>
           )}
           {match.data?.acceptedBy && <MessageStrip tone="critical">{t("match.accepted", { user: match.data.acceptedBy, at: match.data.acceptedAt ? new Date(match.data.acceptedAt).toLocaleString(am ? "am-ET" : "en-GB") : "" })}</MessageStrip>}
-          {inv.status === "Draft" && !sales && !inv.isReturn && can(me, "accounting.invoices.create") && (
+          {inv.status === "Draft" && !sales && !inv.isReturn && can(me, "accounting.invoices.edit") && (
             <form className="inline-form" onSubmit={(e) => { e.preventDefault(); supplierNumber.mutate(String(new FormData(e.currentTarget).get("number") ?? "").trim()); }}>
               <label>{t("inv.supplierInvoiceNumber")} <input name="number" defaultValue={inv.supplierInvoiceNumber ?? ""} key={inv.supplierInvoiceNumber ?? ""} maxLength={60} /></label>
               <button type="submit" className="secondary" disabled={supplierNumber.isPending}>{t("common.save")}</button>
@@ -141,7 +142,7 @@ export function InvoiceDetail() {
           {inv.status === "Draft" && inv.needsPurchaseVoucher && (
             <MessageStrip tone={inv.sellerIdNumber || inv.sellerAddress ? "information" : "critical"}>
               {t("voucher.sellerHint")}{" "}
-              {can(me, "accounting.invoices.create") && <button className="link-button" onClick={() => setDialog("seller")}>{t("voucher.sellerSection")}</button>}
+              {can(me, "accounting.invoices.edit") && <button className="link-button" onClick={() => setDialog("seller")}>{t("voucher.sellerSection")}</button>}
             </MessageStrip>
           )}
           {inv.status === "Draft" && inv.kind === "Sales" && !inv.isReturn && !inv.isOpening &&
@@ -220,7 +221,7 @@ export function InvoiceDetail() {
                     <td><ObjectStatus tone={p.status === "Submitted" ? "positive" : "negative"}>{t(`status.${p.status}`)}</ObjectStatus></td>
                     <td className="actions">
                       <Link to="/accounting/payments/$id/voucher" params={{ id: p.id }} className="link-button">{t("voucher.print")}</Link>{" "}
-                      {p.status === "Submitted" && can(me, "accounting.payments.create") &&
+                      {p.status === "Submitted" && can(me, "accounting.payments.cancel") &&
                       <button className="link-button" onClick={() => cancelPayment.mutate(p.id)} disabled={cancelPayment.isPending}>{t("inv.cancelPayment")}</button>}</td>
                   </tr>
                 );
@@ -241,7 +242,7 @@ export function InvoiceDetail() {
         footer={<><button type="submit" form="pay-one" disabled={pay.isPending}>{t("common.save")}</button><button className="secondary" onClick={() => setDialog(null)}>{t("common.cancel")}</button></>}>
         <form id="pay-one" onSubmit={onPay} className="dialog-form">
           <label>{t("cash.amount")}<input name="amount" type="number" step="0.01" min="0.01" max={inv.outstanding} defaultValue={inv.outstanding} required /></label>
-          <label>{t("attendance.date")}<input name="postingDate" type="date" defaultValue={today} required /></label>
+          <label>{t("attendance.date")}<DateField name="postingDate" defaultValue={today} required /></label>
           <label>{t("inv.reference")}<input name="reference" placeholder="CHQ / TRF" /></label>
           {!!openAdvances.data?.length && (
             <label>{t("advances.paidByEmployee")}
@@ -283,7 +284,7 @@ export function InvoiceDetail() {
                 <td className="num"><input name={`q${i}`} type="number" step="0.001" min="0" max={l.quantity} defaultValue={l.quantity} aria-label={l.description} /> / {l.quantity}</td></tr>
             ))}
           </tbody></table>
-          <label>{t("attendance.date")}<input name="postingDate" type="date" defaultValue={today} min={inv.postingDate} required /></label>
+          <label>{t("attendance.date")}<DateField name="postingDate" defaultValue={today} min={inv.postingDate} required /></label>
           {makeReturn.isError && <MessageStrip tone="negative">{makeReturn.error.message}</MessageStrip>}
         </form>
       </Dialog>

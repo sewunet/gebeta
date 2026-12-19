@@ -49,6 +49,7 @@ internal sealed class RoleConfiguration : IEntityTypeConfiguration<Role>
 
         builder.Property<List<string>>("_permissions").HasColumnName("permissions").IsRequired();
         builder.Ignore(r => r.Permissions);
+        builder.Ignore(r => r.IsFullAccess);
         builder.Ignore(r => r.DomainEvents);
     }
 }
@@ -130,7 +131,20 @@ internal sealed class RoleRepository(CoreDbContext db) : IRoleRepository
             ? []
             : await db.Roles.AsNoTracking().Where(r => ids.Contains(r.Id)).ToListAsync(cancellationToken).ConfigureAwait(false);
 
+    public async Task<Role?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var role = await db.Roles.FromSqlInterpolated($"SELECT * FROM core.role WHERE id = {id} FOR UPDATE").FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        if (role is not null)
+        {
+            await db.Entry(role).ReloadAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return role;
+    }
+
     public void Add(Role role) => db.Roles.Add(role);
+
+    public void Remove(Role role) => db.Roles.Remove(role);
 }
 
 /// <summary>Creates Gebeta's system roles if they are missing. Safe to run on every migration.</summary>
@@ -147,31 +161,31 @@ internal static class CoreSeed
             [CorePermissions.CompaniesRead, CorePermissions.UsersRead, CorePermissions.RolesRead, CorePermissions.NamingSeriesRead, CorePermissions.HolidaysRead,
              CorePermissions.EmployeesRead, CorePermissions.AttachmentsRead]),
         ("Cashier", "Records cash receipts, payments and transfers; requests petty cash.",
-            ["cash.cashiers.read", "cash.transactions.create", "cash.petty-cash.request", CorePermissions.CompaniesRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
-        ("Cash Manager", "Manages cashiers and settings; approves petty cash.", ["cash.*", CorePermissions.CompaniesRead, CorePermissions.EmployeesRead, CorePermissions.CostCentersRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
+            ["cash.cashiers.read", "cash.transactions.create", "cash.petty-cash.request", CorePermissions.CompaniesRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsCreate, CorePermissions.AttachmentsDelete]),
+        ("Cash Manager", "Manages cashiers and settings; approves petty cash.", ["cash.*", CorePermissions.CompaniesRead, CorePermissions.EmployeesRead, CorePermissions.CostCentersRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsCreate, CorePermissions.AttachmentsDelete]),
         ("Accountant", "Keeps the books: chart of accounts, journals and financial reports.",
-            ["accounting.*", "buying.lc.read", "buying.lc.manage", "hr.claims.read", "hr.claims.pay", "hr.separations.read", "hr.separations.clear", "stock.reports.read", "buying.orders.read", "buying.agreements.read", "selling.orders.read", CorePermissions.CompaniesRead, CorePermissions.EmployeesRead, CorePermissions.PartiesRead, CorePermissions.PartiesManage,
-             CorePermissions.ItemsRead, CorePermissions.CostCentersRead, CorePermissions.CostCentersManage, CorePermissions.HistoryRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
+            ["accounting.*", "buying.lc.read", "buying.lc.create", "buying.lc.edit", "buying.lc.cancel", "hr.claims.read", "hr.claims.pay", "hr.separations.read", "hr.separations.clear", "stock.reports.read", "buying.orders.read", "buying.agreements.read", "selling.orders.read", CorePermissions.CompaniesRead, CorePermissions.EmployeesRead, CorePermissions.PartiesRead, CorePermissions.PartiesCreate, CorePermissions.PartiesEdit,
+             CorePermissions.ItemsRead, CorePermissions.CostCentersRead, CorePermissions.CostCentersCreate, CorePermissions.CostCentersEdit, CorePermissions.HistoryRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsCreate, CorePermissions.AttachmentsDelete]),
         ("Store Keeper", "Keeps stock: items, warehouses, stock entries and stock reports.",
-            ["stock.*", "hr.separations.read", "hr.separations.clear", "buying.orders.read", "buying.agreements.read", "selling.orders.read", CorePermissions.CompaniesRead, CorePermissions.ItemsRead, CorePermissions.ItemsManage, CorePermissions.PartiesRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
+            ["stock.*", "hr.separations.read", "hr.separations.clear", "buying.orders.read", "buying.agreements.read", "selling.orders.read", CorePermissions.CompaniesRead, CorePermissions.ItemsRead, CorePermissions.ItemsCreate, CorePermissions.ItemsEdit, CorePermissions.PartiesRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsCreate, CorePermissions.AttachmentsDelete]),
         ("Sales Officer", "Takes and follows sales orders from customers.",
-            ["selling.orders.read", "selling.orders.create", "selling.orders.submit", "selling.quotations.read", "selling.quotations.manage", "selling.prices.read",
-             "selling.guarantees.read", "selling.guarantees.manage", "stock.warehouses.read", "stock.reports.read", CorePermissions.CompaniesRead, CorePermissions.ItemsRead, CorePermissions.PartiesRead,
-             CorePermissions.PartiesManage, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
+            ["selling.orders.read", "selling.orders.create", "selling.orders.submit", "selling.orders.cancel", "selling.quotations.read", "selling.quotations.create", "selling.quotations.edit", "selling.quotations.cancel", "selling.prices.read",
+             "selling.guarantees.read", "selling.guarantees.create", "selling.guarantees.edit", "stock.warehouses.read", "stock.reports.read", CorePermissions.CompaniesRead, CorePermissions.ItemsRead, CorePermissions.PartiesRead,
+             CorePermissions.PartiesCreate, CorePermissions.PartiesEdit, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsCreate, CorePermissions.AttachmentsDelete]),
         ("Sales Manager", "Leads the sales team: sets minimum margins and approves quotations and tender bids under them, keeps prices and guarantees.",
-            ["selling.orders.read", "selling.orders.create", "selling.orders.submit", "selling.quotations.read", "selling.quotations.manage", "selling.prices.read",
-             "selling.prices.manage", "selling.margins.manage", "selling.margins.approve", "selling.guarantees.read", "selling.guarantees.manage",
+            ["selling.orders.read", "selling.orders.create", "selling.orders.submit", "selling.orders.cancel", "selling.quotations.read", "selling.quotations.create", "selling.quotations.edit", "selling.quotations.cancel", "selling.prices.read",
+             "selling.prices.create", "selling.prices.edit", "selling.margins.edit", "selling.margins.approve", "selling.guarantees.read", "selling.guarantees.create", "selling.guarantees.edit",
              "stock.warehouses.read", "stock.reports.read", CorePermissions.CompaniesRead, CorePermissions.ItemsRead, CorePermissions.PartiesRead,
-             CorePermissions.PartiesManage, CorePermissions.HistoryRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
+             CorePermissions.PartiesCreate, CorePermissions.PartiesEdit, CorePermissions.HistoryRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsCreate, CorePermissions.AttachmentsDelete]),
         ("Credit Controller", "Sets customers' credit limits and approves sales orders and invoices over them.",
-            ["selling.orders.read", "selling.orders.overcommit", "accounting.invoices.read", "accounting.reports.read", CorePermissions.CompaniesRead, CorePermissions.PartiesRead, CorePermissions.PartiesManage,
+            ["selling.orders.read", "selling.orders.overcommit", "accounting.invoices.read", "accounting.reports.read", CorePermissions.CompaniesRead, CorePermissions.PartiesRead, CorePermissions.PartiesCreate, CorePermissions.PartiesEdit,
              CorePermissions.CreditControl]),
         ("Purchaser", "Raises and follows purchase orders to suppliers.",
-            ["buying.*", "stock.warehouses.read", CorePermissions.CompaniesRead, CorePermissions.ItemsRead, CorePermissions.PartiesRead, CorePermissions.PartiesManage, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
+            ["buying.*", "stock.warehouses.read", CorePermissions.CompaniesRead, CorePermissions.ItemsRead, CorePermissions.PartiesRead, CorePermissions.PartiesCreate, CorePermissions.PartiesEdit, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsCreate, CorePermissions.AttachmentsDelete]),
         ("Asset Accountant", "Keeps the fixed asset register, posts monthly depreciation and disposes of assets.",
-            ["assets.*", "accounting.accounts.read", "accounting.reports.read", CorePermissions.CompaniesRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
+            ["assets.*", "accounting.accounts.read", "accounting.reports.read", CorePermissions.CompaniesRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsCreate, CorePermissions.AttachmentsDelete]),
         ("Restaurant Manager", "Runs restaurants, cafés and bars: outlets, tables, kitchen stations, menus and prices.",
-            ["restaurant.*", CorePermissions.CompaniesRead, CorePermissions.PartiesRead, CorePermissions.ItemsRead, CorePermissions.ItemsManage, CorePermissions.HistoryRead]),
+            ["restaurant.*", CorePermissions.CompaniesRead, CorePermissions.PartiesRead, CorePermissions.ItemsRead, CorePermissions.ItemsCreate, CorePermissions.ItemsEdit, CorePermissions.HistoryRead]),
         ("Restaurant Cashier", "Opens and closes their cashier shift, takes payment, and works on every order of the restaurant; discounts and refunds are the manager's.",
             ["restaurant.setup.read", "restaurant.menus.sold-out", "restaurant.orders.read", "restaurant.orders.take", "restaurant.orders.manage", "restaurant.orders.cancel",
              "restaurant.bills.take", "restaurant.shifts.operate", CorePermissions.CompaniesRead, CorePermissions.PartiesRead]),
@@ -180,28 +194,28 @@ internal static class CoreSeed
         ("Waiter", "Takes orders at the tables and works on their own.",
             ["restaurant.setup.read", "restaurant.orders.read", "restaurant.orders.take", CorePermissions.CompaniesRead]),
         ("Production Officer", "Keeps workstations and bills of materials, and plans production.",
-            ["manufacturing.*", "stock.warehouses.read", "stock.reports.read", CorePermissions.CompaniesRead, CorePermissions.ItemsRead, CorePermissions.ItemsManage,
-             CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
+            ["manufacturing.*", "stock.warehouses.read", "stock.reports.read", CorePermissions.CompaniesRead, CorePermissions.ItemsRead, CorePermissions.ItemsCreate, CorePermissions.ItemsEdit,
+             CorePermissions.AttachmentsRead, CorePermissions.AttachmentsCreate, CorePermissions.AttachmentsDelete]),
         ("Machine Operator", "Logs time on job cards and raises maintenance requests on the shop floor.",
             ["manufacturing.job-cards.read", "manufacturing.job-cards.log", "manufacturing.maintenance.read", "manufacturing.maintenance.request", CorePermissions.CompaniesRead]),
         ("Maintenance Supervisor", "Runs maintenance: assigns technicians, issues spare parts and completes requests.",
             ["manufacturing.maintenance.*", "manufacturing.workstations.read", "stock.warehouses.read", "stock.reports.read", CorePermissions.CompaniesRead,
-             CorePermissions.EmployeesRead, CorePermissions.ItemsRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
+             CorePermissions.EmployeesRead, CorePermissions.ItemsRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsCreate, CorePermissions.AttachmentsDelete]),
         ("Employee", "Self-service: sees their own payslips and leave, applies for leave for themselves, writes letters and works on those sent to them.",
-            ["payroll.self.read", "hr.self.read", "hr.self.apply", "documents.letters.work", CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
+            ["payroll.self.read", "hr.self.read", "hr.self.apply", "documents.letters.work", CorePermissions.AttachmentsRead, CorePermissions.AttachmentsCreate, CorePermissions.AttachmentsDelete]),
         ("Letter Signatory", "Signs the company's letters: can be chosen as the signer of a letter and approves it.",
             ["documents.letters.work", "documents.outgoing.sign", CorePermissions.AttachmentsRead]),
         ("Documentation Head", "Heads the Documentation Office: registers, numbers and dispatches letters, confidential ones included, and keeps the list of departments.",
-            ["documents.letters.work", "documents.incoming.*", "documents.outgoing.read", "documents.outgoing.manage", "documents.stamps.manage", "documents.confidential.read", CorePermissions.CompaniesRead, CorePermissions.DepartmentsRead, CorePermissions.DepartmentsManage, CorePermissions.HistoryRead,
-             CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
+            ["documents.letters.work", "documents.incoming.*", "documents.outgoing.read", "documents.outgoing.edit", "documents.stamps.create", "documents.stamps.edit", "documents.confidential.read", CorePermissions.CompaniesRead, CorePermissions.DepartmentsRead, CorePermissions.DepartmentsCreate, CorePermissions.DepartmentsEdit, CorePermissions.HistoryRead,
+             CorePermissions.AttachmentsRead, CorePermissions.AttachmentsCreate, CorePermissions.AttachmentsDelete]),
         ("Documentation Officer", "Registers the letters that arrive, numbers those that leave, and dispatches both; opens a confidential letter only when they registered it or it was sent to them.",
-            ["documents.letters.work", "documents.incoming.read", "documents.incoming.manage", "documents.outgoing.read", "documents.outgoing.manage", CorePermissions.CompaniesRead, CorePermissions.DepartmentsRead,
-             CorePermissions.HistoryRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
+            ["documents.letters.work", "documents.incoming.read", "documents.incoming.create", "documents.incoming.edit", "documents.incoming.cancel", "documents.outgoing.read", "documents.outgoing.edit", CorePermissions.CompaniesRead, CorePermissions.DepartmentsRead,
+             CorePermissions.HistoryRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsCreate, CorePermissions.AttachmentsDelete]),
         ("HR Officer", "Manages leave, attendance, per diem and expense claims, advances and separations.",
-            ["hr.*", CorePermissions.CompaniesRead, CorePermissions.EmployeesRead, CorePermissions.HolidaysRead, CorePermissions.HistoryRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
+            ["hr.*", CorePermissions.CompaniesRead, CorePermissions.EmployeesRead, CorePermissions.HolidaysRead, CorePermissions.HistoryRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsCreate, CorePermissions.AttachmentsDelete]),
         ("Payroll Officer", "Prepares and submits payroll: salary structures, assignments and salary slips.",
             ["payroll.*", CorePermissions.CompaniesRead, CorePermissions.EmployeesRead, CorePermissions.HolidaysRead, CorePermissions.CostCentersRead,
-             CorePermissions.HistoryRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsManage]),
+             CorePermissions.HistoryRead, CorePermissions.AttachmentsRead, CorePermissions.AttachmentsCreate, CorePermissions.AttachmentsDelete]),
     ];
 
     public static async Task EnsureSystemRolesAsync(CoreDbContext db, TimeProvider clock, CancellationToken cancellationToken)

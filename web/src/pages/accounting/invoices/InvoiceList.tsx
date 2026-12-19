@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../../app/context";
 import { api, post } from "../../../lib/api";
@@ -10,6 +10,8 @@ import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus 
 import { currentMonth, monthRange } from "../../payroll/month";
 import { isOverdue, paymentState, useInvoiceRefresh, type Kind } from "./shared";
 import { useBankAccounts, useParties } from "../../../lib/queries";
+import { DateField } from "../../../app/DateField";
+import { SearchSelect } from "../../../ui/SearchSelect";
 
 /** List report of sales or purchase invoices: filter bar, table toolbar, select several of one party to pay together. */
 export function InvoiceList() {
@@ -81,10 +83,10 @@ export function InvoiceList() {
         <FilterBar>
           <FilterField label={t("ui.search")}><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("inv.searchHint")} /></FilterField>
           <FilterField label={t(sales ? "inv.customer" : "inv.supplier")}>
-            <select value={partyId} onChange={(e) => setPartyId(e.target.value)}>
+            <SearchSelect value={partyId} onChange={(e) => setPartyId(e.target.value)}>
               <option value="">{t("ui.all")}</option>
-              {partyList.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
+              {partyList.map((p) => <option data-search={p.tin ?? undefined} key={p.id} value={p.id}>{p.name}</option>)}
+            </SearchSelect>
           </FilterField>
           <FilterField label={t("fields.status")}>
             <select value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -96,8 +98,8 @@ export function InvoiceList() {
               <option value="Cancelled">{t("status.Cancelled")}</option>
             </select>
           </FilterField>
-          <FilterField label={t("periods.from")}><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
-          <FilterField label={t("periods.to")}><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
+          <FilterField label={t("periods.from")}><DateField value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
+          <FilterField label={t("periods.to")}><DateField value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
         </FilterBar>
       }
       tableTitle={t(sales ? "inv.salesInvoices" : "inv.purchaseInvoices")}
@@ -110,7 +112,7 @@ export function InvoiceList() {
         {picked.length > 0 && can(me, "accounting.payments.create") &&
           <button onClick={() => setPaying(true)}>{t(sales ? "inv.receiveSelected" : "inv.paySelected")} ({picked.length})</button>}
         {can(me, "accounting.invoices.create") &&
-          <button className={picked.length ? "secondary" : ""} onClick={() => void navigate({ to: "/accounting/invoices/new", search: { kind } })}>{t("ui.create")}</button>}
+          <button className={picked.length ? "secondary" : ""} onClick={() => void navigate({ to: "/accounting/invoices/new", search: { kind } })}>{t(sales ? "inv.newSales" : "inv.newPurchase")}</button>}
       </>}
     >
       {rows.length ? (
@@ -131,7 +133,7 @@ export function InvoiceList() {
                       onChange={() => setPicked((p) => (p.includes(i.id) ? p.filter((x) => x !== i.id) : [...p, i.id]))} />
                   )}</td>
                   <td data-label={t("fields.number")}>
-                    <span className="mono strong-link">{i.number ?? t("status.Draft")}</span>
+                    <Link to="/accounting/invoices/$id" params={{ id: i.id }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="mono strong-link">{i.number ?? t("status.Draft")}</span></Link>
                     {i.isReturn && <span className="chip small">{t(sales ? "inv.creditNote" : "inv.debitNote")}</span>}
                     {i.isOpening && <span className="chip small">{t("inv.opening")}</span>}
                   </td>
@@ -160,7 +162,7 @@ export function InvoiceList() {
                 <td className="num"><input name={`a-${i.id}`} type="number" step="0.01" min="0" max={i.outstanding} defaultValue={i.outstanding} aria-label={i.number} /></td></tr>
             ))}
           </tbody></table>
-          <label>{t("attendance.date")}<input name="postingDate" type="date" defaultValue={today} required /></label>
+          <label>{t("attendance.date")}<DateField name="postingDate" defaultValue={today} required /></label>
           <label>{t("inv.reference")}<input name="reference" placeholder="CHQ / TRF" /></label>
           {!!bankAccounts.data?.length && (
             <label>{t("bank.bank")}

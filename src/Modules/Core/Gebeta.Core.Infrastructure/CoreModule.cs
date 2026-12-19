@@ -32,6 +32,7 @@ public sealed class CoreModule : IErpModule
     public ModuleInfo Info { get; } = new(Id, "Core", new Version(0, 2, 0));
     public IReadOnlyList<string> Requires { get; } = [];
     public IReadOnlyList<string> Enhances { get; } = [];
+    public IReadOnlyList<Type> PermissionNames => [typeof(CorePermissions)];
 
     public void Register(ModuleRegistrationContext context)
     {
@@ -170,7 +171,11 @@ public sealed class CoreModule : IErpModule
         services.AddScoped<ICommandHandler<GrantCompanyAccessCommand, UserDto>>(sp => sp.GetRequiredService<CompanyAccessHandler>());
         services.AddScoped<ICommandHandler<RevokeCompanyAccessCommand, UserDto>>(sp => sp.GetRequiredService<CompanyAccessHandler>());
         services.AddScoped<IQueryHandler<ListRolesQuery, IReadOnlyList<RoleDto>>, ListRolesHandler>();
-        services.AddScoped<ICommandHandler<CreateRoleCommand, RoleDto>, CreateRoleHandler>();
+        services.AddScoped<RoleHandler>();
+        services.AddScoped<ICommandHandler<CreateRoleCommand, RoleDto>>(sp => sp.GetRequiredService<RoleHandler>());
+        services.AddScoped<ICommandHandler<UpdateRoleCommand, RoleDto>>(sp => sp.GetRequiredService<RoleHandler>());
+        services.AddScoped<ICommandHandler<DeleteRoleCommand, bool>>(sp => sp.GetRequiredService<RoleHandler>());
+        services.AddScoped<IQueryHandler<ListPermissionsQuery, IReadOnlyList<string>>, ListPermissionsHandler>();
 
         services.AddScoped<NamingSeriesHandler>();
         services.AddScoped<IQueryHandler<ListNamingSeriesQuery, IReadOnlyList<NamingSeriesDto>>>(sp => sp.GetRequiredService<NamingSeriesHandler>());

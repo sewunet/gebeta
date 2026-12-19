@@ -6,7 +6,7 @@ import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { formatMoney, todayIso } from "../../lib/ethiopian";
 import { formData } from "../../lib/hooks";
-import { can, type ItemDto, type ItemStockSettingDto, type ReorderLevelDto, type StockBalanceDto } from "../../lib/types";
+import { can, rightsOn, type ItemDto, type ItemStockSettingDto, type ReorderLevelDto, type StockBalanceDto } from "../../lib/types";
 import { Dialog, EditFooter, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus } from "../../ui/fiori";
 import { useItems, useWarehouses } from "../../lib/queries";
 import { historySection } from "../../app/history";
@@ -55,7 +55,7 @@ export function Items() {
       }
       tableTitle={t("nav.items")}
       count={rows.length}
-      toolbar={can(me, "core.items.manage") && <button onClick={() => setCreating(true)}>{t("ui.create")}</button>}
+      toolbar={can(me, "core.items.create") && <button onClick={() => setCreating(true)}>{t("stock.newItem")}</button>}
     >
       {rows.length ? (
         <table className="table responsive">
@@ -63,7 +63,7 @@ export function Items() {
           <tbody>
             {rows.map((i) => (
               <tr key={i.id} className="navigable" onClick={() => void navigate({ to: "/items/$id", params: { id: i.id } })}>
-                <td data-label={t("acc.code")}><span className="mono strong-link">{i.code}</span></td>
+                <td data-label={t("acc.code")}><Link to="/items/$id" params={{ id: i.id }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="mono strong-link">{i.code}</span></Link></td>
                 <td data-label={t("fields.name")}>{i.name}</td>
                 <td data-label={t("stock.uom")}>{i.uom}</td>
                 <td data-label={t("stock.group")}>{i.group}</td>
@@ -135,7 +135,7 @@ export function ItemDetail() {
         ...(i.isStockItem && balance.data ? [{ label: t("stock.onHand"), value: `${qty} ${i.uom}` }, { label: t("stock.value"), value: formatMoney(value) }] : []),
       ]}
       actions={!editing && <>
-        {can(me, "core.items.manage") && <button onClick={() => { setNotice(null); setEditing(true); }}>{t("ui.edit")}</button>}
+        {can(me, "core.items.edit") && <button onClick={() => { setNotice(null); setEditing(true); }}>{t("ui.edit")}</button>}
         {i.isStockItem && hasStock && can(me, "stock.reports.read") &&
           <button className="secondary" onClick={() => void navigate({ to: "/stock/ledger", search: { item: i.id } })}>{t("nav.stockLedger")}</button>}
       </>}
@@ -170,7 +170,7 @@ export function ItemDetail() {
             {setting.data && (
               <div className="form-columns">
                 <label>{t("stock.method")}
-                  <select value={setting.data.method} disabled={setting.data.hasMovements || !can(me, "stock.warehouses.manage") || method.isPending}
+                  <select value={setting.data.method} disabled={setting.data.hasMovements || !can(me, "stock.warehouses.edit") || method.isPending}
                     onChange={(e) => method.mutate(e.target.value)}>
                     <option value="MovingAverage">{t("stock.methods.MovingAverage")}</option><option value="Fifo">{t("stock.methods.Fifo")}</option>
                   </select>
@@ -212,7 +212,7 @@ function ReorderLevels({ itemId, uom }: { itemId: string; uom: string }) {
       { levels: rows.filter((r) => r.warehouseId).map((r) => ({ warehouseId: r.warehouseId, level: Number(r.level || 0), reorderQty: Number(r.reorderQty || 0) })) }),
     onSuccess: (l) => { queryClient.setQueryData(["reorder-levels", itemId], l); void queryClient.invalidateQueries({ queryKey: ["stock-reorder"] }); setDraft(null); },
   });
-  const manage = can(me, "stock.warehouses.manage");
+  const may = rightsOn(me, "stock.warehouses");
   const edit = () => setDraft((levels.data ?? []).map((l) => ({ warehouseId: l.warehouseId, level: String(l.level), reorderQty: String(l.reorderQty) })));
   const setRow = (i: number, patch: Partial<LevelRow>) => setDraft((d) => d!.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const onSave = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); save.mutate(draft!); };
@@ -221,7 +221,7 @@ function ReorderLevels({ itemId, uom }: { itemId: string; uom: string }) {
     <div>
       <div className="table-toolbar">
         <h2>{t("stock.reorder.levels")}</h2>
-        {manage && !draft && <button className="secondary" onClick={edit} disabled={levels.isPending}>{t("ui.edit")}</button>}
+        {may.edit && !draft && <button className="secondary" onClick={edit} disabled={levels.isPending}>{t("ui.edit")}</button>}
       </div>
       <p className="muted small">{t("stock.reorder.levelsHint")}</p>
       {draft ? (

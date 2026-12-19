@@ -25,7 +25,7 @@ export function Companies() {
         <tbody>
           {companies.map((c) => (
             <tr key={c.id} className="navigable" onClick={() => void navigate({ to: "/companies/$id", params: { id: c.id } })}>
-              <td data-label={t("fields.name")}><span className="strong-link">{c.name}</span>{c.id === company?.id && <span className="chip small">{t("companies.current")}</span>}</td>
+              <td data-label={t("fields.name")}><Link to="/companies/$id" params={{ id: c.id }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="strong-link">{c.name}</span>{c.id === company?.id && <span className="chip small">{t("companies.current")}</span>}</Link></td>
               <td data-label={t("fields.abbreviation")}>{c.abbreviation}</td>
               <td data-label={t("fields.tin")} className="mono">{c.tin}</td>
               <td data-label={t("fields.legalForm")}>{c.legalForm}</td>
@@ -77,7 +77,7 @@ export function CompanyDetail() {
         { label: t("fields.fiscalYear"), value: c.fiscalYearType },
       ]}
       actions={!editing && <>
-        {can(me, "core.companies.manage") && <button onClick={() => { setNotice(null); setEditing(true); }}>{t("ui.edit")}</button>}
+        {can(me, "core.companies.edit") && <button onClick={() => { setNotice(null); setEditing(true); }}>{t("ui.edit")}</button>}
         {!current && <button className="secondary" onClick={() => setCompanyId(c.id)}>{t("companies.useThis")}</button>}
       </>}
       footer={editing && <EditFooter form="company-edit" saving={save.isPending} error={save.error?.message} onCancel={() => setEditing(false)}

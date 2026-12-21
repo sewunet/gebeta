@@ -7,7 +7,8 @@ using Gebeta.SharedKernel;
 
 namespace Gebeta.Selling.Application;
 
-public sealed record QuotationLineInput(Guid ItemId, decimal Qty, decimal Rate, decimal? DiscountPercent, Guid? WarehouseId);
+/// <param name="Unit">One of the item's other units when the quantity and rate are in it; null for the stock unit.</param>
+public sealed record QuotationLineInput(Guid ItemId, decimal Qty, decimal Rate, decimal? DiscountPercent, Guid? WarehouseId, string? Unit = null);
 
 /// <param name="TenderReference">The buyer's tender number: the quotation is then a tender bid, and needs <paramref name="TenderClosingDate"/>.</param>
 /// <param name="BidBondRequired">The bid bond the tender asks for; the bid is submitted only with an active one of at least this much.</param>
@@ -83,11 +84,13 @@ public sealed class QuotationHandler(
             return Error.Validation("Choose a customer of this company.");
         }
 
-        var lines = await LinesAsync(command.CompanyId, command.Lines, cancellationToken).ConfigureAwait(false);
-        if (lines is null)
+        var read = await LinesAsync(command.CompanyId, command.Lines, cancellationToken).ConfigureAwait(false);
+        if (read.IsFailure)
         {
-            return Error.Validation("Every line needs an active item of this company.");
+            return read.Error!;
         }
+
+        var lines = read.Value;
 
         var date = command.Date ?? Today();
         var tender = new TenderTerms(command.TenderReference, command.TenderClosingDate, command.ProductLine ?? CommonGroup(lines), command.BidBondRequired);
@@ -121,11 +124,13 @@ public sealed class QuotationHandler(
             return Error.NotFound("Quotation", command.Id);
         }
 
-        var lines = await LinesAsync(q.CompanyId, command.Lines, cancellationToken).ConfigureAwait(false);
-        if (lines is null)
+        var read = await LinesAsync(q.CompanyId, command.Lines, cancellationToken).ConfigureAwait(false);
+        if (read.IsFailure)
         {
-            return Error.Validation("Every line needs an active item of this company.");
+            return read.Error!;
         }
+
+        var lines = read.Value;
 
         var tender = new TenderTerms(command.TenderReference, command.TenderClosingDate, command.ProductLine ?? CommonGroup(lines), command.BidBondRequired);
         return await ChangeAsync(q, x => x.Revise(command.ValidUntil ?? DefaultValidity(x.PostingDate, tender), lines, command.DeliveryTerms, command.PaymentTerms,
@@ -233,7 +238,7 @@ public sealed class QuotationHandler(
 
         // The order is made through the ordinary order rules, at the net prices quoted.
         var order = await orders.Handle(new CreateSalesOrderCommand(q.CompanyId, customer.Id, Today(), command.DeliveryDate,
-            q.Lines.Select(l => new SalesOrderLineInput(l.ItemId, l.Qty, l.Rate, l.WarehouseId, l.DiscountPercent)).ToList(), $"From quotation {q.Name}"), cancellationToken).ConfigureAwait(false);
+            q.Lines.Select(l => new SalesOrderLineInput(l.ItemId, l.Qty, l.Rate, l.WarehouseId, l.DiscountPercent) { Quoted = l.Pack }).ToList(), $"From quotation {q.Name}"), cancellationToken).ConfigureAwait(false);
         if (order.IsFailure)
         {
             return order.Error!;
@@ -292,27 +297,37 @@ public sealed class QuotationHandler(
 
     /// <summary>
     /// The lines with each item's cost from Stock (never typed in) and the minimum margin the company's policy sets for its group. Only stock items are
-    /// checked: a service has no stock cost. Null when a line names no active item of the company.
+    /// checked: a service has no stock cost.
     /// </summary>
-    private async Task<List<QuotationLine>?> LinesAsync(Guid companyId, IReadOnlyList<QuotationLineInput>? input, CancellationToken cancellationToken)
+    private async Task<Result<List<QuotationLine>>> LinesAsync(Guid companyId, IReadOnlyList<QuotationLineInput>? input, CancellationToken cancellationToken)
     {
         var catalogue = (await items.ListAsync(companyId, cancellationToken).ConfigureAwait(false)).ToDictionary(i => i.Id);
         var wanted = (input ?? []).ToList();
         if (wanted.Any(l => !catalogue.TryGetValue(l.ItemId, out var i) || !i.IsActive))
         {
-            return null;
+            return Error.Validation("Every line needs an active item of this company.");
         }
 
         var policy = await margins.GetAsync(companyId, cancellationToken).ConfigureAwait(false);
         var stocked = wanted.Select(l => catalogue[l.ItemId]).Where(i => i.IsStockItem).Select(i => i.Id).Distinct().ToList();
         var unitCosts = stocked.Count == 0 ? new Dictionary<Guid, decimal>() : await costs.UnitCostsAsync(companyId, stocked, cancellationToken).ConfigureAwait(false);
-        return wanted.Select(l =>
+        var lines = new List<QuotationLine>();
+        foreach (var l in wanted)
         {
             var item = catalogue[l.ItemId];
+            var written = item.Read(l.Unit, l.Qty, l.Rate);
+            if (written.IsFailure)
+            {
+                return written.Error!;
+            }
+
             decimal? cost = unitCosts.TryGetValue(item.Id, out var c) ? c : null;
             var min = item.IsStockItem ? policy?.MinimumFor(item.Group) : null;
-            return new QuotationLine(item.Id, item.Code, item.Name, item.Uom, l.Qty, l.Rate, l.DiscountPercent ?? 0m, l.WarehouseId, cost, min, item.Group);
-        }).ToList();
+            lines.Add(new QuotationLine(item.Id, item.Code, item.Name, item.Uom, written.Value.Qty, written.Value.Rate, l.DiscountPercent ?? 0m, l.WarehouseId, cost, min, item.Group,
+                written.Value.Pack));
+        }
+
+        return lines;
     }
 
     /// <summary>The product line when every line is of the same item group.</summary>
@@ -349,7 +364,8 @@ public sealed class QuotationHandler(
         var bondHeld = q.TenderClosingDate is { } closing ? (held ?? []).Where(g => g.Kind == GuaranteeKind.BidBond && g.Covers(closing)).Sum(g => g.Amount) : 0m;
         return new SalesQuotationDto(q.Id, q.Name, q.CompanyId, q.PostingDate, q.CustomerId, q.CustomerName, q.ProspectName, customerTin ?? q.ProspectTin, q.ValidUntil, state,
             q.Lines.Select(l => new QuotationLineDto(l.ItemId, l.ItemCode, l.ItemName, l.Uom, l.Qty, l.Rate, l.DiscountPercent, l.NetRate, l.Amount, l.WarehouseId,
-                l.UnitCost, l.MarginPercent, l.MinMarginPercent, l.BelowMinimum, l.ItemGroup)).ToList(),
+                l.UnitCost, l.MarginPercent, l.MinMarginPercent, l.BelowMinimum, l.ItemGroup,
+                l.Pack?.Uom, l.Pack?.Size, l.Pack?.Qty, l.Pack?.Rate)).ToList(),
             Rounding.ToCurrency(q.DiscountTotal), q.NetTotal, vatPercent, vatAmount, q.NetTotal + vatAmount, q.DeliveryTerms, q.PaymentTerms, q.Remark, q.LostReason, q.OrderId,
             q.OrderNumber, q.CreatedBy, q.TenderReference, q.TenderClosingDate, q.ProductLine, q.BidBondRequired, q.SalesOwner ?? q.CreatedBy, q.Revision, q.CostTotal,
             q.MarginPercent, q.NeedsApproval, q.Approval.ToString(), q.ApprovedBy,

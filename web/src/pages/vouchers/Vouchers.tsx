@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { written } from "../../lib/units";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -13,7 +14,7 @@ type Words = { english: string; amharic: string };
 export type VoucherLine = { label: string; account?: string; debit?: number; credit?: number; amount?: number };
 
 /** An item line of a store or purchase document: quantities always, rates and values when the document carries them. */
-export type VoucherItem = { code?: string; description: string; uom?: string; qty: number; rate?: number; amount?: number };
+export type VoucherItem = { code?: string; description: string; uom?: string; qty: number; rate?: number | null; amount?: number; /** The same in the stock unit, when another was used. */ stock?: string };
 
 export type VoucherModel = {
   title: string;
@@ -91,7 +92,7 @@ export function Voucher({ model, back }: { model: VoucherModel; back: ReactNode 
             <thead><tr><th>#</th><th>{t("acc.code")}</th><th>{t("nav.items")}</th><th>{t("voucher.unit")}</th><th className="num">{t("stock.qty")}</th>
               {model.priced && <><th className="num">{t("inv.rate")}</th><th className="num">{t("cash.amount")}</th></>}</tr></thead>
             <tbody>{model.items.map((l, i) => (
-              <tr key={i}><td>{i + 1}</td><td className="mono">{l.code}</td><td>{l.description}</td><td>{l.uom}</td><td className="num">{l.qty}</td>
+              <tr key={i}><td>{i + 1}</td><td className="mono">{l.code}</td><td>{l.description}</td><td>{l.uom}</td><td className="num">{l.qty}{l.stock && <div className="small">{l.stock}</div>}</td>
                 {model.priced && <><td className="num">{l.rate != null ? formatMoney(l.rate) : ""}</td><td className="num">{l.amount != null ? formatMoney(l.amount) : ""}</td></>}</tr>
             ))}</tbody>
             {model.priced && <tfoot><tr className="report-total"><td colSpan={6}>{t("voucher.total")}</td><td className="num">{formatMoney(total)}</td></tr></tfoot>}
@@ -215,7 +216,7 @@ export function PurchaseVoucher() {
       title: t("voucher.purchase"), subtitle: t("voucher.purchaseAm"), number: inv.purchaseVoucherNumber, date: inv.postingDate, status: inv.status,
       total: inv.payableAmount, party: { label: t("voucher.seller"), name: inv.sellerName ?? inv.partyName }, fields,
       lines: [], priced: true,
-      items: inv.lines.map((l) => ({ code: l.itemCode, description: l.description, qty: l.quantity, rate: l.rate, amount: l.amount })),
+      items: inv.lines.map((l) => ({ code: l.itemCode, description: l.description, ...written({ ...l, qty: l.quantity }), amount: l.amount })),
       note: t("voucher.purchaseNote"),
       signatures: [t("voucher.prepared"), t("voucher.approved"), t("voucher.sellerSignature")],
     }} />

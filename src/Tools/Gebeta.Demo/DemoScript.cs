@@ -90,6 +90,12 @@ internal static class DemoScript
         var pasta = await Item("PASTA20", "Pasta, carton of 20 × 500 g", "ctn", group: "Finished goods");
         var bran = await Item("BRAN", "Wheat bran", "qt", group: "By-products");
         var ppBag = await Item("PPBAG50", "Woven PP bag, 50 kg, printed", "pcs", group: "Packaging");
+        // Other units: wheat also weighed in tonnes and kilos, flour quoted by the quintal, pasta by the pallet. The script's own documents stay in the stock unit.
+        async Task Units(Guid item, string name, string uom, string group, params (string Name, decimal Size)[] units) =>
+            await api.Put($"/api/core/items/{item}", new { name, uom, isStockItem = true, group, units = units.Select(u => new { name = u.Name, size = u.Size }) });
+        await Units(wheat, "Wheat, milling grade", "qt", "Raw materials", ("ton", 10m), ("kg", 0.01m));
+        await Units(flour, "Wheat flour, 50 kg bag", "bag", "Finished goods", ("quintal", 2m), ("ton", 20m));
+        await Units(pasta, "Pasta, carton of 20 × 500 g", "ctn", "Finished goods", ("pallet", 60m));
         var carton = await Item("CARTON20", "Pasta carton, printed", "pcs", group: "Packaging");
         var bearing = await Item("BRG-6310", "Ball bearing 6310", "pcs", group: "Spare parts");
         var belt = await Item("VBELT-B68", "V-belt B68", "pcs", group: "Spare parts");

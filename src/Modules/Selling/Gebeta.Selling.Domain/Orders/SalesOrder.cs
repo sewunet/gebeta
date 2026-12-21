@@ -7,9 +7,9 @@ namespace Gebeta.Selling.Domain.Orders;
 /// <see cref="DiscountPercent"/> show how it was reached. <see cref="WarehouseId"/> is where the goods should come from (a suggestion for the delivery).
 /// </summary>
 public sealed record SalesOrderLine(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal Rate, Guid? WarehouseId, decimal ListRate = 0m,
-    decimal DiscountPercent = 0m)
+    decimal DiscountPercent = 0m, PackedQty? Pack = null)
 {
-    public decimal Amount => Rounding.ToCurrency(Qty * Rate);
+    public decimal Amount => Pack?.Net(DiscountPercent) ?? Rounding.ToCurrency(Qty * Rate);
 }
 
 public enum OrderState

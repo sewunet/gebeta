@@ -26,8 +26,10 @@ public static class StockPermissions
 
 public sealed record WarehouseDto(Guid Id, Guid CompanyId, string Code, string Name, string StockAccountCode, bool IsTransit = false);
 
+/// <param name="Unit">The unit the line was written in when not the stock unit, with its size then, the quantity and the price of one.</param>
 public sealed record StockEntryLineDto(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal? Rate, Guid? SourceWarehouseId, string? SourceWarehouse,
-    Guid? TargetWarehouseId, string? TargetWarehouse, decimal Value, Guid? FinalWarehouseId = null, string? FinalWarehouse = null);
+    Guid? TargetWarehouseId, string? TargetWarehouse, decimal Value, Guid? FinalWarehouseId = null, string? FinalWarehouse = null,
+    string? Unit = null, decimal? UnitSize = null, decimal? UnitQty = null, decimal? UnitRate = null);
 
 public sealed record StockEntryDto(Guid Id, string? Number, Guid CompanyId, string Purpose, DateOnly PostingDate, string Status, string CounterAccountCode, string? Remark,
     IReadOnlyList<StockEntryLineDto> Lines, decimal TotalValue, Guid? PartyId = null, string? PartyName = null, string? Reference = null,

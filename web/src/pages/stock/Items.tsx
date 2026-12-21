@@ -100,6 +100,7 @@ export function ItemDetail() {
   const navigate = useNavigate();
   const { id } = useParams({ from: "/items/$id" });
   const [editing, setEditing] = useState(false);
+  const [units, setUnits] = useState<UnitRow[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const hasStock = modules.some((m) => m.id === "stock");
   const item = useQuery({ queryKey: ["item", id], queryFn: () => api<ItemDto>(`/api/core/items/${id}`) });
@@ -108,7 +109,8 @@ export function ItemDetail() {
   const balance = useQuery({ queryKey: ["stock-balance", company?.id, todayIso()], queryFn: () => api<StockBalanceDto>(`/api/stock/reports/balance?companyId=${company!.id}&asOf=${todayIso()}`),
     enabled: hasStock && !!company && !!item.data?.isStockItem && can(me, "stock.reports.read") });
   const save = useMutation({
-    mutationFn: (b: Record<string, string>) => put<ItemDto>(`/api/core/items/${id}`, { name: b.name, uom: b.uom, group: b.group || null, isStockItem: b.isStockItem === "on", isActive: b.isActive === "on" }),
+    mutationFn: (b: Record<string, string>) => put<ItemDto>(`/api/core/items/${id}`, { name: b.name, uom: b.uom, group: b.group || null, isStockItem: b.isStockItem === "on", isActive: b.isActive === "on",
+      units: units.map((u) => ({ name: u.name.trim(), size: Number(u.size) })), buyingUnit: b.buyingUnit || null, sellingUnit: b.sellingUnit || null }),
     onSuccess: (i) => { queryClient.setQueryData(["item", id], i); void queryClient.invalidateQueries({ queryKey: ["items"] }); setEditing(false); setNotice(t("ui.saved")); },
   });
   const method = useMutation({
@@ -135,7 +137,7 @@ export function ItemDetail() {
         ...(i.isStockItem && balance.data ? [{ label: t("stock.onHand"), value: `${qty} ${i.uom}` }, { label: t("stock.value"), value: formatMoney(value) }] : []),
       ]}
       actions={!editing && <>
-        {can(me, "core.items.edit") && <button onClick={() => { setNotice(null); setEditing(true); }}>{t("ui.edit")}</button>}
+        {can(me, "core.items.edit") && <button onClick={() => { setNotice(null); save.reset(); setUnits((i.units ?? []).map((u) => ({ name: u.name, size: String(u.size) }))); setEditing(true); }}>{t("ui.edit")}</button>}
         {i.isStockItem && hasStock && can(me, "stock.reports.read") &&
           <button className="secondary" onClick={() => void navigate({ to: "/stock/ledger", search: { item: i.id } })}>{t("nav.stockLedger")}</button>}
       </>}
@@ -149,11 +151,12 @@ export function ItemDetail() {
           <form id="item-edit" className="form-columns" onSubmit={onSave}>
             <label>{t("acc.code")}<input value={i.code} disabled /></label>
             <label>{t("fields.name")}<span className="required" aria-hidden>*</span><input name="name" defaultValue={i.name} required /></label>
-            <label>{t("stock.uom")}<input name="uom" defaultValue={i.uom} list="uoms" required /></label>
+            <label>{t("stock.uom")}<input name="uom" defaultValue={i.uom} list="uoms" required readOnly={units.length > 0} title={units.length > 0 ? t("units.uomFixed") : undefined} /></label>
             <label>{t("stock.group")}<input name="group" defaultValue={i.group ?? ""} /></label>
             <label className="check"><input type="checkbox" name="isStockItem" defaultChecked={i.isStockItem} disabled={setting.data?.hasMovements} /> {t("stock.isStockItem")}</label>
             {setting.data?.hasMovements && <input type="hidden" name="isStockItem" value="on" />}
             <label className="check"><input type="checkbox" name="isActive" defaultChecked={i.isActive} /> {t("status.Active")}</label>
+            <UnitsEditor uom={i.uom} rows={units} onChange={setUnits} buying={i.buyingUnit} selling={i.sellingUnit} />
             <datalist id="uoms">{UOMS.map((u) => <option key={u} value={u} />)}</datalist>
           </form>
         ) : (
@@ -161,6 +164,10 @@ export function ItemDetail() {
             { label: t("acc.code"), value: <span className="mono">{i.code}</span> },
             { label: t("fields.name"), value: i.name },
             { label: t("stock.uom"), value: i.uom },
+            ...(i.units?.length ? [
+              { label: t("units.title"), value: i.units.map((u) => `1 ${u.name} = ${u.size.toLocaleString("en-US", { maximumFractionDigits: 6 })} ${i.uom}`).join(" · ") },
+              { label: t("units.buying"), value: i.buyingUnit ?? i.uom }, { label: t("units.selling"), value: i.sellingUnit ?? i.uom },
+            ] : []),
             { label: t("stock.group"), value: i.group },
             { label: t("fields.type"), value: i.isStockItem ? t("stock.stockItem") : t("stock.nonStock") },
           ]} />
@@ -194,6 +201,37 @@ export function ItemDetail() {
         ...historySection(t, me, id, "Item")
       ]}
     />
+  );
+}
+
+type UnitRow = { name: string; size: string };
+
+/** Other units of an item: how much of the stock unit each holds, and which of them buying and selling start in. */
+function UnitsEditor({ uom, rows, onChange, buying, selling }: { uom: string; rows: UnitRow[]; onChange: (rows: UnitRow[]) => void; buying?: string | null; selling?: string | null }) {
+  const { t } = useTranslation();
+  const set = (i: number, patch: Partial<UnitRow>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const names = rows.map((r) => r.name.trim()).filter(Boolean);
+  const start = (name: string, label: string, current?: string | null) => (
+    <label>{label}<select name={name} key={names.join()} defaultValue={current && names.includes(current) ? current : ""}>
+      <option value="">{uom}</option>{names.map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
+  );
+  return (
+    <fieldset className="item-units">
+      <legend>{t("units.title")}</legend>
+      <p className="muted small">{t("units.hint", { uom })}</p>
+      {rows.map((r, i) => (
+        <div key={i} className="unit-row">
+          <span>1</span>
+          <input value={r.name} required maxLength={20} list="uoms" aria-label={t("units.name")} placeholder={t("units.name")} onChange={(e) => set(i, { name: e.target.value })} />
+          <span>=</span>
+          <input type="number" className="num" value={r.size} required min="0.000001" step="any" aria-label={t("units.size", { uom })} onChange={(e) => set(i, { size: e.target.value })} />
+          <span>{uom}</span>
+          <button type="button" className="link-button" aria-label={t("ui.remove")} onClick={() => onChange(rows.filter((_, j) => j !== i))}>×</button>
+        </div>
+      ))}
+      <button type="button" className="secondary" onClick={() => onChange([...rows, { name: "", size: "" }])}>{t("units.add")}</button>
+      {names.length > 0 && <div className="form-columns">{start("buyingUnit", t("units.buying"), buying)}{start("sellingUnit", t("units.selling"), selling)}</div>}
+    </fieldset>
   );
 }
 

@@ -59,7 +59,7 @@ periods stay in ERPNext (read-only) or are migrated for history.
 
 ## Phase 5: Stock, Buying, Selling
 
-Items, warehouses, stock ledger and valuation, reposting, material requests with approval (built, step 80) and annual supply plans per department (built, step 99), purchase orders and
+Items, warehouses, stock ledger and valuation, reposting, material requests with approval (built, step 80) and annual supply plans per department (built, step 99), units of an item with their size, on orders, quotations, invoices and stock entries (built, step 135), purchase orders and
 receipts, landed costs (built, step 59), framework agreements with suppliers (built, step 61), notification inbox (built, step 62) and alerts from saved conditions (built, step 63), reorder levels with a "below reorder level" list and alert (built, step 64), customer credit limits on sales orders and invoices (built, step 65), copy document with one record per supplier tax invoice (built, step 66), recurring journals and invoices by Ethiopian month (built, step 67), three-way match of supplier invoices against order and goods received (built, step 68), budgets against actual by Ethiopian fiscal month (built, step 69), import LCs (built, step 93), tenders with supplier scoring (built, steps 94–95), sales orders and delivery, transport orders (built, step 97).
 
 ## Phase 6: Manufacturing, Assets, Projects

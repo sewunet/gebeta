@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { Qty, UnitChoice } from "../../app/Units";
+import { rateFor, rest, sizeOf, tidy, written } from "../../lib/units";
 import { useSession } from "../../app/context";
 import { api, post } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
@@ -85,7 +87,7 @@ export function SalesOrders() {
   );
 }
 
-type Line = { itemId: string; qty: string; rate: string; discount: string; warehouseId: string; auto?: string };
+type Line = { itemId: string; unit: string; qty: string; rate: string; discount: string; warehouseId: string; auto?: string };
 
 /** A new purchase order. */
 export function SalesOrderCreate() {
@@ -96,17 +98,17 @@ export function SalesOrderCreate() {
   const parties = useParties();
   const items = useItems();
   const warehouses = useWarehouses();
-  const [lines, setLines] = useState<Line[]>([{ itemId: "", qty: "", rate: "", discount: "", warehouseId: "" }]);
+  const [lines, setLines] = useState<Line[]>([{ itemId: "", unit: "", qty: "", rate: "", discount: "", warehouseId: "" }]);
   const [adding, setAdding] = useState<string | null>(null); // the name typed for someone not there yet
   const [customerId, setCustomerId] = useState("");
   // Copying an order: same customer, items, quantities, rates and warehouses; dated today.
   const { copy } = useSearch({ from: "/selling/orders/new" });
   const source = useSalesOrder(copy);
   useEffect(() => {
-    if (!source.data) return;
+    if (!source.data || items.isLoading) return;
     setCustomerId(source.data.customerId);
-    setLines(source.data.lines.map((l) => ({ itemId: l.itemId, qty: String(l.qty), rate: String(l.listRate || l.rate), discount: l.discountPercent ? String(l.discountPercent) : "", warehouseId: l.warehouseId ?? "" })));
-  }, [source.data]);
+    setLines(source.data.lines.map((l) => ({ itemId: l.itemId, ...rest({ ...l, rate: l.listRate || l.rate }, l.qty, items.data?.find((x) => x.id === l.itemId)), discount: l.discountPercent ? String(l.discountPercent) : "", warehouseId: l.warehouseId ?? "" })));
+  }, [source.data, items.data, items.isLoading]);
   const create = useMutation({
     mutationFn: (body: object) => post<SalesOrderDto>("/api/selling/sales-orders", body),
     onSuccess: (o) => { void queryClient.invalidateQueries({ queryKey: ["sales-orders"] }); void navigate({ to: "/selling/orders/$id", params: { id: o.id } }); },
@@ -115,11 +117,13 @@ export function SalesOrderCreate() {
   if (!company) return <p>{t("common.noCompany")}</p>;
   const setLine = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   /** Fills the rate from the customer's price list when the item or quantity changes, unless the rate was typed by hand. */
+  const itemOf = (id: string) => items.data?.find((x) => x.id === id);
   const priceLine = (i: number, patch: Partial<Line>) => {
     const next = { ...lines[i]!, ...patch };
+    const size = sizeOf(itemOf(next.itemId), next.unit);
     setLine(i, patch);
     if (next.itemId && (!next.rate || next.auto)) {
-      void lookup(next.itemId, Number(next.qty || 1)).then((p) => { if (p?.rate != null) setLine(i, { rate: String(p.rate), auto: p.priceList ?? "" }); });
+      void lookup(next.itemId, Number(next.qty || 1) * size).then((p) => { if (p?.rate != null) setLine(i, { rate: String(tidy(p.rate * size)), auto: p.priceList ?? "" }); });
     }
   };
   const net = (l: Line) => Number(l.qty || 0) * Number(l.rate || 0) * (1 - Number(l.discount || 0) / 100);
@@ -129,7 +133,7 @@ export function SalesOrderCreate() {
     const f = new FormData(e.currentTarget);
     create.mutate({
       companyId: company.id, customerId: f.get("customerId"), orderDate: f.get("orderDate"), deliveryDate: f.get("deliveryDate") || null, remark: f.get("remark") || null,
-      lines: lines.filter((l) => l.itemId && Number(l.qty) > 0).map((l) => ({ itemId: l.itemId, qty: Number(l.qty), rate: Number(l.rate || 0), discountPercent: l.discount ? Number(l.discount) : null, warehouseId: l.warehouseId || null })),
+      lines: lines.filter((l) => l.itemId && Number(l.qty) > 0).map((l) => ({ itemId: l.itemId, unit: l.unit || null, qty: Number(l.qty), rate: Number(l.rate || 0), discountPercent: l.discount ? Number(l.discount) : null, warehouseId: l.warehouseId || null })),
     });
   };
 
@@ -169,11 +173,12 @@ export function SalesOrderCreate() {
             <thead><tr><th>{t("nav.items")}</th><th className="num">{t("stock.qty")}</th><th className="num">{t("inv.rate")}</th><th className="num">{t("qtn.discount")}</th><th>{t("stock.from")}</th><th className="num">{t("cash.amount")}</th><th /></tr></thead>
             <tbody>{lines.map((l, i) => (
               <tr key={i}>
-                <td><SearchSelect aria-label={t("nav.items")} value={l.itemId} onChange={(e) => priceLine(i, { itemId: e.target.value })} required={i === 0}>
+                <td><SearchSelect aria-label={t("nav.items")} value={l.itemId} onChange={(e) => priceLine(i, { itemId: e.target.value, unit: itemOf(e.target.value)?.sellingUnit ?? "" })} required={i === 0}>
                   <option value="">—</option>{items.data?.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name} ({x.uom})</option>)}
                 </SearchSelect></td>
-                <td><input aria-label={t("stock.qty")} className="num" type="number" step="0.001" min="0" value={l.qty} onChange={(e) => priceLine(i, { qty: e.target.value })} /></td>
-                <td><input aria-label={t("inv.rate")} className="num" type="number" step="0.01" min="0" value={l.rate} onChange={(e) => setLine(i, { rate: e.target.value, auto: undefined })} />
+                <td><input aria-label={t("stock.qty")} className="num" type="number" step="0.001" min="0" value={l.qty} onChange={(e) => priceLine(i, { qty: e.target.value })} />
+                  <UnitChoice item={itemOf(l.itemId)} value={l.unit} qty={l.qty} onChange={(unit) => priceLine(i, { unit, rate: rateFor(l.rate, sizeOf(itemOf(l.itemId), l.unit), sizeOf(itemOf(l.itemId), unit)) })} /></td>
+                <td><input aria-label={t("inv.rate")} className="num" type="number" step="any" min="0" value={l.rate} onChange={(e) => setLine(i, { rate: e.target.value, auto: undefined })} />
                   {l.auto && <div className="muted small">{l.auto}</div>}</td>
                 <td><input aria-label={t("qtn.discount")} className="num" type="number" step="0.5" min="0" max="100" value={l.discount} onChange={(e) => setLine(i, { discount: e.target.value })} style={{ width: 70 }} /></td>
                 <td><select aria-label={t("stock.from")} value={l.warehouseId} onChange={(e) => setLine(i, { warehouseId: e.target.value })}>
@@ -183,7 +188,7 @@ export function SalesOrderCreate() {
                 <td>{lines.length > 1 && <button type="button" className="link-button" aria-label={t("ui.remove")} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>×</button>}</td>
               </tr>
             ))}</tbody>
-            <tfoot><tr><td colSpan={5}><button type="button" className="secondary" onClick={() => setLines((ls) => [...ls, { itemId: "", qty: "", rate: "", discount: "", warehouseId: "" }])}>{t("acc.addLine")}</button></td>
+            <tfoot><tr><td colSpan={5}><button type="button" className="secondary" onClick={() => setLines((ls) => [...ls, { itemId: "", unit: "", qty: "", rate: "", discount: "", warehouseId: "" }])}>{t("acc.addLine")}</button></td>
               <td className="num">{formatMoney(total)}</td><td /></tr></tfoot>
           </table>
         </section>
@@ -259,11 +264,11 @@ export function SalesOrderDetail() {
               <th className="num">{t("sell.delivered")}</th><th className="num">{t("sell.billed")}</th></tr></thead>
             <tbody>{o.lines.map((l) => (
               <tr key={l.itemId}>
-                <td><span className="mono">{l.itemCode}</span> · {l.itemName}</td><td className="num">{l.qty} {l.uom}</td><td className="num">{formatMoney(l.rate)}
-                  {l.discountPercent ? <div className="muted small">{formatMoney(l.listRate)} − {l.discountPercent}%</div> : null}</td>
+                <td><span className="mono">{l.itemCode}</span> · {l.itemName}</td><td className="num"><Qty line={l} /></td><td className="num">{formatMoney(written(l, l.discountPercent).rate ?? 0)}
+                  {l.discountPercent ? <div className="muted small">{formatMoney(l.unitRate ?? l.listRate)} − {l.discountPercent}%</div> : null}</td>
                 <td className="num">{formatMoney(l.amount)}</td>
-                <td className="num"><ObjectStatus tone={l.deliveredQty >= l.qty ? "positive" : "neutral"}>{l.deliveredQty}</ObjectStatus></td>
-                <td className="num"><ObjectStatus tone={l.billedQty >= l.qty ? "positive" : "neutral"}>{l.billedQty}</ObjectStatus></td>
+                <td className="num"><ObjectStatus tone={l.deliveredQty >= l.qty ? "positive" : "neutral"}>{l.deliveredQty}{l.unit ? ` ${l.uom}` : ""}</ObjectStatus></td>
+                <td className="num"><ObjectStatus tone={l.billedQty >= l.qty ? "positive" : "neutral"}>{l.billedQty}{l.unit ? ` ${l.uom}` : ""}</ObjectStatus></td>
               </tr>
             ))}</tbody>
             <tfoot><tr><td colSpan={3}>{t("common.total")}</td><td className="num">{formatMoney(o.netTotal)}</td><td /><td /></tr></tfoot>

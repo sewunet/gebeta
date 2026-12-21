@@ -8,11 +8,14 @@ namespace Gebeta.Selling.Domain.Quotations;
 /// allows for the item's group (null when no rule applies to the line).
 /// </summary>
 public sealed record QuotationLine(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal Rate, decimal DiscountPercent, Guid? WarehouseId,
-    decimal? UnitCost = null, decimal? MinMarginPercent = null, string? ItemGroup = null)
+    decimal? UnitCost = null, decimal? MinMarginPercent = null, string? ItemGroup = null, PackedQty? Pack = null)
 {
-    public decimal NetRate => Math.Round(Rate * (1m - DiscountPercent / 100m), 4, MidpointRounding.AwayFromZero);
+    public decimal NetRate => Pack is { } p ? p.PerStockUnit(p.NetRate(DiscountPercent)) : Math.Round(Rate * (1m - DiscountPercent / 100m), 4, MidpointRounding.AwayFromZero);
 
-    public decimal Amount => Rounding.ToCurrency(Qty * NetRate);
+    public decimal Amount => Pack?.Net(DiscountPercent) ?? Rounding.ToCurrency(Qty * NetRate);
+
+    /// <summary>The amount before the discount.</summary>
+    public decimal Gross => Pack?.Gross ?? Rounding.ToCurrency(Qty * Rate);
 
     public decimal? Cost => UnitCost is { } c ? Rounding.ToCurrency(Qty * c) : null;
 
@@ -123,7 +126,7 @@ public sealed class SalesQuotation : DocumentBase
     }
 
     public decimal NetTotal => _lines.Sum(l => l.Amount);
-    public decimal DiscountTotal => _lines.Sum(l => Rounding.ToCurrency(l.Qty * l.Rate)) - NetTotal;
+    public decimal DiscountTotal => _lines.Sum(l => l.Gross) - NetTotal;
     public string To => CustomerName ?? ProspectName ?? string.Empty;
 
     public bool IsExpired(DateOnly today) => State == QuotationState.Sent && ValidUntil < today;

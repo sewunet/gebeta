@@ -5,6 +5,7 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\src\BuildingBlocks\Gebeta.Application\Gebeta.Application.csproj" />
     <ProjectReference Include="..\..\src\Modules\Core\Gebeta.Core.Domain\Gebeta.Core.Domain.csproj" />
   </ItemGroup>
 </Project>

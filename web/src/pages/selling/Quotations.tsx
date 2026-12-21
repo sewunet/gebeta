@@ -2,6 +2,8 @@ import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { Qty, UnitChoice } from "../../app/Units";
+import { rateFor, rest, sizeOf, tidy, written } from "../../lib/units";
 import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
@@ -15,8 +17,8 @@ import { SearchSelect } from "../../ui/SearchSelect";
 
 const TONE: Record<string, Tone> = { Draft: "critical", Sent: "information", Expired: "negative", Accepted: "positive", Lost: "negative", Cancelled: "neutral" };
 const APPROVAL_TONE: Record<string, Tone> = { Pending: "critical", Approved: "positive", Rejected: "negative" };
-type Line = { itemId: string; qty: string; rate: string; discount: string; warehouseId: string; auto?: string };
-const emptyLine = (): Line => ({ itemId: "", qty: "", rate: "", discount: "", warehouseId: "" });
+type Line = { itemId: string; unit: string; qty: string; rate: string; discount: string; warehouseId: string; auto?: string };
+const emptyLine = (): Line => ({ itemId: "", unit: "", qty: "", rate: "", discount: "", warehouseId: "" });
 const addDays = (iso: string, days: number) => new Date(Date.parse(iso) + days * 86_400_000).toISOString().slice(0, 10);
 const pct = (n: number | null | undefined) => (n == null ? "—" : `${n.toFixed(2)}%`);
 
@@ -71,16 +73,20 @@ export function Quotations({ initialId = null }: { initialId?: string | null } =
   const q = openId ? detail.data ?? list.data?.find((x) => x.id === openId) ?? null : null;
   if (!company) return <p>{t("common.noCompany")}</p>;
   const date = (iso: string) => formatDate(iso, me.calendar, i18n.language === "am");
+  const itemOf = (id: string) => items.data?.find((x) => x.id === id);
+  const size = (l: Line) => sizeOf(itemOf(l.itemId), l.unit);
+  /** What one of the line's unit stands at in stock. */
+  const costOf = (l: Line) => { const c = itemRow(l.itemId)?.unitCost; return c == null ? c : c * size(l); };
   const itemRow = (id: string) => stock.data?.find((a) => a.itemId === id && !a.warehouseId);
   const storeRow = (l: Line) => (l.warehouseId ? stock.data?.find((a) => a.itemId === l.itemId && a.warehouseId === l.warehouseId) : itemRow(l.itemId));
   const net = lines.reduce((a, l) => a + Number(l.qty || 0) * Number(l.rate || 0) * (1 - Number(l.discount || 0) / 100), 0);
   const costed = lines.filter((l) => l.itemId && itemRow(l.itemId)?.unitCost != null);
-  const costTotal = costed.reduce((a, l) => a + Number(l.qty || 0) * itemRow(l.itemId)!.unitCost!, 0);
+  const costTotal = costed.reduce((a, l) => a + Number(l.qty || 0) * costOf(l)!, 0);
   const costedNet = costed.reduce((a, l) => a + Number(l.qty || 0) * Number(l.rate || 0) * (1 - Number(l.discount || 0) / 100), 0);
   const below = lines.filter((l) => {
     const min = l.itemId ? itemRow(l.itemId)?.minMarginPercent : null;
     if (min == null) return false;
-    const m = marginOf(l, itemRow(l.itemId)?.unitCost);
+    const m = marginOf(l, costOf(l));
     return m == null || m < min;
   });
   const set = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, ...patch } : x)));
@@ -88,12 +94,12 @@ export function Quotations({ initialId = null }: { initialId?: string | null } =
   const price = (i: number, patch: Partial<Line>) => {
     const next = { ...lines[i]!, ...patch };
     set(i, patch);
-    if (next.itemId && (!next.rate || next.auto)) void lookup(next.itemId, Number(next.qty || 1)).then((p) => { if (p?.rate != null) set(i, { rate: String(p.rate), auto: p.priceList ?? "" }); });
+    if (next.itemId && (!next.rate || next.auto)) void lookup(next.itemId, Number(next.qty || 1) * size(next)).then((p) => { if (p?.rate != null) set(i, { rate: String(tidy(p.rate * size(next))), auto: p.priceList ?? "" }); });
   };
   const openNew = () => { save.reset(); setLines([emptyLine()]); setCustomerId(""); setProspect(false); setTender(false); setForm("new"); };
   const openEdit = (x: SalesQuotationDto) => {
     save.reset();
-    setLines(x.lines.map((l) => ({ itemId: l.itemId, qty: String(l.qty), rate: String(l.rate), discount: l.discountPercent ? String(l.discountPercent) : "", warehouseId: l.warehouseId ?? "" })));
+    setLines(x.lines.map((l) => ({ itemId: l.itemId, ...rest(l, l.qty, itemOf(l.itemId)), discount: l.discountPercent ? String(l.discountPercent) : "", warehouseId: l.warehouseId ?? "" })));
     setCustomerId(x.customerId ?? "");
     setTender(!!x.tenderReference);
     setForm("edit");
@@ -108,7 +114,7 @@ export function Quotations({ initialId = null }: { initialId?: string | null } =
       productLine: f.get("productLine") || null,
       tenderReference: tender ? f.get("tenderReference") : null, tenderClosingDate: tender ? f.get("tenderClosingDate") || null : null,
       bidBondRequired: tender && f.get("bidBondRequired") ? Number(f.get("bidBondRequired")) : null,
-      lines: lines.filter((l) => l.itemId && Number(l.qty) > 0).map((l) => ({ itemId: l.itemId, qty: Number(l.qty), rate: Number(l.rate || 0), discountPercent: Number(l.discount || 0), warehouseId: l.warehouseId || null })),
+      lines: lines.filter((l) => l.itemId && Number(l.qty) > 0).map((l) => ({ itemId: l.itemId, unit: l.unit || null, qty: Number(l.qty), rate: Number(l.rate || 0), discountPercent: Number(l.discount || 0), warehouseId: l.warehouseId || null })),
     };
     save.mutate(form === "edit" ? body : {
       ...body, companyId: company.id, customerId: prospect ? null : f.get("customerId"), prospectName: prospect ? f.get("prospectName") : null,
@@ -195,21 +201,22 @@ export function Quotations({ initialId = null }: { initialId?: string | null } =
             <tbody>{lines.map((l, i) => {
               const info = l.itemId ? itemRow(l.itemId) : undefined;
               const where = l.itemId ? storeRow(l) : undefined;
-              const m = marginOf(l, info?.unitCost);
+              const m = marginOf(l, costOf(l));
               const low = info?.minMarginPercent != null && (m == null || m < info.minMarginPercent);
               return (
                 <tr key={i}>
-                  <td><SearchSelect value={l.itemId} onChange={(e) => price(i, { itemId: e.target.value })} aria-label={t("nav.items")}><option value="">—</option>
+                  <td><SearchSelect value={l.itemId} onChange={(e) => price(i, { itemId: e.target.value, unit: itemOf(e.target.value)?.sellingUnit ?? "" })} aria-label={t("nav.items")}><option value="">—</option>
                     {items.data?.filter((it) => it.isActive).map((it) => <option key={it.id} value={it.id}>{it.code} · {it.name}</option>)}</SearchSelect>
-                    {where && <div className={`small ${Number(l.qty || 0) > where.available ? "negative-text" : "muted"}`}>
+                    {where && <div className={`small ${Number(l.qty || 0) * size(l) > where.available ? "negative-text" : "muted"}`}>
                       {t("qtn.availableNow", { available: where.available, onHand: where.onHand, held: where.held })}</div>}</td>
-                  <td><input type="number" min={0} step="any" value={l.qty} onChange={(e) => price(i, { qty: e.target.value })} aria-label={t("stock.qty")} style={{ width: 90 }} /></td>
-                  <td><input type="number" min={0} step="0.01" value={l.rate} onChange={(e) => set(i, { rate: e.target.value, auto: undefined })} aria-label={t("inv.rate")} style={{ width: 110 }} />
+                  <td><input type="number" min={0} step="any" value={l.qty} onChange={(e) => price(i, { qty: e.target.value })} aria-label={t("stock.qty")} style={{ width: 90 }} />
+                    <UnitChoice item={itemOf(l.itemId)} value={l.unit} qty={l.qty} onChange={(unit) => price(i, { unit, rate: rateFor(l.rate, size(l), sizeOf(itemOf(l.itemId), unit)) })} /></td>
+                  <td><input type="number" min={0} step="any" value={l.rate} onChange={(e) => set(i, { rate: e.target.value, auto: undefined })} aria-label={t("inv.rate")} style={{ width: 110 }} />
                     {l.auto && <div className="muted small">{l.auto}</div>}</td>
                   <td><input type="number" min={0} max={100} step="0.5" value={l.discount} onChange={(e) => set(i, { discount: e.target.value })} aria-label={t("qtn.discount")} style={{ width: 70 }} /></td>
                   <td><select value={l.warehouseId} onChange={(e) => set(i, { warehouseId: e.target.value })} aria-label={t("nav.warehouses")}><option value="">—</option>
                     {warehouses.data?.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></td>
-                  <td className="num muted">{info?.unitCost != null ? formatMoney(info.unitCost) : "—"}</td>
+                  <td className="num muted">{costOf(l) != null ? formatMoney(costOf(l)!) : "—"}</td>
                   <td className="num">{l.itemId && <span className={low ? "negative-text" : undefined}>{m == null ? (info?.minMarginPercent != null ? t("qtn.noCost") : "—") : pct(m)}</span>}
                     {info?.minMarginPercent != null && <div className="muted small">{t("qtn.minimum", { min: info.minMarginPercent })}</div>}</td>
                   <td><button type="button" className="link-button" onClick={() => setLines(lines.filter((_, j) => j !== i))}>{t("ui.remove")}</button></td>
@@ -255,10 +262,10 @@ export function Quotations({ initialId = null }: { initialId?: string | null } =
             <thead><tr><th>{t("nav.items")}</th><th className="num">{t("stock.qty")}</th><th className="num">{t("qtn.netRate")}</th><th className="num">{t("cash.amount")}</th>
               <th className="num">{t("qtn.unitCost")}</th><th className="num">{t("qtn.margin")}</th></tr></thead>
             <tbody>{q.lines.map((l) => (
-              <tr key={l.itemId}><td data-label={t("nav.items")}><span className="mono">{l.itemCode}</span> · {l.itemName}</td><td data-label={t("stock.qty")} className="num">{l.qty} {l.uom}</td>
-                <td data-label={t("qtn.netRate")} className="num">{formatMoney(l.netRate)}{l.discountPercent > 0 && <div className="muted small">{formatMoney(l.rate)} − {l.discountPercent}%</div>}</td>
+              <tr key={l.itemId}><td data-label={t("nav.items")}><span className="mono">{l.itemCode}</span> · {l.itemName}</td><td data-label={t("stock.qty")} className="num"><Qty line={l} /></td>
+                <td data-label={t("qtn.netRate")} className="num">{formatMoney(l.unit ? written(l, l.discountPercent).rate ?? 0 : l.netRate)}{l.discountPercent > 0 && <div className="muted small">{formatMoney(l.unitRate ?? l.rate)} − {l.discountPercent}%</div>}</td>
                 <td data-label={t("cash.amount")} className="num">{formatMoney(l.amount)}</td>
-                <td data-label={t("qtn.unitCost")} className="num muted">{l.unitCost != null ? formatMoney(l.unitCost) : "—"}</td>
+                <td data-label={t("qtn.unitCost")} className="num muted">{l.unitCost != null ? formatMoney(l.unitCost * (l.unitSize ?? 1)) : "—"}</td>
                 <td data-label={t("qtn.margin")} className="num"><span className={l.belowMinimum ? "negative-text" : undefined}>{l.marginPercent != null ? pct(l.marginPercent) : l.minMarginPercent != null ? t("qtn.noCost") : "—"}</span>
                   {l.minMarginPercent != null && <div className="muted small">{t("qtn.minimum", { min: l.minMarginPercent })}</div>}</td></tr>
             ))}</tbody>

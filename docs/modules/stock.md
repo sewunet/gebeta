@@ -85,7 +85,19 @@
 > road. The truck, driver and freight of a dispatch are a transport order in Buying (step 97). Not yet: partial receipts of one dispatch over several days and a claim
 > follow-up for what was written off to 1290.
 >
-> Not yet: batches and serial numbers, units of measure conversions, automatic matching of invoices to goods received.
+> **Units** (step 135): an item keeps its stock unit (`uom`) and may have others, each with how much of the stock unit it holds
+> (1 ctn = 24 pcs, 1 ton = 10 qt), and which of them buying and selling start in (`units`, `buyingUnit`, `sellingUnit` on
+> `/api/core/items`; leaving `units` out of an update keeps them). Purchase and sales orders, sales quotations, invoices and stock
+> entries take a `unit` on a line; quantity and rate are then for that unit. The line is **stored in the stock unit** (rates to ten
+> decimals), so the ledger, reservations, order progress, credit limits and invoice matching never convert. It also keeps how it was
+> written (`PackedQty`: unit, its size that day, quantity, price), and its amount comes from that: 10 ctn at 100 is 1,000 and never
+> 240 × 4.1667. A later change of the size leaves documents alone; an accepted quotation makes its order, and a credit note returns,
+> at the size written then. A form offers what is left of an order in its unit while that comes out whole, else in the stock unit.
+> The stock unit cannot change while other units count in it, and should be the smallest one used: stock keeps three decimals.
+> Material requests, supplier quotations (RFQ), tenders, agreements, price lists, recipes and BOMs are in the stock unit; a sales
+> line multiplies its list price by the unit's size.
+>
+> Not yet: batches and serial numbers.
 
 ## Scope
 

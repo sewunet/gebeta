@@ -32,7 +32,9 @@ public sealed class AccountingOptions
 }
 
 /// <param name="ItemId">Optional Core item; the line keeps its code. For purchases of stock items the account is usually 2150 (cleared against goods received).</param>
-public sealed record InvoiceLineInput(string Description, decimal Quantity, decimal Rate, string AccountCode, bool IsService, bool VatApplicable = true, Guid? ItemId = null);
+/// <param name="Unit">One of the item's other units when the quantity and rate are in it; null for the stock unit.</param>
+public sealed record InvoiceLineInput(string Description, decimal Quantity, decimal Rate, string AccountCode, bool IsService, bool VatApplicable = true, Guid? ItemId = null,
+    string? Unit = null);
 
 /// <param name="CustomerWithholds">Sales only: the customer is a withholding agent and deducts withholding tax.</param>
 /// <param name="Seller">Purchases from a supplier without a TIN and without their invoice: who sold, for the purchase voucher.</param>
@@ -255,7 +257,7 @@ public sealed class InvoicingHandler(
             return SupplierInvoiceTaken(command.SupplierInvoiceNumber.Trim(), party.Name, taken);
         }
 
-        var itemCodes = new Dictionary<Guid, string>();
+        var known = new Dictionary<Guid, ItemInfo>();
         foreach (var itemId in (command.Lines ?? []).Where(l => l.ItemId is not null).Select(l => l.ItemId!.Value).Distinct())
         {
             if (await items.GetAsync(itemId, cancellationToken).ConfigureAwait(false) is not { } info || info.CompanyId != command.CompanyId)
@@ -263,15 +265,31 @@ public sealed class InvoicingHandler(
                 return Error.Validation("An item on the invoice is not one of this company's items.");
             }
 
-            itemCodes[itemId] = info.Code;
+            known[itemId] = info;
+        }
+
+        var lines = new List<InvoiceLine>();
+        foreach (var l in command.Lines ?? [])
+        {
+            var item = l.ItemId is { } itemId ? known[itemId] : null;
+            if (item is null && !string.IsNullOrWhiteSpace(l.Unit))
+            {
+                return Error.Validation($"{l.Description}: only a line with an item has a unit.");
+            }
+
+            var written = item?.Read(l.Unit, l.Quantity, l.Rate) ?? new WrittenQty(l.Quantity, l.Rate, null);
+            if (written.IsFailure)
+            {
+                return written.Error!;
+            }
+
+            lines.Add(new InvoiceLine(l.Description, written.Value.Qty, written.Value.Rate, l.AccountCode, l.IsService, l.VatApplicable, l.ItemId, item?.Code, written.Value.Pack));
         }
 
         Invoice invoice;
         try
         {
-            invoice = Draft(command.Kind, company, party, command.PostingDate, command.DueDate ?? command.PostingDate.AddDays(30),
-                (command.Lines ?? []).Select(l => new InvoiceLine(l.Description, l.Quantity, l.Rate, l.AccountCode, l.IsService, l.VatApplicable, l.ItemId,
-                    l.ItemId is { } item ? itemCodes[item] : null)).ToList(),
+            invoice = Draft(command.Kind, company, party, command.PostingDate, command.DueDate ?? command.PostingDate.AddDays(30), lines,
                 command.CustomerWithholds, command.SupplierInvoiceNumber);
             invoice.SetOrderReference(command.OrderReference);
             if (command.Kind == InvoiceKind.Purchase && command.Seller is { } seller)
@@ -746,7 +764,8 @@ public sealed class InvoicingHandler(
 
     private static InvoiceDto ToDto(Invoice i) => new(i.Id, i.Name, i.Kind.ToString(), i.CompanyId, i.PartyId, i.PartyName, i.PartyTin, i.SupplierInvoiceNumber,
         i.PostingDate, i.DueDate, i.DocStatus.ToString(),
-        i.Lines.Select(l => new InvoiceLineDto(l.Description, l.Quantity, l.Rate, l.Amount, l.AccountCode, l.IsService, l.VatApplicable, l.ItemId, l.ItemCode)).ToList(),
+        i.Lines.Select(l => new InvoiceLineDto(l.Description, l.Quantity, l.Rate, l.Amount, l.AccountCode, l.IsService, l.VatApplicable, l.ItemId, l.ItemCode,
+            l.Pack?.Uom, l.Pack?.Size, l.Pack?.Qty, l.Pack?.Rate)).ToList(),
         i.NetTotal, i.VatAmount, i.GrandTotal, i.WithholdingAmount, i.PayableAmount, i.Outstanding, i.IsReturn, i.ReturnAgainstNumber, i.IsOpening, i.WithholdingReceiptNumber, i.OrderReference,
         i.NeedsPurchaseVoucher, i.PurchaseVoucherNumber, i.SellerName ?? (i.NeedsPurchaseVoucher ? i.PartyName : null), i.SellerIdNumber, i.SellerAddress, i.SellerPhone, i.TotAmount, i.PaidAtTill);
 
@@ -791,13 +810,17 @@ public sealed class InvoicingHandler(
         }
 
         var lines = command.Lines is { Count: > 0 }
-            ? command.Lines.Select(l => new InvoiceLine(l.Description, l.Quantity, l.Rate, l.AccountCode, l.IsService, l.VatApplicable, l.ItemId,
-                original.Lines.FirstOrDefault(o => o.ItemId == l.ItemId)?.ItemCode)).ToList()
+            ? command.Lines.Select(l => Returned(l, original)).ToList()
             : original.Lines.ToList();
         var allowed = original.Lines.Select(l => l.AccountCode).ToHashSet(StringComparer.Ordinal);
         if (lines.FirstOrDefault(l => !allowed.Contains(l.AccountCode)) is { } stray)
         {
             return Error.Validation($"Account {stray.AccountCode} is not on {original.Name}; a return reverses the invoice's own lines.");
+        }
+
+        if (lines.FirstOrDefault(l => decimal.Round(l.Quantity, 3) != l.Quantity) is { Pack: not null } uneven)
+        {
+            return Error.Validation($"{uneven.Description}: {uneven.Pack.Qty:0.######} {uneven.Pack.Uom} is {uneven.Quantity:0.#########} in the stock unit, which is kept to three decimals.");
         }
 
         Invoice note;
@@ -811,6 +834,22 @@ public sealed class InvoicingHandler(
         }
 
         return await NumberAndSaveAsync(note, original.Kind == InvoiceKind.Sales ? "CN-.FY.-.#####" : "DN-.FY.-.#####", cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>A line of a return: in the unit its invoice line was written in, with the size the unit had then.</summary>
+    private static InvoiceLine Returned(InvoiceLineInput l, Invoice original)
+    {
+        var source = original.Lines.FirstOrDefault(o => o.ItemId == l.ItemId);
+        var sold = string.IsNullOrWhiteSpace(l.Unit) ? null
+            : original.Lines.FirstOrDefault(o => o.Pack is { } p && string.Equals(p.Uom, l.Unit.Trim(), StringComparison.OrdinalIgnoreCase) && o.Description == l.Description)
+                ?? throw new DomainException("accounting.return_unit", $"{l.Description} was not invoiced by the {l.Unit.Trim()}.");
+        if (sold?.Pack is not { } pack)
+        {
+            return new InvoiceLine(l.Description, l.Quantity, l.Rate, l.AccountCode, l.IsService, l.VatApplicable, l.ItemId, source?.ItemCode);
+        }
+
+        var back = pack with { Qty = l.Quantity, Rate = l.Rate };
+        return new InvoiceLine(l.Description, back.Qty * back.Size, back.PerStockUnit(back.Rate), l.AccountCode, l.IsService, l.VatApplicable, l.ItemId, source?.ItemCode, back);
     }
 
     public async Task<Result<InvoiceDto>> Handle(CreateOpeningInvoiceCommand command, CancellationToken cancellationToken)

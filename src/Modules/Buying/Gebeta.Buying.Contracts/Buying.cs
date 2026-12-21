@@ -41,8 +41,9 @@ public static class BuyingPermissions
     public const string TransportCancel = "buying.transport.cancel";
 }
 
+/// <param name="Unit">The unit the line was written in when not the stock unit, with its size then, the quantity and the price of one.</param>
 public sealed record PurchaseOrderLineDto(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal Rate, decimal Amount, Guid? WarehouseId,
-    decimal ReceivedQty, decimal BilledQty);
+    decimal ReceivedQty, decimal BilledQty, string? Unit = null, decimal? UnitSize = null, decimal? UnitQty = null, decimal? UnitRate = null);
 
 /// <param name="State">Draft, ToReceiveAndBill, ToReceive, ToBill, Completed, Closed or Cancelled.</param>
 public sealed record PurchaseOrderDto(Guid Id, string? Number, Guid CompanyId, Guid SupplierId, string SupplierName, DateOnly OrderDate, DateOnly RequiredBy, string Status,

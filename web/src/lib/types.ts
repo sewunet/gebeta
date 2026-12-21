@@ -1,3 +1,5 @@
+import type { Written } from "./units";
+
 // The API's response shapes (see the *.Contracts projects).
 
 export type ModuleDto = { id: string; name: string; version: string; enhances: string[] };
@@ -238,7 +240,7 @@ export type CreditExposureDto = { source: string; label: string; amount: number;
 export type CreditCheckDto = {
   customerId: string; customerName: string; limit?: number | null; parts: CreditExposureDto[]; exposure: number; thisDocument: number; after: number; overLimit: boolean; canOverride: boolean;
 };
-export type InvoiceLineDto = { description: string; quantity: number; rate: number; amount: number; accountCode: string; isService: boolean; vatApplicable: boolean; itemId?: string; itemCode?: string };
+export type InvoiceLineDto = Written & { description: string; quantity: number; rate: number; amount: number; accountCode: string; isService: boolean; vatApplicable: boolean; itemId?: string; itemCode?: string };
 export type InvoiceDto = {
   id: string; number?: string; kind: "Sales" | "Purchase"; companyId: string; partyId: string; partyName: string; partyTin?: string; supplierInvoiceNumber?: string;
   postingDate: string; dueDate: string; status: string; lines: InvoiceLineDto[]; netTotal: number; vatAmount: number; grandTotal: number;
@@ -445,7 +447,9 @@ export type ReconciliationDto = {
 };
 export type CostCenterDto = { id: string; companyId: string; code: string; name: string; isMain: boolean; isActive: boolean };
 export type PayrollProfileDto = { employeeId: string; paymentMethod: "BankTransfer" | "Cash"; bankName?: string; bankAccountNumber?: string; pensionNumber?: string; costCenterId?: string };
-export type ItemDto = { id: string; companyId: string; code: string; name: string; uom: string; group?: string; isStockItem: boolean; isActive: boolean };
+export type ItemDto = { id: string; companyId: string; code: string; name: string; uom: string; group?: string; isStockItem: boolean; isActive: boolean;
+  /** Units besides the stock unit `uom`, and how much of it each holds. */
+  units?: { name: string; size: number }[]; buyingUnit?: string | null; sellingUnit?: string | null };
 export type WarehouseDto = { id: string; companyId: string; code: string; name: string; stockAccountCode: string; isTransit: boolean };
 export type ItemStockSettingDto = { itemId: string; method: "MovingAverage" | "Fifo"; hasMovements: boolean };
 /** An item's reorder level in one warehouse: order about reorderQty once the stock there is at or below level. */
@@ -454,7 +458,7 @@ export type ReorderRow = {
   itemId: string; itemCode: string; itemName: string; uom: string; warehouseId: string; warehouse: string; onHand: number; level: number; reorderQty: number; shortfall: number; suggestedQty: number;
 };
 export type ReorderReportDto = { companyId: string; asOf: string; rows: ReorderRow[] };
-export type StockEntryLineDto = {
+export type StockEntryLineDto = Written & {
   itemId: string; itemCode: string; itemName: string; uom: string; qty: number; rate?: number; sourceWarehouseId?: string; sourceWarehouse?: string;
   targetWarehouseId?: string; targetWarehouse?: string; value: number; finalWarehouseId?: string; finalWarehouse?: string;
 };
@@ -482,7 +486,7 @@ export type StockLedgerDto = {
   itemId: string; itemCode: string; itemName: string;
   rows: { date: string; voucher: string; warehouse: string; qty: number; rate: number; valueChange: number; qtyAfter: number; valueAfter: number }[];
 };
-export type PurchaseOrderLineDto = { itemId: string; itemCode: string; itemName: string; uom: string; qty: number; rate: number; amount: number; warehouseId?: string; receivedQty: number; billedQty: number };
+export type PurchaseOrderLineDto = Written & { itemId: string; itemCode: string; itemName: string; uom: string; qty: number; rate: number; amount: number; warehouseId?: string; receivedQty: number; billedQty: number };
 export type PurchaseOrderDto = {
   id: string; number?: string; companyId: string; supplierId: string; supplierName: string; orderDate: string; requiredBy: string; status: string;
   state: "Draft" | "ToReceiveAndBill" | "ToReceive" | "ToBill" | "Completed" | "Closed" | "Cancelled";
@@ -497,7 +501,7 @@ export type BlanketAgreementDto = {
   state: "Draft" | "Active" | "Exhausted" | "Expired" | "Cancelled"; amountLimit?: number; calledAmount: number; remainingAmount?: number;
   lines: AgreementLineDto[]; callOffs: { orderId: string; number?: string; orderDate: string; amount: number; state: string }[]; remark?: string;
 };
-export type SalesOrderLineDto = { itemId: string; itemCode: string; itemName: string; uom: string; qty: number; rate: number; amount: number; warehouseId?: string; deliveredQty: number; billedQty: number; listRate: number; discountPercent: number };
+export type SalesOrderLineDto = Written & { itemId: string; itemCode: string; itemName: string; uom: string; qty: number; rate: number; amount: number; warehouseId?: string; deliveredQty: number; billedQty: number; listRate: number; discountPercent: number };
 export type SalesOrderDto = {
   id: string; number?: string; companyId: string; customerId: string; customerName: string; orderDate: string; deliveryDate: string; status: string;
   state: "Draft" | "ToDeliverAndBill" | "ToDeliver" | "ToBill" | "Completed" | "Closed" | "Cancelled";
@@ -629,8 +633,8 @@ export type RfqDto = {
 export type SalesQuotationDto = {
   id: string; number?: string; companyId: string; date: string; customerId?: string | null; customerName?: string | null; prospectName?: string | null; tin?: string | null;
   validUntil: string; state: string;
-  lines: { itemId: string; itemCode: string; itemName: string; uom: string; qty: number; rate: number; discountPercent: number; netRate: number; amount: number; warehouseId?: string | null;
-    unitCost?: number | null; marginPercent?: number | null; minMarginPercent?: number | null; belowMinimum: boolean; itemGroup?: string | null }[];
+  lines: (Written & { itemId: string; itemCode: string; itemName: string; uom: string; qty: number; rate: number; discountPercent: number; netRate: number; amount: number; warehouseId?: string | null;
+    unitCost?: number | null; marginPercent?: number | null; minMarginPercent?: number | null; belowMinimum: boolean; itemGroup?: string | null })[];
   discountTotal: number; netTotal: number; vatPercent: number; vatAmount: number; grandTotal: number; deliveryTerms?: string | null; paymentTerms?: string | null; remark?: string | null;
   lostReason?: string | null; orderId?: string | null; orderNumber?: string | null; createdBy?: string | null;
   /** A tender bid when it has the buyer's tender reference. */

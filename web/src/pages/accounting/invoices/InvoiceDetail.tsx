@@ -2,6 +2,8 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { Qty } from "../../../app/Units";
+import { written } from "../../../lib/units";
 import { useSession } from "../../../app/context";
 import { api, post, put } from "../../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../../lib/ethiopian";
@@ -88,7 +90,7 @@ export function InvoiceDetail() {
     const f = new FormData(e.currentTarget);
     makeReturn.mutate({
       postingDate: f.get("postingDate"),
-      lines: inv.lines.map((l, i) => ({ description: l.description, quantity: Number(f.get(`q${i}`) || 0), rate: l.rate, accountCode: l.accountCode,
+      lines: inv.lines.map((l, i) => ({ description: l.description, quantity: Number(f.get(`q${i}`) || 0), rate: l.unitRate ?? l.rate, unit: l.unit ?? null, accountCode: l.accountCode,
         isService: l.isService, vatApplicable: l.vatApplicable })).filter((l) => l.quantity > 0),
     });
   };
@@ -191,7 +193,7 @@ export function InvoiceDetail() {
             <table className="table">
               <thead><tr><th>{t("cash.description")}</th><th className="num">{t("inv.qty")}</th><th className="num">{t("inv.rate")}</th><th>{t("acc.code")}</th><th /><th className="num">{t("cash.amount")}</th></tr></thead>
               <tbody>{inv.lines.map((l, i) => (
-                <tr key={i}><td>{l.itemCode && <span className="mono muted">{l.itemCode} · </span>}{l.description}</td><td className="num">{l.quantity}</td><td className="num">{formatMoney(l.rate)}</td><td className="mono">{l.accountCode}</td>
+                <tr key={i}><td>{l.itemCode && <span className="mono muted">{l.itemCode} · </span>}{l.description}</td><td className="num"><Qty line={{ ...l, qty: l.quantity }} /></td><td className="num">{formatMoney(written({ ...l, qty: l.quantity }).rate ?? 0)}</td><td className="mono">{l.accountCode}</td>
                   <td className="muted small">{l.isService ? t("inv.service") : t("inv.goods")}{l.vatApplicable ? "" : ` · ${t("inv.exempt")}`}</td>
                   <td className="num">{formatMoney(l.amount)}</td></tr>
               ))}</tbody>
@@ -280,8 +282,8 @@ export function InvoiceDetail() {
           <p className="muted small">{t("inv.returnHint", { amount: formatMoney(inv.outstanding) })}</p>
           <table className="table inner"><tbody>
             {inv.lines.map((l, i) => (
-              <tr key={i}><td>{l.description}</td><td className="num">{formatMoney(l.rate)}</td>
-                <td className="num"><input name={`q${i}`} type="number" step="0.001" min="0" max={l.quantity} defaultValue={l.quantity} aria-label={l.description} /> / {l.quantity}</td></tr>
+              <tr key={i}><td>{l.description}</td><td className="num">{formatMoney(l.unitRate ?? l.rate)}</td>
+                <td className="num"><input name={`q${i}`} type="number" step="0.001" min="0" max={l.unitQty ?? l.quantity} defaultValue={l.unitQty ?? l.quantity} aria-label={l.description} /> / {l.unitQty ?? l.quantity} {l.unit}</td></tr>
             ))}
           </tbody></table>
           <label>{t("attendance.date")}<DateField name="postingDate" defaultValue={today} min={inv.postingDate} required /></label>

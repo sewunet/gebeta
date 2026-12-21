@@ -20,7 +20,8 @@ public sealed record GetItemStockSettingQuery(Guid ItemId) : IQuery<ItemStockSet
 public sealed record SetItemValuationCommand(Guid ItemId, ValuationMethod Method) : ICommand<ItemStockSettingDto>;
 
 /// <param name="FinalWarehouseId">A dispatch (a transfer into a transit warehouse): where the goods are going.</param>
-public sealed record StockEntryLineInput(Guid ItemId, decimal Qty, decimal? Rate, Guid? SourceWarehouseId, Guid? TargetWarehouseId, Guid? FinalWarehouseId = null);
+/// <param name="Unit">One of the item's other units when the quantity and rate are in it; null for the stock unit.</param>
+public sealed record StockEntryLineInput(Guid ItemId, decimal Qty, decimal? Rate, Guid? SourceWarehouseId, Guid? TargetWarehouseId, Guid? FinalWarehouseId = null, string? Unit = null);
 
 /// <param name="PartyId">Supplier (goods received) or customer (goods delivered); sets the counter account default to 2150 or 5000.</param>
 public sealed record CreateStockEntryCommand(Guid CompanyId, StockEntryPurpose Purpose, DateOnly PostingDate, IReadOnlyList<StockEntryLineInput> Lines,
@@ -196,7 +197,14 @@ public sealed class StockHandler(
                 return Error.Validation($"{item.Code}: goods in transit are taken in by a transfer receipt against their dispatch.");
             }
 
-            lines.Add(new StockEntryLine(item.Id, item.Code, item.Name, item.Uom, l.Qty, l.Rate, l.SourceWarehouseId, l.TargetWarehouseId, 0m, l.FinalWarehouseId));
+            var written = item.Read(l.Unit, l.Qty, l.Rate ?? 0m);
+            if (written.IsFailure)
+            {
+                return written.Error!;
+            }
+
+            lines.Add(new StockEntryLine(item.Id, item.Code, item.Name, item.Uom, written.Value.Qty, l.Rate is null ? null : written.Value.Rate, l.SourceWarehouseId, l.TargetWarehouseId,
+                0m, l.FinalWarehouseId, written.Value.Pack));
         }
 
         (Guid, string)? party = null;
@@ -587,6 +595,7 @@ public sealed class StockHandler(
         e.Lines.Select(l => new StockEntryLineDto(l.ItemId, l.ItemCode, l.ItemName, l.Uom, l.Qty, l.Rate, l.SourceWarehouseId,
             l.SourceWarehouseId is { } s ? warehouses.GetValueOrDefault(s)?.Code : null, l.TargetWarehouseId,
             l.TargetWarehouseId is { } t ? warehouses.GetValueOrDefault(t)?.Code : null, l.Value, l.FinalWarehouseId,
-            l.FinalWarehouseId is { } f ? warehouses.GetValueOrDefault(f)?.Code : null)).ToList(),
+            l.FinalWarehouseId is { } f ? warehouses.GetValueOrDefault(f)?.Code : null,
+            l.Pack?.Uom, l.Pack?.Size, l.Pack?.Qty, l.Rate is null ? null : l.Pack?.Rate)).ToList(),
         e.TotalValue, e.PartyId, e.PartyName, e.Reference, e.MaterialRequestId, requestNumber, e.ViaTransit, e.TransferReceiptId, e.IsReturn);
 }

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { Qty, UnitChoice } from "../../app/Units";
+import { rateFor, rest, sizeOf, written } from "../../lib/units";
 import { useSession } from "../../app/context";
 import { api, post } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
@@ -85,7 +87,7 @@ export function StockEntries() {
   );
 }
 
-type Line = { itemId: string; qty: string; rate: string; source: string; target: string; final?: string };
+type Line = { itemId: string; unit: string; qty: string; rate: string; source: string; target: string; final?: string };
 
 /** A new stock entry; Save posts it straight away (Save as draft keeps it for later). */
 export function StockEntryCreate() {
@@ -109,45 +111,46 @@ export function StockEntryCreate() {
   const hasRate = purpose === "Receipt" || counting;
   const hasFrom = purpose === "Issue" || purpose === "Transfer";
   const hasTo = purpose !== "Issue";
-  const empty = (): Line => ({ itemId: "", qty: "", rate: "", source: hasFrom ? first : "", target: !hasTo ? "" : purpose === "Transfer" ? second : first });
+  const empty = (): Line => ({ itemId: "", unit: "", qty: "", rate: "", source: hasFrom ? first : "", target: !hasTo ? "" : purpose === "Transfer" ? second : first });
   const [lines, setLines] = useState<Line[]>([]);
+  const itemOf = (id: string) => items.data?.find((x) => x.id === id);
   const shown = lines.length ? lines : [empty()];
   useEffect(() => {
     // Receiving against a purchase order: its supplier, its number as the reference, and what is still to come.
-    if (!order.data) return;
+    if (!order.data || items.isLoading) return;
     if (ret && purpose === "Issue") {
       // Returning to the supplier: what was received, back out of the store it went into.
       setPartyId(order.data.supplierId);
-      setLines(order.data.lines.filter((l) => l.receivedQty > 0).map((l) => ({ itemId: l.itemId, qty: String(l.receivedQty), rate: "", source: l.warehouseId ?? first, target: "" })));
+      setLines(order.data.lines.filter((l) => l.receivedQty > 0).map((l) => ({ itemId: l.itemId, ...rest(l, l.receivedQty, itemOf(l.itemId)), rate: "", source: l.warehouseId ?? first, target: "" })));
       return;
     }
     if (purpose !== "Receipt") return;
     setPartyId(order.data.supplierId);
     setLines(order.data.lines.filter((l) => l.qty > l.receivedQty).map((l) => ({
-      itemId: l.itemId, qty: String(l.qty - l.receivedQty), rate: String(l.rate), source: "", target: l.warehouseId ?? first,
+      itemId: l.itemId, ...rest(l, l.qty - l.receivedQty, itemOf(l.itemId)), source: "", target: l.warehouseId ?? first,
     })));
-  }, [order.data, purpose, first]);
+  }, [order.data, items.data, items.isLoading, purpose, first]);
   useEffect(() => {
     // Delivering against a sales order: its customer, its number as the reference, and what is still to deliver.
-    if (!salesOrder.data) return;
+    if (!salesOrder.data || items.isLoading) return;
     if (ret && purpose === "Receipt") {
       // A customer's return: what was delivered, back into the store it came from, at the cost it went out at (worked out on saving).
       setPartyId(salesOrder.data.customerId);
-      setLines(salesOrder.data.lines.filter((l) => l.deliveredQty > 0).map((l) => ({ itemId: l.itemId, qty: String(l.deliveredQty), rate: "", source: "", target: l.warehouseId ?? first })));
+      setLines(salesOrder.data.lines.filter((l) => l.deliveredQty > 0).map((l) => ({ itemId: l.itemId, ...rest(l, l.deliveredQty, itemOf(l.itemId)), rate: "", source: "", target: l.warehouseId ?? first })));
       return;
     }
     if (purpose !== "Issue") return;
     setPartyId(salesOrder.data.customerId);
     setLines(salesOrder.data.lines.filter((l) => l.qty > l.deliveredQty).map((l) => ({
-      itemId: l.itemId, qty: String(l.qty - l.deliveredQty), rate: "", source: l.warehouseId ?? first, target: "",
+      itemId: l.itemId, ...rest(l, l.qty - l.deliveredQty, itemOf(l.itemId)), rate: "", source: l.warehouseId ?? first, target: "",
     })));
-  }, [salesOrder.data, purpose, first]);
+  }, [salesOrder.data, items.data, items.isLoading, purpose, first]);
   useEffect(() => {
     // Issuing or moving against an approved material request: what is still left of it, from and to its warehouses.
     if (!request.data || request.data.type !== purpose) return;
     const r = request.data;
     setLines(r.lines.filter((l) => l.remainingQty > 0).map((l) => ({
-      itemId: l.itemId, qty: String(l.remainingQty), rate: "", source: purpose === "Transfer" ? r.sourceWarehouseId ?? first : r.warehouseId, target: purpose === "Transfer" ? r.warehouseId : "",
+      itemId: l.itemId, unit: "", qty: String(l.remainingQty), rate: "", source: purpose === "Transfer" ? r.sourceWarehouseId ?? first : r.warehouseId, target: purpose === "Transfer" ? r.warehouseId : "",
     })));
   }, [request.data, purpose, first]);
   const reference = order.data?.number ?? salesOrder.data?.number;
@@ -173,7 +176,7 @@ export function StockEntryCreate() {
         companyId: company.id, purpose, postingDate: f.get("postingDate"), remark: f.get("remark") || null, counterAccountCode: f.get("counterAccountCode") || null,
         partyId: partyId || null, reference: f.get("reference") || null, materialRequestId: request.data?.type === purpose ? request.data.id : null, isReturn: !!ret,
         lines: shown.filter((l) => l.itemId && (counting ? l.qty !== "" : Number(l.qty) > 0)).map((l) => ({
-          itemId: l.itemId, qty: Number(l.qty), rate: purpose === "Receipt" ? (ret && l.rate === "" ? null : Number(l.rate || 0)) : counting && l.rate !== "" ? Number(l.rate) : null,
+          itemId: l.itemId, unit: l.unit || null, qty: Number(l.qty), rate: purpose === "Receipt" ? (ret && l.rate === "" ? null : Number(l.rate || 0)) : counting && l.rate !== "" ? Number(l.rate) : null,
           sourceWarehouseId: hasFrom ? l.source : null, targetWarehouseId: hasTo ? l.target : null,
           finalWarehouseId: purpose === "Transfer" && transit.has(l.target) ? l.final || null : null,
         })),
@@ -230,11 +233,12 @@ export function StockEntryCreate() {
               {hasFrom && <th>{t("stock.from")}</th>}{hasTo && <th>{t(counting ? "nav.warehouses" : "stock.to")}</th>}{dispatching && <th>{t("transit.goingTo")}</th>}<th /></tr></thead>
             <tbody>{shown.map((l, i) => (
               <tr key={i}>
-                <td><select aria-label={t("nav.items")} value={l.itemId} onChange={(e) => setLine(i, { itemId: e.target.value })} required={i === 0}>
+                <td><select aria-label={t("nav.items")} value={l.itemId} onChange={(e) => setLine(i, { itemId: e.target.value, unit: (purpose === "Receipt" && itemOf(e.target.value)?.buyingUnit) || "" })} required={i === 0}>
                   <option value="">—</option>{stockItems.map((it) => <option key={it.id} value={it.id}>{it.code} · {it.name} ({it.uom})</option>)}
                 </select></td>
-                <td><input aria-label={t("stock.qty")} className="num" type="number" step="0.001" min="0" value={l.qty} required={counting && !!l.itemId} onChange={(e) => setLine(i, { qty: e.target.value })} /></td>
-                {hasRate && <td><input aria-label={t("inv.rate")} className="num" type="number" step="0.01" min="0" value={l.rate} placeholder={counting ? t("stock.currentRate") : ""}
+                <td><input aria-label={t("stock.qty")} className="num" type="number" step="0.001" min="0" value={l.qty} required={counting && !!l.itemId} onChange={(e) => setLine(i, { qty: e.target.value })} />
+                  <UnitChoice item={itemOf(l.itemId)} value={l.unit} qty={l.qty} onChange={(unit) => setLine(i, { unit, rate: rateFor(l.rate, sizeOf(itemOf(l.itemId), l.unit), sizeOf(itemOf(l.itemId), unit)) })} /></td>
+                {hasRate && <td><input aria-label={t("inv.rate")} className="num" type="number" step="any" min="0" value={l.rate} placeholder={counting ? t("stock.currentRate") : ""}
                   onChange={(e) => setLine(i, { rate: e.target.value })} /></td>}
                 {hasFrom && <td>{whSelect(l.source, (v) => setLine(i, { source: v }), t("stock.from"))}</td>}
                 {hasTo && <td>{whSelect(l.target, (v) => setLine(i, { target: v }), t("stock.to"), purpose === "Transfer")}</td>}
@@ -311,10 +315,10 @@ export function StockEntryDetail() {
               {e.purpose !== "Issue" && <th>{t(e.purpose === "Reconciliation" ? "nav.warehouses" : "stock.to")}</th>}{e.viaTransit && <th>{t("transit.goingTo")}</th>}<th className="num">{t("inv.rate")}</th><th className="num">{t("stock.value")}</th></tr></thead>
             <tbody>{e.lines.map((l, i) => (
               <tr key={i}>
-                <td><span className="mono">{l.itemCode}</span> · {l.itemName}</td><td className="num">{l.qty} {l.uom}</td>
+                <td><span className="mono">{l.itemCode}</span> · {l.itemName}</td><td className="num"><Qty line={l} /></td>
                 {(e.purpose === "Issue" || e.purpose === "Transfer") && <td className="mono">{l.sourceWarehouse}</td>}{e.purpose !== "Issue" && <td className="mono">{l.targetWarehouse}</td>}
                 {e.viaTransit && <td className="mono">{l.finalWarehouse}</td>}
-                <td className="num">{l.rate != null ? formatMoney(l.rate) : e.purpose !== "Reconciliation" && l.value ? formatMoney(l.value / l.qty) : "—"}</td>
+                <td className="num">{l.rate != null ? formatMoney(written(l).rate ?? l.rate) : e.purpose !== "Reconciliation" && l.value ? formatMoney(l.value / (l.unitQty ?? l.qty)) : "—"}</td>
                 <td className="num">{e.status === "Draft" ? "" : formatMoney(l.value)}</td>
               </tr>
             ))}</tbody>

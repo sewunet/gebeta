@@ -34,8 +34,10 @@ public static class SellingPermissions
 }
 
 /// <param name="Rate">The net rate the customer pays; <paramref name="ListRate"/> less <paramref name="DiscountPercent"/>.</param>
+/// <param name="Unit">The unit the line was written in when not the stock unit, with its size then, the quantity and the price of one (before discount).</param>
 public sealed record SalesOrderLineDto(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal Rate, decimal Amount, Guid? WarehouseId,
-    decimal DeliveredQty, decimal BilledQty, decimal ListRate = 0m, decimal DiscountPercent = 0m);
+    decimal DeliveredQty, decimal BilledQty, decimal ListRate = 0m, decimal DiscountPercent = 0m,
+    string? Unit = null, decimal? UnitSize = null, decimal? UnitQty = null, decimal? UnitRate = null);
 
 /// <param name="State">Draft, ToDeliverAndBill, ToDeliver, ToBill, Completed, Closed or Cancelled.</param>
 public sealed record SalesOrderDto(Guid Id, string? Number, Guid CompanyId, Guid CustomerId, string CustomerName, DateOnly OrderDate, DateOnly DeliveryDate, string Status,
@@ -76,7 +78,8 @@ public interface ISalesVatRate
 /// <param name="MinMarginPercent">The minimum margin for the item's group, when the company's policy sets one.</param>
 /// <param name="BelowMinimum">Under the minimum, or the cost is not known: the quotation needs a manager's approval.</param>
 public sealed record QuotationLineDto(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal Rate, decimal DiscountPercent, decimal NetRate, decimal Amount,
-    Guid? WarehouseId, decimal? UnitCost = null, decimal? MarginPercent = null, decimal? MinMarginPercent = null, bool BelowMinimum = false, string? ItemGroup = null);
+    Guid? WarehouseId, decimal? UnitCost = null, decimal? MarginPercent = null, decimal? MinMarginPercent = null, bool BelowMinimum = false, string? ItemGroup = null,
+    string? Unit = null, decimal? UnitSize = null, decimal? UnitQty = null, decimal? UnitRate = null);
 
 public sealed record QuotationApprovalEventDto(string Action, string By, DateTimeOffset At, int Revision, decimal? MarginPercent, string? Comment);
 

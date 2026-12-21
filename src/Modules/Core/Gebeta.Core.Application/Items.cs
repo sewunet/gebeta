@@ -5,9 +5,12 @@ using Gebeta.SharedKernel;
 
 namespace Gebeta.Core.Application.Items;
 
-public sealed record CreateItemCommand(Guid CompanyId, string Code, string Name, string Uom, string? Group, bool IsStockItem) : ICommand<ItemDto>;
+public sealed record CreateItemCommand(Guid CompanyId, string Code, string Name, string Uom, string? Group, bool IsStockItem,
+    IReadOnlyList<ItemUnitDto>? Units = null, string? BuyingUnit = null, string? SellingUnit = null) : ICommand<ItemDto>;
 
-public sealed record UpdateItemCommand(Guid Id, string Name, string Uom, string? Group, bool IsStockItem, bool IsActive) : ICommand<ItemDto>;
+/// <param name="Units">All the other units, replacing those there; null leaves the units as they are.</param>
+public sealed record UpdateItemCommand(Guid Id, string Name, string Uom, string? Group, bool IsStockItem, bool IsActive,
+    IReadOnlyList<ItemUnitDto>? Units = null, string? BuyingUnit = null, string? SellingUnit = null) : ICommand<ItemDto>;
 
 public sealed record ListItemsQuery(Guid CompanyId) : IQuery<IReadOnlyList<ItemDto>>;
 
@@ -31,6 +34,11 @@ public sealed class ItemHandler(IItemRepository items, ICompanyAccess access, Co
             return created.Error!;
         }
 
+        if (command.Units is { } units && created.Value.SetUnits(ToUnits(units), command.BuyingUnit, command.SellingUnit) is { IsFailure: true } refused)
+        {
+            return refused.Error!;
+        }
+
         if (await items.CodeExistsAsync(command.CompanyId, created.Value.Code, cancellationToken).ConfigureAwait(false))
         {
             return Error.Conflict($"Item {created.Value.Code} already exists.");
@@ -51,10 +59,21 @@ public sealed class ItemHandler(IItemRepository items, ICompanyAccess access, Co
             return Error.NotFound("Item", command.Id);
         }
 
+        // Units taken away first, so the stock unit can change in the same save once no other unit counts in it.
+        if (command.Units is { Count: 0 })
+        {
+            _ = item.SetUnits([], null, null);
+        }
+
         var updated = item.Update(command.Name, command.Uom, command.Group, command.IsStockItem, command.IsActive);
         if (updated.IsFailure)
         {
             return updated.Error!;
+        }
+
+        if (command.Units is { Count: > 0 } units && item.SetUnits(ToUnits(units), command.BuyingUnit, command.SellingUnit) is { IsFailure: true } refused)
+        {
+            return refused.Error!;
         }
 
         item.ModifiedAt = clock.GetUtcNow();
@@ -92,7 +111,10 @@ public sealed class ItemHandler(IItemRepository items, ICompanyAccess access, Co
         return item is not null && await access.CanAccessAsync(item.CompanyId, cancellationToken).ConfigureAwait(false) ? item : null;
     }
 
-    private static ItemInfo ToInfo(Item i) => new(i.Id, i.CompanyId, i.Code, i.Name, i.Uom, i.IsStockItem, i.IsActive, i.Group);
+    private static ItemInfo ToInfo(Item i) => new(i.Id, i.CompanyId, i.Code, i.Name, i.Uom, i.IsStockItem, i.IsActive, i.Group, i.Units);
 
-    private static ItemDto ToDto(Item i) => new(i.Id, i.CompanyId, i.Code, i.Name, i.Uom, i.Group, i.IsStockItem, i.IsActive);
+    private static List<ItemUnit> ToUnits(IReadOnlyList<ItemUnitDto> units) => units.Select(u => new ItemUnit(u.Name, u.Size)).ToList();
+
+    private static ItemDto ToDto(Item i) => new(i.Id, i.CompanyId, i.Code, i.Name, i.Uom, i.Group, i.IsStockItem, i.IsActive,
+        i.Units.Select(u => new ItemUnitDto(u.Name, u.Size)).ToList(), i.BuyingUnit, i.SellingUnit);
 }

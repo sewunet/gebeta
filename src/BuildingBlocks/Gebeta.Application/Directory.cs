@@ -1,3 +1,5 @@
+using Gebeta.SharedKernel;
+
 namespace Gebeta.Application;
 
 /// <summary>The few company facts every module needs (provided by Core).</summary>
@@ -51,7 +53,24 @@ public interface IPartyDirectory
 }
 
 /// <summary>The item facts every module needs (provided by Core). <paramref name="Group"/> is the item group (Selling's product line).</summary>
-public sealed record ItemInfo(Guid Id, Guid CompanyId, string Code, string Name, string Uom, bool IsStockItem, bool IsActive, string? Group = null);
+/// <param name="Units">Other units the item is bought or sold in, besides the stock unit <paramref name="Uom"/>.</param>
+public sealed record ItemInfo(Guid Id, Guid CompanyId, string Code, string Name, string Uom, bool IsStockItem, bool IsActive, string? Group = null,
+    IReadOnlyList<ItemUnit>? Units = null)
+{
+    /// <summary>A line as typed, in the stock unit or in <paramref name="unit"/> (then the rate is for one of that unit), brought to the stock unit.</summary>
+    public Result<WrittenQty> Read(string? unit, decimal qty, decimal rate = 0m)
+    {
+        var name = unit?.Trim();
+        if (string.IsNullOrEmpty(name) || string.Equals(name, Uom, StringComparison.OrdinalIgnoreCase))
+        {
+            return new WrittenQty(qty, rate, null);
+        }
+
+        return (Units ?? []).FirstOrDefault(u => string.Equals(u.Name, name, StringComparison.OrdinalIgnoreCase)) is { } known
+            ? WrittenQty.From(new PackedQty(known.Name, known.Size, qty, rate), Code)
+            : Error.Validation($"{Code} has no unit {name}; add it on the item, or use {Uom}.");
+    }
+}
 
 public interface IItemDirectory
 {

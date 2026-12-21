@@ -82,7 +82,7 @@ public enum StockEntryPurpose
 /// <summary>A line of a stock entry. <see cref="Rate"/> is given only for receipts; issues and transfers take it from the valuation engine.</summary>
 /// <param name="FinalWarehouseId">A dispatch into a transit warehouse: where the goods are going (the transfer receipt puts them there).</param>
 public sealed record StockEntryLine(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal? Rate, Guid? SourceWarehouseId, Guid? TargetWarehouseId,
-    decimal Value = 0m, Guid? FinalWarehouseId = null);
+    decimal Value = 0m, Guid? FinalWarehouseId = null, PackedQty? Pack = null);
 
 /// <summary>
 /// Moves stock in (receipt), out (issue) or between warehouses (transfer). Submitting writes the stock ledger and asks

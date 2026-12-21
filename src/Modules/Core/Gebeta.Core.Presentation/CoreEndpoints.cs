@@ -71,7 +71,8 @@ public static class CoreEndpoints
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("CreateItem").RequirePermission(CorePermissions.ItemsCreate);
         items.MapPut("/{id:guid}", async (Guid id, ItemBody b, ICommandHandler<Gebeta.Core.Application.Items.UpdateItemCommand, ItemDto> h, CancellationToken ct) =>
-                (await h.Handle(new Gebeta.Core.Application.Items.UpdateItemCommand(id, b.Name, b.Uom, b.Group, b.IsStockItem, b.IsActive), ct).ConfigureAwait(false)).ToHttp())
+                (await h.Handle(new Gebeta.Core.Application.Items.UpdateItemCommand(id, b.Name, b.Uom, b.Group, b.IsStockItem, b.IsActive,
+                    b.Units, b.BuyingUnit, b.SellingUnit), ct).ConfigureAwait(false)).ToHttp())
             .WithName("UpdateItem").RequirePermission(CorePermissions.ItemsEdit);
     }
 
@@ -444,7 +445,8 @@ public sealed record LeavingBody(DateOnly? DateOfLeaving);
 public sealed record CompanyBody(string Name, string? VatRegistrationNumber, string? TradeLicenseNumber, Gebeta.Core.Domain.Companies.TurnoverTaxMode? TurnoverTax = null,
     bool? IsImporter = null);
 
-public sealed record ItemBody(string Name, string Uom, string? Group, bool IsStockItem, bool IsActive = true);
+public sealed record ItemBody(string Name, string Uom, string? Group, bool IsStockItem, bool IsActive = true, IReadOnlyList<ItemUnitDto>? Units = null, string? BuyingUnit = null,
+    string? SellingUnit = null);
 
 public sealed record EmployeeLinkBody(Guid? EmployeeId);
 

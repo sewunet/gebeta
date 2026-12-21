@@ -25,8 +25,9 @@ public sealed record InvoiceMatchLineDto(Guid ItemId, string ItemCode, decimal O
 public sealed record InvoiceMatchDto(Guid InvoiceId, string? OrderNumber, string Result, IReadOnlyList<string> Problems, IReadOnlyList<InvoiceMatchLineDto> Lines,
     bool CanAccept, string? AcceptedBy, DateTimeOffset? AcceptedAt);
 
+/// <param name="Unit">The unit the line was written in when not the stock unit, with its size then, the quantity and the price of one.</param>
 public sealed record InvoiceLineDto(string Description, decimal Quantity, decimal Rate, decimal Amount, string AccountCode, bool IsService, bool VatApplicable,
-    Guid? ItemId = null, string? ItemCode = null);
+    Guid? ItemId = null, string? ItemCode = null, string? Unit = null, decimal? UnitSize = null, decimal? UnitQty = null, decimal? UnitRate = null);
 
 public sealed record InvoiceDto(Guid Id, string? Number, string Kind, Guid CompanyId, Guid PartyId, string PartyName, string? PartyTin, string? SupplierInvoiceNumber,
     DateOnly PostingDate, DateOnly DueDate, string Status, IReadOnlyList<InvoiceLineDto> Lines, decimal NetTotal, decimal VatAmount, decimal GrandTotal,

@@ -1,4 +1,6 @@
 using Gebeta.Core.Domain.Items;
+using Gebeta.Persistence;
+using Gebeta.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -15,6 +17,10 @@ internal sealed class ItemConfiguration : IEntityTypeConfiguration<Item>
         builder.HasIndex(i => new { i.CompanyId, i.Code }).IsUnique();
         builder.Property(i => i.Name).HasMaxLength(140).IsRequired();
         builder.Property(i => i.Uom).HasMaxLength(20).IsRequired();
+        builder.Ignore(i => i.Units);
+        builder.Property<List<ItemUnit>>("_units").HasColumnName("units").IsJsonList();
+        builder.Property(i => i.BuyingUnit).HasMaxLength(20);
+        builder.Property(i => i.SellingUnit).HasMaxLength(20);
         builder.Property(i => i.Group).HasMaxLength(60);
         builder.Property(i => i.CreatedBy).HasMaxLength(140);
         builder.Property(i => i.ModifiedBy).HasMaxLength(140);

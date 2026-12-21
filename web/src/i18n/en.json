@@ -4763,5 +4763,15 @@
         }
       }
     }
+  },
+  "units": {
+    "title": "Other units",
+    "hint": "Buy or sell in other units, for example 1 carton = 24 pcs. Stock is always counted in {{uom}}, so let that be the smallest unit you use. Documents keep the size they were written with.",
+    "name": "Unit",
+    "size": "How many {{uom}} it holds",
+    "add": "Add a unit",
+    "buying": "Buying starts in",
+    "selling": "Selling starts in",
+    "uomFixed": "Remove the other units before changing the stock unit."
   }
 }

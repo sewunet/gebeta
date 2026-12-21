@@ -6,9 +6,11 @@ import { useSession } from "../../app/context";
 import { api } from "../../lib/api";
 import { formatDate, formatEthiopian, formatMoney, todayIso } from "../../lib/ethiopian";
 import { can, type ReorderReportDto, type StockBalanceDto, type StockLedgerDto } from "../../lib/types";
-import { DynamicPage, FilterBar, FilterField, MessageStrip } from "../../ui/fiori";
+import { DynamicPage, FilterBar, FilterField, ListReport, MessageStrip } from "../../ui/fiori";
 import { currentMonth, monthRange } from "../payroll/month";
 import { useItems, useWarehouses } from "../../lib/queries";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 /** Quantity and value of every item in every warehouse on a date. */
 export function StockBalance() {
@@ -30,10 +32,11 @@ export function StockBalance() {
   const total = rows.reduce((a, r) => a + r.value, 0);
 
   return (
-    <DynamicPage
+    <ListReport
       title={t("nav.stockBalance")}
-      subtitle={<>{company.name} · {formatEthiopian(asOf, i18n.language === "am")}</>}
-      header={<>
+      tableTitle={`${t("nav.stockBalance")} · ${formatEthiopian(asOf, i18n.language === "am")}`}
+      count={rows.length}
+      filters={<>
         <FilterBar>
           <FilterField label={t("ui.search")}><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("acc.accountSearchHint")} /></FilterField>
           <FilterField label={t("nav.warehouses")}>
@@ -41,7 +44,7 @@ export function StockBalance() {
               <option value="">{t("ui.all")}</option>{warehouses.data?.map((w) => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}
             </select>
           </FilterField>
-          <FilterField label={t("acc.asOf")}><input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} /></FilterField>
+          <FilterField label={t("acc.asOf")}><DateField value={asOf} onChange={(e) => setAsOf(e.target.value)} /></FilterField>
         </FilterBar>
         <div className="kpis kpis-gap">
           <div className="kpi"><div className="kpi-label">{t("stock.value")}</div><div className="kpi-value">{formatMoney(total)}</div></div>
@@ -49,14 +52,13 @@ export function StockBalance() {
         </div>
       </>}
     >
-      <section className="table-card">
         {rows.length ? (
           <table className="table responsive">
             <thead><tr><th>{t("acc.code")}</th><th>{t("fields.name")}</th><th>{t("nav.warehouses")}</th><th className="num">{t("stock.qty")}</th><th className="num">{t("stock.reserved")}</th><th className="num">{t("stock.available")}</th><th className="num">{t("inv.rate")}</th>
               <th className="num">{t("stock.value")}</th><th>{t("stock.method")}</th></tr></thead>
             <tbody>{rows.map((r) => (
               <tr key={`${r.itemId}-${r.warehouseId}`} className="navigable" onClick={() => void navigate({ to: "/stock/ledger", search: { item: r.itemId } })}>
-                <td data-label={t("acc.code")} className="mono strong-link">{r.itemCode}</td><td data-label={t("fields.name")}>{r.itemName}</td>
+                <td data-label={t("acc.code")} className="mono strong-link"><Link to="/stock/ledger" search={{ item: r.itemId }} className="row-link" onClick={(e) => e.stopPropagation()}>{r.itemCode}</Link></td><td data-label={t("fields.name")}>{r.itemName}</td>
                 <td data-label={t("nav.warehouses")} className="mono">{r.warehouse}</td>
                 <td data-label={t("stock.qty")} className="num">{r.qty} {r.uom}</td>
                 <td data-label={t("stock.reserved")} className="num">{r.reserved ? r.reserved : "—"}</td>
@@ -70,8 +72,7 @@ export function StockBalance() {
         ) : <div className="empty">{balance.isPending ? t("common.loading") : t("stock.noStock")}</div>}
         {!!balance.data?.reservedElsewhere?.length && <p className="muted small" style={{ padding: "0 16px 12px" }}>
           {t("stock.reservedElsewhere", { items: balance.data.reservedElsewhere.map((r) => `${r.itemCode} ${r.qty}`).join(", ") })}</p>}
-      </section>
-    </DynamicPage>
+    </ListReport>
   );
 }
 
@@ -103,17 +104,17 @@ export function StockLedger() {
       header={
         <FilterBar>
           <FilterField label={t("nav.items")}>
-            <select value={itemId ?? ""} onChange={(e) => void navigate({ to: "/stock/ledger", search: { item: e.target.value } })}>
+            <SearchSelect value={itemId ?? ""} onChange={(e) => void navigate({ to: "/stock/ledger", search: { item: e.target.value } })}>
               {items.data?.filter((i) => i.isStockItem).map((i) => <option key={i.id} value={i.id}>{i.code} · {i.name}</option>)}
-            </select>
+            </SearchSelect>
           </FilterField>
           <FilterField label={t("nav.warehouses")}>
             <select value={warehouse} onChange={(e) => setWarehouse(e.target.value)}>
               <option value="">{t("ui.all")}</option>{warehouses.data?.map((w) => <option key={w.id} value={w.id}>{w.code}</option>)}
             </select>
           </FilterField>
-          <FilterField label={t("periods.from")}><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
-          <FilterField label={t("periods.to")}><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
+          <FilterField label={t("periods.from")}><DateField value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
+          <FilterField label={t("periods.to")}><DateField value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
         </FilterBar>
       }
     >

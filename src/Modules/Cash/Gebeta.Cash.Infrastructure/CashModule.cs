@@ -24,6 +24,7 @@ public sealed class CashModule : IErpModule
     public ModuleInfo Info { get; } = new(Id, "Cash Management", new Version(0, 1, 0));
     public IReadOnlyList<string> Requires { get; } = [ModuleLoader.CoreModuleId];
     public IReadOnlyList<string> Enhances { get; } = ["accounting", "hr", "payroll"];
+    public IReadOnlyList<Type> PermissionNames => [typeof(CashPermissions)];
 
     public void Register(ModuleRegistrationContext context)
     {

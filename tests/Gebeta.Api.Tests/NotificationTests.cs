@@ -45,7 +45,7 @@ public class NotificationTests(GebetaApiFactory factory)
         var supplier = (await (await admin.PostAsJsonAsync(U("/api/core/parties"), new { companyId = company.Id, name = "Inbox Supplier", type = "Supplier" }, Ct)).Content.ReadFromJsonAsync<PartyDto>(Ct))!;
         var item = (await (await admin.PostAsJsonAsync(U("/api/core/items"), new { companyId = company.Id, code = "INB", name = "Inbox item", uom = "pc", isStockItem = true }, Ct)).Content.ReadFromJsonAsync<ItemDto>(Ct))!;
 
-        var (maker, _, _) = await UserWithAsync(admin, "inbox.maker", company.Id, "buying.orders.read", "buying.orders.create", "buying.orders.submit");
+        var (maker, _, _) = await UserWithAsync(admin, "inbox.maker", company.Id, "buying.orders.read", "buying.orders.create", "buying.orders.submit", "buying.orders.cancel");
         var (other, _, _) = await UserWithAsync(admin, "inbox.other", company.Id, "buying.orders.read");
         using var makerClient = maker;
         using var otherClient = other;

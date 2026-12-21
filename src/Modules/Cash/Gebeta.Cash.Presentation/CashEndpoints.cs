@@ -18,11 +18,11 @@ public static class CashEndpoints
         cash.MapPut("/companies/{companyId:guid}/settings", async (Guid companyId, SettingsBody b, ICommandHandler<UpdateCashSettingsCommand, CashSettingsDto> h, CancellationToken ct) =>
                 (await h.Handle(new UpdateCashSettingsCommand(companyId, b.EnableAutoRequest, b.MinimumBalance, b.TargetBalance, b.DefaultCashAccountCode, b.DefaultSourceAccountCode), ct)
                     .ConfigureAwait(false)).ToHttp())
-            .WithName("UpdateCashSettings").RequirePermission(CashPermissions.SettingsManage);
+            .WithName("UpdateCashSettings").RequirePermission(CashPermissions.SettingsEdit);
 
         cash.MapGet("/companies/{companyId:guid}/settings", async (Guid companyId, IQueryHandler<GetCashSettingsQuery, CashSettingsDto> h, CancellationToken ct) =>
                 (await h.Handle(new GetCashSettingsQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("GetCashSettings").RequirePermission(CashPermissions.SettingsManage);
+            .WithName("GetCashSettings").RequirePermission(CashPermissions.SettingsEdit);
 
         cash.MapGet("/cashiers", async (Guid companyId, IQueryHandler<ListCashiersQuery, IReadOnlyList<CashierDto>> h, CancellationToken ct) =>
                 (await h.Handle(new ListCashiersQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
@@ -33,7 +33,7 @@ public static class CashEndpoints
                 var result = await h.Handle(command, ct).ConfigureAwait(false);
                 return result.IsSuccess ? Results.Created($"/api/cash/cashiers/{result.Value.Id}", result.Value) : result.ToHttp();
             })
-            .WithName("CreateCashier").RequirePermission(CashPermissions.CashiersManage);
+            .WithName("CreateCashier").RequirePermission(CashPermissions.CashiersCreate);
 
         cash.MapGet("/cashiers/{id:guid}/ledger", async (Guid id, IQueryHandler<CashierLedgerQuery, IReadOnlyList<CashLedgerEntryDto>> h, CancellationToken ct) =>
                 (await h.Handle(new CashierLedgerQuery(id), ct).ConfigureAwait(false)).ToHttp())

@@ -32,7 +32,12 @@ public static class OrderVat
 public sealed record SalesOrderCreditQuery(Guid CompanyId, Guid CustomerId, decimal NetAmount) : IQuery<CreditCheck>;
 
 /// <param name="Rate">The rate before discount (the list price); the customer pays it less <paramref name="DiscountPercent"/>.</param>
-public sealed record SalesOrderLineInput(Guid ItemId, decimal Qty, decimal Rate, Guid? WarehouseId, decimal? DiscountPercent = null);
+/// <param name="Unit">One of the item's other units when the quantity and rate are in it; null for the stock unit.</param>
+public sealed record SalesOrderLineInput(Guid ItemId, decimal Qty, decimal Rate, Guid? WarehouseId, decimal? DiscountPercent = null, string? Unit = null)
+{
+    /// <summary>The line as a quotation wrote it, with the unit's size then (the item may say another now). Never read from a request.</summary>
+    internal PackedQty? Quoted { get; init; }
+}
 
 public sealed record CreateSalesOrderCommand(Guid CompanyId, Guid CustomerId, DateOnly OrderDate, DateOnly? DeliveryDate, IReadOnlyList<SalesOrderLineInput> Lines, string? Remark)
     : ICommand<SalesOrderDto>;
@@ -96,8 +101,15 @@ public sealed class SalesOrderHandler(
             }
 
             var discount = l.DiscountPercent ?? 0m;
-            var net = Math.Round(l.Rate * (1m - discount / 100m), 4, MidpointRounding.AwayFromZero);
-            lines.Add(new SalesOrderLine(item.Id, item.Code, item.Name, item.Uom, l.Qty, net, l.WarehouseId, l.Rate, discount));
+            var written = l.Quoted is { } quoted ? WrittenQty.From(quoted, item.Code) : item.Read(l.Unit, l.Qty, l.Rate);
+            if (written.IsFailure)
+            {
+                return written.Error!;
+            }
+
+            var (qty, rate, pack) = written.Value;
+            var net = pack is null ? Math.Round(rate * (1m - discount / 100m), 4, MidpointRounding.AwayFromZero) : pack.PerStockUnit(pack.NetRate(discount));
+            lines.Add(new SalesOrderLine(item.Id, item.Code, item.Name, item.Uom, qty, net, l.WarehouseId, rate, discount, pack));
         }
 
         SalesOrder order;
@@ -239,7 +251,8 @@ public sealed class SalesOrderHandler(
             var b = Sum(o.Name is null ? null : billed.GetValueOrDefault(o.Name));
             return new SalesOrderDto(o.Id, o.Name, o.CompanyId, o.CustomerId, o.CustomerName, o.PostingDate, o.DeliveryDate, o.DocStatus.ToString(), o.StateFor(r, b).ToString(),
                 o.Lines.Select(l => new SalesOrderLineDto(l.ItemId, l.ItemCode, l.ItemName, l.Uom, l.Qty, l.Rate, l.Amount, l.WarehouseId,
-                    r.GetValueOrDefault(l.ItemId), b.GetValueOrDefault(l.ItemId), l.ListRate == 0m ? l.Rate : l.ListRate, l.DiscountPercent)).ToList(),
+                    r.GetValueOrDefault(l.ItemId), b.GetValueOrDefault(l.ItemId), l.ListRate == 0m ? l.Rate : l.ListRate, l.DiscountPercent,
+                    l.Pack?.Uom, l.Pack?.Size, l.Pack?.Qty, l.Pack?.Rate)).ToList(),
                 o.NetTotal, o.PercentOf(r), o.PercentOf(b), o.Remark);
         }).ToList();
     }

@@ -23,6 +23,7 @@ public sealed class AssetsModule : IErpModule
     public ModuleInfo Info { get; } = new(Id, "Assets", new Version(0, 1, 0));
     public IReadOnlyList<string> Requires { get; } = [ModuleLoader.CoreModuleId];
     public IReadOnlyList<string> Enhances { get; } = ["accounting"];
+    public IReadOnlyList<Type> PermissionNames => [typeof(AssetsPermissions)];
 
     public void Register(ModuleRegistrationContext context)
     {

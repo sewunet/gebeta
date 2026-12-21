@@ -6,8 +6,10 @@ import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useEmployees } from "../../lib/hooks";
-import { can, type ClearanceTemplateDto, type SeparationDto } from "../../lib/types";
-import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus, type Tone } from "../../ui/fiori";
+import { can, rightsOn, type ClearanceTemplateDto, type SeparationDto } from "../../lib/types";
+import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectStatus, type Tone } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 const REASONS = ["Resignation", "ResignationEmployerFault", "EndOfContract", "Redundancy", "DismissalWithNotice", "DismissalForMisconduct", "Retirement", "Death", "Incapacity"] as const;
 const TONE: Record<SeparationDto["state"], Tone> = { Draft: "critical", Clearance: "information", Completed: "positive", Cancelled: "neutral" };
@@ -51,7 +53,7 @@ export function Separations() {
   const date = (iso: string) => formatDate(iso, me.calendar, am);
   const s = list.data?.find((x) => x.id === openId);
   const closeDetail = () => { setOpenId(null); setCompleting(false); };
-  const manage = can(me, "hr.separations.manage");
+  const may = rightsOn(me, "hr.separations");
 
   const onCreate = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -89,7 +91,7 @@ export function Separations() {
         tableTitle={t("nav.separations")}
         count={rows.length}
         toolbar={<>
-          {manage && <button onClick={() => { setOverride(""); setCreating(true); }}>{t("ui.create")}</button>}
+          {may.create && <button onClick={() => { setOverride(""); setCreating(true); }}>{t("separations.new")}</button>}
           <button className="secondary" onClick={() => setTemplates(true)}>{t("separations.templates")}</button>
         </>}
       >
@@ -117,14 +119,14 @@ export function Separations() {
           <button className="secondary" onClick={() => setCreating(false)}>{t("common.cancel")}</button></>}>
         <form id="separation-new" className="dialog-form" onSubmit={onCreate}>
           <label>{t("fields.employee")}<span className="required" aria-hidden>*</span>
-            <select name="employeeId" required defaultValue=""><option value="" disabled>—</option>
-              {employees.data?.filter((x) => x.status === "Active").map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}</select>
+            <SearchSelect name="employeeId" required defaultValue=""><option value="" disabled>—</option>
+              {employees.data?.filter((x) => x.status === "Active").map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}</SearchSelect>
           </label>
           <label>{t("separations.reason")}<span className="required" aria-hidden>*</span>
             <select name="reason" required defaultValue="Resignation">{REASONS.map((r) => <option key={r} value={r}>{t(`separations.reasons.${r}`)}</option>)}</select>
           </label>
-          <label>{t("separations.noticeDate")}<input type="date" name="noticeDate" defaultValue={todayIso()} /></label>
-          <label>{t("separations.lastDay")}<span className="required" aria-hidden>*</span><input type="date" name="lastWorkingDay" required /></label>
+          <label>{t("separations.noticeDate")}<DateField name="noticeDate" defaultValue={todayIso()} /></label>
+          <label>{t("separations.lastDay")}<span className="required" aria-hidden>*</span><DateField name="lastWorkingDay" required /></label>
           <label>{t("separations.monthlyWage")}<span className="required" aria-hidden>*</span><input type="number" name="monthlyWage" step="0.01" min="0.01" required /></label>
           <label>{t("separations.template")}
             <select name="templateId" defaultValue=""><option value="">{t("separations.standardList")}</option>
@@ -143,13 +145,13 @@ export function Separations() {
 
       <Dialog open={!!s} title={s ? `${s.number} · ${s.employeeName}` : ""} onClose={closeDetail}
         footer={s && <>
-          {s.state === "Draft" && manage && <button onClick={() => act.mutate({ action: "submit" })} disabled={act.isPending}>{t("separations.startClearance")}</button>}
-          {s.state === "Clearance" && manage && (completing
+          {s.state === "Draft" && may.submit && <button onClick={() => act.mutate({ action: "submit" })} disabled={act.isPending}>{t("separations.startClearance")}</button>}
+          {s.state === "Clearance" && may.edit && (completing
             ? <button onClick={() => { act.mutate({ action: "complete", body: { payThroughPayroll: throughPayroll, severanceTaxable: severanceTaxed } }); setCompleting(false); }}
                 disabled={act.isPending}>{t("separations.confirmComplete")}</button>
             : <button onClick={() => setCompleting(true)} disabled={act.isPending || s.clearance.some((c) => !c.cleared)}>{t("separations.complete")}</button>)}
-          {s.state === "Clearance" && manage &&
-            <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate({ action: "cancel" })} disabled={act.isPending}>{t("common.cancel")}</button>}
+          <More>{s.state === "Clearance" && may.cancel &&
+            <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate({ action: "cancel" })} disabled={act.isPending}>{t("cancelDoc.separation")}</button>}</More>
           {s?.id && <Link to="/print/separation/$id" params={{ id: s.id }} className="button secondary">{t("print.print")}</Link>}
         </>}>
         {s && <>
@@ -215,10 +217,10 @@ export function Separations() {
         ) : <>
           <ul className="help-list">{templateList.data?.map((x) => (
             <li key={x.id}><strong>{x.name}</strong> <span className="muted small">{x.departments.join(" · ")}</span>
-              {manage && <button className="link-button" onClick={() => setEditing(x)}>{t("ui.edit")}</button>}</li>
+              {may.edit && <button className="link-button" onClick={() => setEditing(x)}>{t("ui.edit")}</button>}</li>
           ))}</ul>
           {!templateList.data?.length && <p className="muted">{t("separations.noTemplates")}</p>}
-          {manage && <button onClick={() => setEditing("new")}>{t("ui.create")}</button>}
+          {may.create && <button onClick={() => setEditing("new")}>{t("separations.newTemplate")}</button>}
         </>}
       </Dialog>
     </>

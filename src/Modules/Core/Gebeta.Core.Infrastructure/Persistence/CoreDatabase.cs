@@ -5,12 +5,14 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Gebeta.Core.Infrastructure.Persistence;
 
-internal sealed class CoreMigrator(CoreDbContext db, TimeProvider clock) : IModuleMigrator
+internal sealed class CoreMigrator(CoreDbContext db, FilesDbContext files, FileMove move, TimeProvider clock) : IModuleMigrator
 {
     public string ModuleId => CoreModule.Id;
 
     public async Task MigrateAsync(CancellationToken cancellationToken)
     {
+        await files.Database.MigrateAsync(cancellationToken).ConfigureAwait(false); // creates the files database when it is not there
+        await move.RunAsync(cancellationToken).ConfigureAwait(false);               // before Core's own migrations, which drop the old table
         await db.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
         await CoreSeed.EnsureSystemRolesAsync(db, clock, cancellationToken).ConfigureAwait(false);
     }

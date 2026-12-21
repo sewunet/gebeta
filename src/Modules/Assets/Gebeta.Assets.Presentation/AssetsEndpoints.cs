@@ -21,10 +21,10 @@ public static class AssetsEndpoints
             .WithName("ListAssetCategories").RequirePermission(AssetsPermissions.Read);
         a.MapPost("/categories", async (CreateCategoryCommand command, ICommandHandler<CreateCategoryCommand, AssetCategoryDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CreateAssetCategory").RequirePermission(AssetsPermissions.Manage);
+            .WithName("CreateAssetCategory").RequirePermission(AssetsPermissions.Create);
         a.MapPut("/categories/{id:guid}", async (Guid id, CategoryInput body, ICommandHandler<UpdateCategoryCommand, AssetCategoryDto> h, CancellationToken ct) =>
                 (await h.Handle(new UpdateCategoryCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("UpdateAssetCategory").RequirePermission(AssetsPermissions.Manage);
+            .WithName("UpdateAssetCategory").RequirePermission(AssetsPermissions.Edit);
 
         a.MapGet("/register", async (Guid companyId, IQueryHandler<AssetRegisterQuery, AssetRegisterDto> h, CancellationToken ct) =>
                 (await h.Handle(new AssetRegisterQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
@@ -37,13 +37,13 @@ public static class AssetsEndpoints
             .WithName("GetAsset").RequirePermission(AssetsPermissions.Read);
         a.MapPost("/assets", async (CreateAssetCommand command, ICommandHandler<CreateAssetCommand, AssetDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CreateAsset").RequirePermission(AssetsPermissions.Manage);
+            .WithName("CreateAsset").RequirePermission(AssetsPermissions.Create);
         a.MapPost("/assets/{id:guid}/submit", async (Guid id, ICommandHandler<SubmitAssetCommand, AssetDto> h, CancellationToken ct) =>
                 (await h.Handle(new SubmitAssetCommand(id), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("SubmitAsset").RequirePermission(AssetsPermissions.Manage);
+            .WithName("SubmitAsset").RequirePermission(AssetsPermissions.Submit);
         a.MapPost("/assets/{id:guid}/cancel", async (Guid id, ICommandHandler<CancelAssetCommand, AssetDto> h, CancellationToken ct) =>
                 (await h.Handle(new CancelAssetCommand(id), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CancelAsset").RequirePermission(AssetsPermissions.Manage);
+            .WithName("CancelAsset").RequirePermission(AssetsPermissions.Cancel);
         a.MapPost("/assets/{id:guid}/dispose", async (Guid id, DisposeBody body, ICommandHandler<DisposeAssetCommand, AssetDto> h, CancellationToken ct) =>
                 (await h.Handle(new DisposeAssetCommand(id, body.Date, body.Method, body.Proceeds ?? 0m, body.ProceedsAccountCode, body.Reason), ct).ConfigureAwait(false)).ToHttp())
             .WithName("DisposeAsset").RequirePermission(AssetsPermissions.Post);
@@ -51,7 +51,7 @@ public static class AssetsEndpoints
         // Moves between locations or custodians, and loans to sister companies or outside parties.
         a.MapPost("/assets/{id:guid}/transfer", async (Guid id, TransferBody body, ICommandHandler<TransferAssetCommand, AssetDto> h, CancellationToken ct) =>
                 (await h.Handle(new TransferAssetCommand(id, body.Date, body.Location, body.Custodian, body.Reason), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("TransferAsset").RequirePermission(AssetsPermissions.Manage);
+            .WithName("TransferAsset").RequirePermission(AssetsPermissions.Edit);
         a.MapGet("/assets/{id:guid}/movements", async (Guid id, IQueryHandler<AssetMovementsQuery, AssetMovementsDto> h, CancellationToken ct) =>
                 (await h.Handle(new AssetMovementsQuery(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("AssetMovements").RequirePermission(AssetsPermissions.Read);
@@ -60,13 +60,13 @@ public static class AssetsEndpoints
             .WithName("ListAssetLoans").RequirePermission(AssetsPermissions.Read);
         a.MapPost("/loans", async (LendAssetCommand command, ICommandHandler<LendAssetCommand, AssetLoanDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
-            .WithName("LendAsset").RequirePermission(AssetsPermissions.Manage);
+            .WithName("LendAsset").RequirePermission(AssetsPermissions.Create);
         a.MapPost("/loans/{id:guid}/return", async (Guid id, ReturnBody body, ICommandHandler<ReturnAssetCommand, AssetLoanDto> h, CancellationToken ct) =>
                 (await h.Handle(new ReturnAssetCommand(id, body.Date, body.Condition), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("ReturnAsset").RequirePermission(AssetsPermissions.Manage);
+            .WithName("ReturnAsset").RequirePermission(AssetsPermissions.Edit);
         a.MapPost("/loans/{id:guid}/cancel", async (Guid id, CancelRunBody body, ICommandHandler<CancelLoanCommand, AssetLoanDto> h, CancellationToken ct) =>
                 (await h.Handle(new CancelLoanCommand(id, body.Reason ?? string.Empty), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CancelAssetLoan").RequirePermission(AssetsPermissions.Manage);
+            .WithName("CancelAssetLoan").RequirePermission(AssetsPermissions.Cancel);
 
         // Monthly depreciation: preview, post (in order), cancel the latest.
         a.MapGet("/depreciation", async (Guid companyId, IQueryHandler<ListDepreciationRunsQuery, IReadOnlyList<DepreciationRunDto>> h, CancellationToken ct) =>
@@ -80,7 +80,7 @@ public static class AssetsEndpoints
             .WithName("PostDepreciation").RequirePermission(AssetsPermissions.Post);
         a.MapPost("/depreciation/{id:guid}/cancel", async (Guid id, CancelRunBody body, ICommandHandler<CancelDepreciationCommand, DepreciationRunDto> h, CancellationToken ct) =>
                 (await h.Handle(new CancelDepreciationCommand(id, body.Reason ?? string.Empty), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CancelDepreciation").RequirePermission(AssetsPermissions.Post);
+            .WithName("CancelDepreciation").RequirePermission(AssetsPermissions.DepreciationCancel);
     }
 }
 

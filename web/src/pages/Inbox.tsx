@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { recordPath } from "../app/recordPages";
 import { api, post } from "../lib/api";
+import { inLanguage } from "../lib/bilingual";
 import type { NotificationDto, NotificationPageDto } from "../lib/types";
 import { ListReport, MessageStrip, ObjectStatus } from "../ui/fiori";
 import { severityTone } from "./inboxModel";
@@ -24,6 +25,7 @@ export function Inbox() {
   const markRead = useMutation({ mutationFn: (id: string) => post<NotificationDto>(`/api/notifications/${id}/read`), onSuccess: refresh });
   const markAll = useMutation({ mutationFn: () => post("/api/notifications/read-all"), onSuccess: refresh });
   const when = (iso: string) => new Date(iso).toLocaleString(i18n.language === "am" ? "am-ET" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
+  const am = i18n.language === "am";
   const rows = inbox.data?.items ?? [];
   const pages = Math.max(1, Math.ceil((inbox.data?.total ?? 0) / PAGE_SIZE));
 
@@ -42,8 +44,8 @@ export function Inbox() {
               <li key={n.id} className={n.readAt ? "inbox-item" : "inbox-item unread"}>
                 <div>
                   <ObjectStatus tone={severityTone(n.severity)}>{t(`inbox.severity.${n.severity}`, n.severity)}</ObjectStatus>{" "}
-                  <strong>{n.title}</strong>
-                  {n.body && <p className="muted small">{n.body}</p>}
+                  <strong>{inLanguage(n.title, am)}</strong>
+                  {n.body && <p className={n.linkKind?.endsWith("Letter") ? "inbox-subject" : "muted small"}>{inLanguage(n.body, am)}</p>}
                   <span className="muted small">{when(n.createdAt)}</span>
                 </div>
                 <div className="inbox-actions">

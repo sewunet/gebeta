@@ -94,6 +94,9 @@ internal sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOption
     public const string SchemeName = "Test";
     public const string Header = "X-Test-User";
 
+    /// <summary>How many minutes ago the user typed their password; without it Keycloak's <c>auth_time</c> claim is missing.</summary>
+    public const string SignedInHeader = "X-Test-Signed-In-Minutes-Ago";
+
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         if (!Request.Headers.TryGetValue(Header, out var value) || string.IsNullOrWhiteSpace(value))
@@ -109,6 +112,12 @@ internal sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOption
             new Claim("email", $"{username}@example.et"),
             new Claim("name", $"Test {username}"),
         ], SchemeName, "preferred_username", "role");
+        if (Request.Headers.TryGetValue(SignedInHeader, out var minutes))
+        {
+            var at = DateTimeOffset.UtcNow.AddMinutes(-int.Parse(minutes.ToString(), System.Globalization.CultureInfo.InvariantCulture));
+            identity.AddClaim(new Claim("auth_time", at.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName)));
     }
 }

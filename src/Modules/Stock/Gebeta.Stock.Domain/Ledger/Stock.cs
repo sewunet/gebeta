@@ -82,7 +82,7 @@ public enum StockEntryPurpose
 /// <summary>A line of a stock entry. <see cref="Rate"/> is given only for receipts; issues and transfers take it from the valuation engine.</summary>
 /// <param name="FinalWarehouseId">A dispatch into a transit warehouse: where the goods are going (the transfer receipt puts them there).</param>
 public sealed record StockEntryLine(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal? Rate, Guid? SourceWarehouseId, Guid? TargetWarehouseId,
-    decimal Value = 0m, Guid? FinalWarehouseId = null);
+    decimal Value = 0m, Guid? FinalWarehouseId = null, PackedQty? Pack = null, IReadOnlyList<BatchQty>? Batches = null);
 
 /// <summary>
 /// Moves stock in (receipt), out (issue) or between warehouses (transfer). Submitting writes the stock ledger and asks
@@ -138,6 +138,38 @@ public sealed class StockEntry : DocumentBase
     /// (its reference is the purchase order). Returns are counted against what was delivered or received on the order.
     /// </summary>
     public bool IsReturn { get; private set; }
+
+    /// <summary>An issue of goods that are lost, damaged or expired, against a loss account: the one issue that may take expired batches (besides a return to the supplier).</summary>
+    public bool IsWriteOff { get; private set; }
+
+    public void MarkWriteOff()
+    {
+        EnsureDraft();
+        if (Purpose != StockEntryPurpose.Issue || PartyId is not null || MaterialRequestId is not null)
+        {
+            throw new DomainException("stock.write_off", "A write-off is an issue to no customer and for no material request.");
+        }
+
+        IsWriteOff = true;
+    }
+
+    /// <summary>A receipt from production: goods of items kept in batches go into one batch named after the reference (the work order).</summary>
+    public bool BatchFromReference { get; private set; }
+
+    public void NameBatchesAfterReference()
+    {
+        EnsureDraft();
+        if (Purpose != StockEntryPurpose.Receipt || Reference is null)
+        {
+            throw new DomainException("stock.batch_reference", "Only a receipt with a reference names its batches after it.");
+        }
+
+        BatchFromReference = true;
+    }
+
+    /// <summary>The batches each line went into or came from, decided at submission (see <see cref="BatchPosting"/>).</summary>
+    internal void SetLineBatches(IReadOnlyList<IReadOnlyList<BatchQty>?> batches) =>
+        _lines = _lines.Select((l, i) => l with { Batches = batches[i] is { Count: > 0 } b ? b : null }).ToList();
 
     public void MarkReturn()
     {
@@ -258,6 +290,11 @@ public sealed class StockEntry : DocumentBase
         if (Purpose is not (StockEntryPurpose.Issue or StockEntryPurpose.Transfer))
         {
             throw new DomainException("stock.entry_request", "Only an issue or a transfer fulfils a material request.");
+        }
+
+        if (IsWriteOff)
+        {
+            throw new DomainException("stock.write_off", "A write-off fulfils no material request.");
         }
 
         MaterialRequestId = requestId;
@@ -578,6 +615,20 @@ public interface IStockRepository
 
     Task<IReadOnlyList<StockLedgerEntry>> LedgerAsync(Guid companyId, Guid itemId, Guid? warehouseId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
     void Add(IEnumerable<StockLedgerEntry> rows);
+
+    /// <summary>Every batch of these items, tracked.</summary>
+    Task<IReadOnlyList<Batch>> BatchesAsync(Guid companyId, IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken);
+
+    Task<Batch?> GetBatchAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>What each batch of these items holds in each warehouse now (live movements of any date).</summary>
+    Task<IReadOnlyList<(Guid BatchId, Guid WarehouseId, decimal Qty)>> BatchBalancesAsync(Guid companyId, IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken);
+
+    /// <summary>The batch movements of a stock entry, tracked.</summary>
+    Task<IReadOnlyList<BatchMovement>> BatchMovementsForVoucherAsync(Guid voucherId, CancellationToken cancellationToken);
+
+    void Add(IEnumerable<Batch> batches);
+    void Add(IEnumerable<BatchMovement> movements);
 
     Task<StockEntry?> GetEntryAsync(Guid id, CancellationToken cancellationToken);
     Task<IReadOnlyList<StockEntry>> ListEntriesAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken);

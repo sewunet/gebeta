@@ -5,8 +5,10 @@ import { useSession } from "../../app/context";
 import { api, post } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useEmployees } from "../../lib/hooks";
-import { can, type SalaryPaymentDistributionDto } from "../../lib/types";
+import { can, rightsOn, type SalaryPaymentDistributionDto } from "../../lib/types";
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus, type Tone } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 const TONE: Record<SalaryPaymentDistributionDto["status"], Tone> = { Draft: "critical", Approved: "positive", Rejected: "negative", Cancelled: "neutral" };
 
@@ -20,7 +22,7 @@ export function Distributions() {
   const [requesting, setRequesting] = useState(false);
   const [rejecting, setRejecting] = useState<SalaryPaymentDistributionDto | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const manage = can(me, "payroll.distributions.manage");
+  const may = rightsOn(me, "payroll.distributions");
   const approve = can(me, "payroll.distributions.approve");
   const list = useQuery({ queryKey: ["distributions", company?.id],
     queryFn: () => api<SalaryPaymentDistributionDto[]>(`/api/payroll/distributions?companyId=${company!.id}`), enabled: !!company });
@@ -61,7 +63,7 @@ export function Distributions() {
         </>}
         tableTitle={t("nav.distributions")}
         count={rows.length}
-        toolbar={manage && <button onClick={() => { request.reset(); setRequesting(true); }}>{t("distributions.request")}</button>}
+        toolbar={may.create && <button onClick={() => { request.reset(); setRequesting(true); }}>{t("distributions.request")}</button>}
       >
         <p className="muted small">{t("distributions.hint")}</p>
         {rows.length ? (
@@ -82,8 +84,8 @@ export function Distributions() {
                     <button className="link-button" onClick={() => act.mutate({ id: d.id, action: "approve" })} disabled={act.isPending}>{t("distributions.approve")}</button>
                     <button className="link-button" onClick={() => { act.reset(); setRejecting(d); }}>{t("distributions.reject")}</button>
                   </>}
-                  {manage && (d.status === "Draft" || d.status === "Approved") &&
-                    <button data-confirm={t("ui.confirmCancel")} className="link-button" onClick={() => act.mutate({ id: d.id, action: "cancel" })} disabled={act.isPending}>{t("common.cancel")}</button>}
+                  {may.cancel && (d.status === "Draft" || d.status === "Approved") &&
+                    <button data-confirm={t("ui.confirmCancel")} className="link-button" onClick={() => act.mutate({ id: d.id, action: "cancel" })} disabled={act.isPending}>{t("cancelDoc.distribution")}</button>}
                 </td>
               </tr>
             ))}</tbody>
@@ -96,12 +98,12 @@ export function Distributions() {
           <button className="secondary" onClick={() => setRequesting(false)}>{t("common.cancel")}</button></>}>
         <form id="distribution-request" className="dialog-form" onSubmit={onRequest}>
           <label>{t("fields.employee")}<span className="required" aria-hidden>*</span>
-            <select name="employeeId" required defaultValue=""><option value="" disabled>—</option>
-              {employees.data?.filter((x) => x.status === "Active").map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}</select>
+            <SearchSelect name="employeeId" required defaultValue=""><option value="" disabled>—</option>
+              {employees.data?.filter((x) => x.status === "Active").map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}</SearchSelect>
           </label>
           <label>{t("distributions.cashAmount")}<span className="required" aria-hidden>*</span><input type="number" name="cashAmount" min={0.01} step="0.01" required /></label>
-          <label>{t("distributions.from")}<span className="required" aria-hidden>*</span><input type="date" name="effectiveFrom" defaultValue={todayIso()} required /></label>
-          <label>{t("distributions.to")}<input type="date" name="effectiveTo" /></label>
+          <label>{t("distributions.from")}<span className="required" aria-hidden>*</span><DateField name="effectiveFrom" defaultValue={todayIso()} required /></label>
+          <label>{t("distributions.to")}<DateField name="effectiveTo" /></label>
           <label>{t("distributions.reason")}<textarea name="reason" rows={2} maxLength={500} /></label>
           {request.isError && <MessageStrip tone="negative">{request.error.message}</MessageStrip>}
         </form>

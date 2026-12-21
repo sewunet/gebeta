@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Modules\Documents\Gebeta.Documents.Domain\Gebeta.Documents.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Documents\Gebeta.Documents.Infrastructure\Gebeta.Documents.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Documents\Gebeta.Documents.Application\Gebeta.Documents.Application.csproj" />
+  </ItemGroup>
+</Project>

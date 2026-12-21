@@ -8,6 +8,8 @@ import { formData, useEmployees } from "../../lib/hooks";
 import { can, type AttendanceDto } from "../../lib/types";
 import { currentMonth, monthRange } from "../payroll/month";
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus, type Tone } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 export function Attendance() {
   const { t, i18n } = useTranslation();
@@ -46,10 +48,10 @@ export function Attendance() {
       filters={
         <FilterBar>
           <FilterField label={t("fields.employee")}>
-            <select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
+            <SearchSelect value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
               <option value="">{t("ui.all")}</option>
               {employees.data?.map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}
-            </select>
+            </SearchSelect>
           </FilterField>
           <FilterField label={t("fields.status")}>
             <select value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -66,7 +68,7 @@ export function Attendance() {
         <MessageStrip tone="information">{t("attendance.explain")}</MessageStrip>
         {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
       </>}
-      toolbar={can(me, "hr.attendance.manage") && <button onClick={() => setMarking(true)}>{t("attendance.mark")}</button>}
+      toolbar={can(me, "hr.attendance.edit") && <button onClick={() => setMarking(true)}>{t("attendance.mark")}</button>}
     >
       {rows.length ? (
         <table className="table responsive">
@@ -87,9 +89,9 @@ export function Attendance() {
         footer={<><button type="submit" form="attendance-form" disabled={mark.isPending}>{t("common.save")}</button><button className="secondary" onClick={() => setMarking(false)}>{t("common.cancel")}</button></>}>
         <form id="attendance-form" className="dialog-form" onSubmit={onSubmit}>
           <label>{t("fields.employee")}
-            <select name="employeeId" required defaultValue={employeeId}>{employees.data?.map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}</select>
+            <SearchSelect name="employeeId" required defaultValue={employeeId}>{employees.data?.map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}</SearchSelect>
           </label>
-          <label>{t("attendance.date")}<input type="date" name="date" defaultValue={todayIso()} required /></label>
+          <label>{t("attendance.date")}<DateField name="date" defaultValue={todayIso()} required /></label>
           <label>{t("fields.status")}
             <select name="status">{["Absent", "HalfDay", "Present"].map((s) => <option key={s} value={s}>{t(`attendance.${s}`)}</option>)}</select>
           </label>

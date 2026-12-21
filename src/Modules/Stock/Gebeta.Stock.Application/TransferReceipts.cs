@@ -129,6 +129,7 @@ public sealed class TransferReceiptHandler(
             {
                 writeOff = StockEntry.Create(receipt.CompanyId, StockEntryPurpose.Issue, receipt.PostingDate, writeOffs, receipt.WriteOffAccountCode,
                     $"{remark}: rejected and written off", reference: receipt.Name);
+                writeOff.MarkWriteOff(); // lost or damaged on the road: expired batches may go too
             }
         }
         catch (DomainException ex)

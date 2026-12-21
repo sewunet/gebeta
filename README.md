@@ -71,6 +71,8 @@ Built with `node website/build.mjs`; see [website](website/README.md).
 | Manufacturing | [docs/modules/manufacturing.md](docs/modules/manufacturing.md) |
 | Assets | [docs/modules/assets.md](docs/modules/assets.md) |
 | Restaurant | [docs/modules/restaurant.md](docs/modules/restaurant.md) |
+| Documentation Office | [docs/modules/documents.md](docs/modules/documents.md) |
+| Scanning from the browser (Gebeta Scan) | [docs/scanner.md](docs/scanner.md) |
 | HR | [docs/modules/hr.md](docs/modules/hr.md) |
 | Payroll | [docs/modules/payroll.md](docs/modules/payroll.md) |
 | Cash Management | [docs/modules/cash-management.md](docs/modules/cash-management.md) |
@@ -88,6 +90,7 @@ Built with `node website/build.mjs`; see [website](website/README.md).
 | [0007](docs/adr/0007-rabbitmq-and-docker.md) | RabbitMQ for all module events, Docker for every environment |
 | [0008](docs/adr/0008-clean-architecture.md) | Clean architecture inside every module |
 | [0009](docs/adr/0009-ethiopia-first.md) | Ethiopia first: Ethiopian rules are the defaults |
+| [0010](docs/adr/0010-files-database.md) | Attachments in a database of their own |
 
 ## Repository layout
 
@@ -112,6 +115,7 @@ gebeta/
 │  │  ├─ Manufacturing/
 │  │  ├─ Assets/
 │  │  ├─ Restaurant/
+│  │  ├─ Documents/
 │  │  ├─ Hr/
 │  │  ├─ Payroll/
 │  │  └─ Cash/
@@ -155,6 +159,7 @@ curl -s -X POST http://localhost:8180/realms/gebeta/protocol/openid-connect/toke
 ```
 
 Permissions look like `core.companies.create`; roles hold permissions or wildcards (`core.*`, `*`).
+A company makes its own roles under Company → Roles: view, create, edit, and delete or cancel for each kind of record.
 System roles (System Manager, Core Administrator, Core Viewer) are created by the migration.
 Users see only the companies assigned to them (`PUT /api/core/users/{id}/companies/{companyId}`),
 unless a role grants `core.companies.access-all`; other modules filter their records the same way

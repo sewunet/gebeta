@@ -7,6 +7,8 @@ import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useItems } from "../../lib/queries";
 import { can, type SupplyPlanDto } from "../../lib/types";
 import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus, statusTone } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 type Row = { itemId: string; qty: string; rate: string };
 const blank = (): Row => ({ itemId: "", qty: "", rate: "" });
@@ -59,7 +61,7 @@ export function SupplyPlans() {
         messages={notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
         tableTitle={t("nav.supplyPlans")}
         count={shown.length}
-        toolbar={can(me, "stock.requests.create") && <button onClick={() => { setRows([blank()]); create.reset(); setCreating(true); }}>{t("ui.create")}</button>}
+        toolbar={can(me, "stock.requests.create") && <button onClick={() => { setRows([blank()]); create.reset(); setCreating(true); }}>{t("supplyPlan.new")}</button>}
       >
         {shown.length ? (
           <table className="table responsive">
@@ -93,14 +95,14 @@ export function SupplyPlans() {
           <datalist id="plan-departments">{departments.map((d) => <option key={d} value={d} />)}</datalist>
           <label>{t("supplyPlan.year")}<select name="inYear" defaultValue={nextYear}>
             <option value={todayIso()}>{t("supplyPlan.thisYear")}</option><option value={nextYear}>{t("supplyPlan.nextYear")}</option></select></label>
-          <label>{t("supplyPlan.preparedOn")}<input type="date" name="date" defaultValue={todayIso()} required /></label>
+          <label>{t("supplyPlan.preparedOn")}<DateField name="date" defaultValue={todayIso()} required /></label>
           <label>{t("acc.remark")}<input name="remark" maxLength={300} /></label>
           <table className="table edit-table">
             <thead><tr><th>{t("nav.items")}</th><th className="num">{t("supplyPlan.annualQty")}</th><th className="num">{t("supplyPlan.rate")}</th><th className="num">{t("supplyPlan.estimated")}</th><th /></tr></thead>
             <tbody>{rows.map((r, i) => (
               <tr key={i}>
-                <td><select aria-label={t("nav.items")} value={r.itemId} onChange={(e) => change(i, { itemId: e.target.value })}>
-                  <option value="">—</option>{items.data?.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</select></td>
+                <td><SearchSelect aria-label={t("nav.items")} value={r.itemId} onChange={(e) => change(i, { itemId: e.target.value })}>
+                  <option value="">—</option>{items.data?.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</SearchSelect></td>
                 <td><input aria-label={t("supplyPlan.annualQty")} className="num" type="number" min="0.001" step="0.001" value={r.qty} required={!!r.itemId}
                   onChange={(e) => change(i, { qty: e.target.value })} /></td>
                 <td><input aria-label={t("supplyPlan.rate")} className="num" type="number" min="0" step="0.01" value={r.rate} onChange={(e) => change(i, { rate: e.target.value })} /></td>
@@ -121,8 +123,8 @@ export function SupplyPlans() {
           {plan.status === "Draft" && can(me, "stock.requests.approve") &&
             <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("supplyPlan.approve")}</button>}
           {plan.status !== "Cancelled" && can(me, "stock.requests.approve") &&
-            <button data-confirm={t("ui.confirmCancel")} className="danger" disabled={act.isPending}
-              onClick={() => window.confirm(t("supplyPlan.confirmCancel", { number: plan.number })) && act.mutate("cancel")}>{t("supplyPlan.cancel")}</button>}
+            <button data-confirm={t("supplyPlan.confirmCancel", { number: plan.number })} className="danger" disabled={act.isPending}
+              onClick={() => act.mutate("cancel")}>{t("supplyPlan.cancel")}</button>}
           <button className="secondary" onClick={() => setOpenId(null)}>{t("common.close")}</button>
         </>}>
         {plan && <>

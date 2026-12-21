@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Gebeta.Documents.Contracts</RootNamespace>
+    <Description>Documents public contract: DTOs and permission names. No dependencies.</Description>
+  </PropertyGroup>
+</Project>

@@ -30,6 +30,7 @@ public static class CoreEndpoints
         MapSettings(endpoints);
         MapItems(endpoints);
         MapCostCenters(endpoints);
+        MapDepartments(endpoints);
         MapAttachments(endpoints);
         MapNotifications(endpoints);
         MapAlerts(endpoints);
@@ -44,13 +45,13 @@ public static class CoreEndpoints
                 var result = await h.Handle(command, ct).ConfigureAwait(false);
                 return result.IsSuccess ? Results.Created($"/api/core/parties/{result.Value.Id}", result.Value) : result.ToHttp();
             })
-            .WithName("CreateParty").RequirePermission(CorePermissions.PartiesManage);
+            .WithName("CreateParty").RequirePermission(CorePermissions.PartiesCreate);
         parties.MapGet("/{id:guid}", async (Guid id, IQueryHandler<GetPartyQuery, PartyDto> h, CancellationToken ct) =>
                 (await h.Handle(new GetPartyQuery(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("GetParty").RequirePermission(CorePermissions.PartiesRead);
         parties.MapPut("/{id:guid}", async (Guid id, PartyBody b, ICommandHandler<UpdatePartyCommand, PartyDto> h, CancellationToken ct) =>
                 (await h.Handle(new UpdatePartyCommand(id, b.Name, b.Type, b.Tin, b.VatRegistrationNumber, b.Phone, b.CreditLimit, b.TransactionType), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("UpdateParty").RequirePermission(CorePermissions.PartiesManage);
+            .WithName("UpdateParty").RequirePermission(CorePermissions.PartiesEdit);
         parties.MapGet("/{id:guid}/credit", async (Guid id, Guid companyId, decimal? amount, string? againstOrder, IQueryHandler<GetCustomerCreditQuery, CreditCheck> h,
                 CancellationToken ct) =>
                 (await h.Handle(new GetCustomerCreditQuery(id, companyId, amount ?? 0m, againstOrder), ct).ConfigureAwait(false)).ToHttp())
@@ -68,10 +69,28 @@ public static class CoreEndpoints
             .WithName("GetItem").RequirePermission(CorePermissions.ItemsRead);
         items.MapPost("/", async (Gebeta.Core.Application.Items.CreateItemCommand command, ICommandHandler<Gebeta.Core.Application.Items.CreateItemCommand, ItemDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CreateItem").RequirePermission(CorePermissions.ItemsManage);
+            .WithName("CreateItem").RequirePermission(CorePermissions.ItemsCreate);
         items.MapPut("/{id:guid}", async (Guid id, ItemBody b, ICommandHandler<Gebeta.Core.Application.Items.UpdateItemCommand, ItemDto> h, CancellationToken ct) =>
-                (await h.Handle(new Gebeta.Core.Application.Items.UpdateItemCommand(id, b.Name, b.Uom, b.Group, b.IsStockItem, b.IsActive), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("UpdateItem").RequirePermission(CorePermissions.ItemsManage);
+                (await h.Handle(new Gebeta.Core.Application.Items.UpdateItemCommand(id, b.Name, b.Uom, b.Group, b.IsStockItem, b.IsActive,
+                    b.Units, b.BuyingUnit, b.SellingUnit, b.TracksBatches, b.ShelfLifeDays), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateItem").RequirePermission(CorePermissions.ItemsEdit);
+    }
+
+    private static void MapDepartments(IEndpointRouteBuilder endpoints)
+    {
+        var departments = endpoints.MapGroup("/api/core/departments").WithTags("Core: Departments");
+        departments.MapGet("/", async (Guid companyId, IQueryHandler<Gebeta.Core.Application.Departments.ListDepartmentsQuery, IReadOnlyList<DepartmentDto>> h, CancellationToken ct) =>
+                (await h.Handle(new Gebeta.Core.Application.Departments.ListDepartmentsQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListDepartments").RequirePermission(CorePermissions.DepartmentsRead);
+        departments.MapGet("/leaders", async (Guid companyId, IQueryHandler<Gebeta.Core.Application.Departments.ListLeadersQuery, IReadOnlyList<Gebeta.Application.CompanyUser>> h, CancellationToken ct) =>
+                (await h.Handle(new Gebeta.Core.Application.Departments.ListLeadersQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListDepartmentLeaders").RequirePermission(CorePermissions.DepartmentsCreate, CorePermissions.DepartmentsEdit);
+        departments.MapPost("/", async (Gebeta.Core.Application.Departments.CreateDepartmentCommand command, ICommandHandler<Gebeta.Core.Application.Departments.CreateDepartmentCommand, DepartmentDto> h,
+                CancellationToken ct) => (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
+            .WithName("CreateDepartment").RequirePermission(CorePermissions.DepartmentsCreate);
+        departments.MapPut("/{id:guid}", async (Guid id, DepartmentBody b, ICommandHandler<Gebeta.Core.Application.Departments.UpdateDepartmentCommand, DepartmentDto> h, CancellationToken ct) =>
+                (await h.Handle(new Gebeta.Core.Application.Departments.UpdateDepartmentCommand(id, b.Name, b.NameAmharic, b.ManagerId, b.DeputyId, b.IsActive), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateDepartment").RequirePermission(CorePermissions.DepartmentsEdit);
     }
 
     private static void MapCostCenters(IEndpointRouteBuilder endpoints)
@@ -83,11 +102,11 @@ public static class CoreEndpoints
         centers.MapPost("/", async (Gebeta.Core.Application.CostCenters.CreateCostCenterCommand command,
                 ICommandHandler<Gebeta.Core.Application.CostCenters.CreateCostCenterCommand, CostCenterDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CreateCostCenter").RequirePermission(CorePermissions.CostCentersManage);
+            .WithName("CreateCostCenter").RequirePermission(CorePermissions.CostCentersCreate);
         centers.MapPut("/{id:guid}", async (Guid id, CostCenterBody b, ICommandHandler<Gebeta.Core.Application.CostCenters.UpdateCostCenterCommand, CostCenterDto> h,
                 CancellationToken ct) =>
                 (await h.Handle(new Gebeta.Core.Application.CostCenters.UpdateCostCenterCommand(id, b.Name, b.IsActive), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("UpdateCostCenter").RequirePermission(CorePermissions.CostCentersManage);
+            .WithName("UpdateCostCenter").RequirePermission(CorePermissions.CostCentersEdit);
     }
 
     /// <summary>Alert rules (docs/requirements/sap-features.md #9). The schedule runs them daily; "run" does it now.</summary>
@@ -102,22 +121,22 @@ public static class CoreEndpoints
             .WithName("ListAlertRules").RequirePermission(CorePermissions.AlertsRead);
         alerts.MapPost("/rules", async (Gebeta.Core.Application.Alerts.CreateAlertRuleCommand command, ICommandHandler<Gebeta.Core.Application.Alerts.CreateAlertRuleCommand, AlertRuleDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CreateAlertRule").RequirePermission(CorePermissions.AlertsManage);
+            .WithName("CreateAlertRule").RequirePermission(CorePermissions.AlertsCreate);
         alerts.MapPut("/rules/{id:guid}", async (Guid id, AlertRuleBody r, ICommandHandler<Gebeta.Core.Application.Alerts.UpdateAlertRuleCommand, AlertRuleDto> h, CancellationToken ct) =>
                 (await h.Handle(new Gebeta.Core.Application.Alerts.UpdateAlertRuleCommand(id, r.Name, r.Threshold, r.UserNames, r.RoleNames), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("UpdateAlertRule").RequirePermission(CorePermissions.AlertsManage);
+            .WithName("UpdateAlertRule").RequirePermission(CorePermissions.AlertsEdit);
         alerts.MapPost("/rules/{id:guid}/enable", async (Guid id, ICommandHandler<Gebeta.Core.Application.Alerts.SetAlertRuleEnabledCommand, AlertRuleDto> h, CancellationToken ct) =>
                 (await h.Handle(new Gebeta.Core.Application.Alerts.SetAlertRuleEnabledCommand(id, true), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("EnableAlertRule").RequirePermission(CorePermissions.AlertsManage);
+            .WithName("EnableAlertRule").RequirePermission(CorePermissions.AlertsEdit);
         alerts.MapPost("/rules/{id:guid}/disable", async (Guid id, ICommandHandler<Gebeta.Core.Application.Alerts.SetAlertRuleEnabledCommand, AlertRuleDto> h, CancellationToken ct) =>
                 (await h.Handle(new Gebeta.Core.Application.Alerts.SetAlertRuleEnabledCommand(id, false), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("DisableAlertRule").RequirePermission(CorePermissions.AlertsManage);
+            .WithName("DisableAlertRule").RequirePermission(CorePermissions.AlertsEdit);
         alerts.MapDelete("/rules/{id:guid}", async (Guid id, ICommandHandler<Gebeta.Core.Application.Alerts.DeleteAlertRuleCommand, AlertRuleDto> h, CancellationToken ct) =>
                 (await h.Handle(new Gebeta.Core.Application.Alerts.DeleteAlertRuleCommand(id), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("DeleteAlertRule").RequirePermission(CorePermissions.AlertsManage);
+            .WithName("DeleteAlertRule").RequirePermission(CorePermissions.AlertsDelete);
         alerts.MapPost("/rules/{id:guid}/run", async (Guid id, ICommandHandler<Gebeta.Core.Application.Alerts.RunAlertRuleCommand, AlertRunDto> h, CancellationToken ct, DateOnly? asOf = null) =>
                 (await h.Handle(new Gebeta.Core.Application.Alerts.RunAlertRuleCommand(id, asOf), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("RunAlertRule").RequirePermission(CorePermissions.AlertsManage);
+            .WithName("RunAlertRule").RequirePermission(CorePermissions.AlertsEdit);
     }
 
     /// <summary>The signed-in user's own inbox. No permission is needed: every call is about the caller's own notifications, and nobody else's.</summary>
@@ -172,7 +191,7 @@ public static class CoreEndpoints
             })
             .DisableAntiforgery()
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(Gebeta.Core.Domain.Attachments.Attachment.MaxBytes + 64 * 1024))
-            .WithName("AddAttachment").RequirePermission(CorePermissions.AttachmentsManage);
+            .WithName("AddAttachment").RequirePermission(CorePermissions.AttachmentsCreate);
 
         // Always a download, never shown in the page: an uploaded file cannot run as part of Gebeta.
         files.MapGet("/{id:guid}/content", async (Guid id, HttpResponse response,
@@ -190,7 +209,7 @@ public static class CoreEndpoints
             .WithName("GetAttachmentContent").RequirePermission(CorePermissions.AttachmentsRead);
         files.MapDelete("/{id:guid}", async (Guid id, ICommandHandler<Gebeta.Core.Application.Attachments.RemoveAttachmentCommand, AttachmentDto> h, CancellationToken ct) =>
                 (await h.Handle(new Gebeta.Core.Application.Attachments.RemoveAttachmentCommand(id), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("RemoveAttachment").RequirePermission(CorePermissions.AttachmentsManage);
+            .WithName("RemoveAttachment").RequirePermission(CorePermissions.AttachmentsDelete);
     }
 
     private static void MapEmployees(IEndpointRouteBuilder endpoints)
@@ -213,17 +232,17 @@ public static class CoreEndpoints
                 return result.IsSuccess ? Results.Created($"/api/core/employees/{result.Value.Id}", result.Value) : result.ToHttp();
             })
             .WithName("CreateEmployee")
-            .RequirePermission(CorePermissions.EmployeesManage);
+            .RequirePermission(CorePermissions.EmployeesCreate);
 
         employees.MapPut("/{id:guid}", async (Guid id, EmployeeBody b, ICommandHandler<UpdateEmployeeCommand, EmployeeDto> handler, CancellationToken ct) =>
                 (await handler.Handle(new UpdateEmployeeCommand(id, b.FirstName, b.FatherName, b.GrandfatherName, b.Gender, b.DateOfJoining, b.Tin), ct).ConfigureAwait(false)).ToHttp())
             .WithName("UpdateEmployee")
-            .RequirePermission(CorePermissions.EmployeesManage);
+            .RequirePermission(CorePermissions.EmployeesEdit);
 
         employees.MapPost("/{id:guid}/leaving", async (Guid id, LeavingBody b, ICommandHandler<SetEmployeeLeavingCommand, EmployeeDto> handler, CancellationToken ct) =>
                 (await handler.Handle(new SetEmployeeLeavingCommand(id, b.DateOfLeaving), ct).ConfigureAwait(false)).ToHttp())
             .WithName("SetEmployeeLeaving")
-            .RequirePermission(CorePermissions.EmployeesManage);
+            .RequirePermission(CorePermissions.EmployeesEdit);
     }
 
     private static void MapSettings(IEndpointRouteBuilder endpoints)
@@ -238,7 +257,7 @@ public static class CoreEndpoints
         naming.MapPut("/", async (Guid companyId, SetNamingSeriesBody body, ICommandHandler<SetNamingSeriesCommand, NamingSeriesDto> handler, CancellationToken ct) =>
                 (await handler.Handle(new SetNamingSeriesCommand(companyId, body.DocumentType, body.Pattern), ct).ConfigureAwait(false)).ToHttp())
             .WithName("SetNamingSeries")
-            .RequirePermission(CorePermissions.NamingSeriesManage);
+            .RequirePermission(CorePermissions.NamingSeriesEdit);
 
         var holidays = endpoints.MapGroup("/api/core/holidays").WithTags("Core: Holidays");
 
@@ -253,7 +272,7 @@ public static class CoreEndpoints
                 return result.IsSuccess ? Results.Created($"/api/core/holidays", result.Value) : result.ToHttp();
             })
             .WithName("AddHoliday")
-            .RequirePermission(CorePermissions.HolidaysManage);
+            .RequirePermission(CorePermissions.HolidaysCreate);
     }
 
     private static void MapMe(IEndpointRouteBuilder endpoints)
@@ -308,7 +327,7 @@ public static class CoreEndpoints
         companies.MapPut("/{id:guid}", async (Guid id, CompanyBody b, ICommandHandler<UpdateCompanyCommand, CompanyDto> handler, CancellationToken ct) =>
                 (await handler.Handle(new UpdateCompanyCommand(id, b.Name, b.VatRegistrationNumber, b.TradeLicenseNumber, b.TurnoverTax, b.IsImporter), ct).ConfigureAwait(false)).ToHttp())
             .WithName("UpdateCompany")
-            .RequirePermission(CorePermissions.CompaniesManage);
+            .RequirePermission(CorePermissions.CompaniesEdit);
     }
 
     private static void MapUsersAndRoles(IEndpointRouteBuilder endpoints)
@@ -327,42 +346,42 @@ public static class CoreEndpoints
         users.MapPost("/", async (InviteUserCommand command, ICommandHandler<InviteUserCommand, UserDto> handler, CancellationToken ct) =>
                 (await handler.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("InviteUser")
-            .RequirePermission(CorePermissions.UsersManage);
+            .RequirePermission(CorePermissions.UsersCreate);
 
         users.MapPut("/{userId:guid}/employee", async (Guid userId, EmployeeLinkBody body, ICommandHandler<LinkUserEmployeeCommand, UserDto> handler, CancellationToken ct) =>
                 (await handler.Handle(new LinkUserEmployeeCommand(userId, body.EmployeeId), ct).ConfigureAwait(false)).ToHttp())
             .WithName("LinkUserEmployee")
-            .RequirePermission(CorePermissions.UsersManage);
+            .RequirePermission(CorePermissions.UsersEdit);
 
         users.MapPost("/{userId:guid}/deactivate", async (Guid userId, ICommandHandler<SetUserActiveCommand, UserDto> handler, CancellationToken ct) =>
                 (await handler.Handle(new SetUserActiveCommand(userId, false), ct).ConfigureAwait(false)).ToHttp())
             .WithName("DeactivateUser")
-            .RequirePermission(CorePermissions.UsersManage);
+            .RequirePermission(CorePermissions.UsersEdit);
 
         users.MapPost("/{userId:guid}/activate", async (Guid userId, ICommandHandler<SetUserActiveCommand, UserDto> handler, CancellationToken ct) =>
                 (await handler.Handle(new SetUserActiveCommand(userId, true), ct).ConfigureAwait(false)).ToHttp())
             .WithName("ActivateUser")
-            .RequirePermission(CorePermissions.UsersManage);
+            .RequirePermission(CorePermissions.UsersEdit);
 
         users.MapPut("/{userId:guid}/roles/{roleId:guid}", async (Guid userId, Guid roleId, ICommandHandler<AssignRoleCommand, UserDto> handler, CancellationToken ct) =>
                 (await handler.Handle(new AssignRoleCommand(userId, roleId), ct).ConfigureAwait(false)).ToHttp())
             .WithName("AssignRole")
-            .RequirePermission(CorePermissions.UsersManage);
+            .RequirePermission(CorePermissions.UsersEdit);
 
         users.MapDelete("/{userId:guid}/roles/{roleId:guid}", async (Guid userId, Guid roleId, ICommandHandler<RemoveRoleCommand, UserDto> handler, CancellationToken ct) =>
                 (await handler.Handle(new RemoveRoleCommand(userId, roleId), ct).ConfigureAwait(false)).ToHttp())
             .WithName("RemoveRole")
-            .RequirePermission(CorePermissions.UsersManage);
+            .RequirePermission(CorePermissions.UsersEdit);
 
         users.MapPut("/{userId:guid}/companies/{companyId:guid}", async (Guid userId, Guid companyId, ICommandHandler<GrantCompanyAccessCommand, UserDto> handler, CancellationToken ct) =>
                 (await handler.Handle(new GrantCompanyAccessCommand(userId, companyId), ct).ConfigureAwait(false)).ToHttp())
             .WithName("GrantCompanyAccess")
-            .RequirePermission(CorePermissions.UsersManage);
+            .RequirePermission(CorePermissions.UsersEdit);
 
         users.MapDelete("/{userId:guid}/companies/{companyId:guid}", async (Guid userId, Guid companyId, ICommandHandler<RevokeCompanyAccessCommand, UserDto> handler, CancellationToken ct) =>
                 (await handler.Handle(new RevokeCompanyAccessCommand(userId, companyId), ct).ConfigureAwait(false)).ToHttp())
             .WithName("RevokeCompanyAccess")
-            .RequirePermission(CorePermissions.UsersManage);
+            .RequirePermission(CorePermissions.UsersEdit);
 
         var roles = endpoints.MapGroup("/api/core/roles").WithTags("Core: Roles");
 
@@ -377,7 +396,22 @@ public static class CoreEndpoints
                 return result.IsSuccess ? Results.Created($"/api/core/roles/{result.Value.Id}", result.Value) : result.ToHttp();
             })
             .WithName("CreateRole")
-            .RequirePermission(CorePermissions.RolesManage);
+            .RequirePermission(CorePermissions.RolesCreate);
+
+        roles.MapPut("/{id:guid}", async (Guid id, RoleBody body, ICommandHandler<UpdateRoleCommand, RoleDto> handler, CancellationToken ct) =>
+                (await handler.Handle(new UpdateRoleCommand(id, body.Name, body.Description, body.Permissions ?? []), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateRole")
+            .RequirePermission(CorePermissions.RolesEdit);
+
+        roles.MapDelete("/{id:guid}", async (Guid id, ICommandHandler<DeleteRoleCommand, bool> handler, CancellationToken ct) =>
+                (await handler.Handle(new DeleteRoleCommand(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("DeleteRole")
+            .RequirePermission(CorePermissions.RolesDelete);
+
+        endpoints.MapGet("/api/core/permissions", async (IQueryHandler<ListPermissionsQuery, IReadOnlyList<string>> handler, CancellationToken ct) =>
+                (await handler.Handle(new ListPermissionsQuery(), ct).ConfigureAwait(false)).ToHttp())
+            .WithTags("Core: Roles").WithName("ListPermissions")
+            .RequirePermission(CorePermissions.RolesRead);
     }
 }
 
@@ -404,15 +438,20 @@ public sealed record EmployeeBody(string FirstName, string FatherName, string? G
 
 public sealed record AlertRuleBody(string? Name, int? Threshold, IReadOnlyList<string>? UserNames, IReadOnlyList<string>? RoleNames);
 
+public sealed record RoleBody(string Name, string? Description, IReadOnlyList<string>? Permissions);
+
 public sealed record LeavingBody(DateOnly? DateOfLeaving);
 
 public sealed record CompanyBody(string Name, string? VatRegistrationNumber, string? TradeLicenseNumber, Gebeta.Core.Domain.Companies.TurnoverTaxMode? TurnoverTax = null,
     bool? IsImporter = null);
 
-public sealed record ItemBody(string Name, string Uom, string? Group, bool IsStockItem, bool IsActive = true);
+public sealed record ItemBody(string Name, string Uom, string? Group, bool IsStockItem, bool IsActive = true, IReadOnlyList<ItemUnitDto>? Units = null, string? BuyingUnit = null,
+    string? SellingUnit = null, bool? TracksBatches = null, int? ShelfLifeDays = null);
 
 public sealed record EmployeeLinkBody(Guid? EmployeeId);
 
 public sealed record AmountInWordsDto(string English, string Amharic);
 
 public sealed record CostCenterBody(string Name, bool IsActive);
+
+public sealed record DepartmentBody(string Name, string? NameAmharic, Guid? ManagerId, Guid? DeputyId, bool IsActive);

@@ -7,9 +7,11 @@ import { api, post } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useEmployees } from "../../lib/hooks";
 import { useCostCenters } from "../../lib/queries";
-import { can, type EmployeeJobDto, type JobChangeDto, type SalaryGradeDto } from "../../lib/types";
+import { can, rightsOn, type EmployeeJobDto, type JobChangeDto, type SalaryGradeDto } from "../../lib/types";
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus } from "../../ui/fiori";
 import { BranchOptions } from "./BranchOffices";
+import { DateField } from "../../app/DateField";
+import { FormRule } from "../../app/FormCheck";
 
 type Kind = "Promotion" | "Transfer";
 
@@ -26,7 +28,7 @@ export function JobChanges() {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [department, setDepartment] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
-  const manage = can(me, "hr.jobs.manage");
+  const may = rightsOn(me, "hr.jobs");
   const approve = can(me, "hr.jobs.approve");
   const list = useQuery({ queryKey: ["job-changes", company?.id], queryFn: () => api<JobChangeDto[]>(`/api/hr/job-changes?companyId=${company!.id}`), enabled: !!company });
   const jobs = useQuery({ queryKey: ["current-jobs", company?.id], queryFn: () => api<EmployeeJobDto[]>(`/api/hr/jobs?companyId=${company!.id}`), enabled: !!company && !!creating });
@@ -64,7 +66,7 @@ export function JobChanges() {
         </FilterField></FilterBar>}
         messages={notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
         tableTitle={t("nav.jobChanges")} count={rows.length}
-        toolbar={manage && <>
+        toolbar={may.create && <>
           <button onClick={() => { create.reset(); setPicked(new Set()); setDepartment(""); setCreating("Promotion"); }}>{t("jobs.newPromotion")}</button>
           <button onClick={() => { create.reset(); setPicked(new Set()); setDepartment(""); setCreating("Transfer"); }}>{t("jobs.newTransfer")}</button>
         </>}>
@@ -86,12 +88,13 @@ export function JobChanges() {
       </ListReport>
 
       <Dialog open={!!creating} wide title={creating ? t(creating === "Promotion" ? "jobs.newPromotion" : "jobs.newTransfer") : ""} onClose={() => setCreating(null)}
-        footer={<><button type="submit" form="job-change" disabled={create.isPending || picked.size === 0}>{t("jobs.prepare", { count: picked.size })}</button>
+        footer={<><button type="submit" form="job-change" disabled={create.isPending}>{t("jobs.prepare", { count: picked.size })}</button>
           <button className="secondary" onClick={() => setCreating(null)}>{t("common.cancel")}</button></>}>
         <form id="job-change" className="dialog-form" onSubmit={onCreate} key={creating ?? "none"}>
+          <FormRule ok={picked.size > 0} message={t("formCheck.pickPeople")} />
           <p className="muted small">{t(creating === "Promotion" ? "jobs.promotionHint" : "jobs.transferHint")}</p>
           <div className="form-columns">
-            <label>{t("jobs.effective")}<span className="required" aria-hidden>*</span><input type="date" name="effectiveDate" defaultValue={todayIso()} required /></label>
+            <label>{t("jobs.effective")}<span className="required" aria-hidden>*</span><DateField name="effectiveDate" defaultValue={todayIso()} required /></label>
             <label>{t("jobs.newDesignation")}{creating === "Promotion" && !grades.data?.length && <span className="required" aria-hidden>*</span>}<input name="toDesignation" maxLength={140} /></label>
             {creating === "Promotion" && !!grades.data?.length && <>
               <label>{t("jobs.newGrade")}<select name="toGradeId" defaultValue=""><option value="">{t("jobs.keepGrade")}</option>
@@ -139,7 +142,7 @@ export function JobChanges() {
         footer={open && <>
           <Link to="/print/job-change/$id" params={{ id: open.id }} className="button secondary">{t("jobs.letters")}</Link>
           {open.status === "Draft" && approve && <button onClick={() => act.mutate({ id: open.id, action: "approve" })} disabled={act.isPending}>{t("jobs.approve")}</button>}
-          {open.status === "Draft" && manage && <button className="secondary" onClick={() => act.mutate({ id: open.id, action: "discard" })} disabled={act.isPending}>{t("jobs.discard")}</button>}
+          {open.status === "Draft" && may.cancel && <button className="secondary" onClick={() => act.mutate({ id: open.id, action: "discard" })} disabled={act.isPending}>{t("jobs.discard")}</button>}
         </>}>
         {open && <>
           <p><strong>{date(open.date)}</strong> · {open.reason}</p>

@@ -6,8 +6,10 @@ import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useEmployees } from "../../lib/hooks";
-import { can, type CollateralTypeDto, type EmployeeGuaranteeDto } from "../../lib/types";
+import { rightsOn, type CollateralTypeDto, type EmployeeGuaranteeDto } from "../../lib/types";
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus, type Tone } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 const TONE: Record<EmployeeGuaranteeDto["state"], Tone> = { Draft: "critical", Active: "information", Released: "positive", Cancelled: "neutral" };
 const text = (f: FormData, name: string) => (f.get(name) as string | null)?.trim() || null;
@@ -28,7 +30,7 @@ export function Guarantees() {
   const [collaterals, setCollaterals] = useState(false);
   const [editing, setEditing] = useState<CollateralTypeDto | "new" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const manage = can(me, "hr.guarantees.manage");
+  const may = rightsOn(me, "hr.guarantees");
   const types = useQuery({ queryKey: ["collateral-types", company?.id],
     queryFn: () => api<CollateralTypeDto[]>(`/api/hr/collateral-types?companyId=${company!.id}`), enabled: !!company });
   const guarantees = useQuery({ queryKey: ["guarantees", company?.id],
@@ -37,7 +39,7 @@ export function Guarantees() {
   const record = useMutation({
     mutationFn: async (body: object) => {
       const draft = await post<EmployeeGuaranteeDto>("/api/hr/guarantees", body);
-      return post<EmployeeGuaranteeDto>(`/api/hr/guarantees/${draft.id}/submit`);
+      return may.submit ? post<EmployeeGuaranteeDto>(`/api/hr/guarantees/${draft.id}/submit`) : draft;
     },
     onSuccess: (g) => { setRecording(null); refresh(t("guarantees.recorded", { number: g.number, employee: g.employeeName })); },
     onSettled: () => void queryClient.invalidateQueries({ queryKey: ["guarantees"] }),
@@ -93,10 +95,10 @@ export function Guarantees() {
         filters={
           <FilterBar>
             <FilterField label={t("fields.employee")}>
-              <select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
+              <SearchSelect value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
                 <option value="">{t("ui.all")}</option>
                 {employees.data?.map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}
-              </select>
+              </SearchSelect>
             </FilterField>
             <FilterField label={t("fields.status")}>
               <select value={state} onChange={(e) => setState(e.target.value)}>
@@ -113,8 +115,8 @@ export function Guarantees() {
         tableTitle={t("nav.guarantees")}
         count={rows.length}
         toolbar={<>
-          {manage && <button onClick={() => open("OfEmployee")}>{t("guarantees.newOfEmployee")}</button>}
-          {manage && <button onClick={() => open("ForOthers")}>{t("guarantees.newForOthers")}</button>}
+          {may.create && <button onClick={() => open("OfEmployee")}>{t("guarantees.newOfEmployee")}</button>}
+          {may.create && <button onClick={() => open("ForOthers")}>{t("guarantees.newForOthers")}</button>}
           <button className="secondary" onClick={() => setCollaterals(true)}>{t("guarantees.collateralTypes")}</button>
         </>}
       >
@@ -141,11 +143,9 @@ export function Guarantees() {
                 <td data-label={t("attendance.date")}>{date(g.date)}</td>
                 <td data-label={t("fields.status")}><ObjectStatus tone={TONE[g.state]}>{t(`guarantees.states.${g.state}`)}</ObjectStatus></td>
                 <td className="actions"><Link to="/print/guarantee/$id" params={{ id: g.id }} className="link-button">{t("print.print")}</Link>
-                  {manage && <>
-                  {g.state === "Draft" && <button className="link-button" onClick={() => act.mutate({ id: g.id, action: "submit" })} disabled={act.isPending}>{t("guarantees.activate")}</button>}
-                  {g.state === "Active" && <button className="link-button" onClick={() => { release.reset(); setReleasing(g); }}>{t("guarantees.release")}</button>}
-                  {g.state === "Active" && <button data-confirm={t("ui.confirmCancel")} className="link-button" onClick={() => act.mutate({ id: g.id, action: "cancel" })} disabled={act.isPending}>{t("common.cancel")}</button>}
-                </>}</td>
+                  {may.submit && g.state === "Draft" && <button className="link-button" onClick={() => act.mutate({ id: g.id, action: "submit" })} disabled={act.isPending}>{t("guarantees.activate")}</button>}
+                  {may.edit && g.state === "Active" && <button className="link-button" onClick={() => { release.reset(); setReleasing(g); }}>{t("guarantees.release")}</button>}
+                  {may.cancel && g.state === "Active" && <button data-confirm={t("ui.confirmCancel")} className="link-button" onClick={() => act.mutate({ id: g.id, action: "cancel" })} disabled={act.isPending}>{t("cancelDoc.guarantee")}</button>}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -154,7 +154,7 @@ export function Guarantees() {
 
       <Dialog open={recording !== null} title={recording ? t(recording === "ForOthers" ? "guarantees.newForOthers" : "guarantees.newOfEmployee") : ""}
         onClose={() => setRecording(null)}
-        footer={<><button type="submit" form="guarantee-record" disabled={record.isPending || !subject}>{t("common.save")}</button>
+        footer={<><button type="submit" form="guarantee-record" disabled={record.isPending}>{t("common.save")}</button>
           <button className="secondary" onClick={() => setRecording(null)}>{t("common.cancel")}</button></>}>
         <form id="guarantee-record" className="dialog-form" onSubmit={onRecord} key={recording ?? "none"}>
           <p className="muted small">{t(recording === "ForOthers" ? "guarantees.forOthersHint" : "guarantees.ofEmployeeHint")}</p>
@@ -162,7 +162,7 @@ export function Guarantees() {
             <select value={subject} onChange={(e) => setSubject(e.target.value)} required><option value="" disabled>—</option>
               {active.map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}</select>
           </label>
-          <label>{t("attendance.date")}<input type="date" name="date" defaultValue={todayIso()} /></label>
+          <label>{t("attendance.date")}<DateField name="date" defaultValue={todayIso()} /></label>
           {recording === "ForOthers" ? <>
             <label>{t("guarantees.beneficiary")}<span className="required" aria-hidden>*</span><input name="beneficiary" maxLength={200} required /></label>
             <label>{t("guarantees.beneficiaryAddress")}<input name="beneficiaryAddress" maxLength={300} /></label>
@@ -171,7 +171,7 @@ export function Guarantees() {
           </> : <>
             <h4>{t("guarantees.guarantor")}</h4>
             <label>{t("guarantees.fullName")}<span className="required" aria-hidden>*</span><input name="fullName" maxLength={200} required /></label>
-            <label>{t("guarantees.dateOfBirth")}<span className="required" aria-hidden>*</span><input type="date" name="dateOfBirth" required /></label>
+            <label>{t("guarantees.dateOfBirth")}<span className="required" aria-hidden>*</span><DateField name="dateOfBirth" required /></label>
             <label>{t("guarantees.subCity")}<input name="subCity" maxLength={100} /></label>
             <label>{t("guarantees.woreda")}<input name="woreda" maxLength={50} /></label>
             <label>{t("guarantees.kebele")}<input name="kebele" maxLength={50} /></label>
@@ -190,8 +190,8 @@ export function Guarantees() {
             {witnesses.map((w, i) => (
               <label key={i}>{t("guarantees.witness", { n: i + 1 })}
                 <span className="inline-fields">
-                  <select value={w} onChange={(e) => setWitnesses(witnesses.map((x, j) => (j === i ? e.target.value : x)))}><option value="">—</option>
-                    {active.filter((x) => x.id !== subject && (x.id === w || !witnesses.includes(x.id))).map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}</select>
+                  <SearchSelect value={w} onChange={(e) => setWitnesses(witnesses.map((x, j) => (j === i ? e.target.value : x)))}><option value="">—</option>
+                    {active.filter((x) => x.id !== subject && (x.id === w || !witnesses.includes(x.id))).map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}</SearchSelect>
                   <button type="button" className="link-button" onClick={() => setWitnesses(witnesses.filter((_, j) => j !== i))}>{t("ui.remove")}</button>
                 </span>
               </label>
@@ -207,7 +207,7 @@ export function Guarantees() {
         footer={<><button type="submit" form="guarantee-release" disabled={release.isPending}>{t("guarantees.release")}</button>
           <button className="secondary" onClick={() => setReleasing(null)}>{t("common.cancel")}</button></>}>
         <form id="guarantee-release" className="dialog-form" onSubmit={onRelease}>
-          <label>{t("attendance.date")}<input type="date" name="date" defaultValue={todayIso()} /></label>
+          <label>{t("attendance.date")}<DateField name="date" defaultValue={todayIso()} /></label>
           <label>{t("guarantees.releaseReason")}<span className="required" aria-hidden>*</span><textarea name="reason" rows={2} maxLength={500} required /></label>
           {release.isError && <MessageStrip tone="negative">{release.error.message}</MessageStrip>}
         </form>
@@ -226,9 +226,9 @@ export function Guarantees() {
         ) : <>
           <ul className="help-list">{types.data?.map((x) => (
             <li key={x.id}><strong>{x.name}</strong>{!x.isActive && <span className="muted small"> · {t("grades.inactive")}</span>}
-              {manage && <button className="link-button" onClick={() => setEditing(x)}>{t("ui.edit")}</button>}</li>
+              {may.edit && <button className="link-button" onClick={() => setEditing(x)}>{t("ui.edit")}</button>}</li>
           ))}</ul>
-          {manage && <button onClick={() => setEditing("new")}>{t("ui.create")}</button>}
+          {may.create && <button onClick={() => setEditing("new")}>{t("guarantees.newType")}</button>}
         </>}
       </Dialog>
     </>

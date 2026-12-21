@@ -14,6 +14,7 @@ name: gebeta
 
 x-server-env: &server-env
   ConnectionStrings__Main: Host=postgres;Database=${POSTGRES_DB:-gebeta};Username=${POSTGRES_USER:-gebeta};Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+  ConnectionStrings__Files: Host=postgres;Database=${POSTGRES_FILES_DB:-${POSTGRES_DB:-gebeta}_files};Username=${POSTGRES_USER:-gebeta};Password=${POSTGRES_PASSWORD}   # attachments; created by migrate
   Messaging__Transport: ${GEBETA_MESSAGING:-RabbitMq}   # RabbitMq or Kafka
   Kafka__BootstrapServers: kafka:9092
   Kafka__ReplicationFactor: ${KAFKA_REPLICATION_FACTOR:-1}
@@ -23,6 +24,7 @@ x-server-env: &server-env
   RabbitMq__Username: ${RABBITMQ_USER:-gebeta}
   RabbitMq__Password: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
   Redis__Configuration: redis:6379
+  Documents__PublicUrl: ${GEBETA_PUBLIC_URL:-}   # in the QR code of letters; empty: the address the user has open
   Authentication__Authority: http://keycloak:8080/realms/gebeta
   Authentication__Audience: gebeta-api
   Authentication__RequireHttpsMetadata: "false"     # Keycloak over plain HTTP inside the Docker network
@@ -42,6 +44,7 @@ x-server-env: &server-env
   Modules__Enabled__8: manufacturing
   Modules__Enabled__9: assets
   Modules__Enabled__10: restaurant
+  Modules__Enabled__11: documents
 
 services:
   postgres:

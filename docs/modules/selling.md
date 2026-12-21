@@ -42,7 +42,7 @@
 > **unit cost** from Stock when it was priced (`ISalesItemCosts`: value over quantity across the company's stores today;
 > never typed in; unknown for an item with nothing in stock, and without Stock) and shows its **margin** on the net selling
 > price, (net rate − cost) ÷ net rate; the quotation shows the cost and margin of its costed lines. **Minimum margins**
-> (`/api/selling/margin-policy`, permission `selling.margins.manage`): a default and a minimum per item group. A stock item
+> (`/api/selling/margin-policy`, permission `selling.margins.edit`): a default and a minimum per item group. A stock item
 > under its minimum, or whose cost is not known, makes the quotation **need approval**: it cannot be sent (`send`) until it
 > is submitted for approval (`request-approval`; the role Sales Manager is notified) and approved (`approve`, with an optional
 > comment, or `reject` with a reason; permission `selling.margins.approve`) by someone other than its sales owner, who made

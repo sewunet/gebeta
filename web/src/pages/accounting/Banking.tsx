@@ -4,9 +4,9 @@ import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post } from "../../lib/api";
 import { parseAmount, parseCsv, parseDate } from "../../lib/csv";
-import { formatDate, formatMoney } from "../../lib/ethiopian";
+import { formatAmount, formatDate, formatMoney } from "../../lib/ethiopian";
 import { formData } from "../../lib/hooks";
-import { can, type AccountDto, type BankAccountDto, type BankUnmatchLogDto, type ReconciliationDto } from "../../lib/types";
+import { rightsOn, type AccountDto, type BankAccountDto, type BankUnmatchLogDto, type ReconciliationDto } from "../../lib/types";
 import { currentMonth, monthRange } from "../payroll/month";
 import { Dialog, DynamicPage, FilterBar, FilterField, MessageStrip, ObjectStatus } from "../../ui/fiori";
 import { useBankAccounts } from "../../lib/queries";
@@ -36,7 +36,7 @@ export function Banking() {
   const [showLog, setShowLog] = useState(false);
   const { start, end } = monthRange(month);
   const bankId = selected ?? accounts.data?.[0]?.id ?? null;
-  const manage = can(me, "accounting.banking.manage");
+  const may = rightsOn(me, "accounting.banking");
 
   const rec = useQuery({
     queryKey: ["bank-rec", bankId, month],
@@ -124,10 +124,10 @@ export function Banking() {
       subtitle={current ? <>{current.bankName} · <span className="mono">{current.accountNumber}</span> · {current.ledgerAccountCode}
         {r && <ObjectStatus tone={recTone}>{r.difference == null ? t("bank.expected", { amount: formatMoney(r.expectedStatementBalance) })
           : r.difference === 0 ? t("bank.reconciled") : t("bank.difference", { amount: formatMoney(r.difference) })}</ObjectStatus>}</> : undefined}
-      actions={manage && <>
-        {bankId && <label className="button file-button">{t("bank.importCsv")}<input type="file" accept=".csv,text/csv" onChange={(e) => void onFile(e)} hidden /></label>}
-        {bankId && <button className="secondary" onClick={() => autoMatch.mutate()} disabled={autoMatch.isPending || !r?.suggestions.length}>{t("bank.autoMatch", { count: r?.suggestions.length ?? 0 })}</button>}
-        <button className="secondary" onClick={() => setShowForm(true)}>{t("bank.newAccount")}</button>
+      actions={(may.create || may.edit) && <>
+        {may.edit && bankId && <label className="button file-button">{t("bank.importCsv")}<input type="file" accept=".csv,text/csv" onChange={(e) => void onFile(e)} hidden /></label>}
+        {may.edit && bankId && <button className="secondary" onClick={() => autoMatch.mutate()} disabled={autoMatch.isPending || !r?.suggestions.length}>{t("bank.autoMatch", { count: r?.suggestions.length ?? 0 })}</button>}
+        {may.create && <button className="secondary" onClick={() => setShowForm(true)}>{t("bank.newAccount")}</button>}
         {bankId && <button className="secondary" onClick={() => setShowLog(true)}>{t("bank.unmatchLog")}</button>}
       </>}
       header={accounts.data?.length ? <>
@@ -185,7 +185,7 @@ export function Banking() {
 
           {r && (
             <>
-              {manage && line && (
+              {may.edit && line && (
                 <div className="inline-fields toolbar">
                   <span className={balanced ? "ok" : "muted"}>{t("bank.selection", { line: formatMoney(lineAmount), entries: formatMoney(entriesAmount) })}</span>
                   <button onClick={() => match.mutate()} disabled={!balanced || match.isPending}>{t("bank.match")}</button>
@@ -198,12 +198,12 @@ export function Banking() {
                   <table className="table">
                     <tbody>{r.statementLines.flatMap((l) => [
                       <tr key={l.id} className={`${l.matched ? "muted" : ""} ${line === l.id ? "selected" : ""} ${suggestedLines.has(l.id) ? "suggested" : ""}`}
-                        onClick={() => !l.matched && manage && setLine(line === l.id ? null : l.id)} style={{ cursor: l.matched || !manage ? "default" : "pointer" }}>
+                        onClick={() => !l.matched && may.edit && setLine(line === l.id ? null : l.id)} style={{ cursor: l.matched || !may.edit ? "default" : "pointer" }}>
                         <td>{date(l.date)}</td><td>{l.description}{l.reference && <div className="mono small muted">{l.reference}</div>}</td>
-                        <td className={`num ${l.amount < 0 ? "neg" : ""}`}>{formatMoney(l.amount)}</td>
+                        <td className={`num ${l.amount < 0 ? "neg" : ""}`}>{formatAmount(l.amount)}</td>
                         <td className="actions">{l.matched
-                          ? <>{l.matchedVouchers.join(", ")} {manage && <button className="link-button" onClick={(e) => { e.stopPropagation(); unmatch.reset(); setUnmatching(l.id); }}>{t("bank.unmatch")}</button>}</>
-                          : manage && <button className="link-button" onClick={(e) => { e.stopPropagation(); setBooking(booking === l.id ? null : l.id); }}>{t("bank.book")}</button>}</td>
+                          ? <>{l.matchedVouchers.join(", ")} {may.edit && <button className="link-button" onClick={(e) => { e.stopPropagation(); unmatch.reset(); setUnmatching(l.id); }}>{t("bank.unmatch")}</button>}</>
+                          : may.edit && <button className="link-button" onClick={(e) => { e.stopPropagation(); setBooking(booking === l.id ? null : l.id); }}>{t("bank.book")}</button>}</td>
                       </tr>,
                       booking === l.id ? (
                         <tr key={`${l.id}-book`} className="detail"><td colSpan={4}>
@@ -234,7 +234,7 @@ export function Banking() {
                         onClick={() => !e.matched && line && setEntries((s) => (s.includes(e.glEntryId) ? s.filter((x) => x !== e.glEntryId) : [...s, e.glEntryId]))}
                         style={{ cursor: e.matched || !line ? "default" : "pointer" }}>
                         <td>{date(e.date)}</td><td className="mono">{e.voucher}</td><td>{e.description}</td>
-                        <td className={`num ${e.amount < 0 ? "neg" : ""}`}>{formatMoney(e.amount)}</td>
+                        <td className={`num ${e.amount < 0 ? "neg" : ""}`}>{formatAmount(e.amount)}</td>
                       </tr>
                     ))}</tbody>
                   </table>

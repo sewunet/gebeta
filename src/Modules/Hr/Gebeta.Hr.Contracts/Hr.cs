@@ -5,9 +5,12 @@ public static class HrPermissions
     public const string LeaveRead = "hr.leave.read";
     public const string LeaveApply = "hr.leave.apply";
     public const string LeaveApprove = "hr.leave.approve";
+    public const string LeaveCancel = "hr.leave.cancel";
     public const string LeaveAllocate = "hr.leave.allocate";
     public const string AttendanceRead = "hr.attendance.read";
-    public const string AttendanceManage = "hr.attendance.manage";
+    public const string AttendanceCreate = "hr.attendance.create";
+    public const string AttendanceEdit = "hr.attendance.edit";
+    public const string AttendanceDelete = "hr.attendance.delete";
 
     /// <summary>Self-service: an employee sees their own leave and balance, and applies for leave for themselves.</summary>
     public const string SelfRead = "hr.self.read";
@@ -17,45 +20,63 @@ public static class HrPermissions
     public const string ClaimsRead = "hr.claims.read";
     public const string ClaimsCreate = "hr.claims.create";
     public const string ClaimsApprove = "hr.claims.approve";
+    public const string ClaimsCancel = "hr.claims.cancel";
     public const string ClaimsPay = "hr.claims.pay";
-    public const string GradesManage = "hr.grades.manage";
+    public const string GradesCreate = "hr.grades.create";
+    public const string GradesEdit = "hr.grades.edit";
 
     /// <summary>Separations: see them; start, submit, complete and cancel them and keep clearance templates; clear an employee for a department.</summary>
     public const string SeparationsRead = "hr.separations.read";
-    public const string SeparationsManage = "hr.separations.manage";
+    public const string SeparationsCreate = "hr.separations.create";
+    public const string SeparationsEdit = "hr.separations.edit";
+    public const string SeparationsSubmit = "hr.separations.submit";
+    public const string SeparationsCancel = "hr.separations.cancel";
     public const string SeparationsClear = "hr.separations.clear";
 
     /// <summary>Disciplinary actions: see them; take, cancel them and keep the measures of the work rules.</summary>
     public const string DisciplineRead = "hr.discipline.read";
-    public const string DisciplineManage = "hr.discipline.manage";
+    public const string DisciplineCreate = "hr.discipline.create";
+    public const string DisciplineEdit = "hr.discipline.edit";
+    public const string DisciplineCancel = "hr.discipline.cancel";
 
     /// <summary>Appraisals: see them; keep templates and areas, open and cancel appraisals; review (score) them.</summary>
     public const string AppraisalsRead = "hr.appraisals.read";
-    public const string AppraisalsManage = "hr.appraisals.manage";
+    public const string AppraisalsCreate = "hr.appraisals.create";
+    public const string AppraisalsEdit = "hr.appraisals.edit";
+    public const string AppraisalsCancel = "hr.appraisals.cancel";
     public const string AppraisalsReview = "hr.appraisals.review";
 
     /// <summary>Employee guarantees: see them; record, release and cancel them and keep the collateral types.</summary>
     public const string GuaranteesRead = "hr.guarantees.read";
-    public const string GuaranteesManage = "hr.guarantees.manage";
+    public const string GuaranteesCreate = "hr.guarantees.create";
+    public const string GuaranteesEdit = "hr.guarantees.edit";
+    public const string GuaranteesSubmit = "hr.guarantees.submit";
+    public const string GuaranteesCancel = "hr.guarantees.cancel";
 
     /// <summary>Jobs, promotions and transfers: see them; record jobs and prepare promotions and transfers; approve them.</summary>
     public const string JobsRead = "hr.jobs.read";
-    public const string JobsManage = "hr.jobs.manage";
+    public const string JobsCreate = "hr.jobs.create";
+    public const string JobsEdit = "hr.jobs.edit";
+    public const string JobsCancel = "hr.jobs.cancel";
     public const string JobsApprove = "hr.jobs.approve";
 
     /// <summary>Internal vacancies: see them; announce, take applications, score, award.</summary>
     public const string VacanciesRead = "hr.vacancies.read";
-    public const string VacanciesManage = "hr.vacancies.manage";
+    public const string VacanciesCreate = "hr.vacancies.create";
+    public const string VacanciesEdit = "hr.vacancies.edit";
+    public const string VacanciesCancel = "hr.vacancies.cancel";
     public const string LeavePlansRead = "hr.leave-plans.read";
-    public const string LeavePlansManage = "hr.leave-plans.manage";
+    public const string LeavePlansCreate = "hr.leave-plans.create";
+    public const string LeavePlansEdit = "hr.leave-plans.edit";
+    public const string LeavePlansApprove = "hr.leave-plans.approve";
+    public const string LeavePlansCancel = "hr.leave-plans.cancel";
     public const string TrainingRead = "hr.training.read";
-    public const string TrainingManage = "hr.training.manage";
+    public const string TrainingCreate = "hr.training.create";
+    public const string TrainingEdit = "hr.training.edit";
+    public const string TrainingApprove = "hr.training.approve";
+    public const string TrainingCancel = "hr.training.cancel";
     public const string RecordsRead = "hr.records.read";
-    public const string RecordsManage = "hr.records.manage";
-
-    public static IReadOnlyList<string> All { get; } = [LeaveRead, LeaveApply, LeaveApprove, LeaveAllocate, AttendanceRead, AttendanceManage, SelfRead, SelfApply,
-        ClaimsRead, ClaimsCreate, ClaimsApprove, ClaimsPay, GradesManage, SeparationsRead, SeparationsManage, SeparationsClear, DisciplineRead, DisciplineManage, AppraisalsRead, AppraisalsManage, AppraisalsReview,
-        GuaranteesRead, GuaranteesManage, JobsRead, JobsManage, JobsApprove, VacanciesRead, VacanciesManage, LeavePlansRead, LeavePlansManage, TrainingRead, TrainingManage, RecordsRead, RecordsManage];
+    public const string RecordsEdit = "hr.records.edit";
 }
 
 public sealed record LeaveApplicationDto(Guid Id, string? Number, Guid CompanyId, Guid EmployeeId, string EmployeeName, string Type,

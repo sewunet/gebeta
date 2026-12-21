@@ -5,35 +5,39 @@ public static class SellingPermissions
     public const string OrdersRead = "selling.orders.read";
     public const string OrdersCreate = "selling.orders.create";
     public const string OrdersSubmit = "selling.orders.submit";
+    public const string OrdersCancel = "selling.orders.cancel";
 
     /// <summary>Quotations (pro-forma invoices): see them; make, send, accept and mark lost.</summary>
     public const string QuotationsRead = "selling.quotations.read";
-    public const string QuotationsManage = "selling.quotations.manage";
+    public const string QuotationsCreate = "selling.quotations.create";
+    public const string QuotationsEdit = "selling.quotations.edit";
+    public const string QuotationsCancel = "selling.quotations.cancel";
 
     /// <summary>Price lists: see prices; keep the lists, their prices and which customers are on them.</summary>
     public const string PricesRead = "selling.prices.read";
-    public const string PricesManage = "selling.prices.manage";
+    public const string PricesCreate = "selling.prices.create";
+    public const string PricesEdit = "selling.prices.edit";
 
     /// <summary>Submit an order for more than is available (on hand less what other open orders hold): a back order.</summary>
     public const string OrdersOvercommit = "selling.orders.overcommit";
 
     /// <summary>Keep the company's minimum margins per item group.</summary>
-    public const string MarginsManage = "selling.margins.manage";
+    public const string MarginsEdit = "selling.margins.edit";
 
     /// <summary>Approve (or reject) a quotation or tender bid priced under the minimum margin. Never one's own.</summary>
     public const string MarginsApprove = "selling.margins.approve";
 
     /// <summary>Bid bonds and performance guarantees given to buyers: see them; record, extend, return and forfeit them.</summary>
     public const string GuaranteesRead = "selling.guarantees.read";
-    public const string GuaranteesManage = "selling.guarantees.manage";
-
-    public static IReadOnlyList<string> All { get; } =
-        [OrdersRead, OrdersCreate, OrdersSubmit, QuotationsRead, QuotationsManage, PricesRead, PricesManage, OrdersOvercommit, MarginsManage, MarginsApprove, GuaranteesRead, GuaranteesManage];
+    public const string GuaranteesCreate = "selling.guarantees.create";
+    public const string GuaranteesEdit = "selling.guarantees.edit";
 }
 
 /// <param name="Rate">The net rate the customer pays; <paramref name="ListRate"/> less <paramref name="DiscountPercent"/>.</param>
+/// <param name="Unit">The unit the line was written in when not the stock unit, with its size then, the quantity and the price of one (before discount).</param>
 public sealed record SalesOrderLineDto(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal Rate, decimal Amount, Guid? WarehouseId,
-    decimal DeliveredQty, decimal BilledQty, decimal ListRate = 0m, decimal DiscountPercent = 0m);
+    decimal DeliveredQty, decimal BilledQty, decimal ListRate = 0m, decimal DiscountPercent = 0m,
+    string? Unit = null, decimal? UnitSize = null, decimal? UnitQty = null, decimal? UnitRate = null);
 
 /// <param name="State">Draft, ToDeliverAndBill, ToDeliver, ToBill, Completed, Closed or Cancelled.</param>
 public sealed record SalesOrderDto(Guid Id, string? Number, Guid CompanyId, Guid CustomerId, string CustomerName, DateOnly OrderDate, DateOnly DeliveryDate, string Status,
@@ -74,7 +78,8 @@ public interface ISalesVatRate
 /// <param name="MinMarginPercent">The minimum margin for the item's group, when the company's policy sets one.</param>
 /// <param name="BelowMinimum">Under the minimum, or the cost is not known: the quotation needs a manager's approval.</param>
 public sealed record QuotationLineDto(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal Rate, decimal DiscountPercent, decimal NetRate, decimal Amount,
-    Guid? WarehouseId, decimal? UnitCost = null, decimal? MarginPercent = null, decimal? MinMarginPercent = null, bool BelowMinimum = false, string? ItemGroup = null);
+    Guid? WarehouseId, decimal? UnitCost = null, decimal? MarginPercent = null, decimal? MinMarginPercent = null, bool BelowMinimum = false, string? ItemGroup = null,
+    string? Unit = null, decimal? UnitSize = null, decimal? UnitQty = null, decimal? UnitRate = null);
 
 public sealed record QuotationApprovalEventDto(string Action, string By, DateTimeOffset At, int Revision, decimal? MarginPercent, string? Comment);
 

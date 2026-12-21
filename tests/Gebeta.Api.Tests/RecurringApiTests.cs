@@ -88,7 +88,7 @@ public class RecurringApiTests(GebetaApiFactory factory)
             journalLines = new[] { new { accountCode = "6300", debit = 12_000m, credit = 0m }, new { accountCode = "2100", debit = 0m, credit = 12_000m } },
         }, Ct));
 
-        var (clerk, _, _) = await factory.UserWithAsync(admin, "recurring.clerk", company.Id, RecurringPermissions.Read, RecurringPermissions.Manage);
+        var (clerk, _, _) = await factory.UserWithAsync(admin, "recurring.clerk", company.Id, RecurringPermissions.Read, RecurringPermissions.Create, RecurringPermissions.Edit, RecurringPermissions.Delete);
         using var clerkClient = clerk;
         var refused = await OkAsync<RecurringRunDto>(await clerkClient.PostAsJsonAsync(U("/api/accounting/recurring/generate"), new { companyId = company.Id, asOf = Eth(2019, 1, 30) }, Ct));
         Assert.Equal(("You may not create journals.", 0), (refused.Failed.Single().Message, refused.Created.Count));

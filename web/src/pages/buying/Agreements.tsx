@@ -6,11 +6,13 @@ import { useSession } from "../../app/context";
 import { api, post } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { can, type BlanketAgreementDto } from "../../lib/types";
-import { DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, type Tone } from "../../ui/fiori";
+import { DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, type Tone } from "../../ui/fiori";
 import { useBlanketAgreement, useItems, useParties } from "../../lib/queries";
 import { historySection } from "../../app/history";
 import { attachmentsSection } from "../../app/attachments";
 import { relatedSection } from "../../app/related";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 const TONE: Record<BlanketAgreementDto["state"], Tone> = { Draft: "critical", Active: "positive", Exhausted: "information", Expired: "neutral", Cancelled: "negative" };
 
@@ -47,7 +49,7 @@ export function Agreements() {
       }
       tableTitle={t("nav.agreements")}
       count={rows.length}
-      toolbar={can(me, "buying.agreements.create") && <button onClick={() => void navigate({ to: "/buying/agreements/new" })}>{t("ui.create")}</button>}
+      toolbar={can(me, "buying.agreements.create") && <button onClick={() => void navigate({ to: "/buying/agreements/new" })}>{t("buy.agr.new")}</button>}
     >
       {rows.length ? (
         <table className="table responsive">
@@ -55,7 +57,7 @@ export function Agreements() {
             <th className="num">{t("buy.agr.called")}</th><th className="num">{t("buy.agr.remaining")}</th><th>{t("fields.status")}</th></tr></thead>
           <tbody>{rows.map((a) => (
             <tr key={a.id} className="navigable" onClick={() => void navigate({ to: "/buying/agreements/$id", params: { id: a.id } })}>
-              <td data-label={t("fields.number")}><span className="mono strong-link">{a.number}</span></td>
+              <td data-label={t("fields.number")}><Link to="/buying/agreements/$id" params={{ id: a.id }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="mono strong-link">{a.number}</span></Link></td>
               <td data-label={t("inv.supplier")}>{a.supplierName}</td>
               <td data-label={t("buy.agr.validFrom")}>{formatDate(a.validFrom, me.calendar, am)}</td>
               <td data-label={t("buy.agr.validTo")}>{formatDate(a.validTo, me.calendar, am)}</td>
@@ -112,14 +114,14 @@ export function AgreementCreate() {
           <h2>{t("ui.general")}</h2>
           <div className="form-columns">
             <label>{t("inv.supplier")}<span className="required" aria-hidden>*</span>
-              <select name="supplierId" required defaultValue="">
+              <SearchSelect name="supplierId" required defaultValue="">
                 <option value="" disabled>—</option>
-                {parties.data?.filter((p) => p.type !== "Customer").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+                {parties.data?.filter((p) => p.type !== "Customer").map((p) => <option data-search={p.tin ?? undefined} key={p.id} value={p.id}>{p.name}</option>)}
+              </SearchSelect>
             </label>
-            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><input type="date" name="agreementDate" defaultValue={todayIso()} required /></label>
-            <label>{t("buy.agr.validFrom")}<span className="required" aria-hidden>*</span><input type="date" name="validFrom" defaultValue={todayIso()} required /></label>
-            <label>{t("buy.agr.validTo")}<span className="required" aria-hidden>*</span><input type="date" name="validTo" required /></label>
+            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><DateField name="agreementDate" defaultValue={todayIso()} required /></label>
+            <label>{t("buy.agr.validFrom")}<span className="required" aria-hidden>*</span><DateField name="validFrom" defaultValue={todayIso()} required /></label>
+            <label>{t("buy.agr.validTo")}<span className="required" aria-hidden>*</span><DateField name="validTo" required /></label>
             <label>{t("buy.agr.amountLimit")}<input type="number" name="amountLimit" step="0.01" min="0" /></label>
             <label>{t("acc.remark")}<input name="remark" /></label>
           </div>
@@ -131,9 +133,9 @@ export function AgreementCreate() {
             <thead><tr><th>{t("nav.items")}</th><th className="num">{t("buy.agr.agreedRate")}</th><th className="num">{t("buy.agr.planned")}</th><th /></tr></thead>
             <tbody>{lines.map((l, i) => (
               <tr key={i}>
-                <td><select aria-label={t("nav.items")} value={l.itemId} onChange={(e) => setLine(i, { itemId: e.target.value })} required={i === 0}>
+                <td><SearchSelect aria-label={t("nav.items")} value={l.itemId} onChange={(e) => setLine(i, { itemId: e.target.value })} required={i === 0}>
                   <option value="">—</option>{items.data?.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name} ({x.uom})</option>)}
-                </select></td>
+                </SearchSelect></td>
                 <td><input aria-label={t("buy.agr.agreedRate")} className="num" type="number" step="0.01" min="0" value={l.rate} onChange={(e) => setLine(i, { rate: e.target.value })} /></td>
                 <td><input aria-label={t("buy.agr.planned")} className="num" type="number" step="0.001" min="0" value={l.plannedQty} onChange={(e) => setLine(i, { plannedQty: e.target.value })} /></td>
                 <td>{lines.length > 1 && <button type="button" className="link-button" aria-label={t("ui.remove")} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>×</button>}</td>
@@ -181,8 +183,8 @@ export function AgreementDetail() {
         {a.state === "Active" && can(me, "buying.orders.create") &&
           <button onClick={() => void navigate({ to: "/buying/orders/new", search: { agreement: a.id } })}>{t("buy.agr.callOff")}</button>}
         {a.status === "Draft" && can(me, "buying.agreements.submit") && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
-        {a.status === "Submitted" && a.callOffs.length === 0 && can(me, "buying.agreements.submit") &&
-          <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
+        <More>{a.status === "Submitted" && a.callOffs.length === 0 && can(me, "buying.agreements.cancel") &&
+          <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("cancelDoc.agreement")}</button>}</More>
       </>}
       messages={<>
         {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}

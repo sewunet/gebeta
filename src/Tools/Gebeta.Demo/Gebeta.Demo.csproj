@@ -5,6 +5,9 @@
     <Description>Loads a demonstration company (an Ethiopian flour and pasta factory) through Gebeta's own API, so every rule, number series and posting applies.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Letters\*.png" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Gebeta.Api.Tests" />
   </ItemGroup>
   <ItemGroup>

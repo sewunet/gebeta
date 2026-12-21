@@ -5,8 +5,10 @@ import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { MONTHS_AM, MONTHS_EN, formatDate, toEthiopian, todayIso } from "../../lib/ethiopian";
 import { useEmployees } from "../../lib/hooks";
-import { can, type LeaveExpiryDto, type LeavePlanDto } from "../../lib/types";
+import { can, rightsOn, type LeaveExpiryDto, type LeavePlanDto } from "../../lib/types";
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus, type Tone } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 const TONE: Record<string, Tone> = { Proposed: "critical", Approved: "positive", Rejected: "negative", Cancelled: "neutral" };
 /** The Ethiopian fiscal year's months in order: Hamle, Nehase, Pagume, then Meskerem to Sene. */
@@ -38,8 +40,8 @@ export function PlanDialog({ open, title, plan, busy, error, onSave, onClose, em
         {employeePicker}
         {[1, 2].map((i) => (
           <div className="form-columns" key={i}>
-            <label>{t("plans.partFrom", { n: i })}{i === 1 && <span className="required" aria-hidden>*</span>}<input type="date" name={`from${i}`} required={i === 1} defaultValue={plan?.parts[i - 1]?.from} /></label>
-            <label>{t("plans.partTo", { n: i })}{i === 1 && <span className="required" aria-hidden>*</span>}<input type="date" name={`to${i}`} required={i === 1} defaultValue={plan?.parts[i - 1]?.to} /></label>
+            <label>{t("plans.partFrom", { n: i })}{i === 1 && <span className="required" aria-hidden>*</span>}<DateField name={`from${i}`} required={i === 1} defaultValue={plan?.parts[i - 1]?.from} /></label>
+            <label>{t("plans.partTo", { n: i })}{i === 1 && <span className="required" aria-hidden>*</span>}<DateField name={`to${i}`} required={i === 1} defaultValue={plan?.parts[i - 1]?.to} /></label>
           </div>
         ))}
         {error && <MessageStrip tone="negative">{error}</MessageStrip>}
@@ -62,7 +64,7 @@ export function LeavePlans() {
   const [rejecting, setRejecting] = useState<LeavePlanDto | null>(null);
   const [expiring, setExpiring] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const manage = can(me, "hr.leave-plans.manage");
+  const may = rightsOn(me, "hr.leave-plans");
   const lapseYear = toEthiopian(todayIso()).year - 3 + (toEthiopian(todayIso()).month >= 11 ? 1 : 0);
   const list = useQuery({ queryKey: ["leave-plans", company?.id, year], queryFn: () => api<LeavePlanDto[]>(`/api/hr/leave-plans?companyId=${company!.id}&fiscalYear=${year}`), enabled: !!company });
   const preview = useQuery({ queryKey: ["leave-expiry", company?.id, lapseYear], queryFn: () => api<LeaveExpiryDto>(`/api/hr/leave-expiry?companyId=${company!.id}&fiscalYear=${lapseYear}`),
@@ -108,7 +110,7 @@ export function LeavePlans() {
         </>}
         tableTitle={t("nav.leavePlans")} count={rows.length}
         toolbar={<>
-          {manage && <button onClick={() => { save.reset(); setEditing("new"); }}>{t("plans.propose")}</button>}
+          {may.create && <button onClick={() => { save.reset(); setEditing("new"); }}>{t("plans.propose")}</button>}
           {can(me, "hr.leave.allocate") && <button className="secondary" onClick={() => { expire.reset(); setExpiring(true); }}>{t("plans.lapse")}</button>}
         </>}>
         {rows.length ? (
@@ -127,13 +129,12 @@ export function LeavePlans() {
                 <td data-label={t("leave.days")} className="num">{p.totalDays}</td>
                 <td data-label={t("fields.status")}><ObjectStatus tone={TONE[p.status] ?? "neutral"}>{t(`plans.states.${p.status}`)}</ObjectStatus>
                   {p.rejectReason && <div className="muted small">{p.rejectReason}</div>}</td>
-                <td className="actions">{manage && <>
-                  {p.status === "Proposed" && <button className="link-button" onClick={() => act.mutate({ id: p.id, path: "approve" })}>{t("plans.approve")}</button>}
-                  {p.status === "Proposed" && <button className="link-button" onClick={() => { act.reset(); setRejecting(p); }}>{t("plans.reject")}</button>}
-                  {(p.status === "Proposed" || p.status === "Rejected") && <button className="link-button" onClick={() => { save.reset(); setEditing(p); }}>{t("ui.edit")}</button>}
-                  {p.status !== "Cancelled" && !p.parts.some((x) => x.applicationId) &&
-                    <button className="link-button" data-confirm={t("plans.confirmCancel")} onClick={() => act.mutate({ id: p.id, path: "cancel" })}>{t("common.cancel")}</button>}
-                </>}</td>
+                <td className="actions">
+                  {may.approve && p.status === "Proposed" && <button className="link-button" onClick={() => act.mutate({ id: p.id, path: "approve" })}>{t("plans.approve")}</button>}
+                  {may.approve && p.status === "Proposed" && <button className="link-button" onClick={() => { act.reset(); setRejecting(p); }}>{t("plans.reject")}</button>}
+                  {may.edit && (p.status === "Proposed" || p.status === "Rejected") && <button className="link-button" onClick={() => { save.reset(); setEditing(p); }}>{t("ui.edit")}</button>}
+                  {may.cancel && p.status !== "Cancelled" && !p.parts.some((x) => x.applicationId) &&
+                    <button className="link-button" data-confirm={t("plans.confirmCancel")} onClick={() => act.mutate({ id: p.id, path: "cancel" })}>{t("cancelDoc.plan")}</button>}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -143,8 +144,8 @@ export function LeavePlans() {
 
       <PlanDialog open={editing !== null} title={editing === "new" ? t("plans.propose") : t("plans.change")} plan={editing === "new" ? null : editing}
         busy={save.isPending} error={save.isError ? save.error.message : null} onSave={(b) => save.mutate(b)} onClose={() => setEditing(null)}
-        employeePicker={editing === "new" && <label>{t("fields.employee")}<span className="required" aria-hidden>*</span><select name="employeeId" required defaultValue="">
-          <option value="" disabled>—</option>{employees.data?.filter((e) => e.status === "Active").map((e) => <option key={e.id} value={e.id}>{e.number} · {e.fullName}</option>)}</select></label>} />
+        employeePicker={editing === "new" && <label>{t("fields.employee")}<span className="required" aria-hidden>*</span><SearchSelect name="employeeId" required defaultValue="">
+          <option value="" disabled>—</option>{employees.data?.filter((e) => e.status === "Active").map((e) => <option key={e.id} value={e.id}>{e.number} · {e.fullName}</option>)}</SearchSelect></label>} />
 
       <Dialog open={!!rejecting} title={t("plans.reject")} onClose={() => setRejecting(null)}
         footer={<><button type="submit" form="plan-reject" disabled={act.isPending}>{t("plans.reject")}</button><button className="secondary" onClick={() => setRejecting(null)}>{t("common.cancel")}</button></>}>

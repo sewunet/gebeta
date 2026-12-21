@@ -5,37 +5,45 @@ public static class BuyingPermissions
     public const string OrdersRead = "buying.orders.read";
     public const string OrdersCreate = "buying.orders.create";
     public const string OrdersSubmit = "buying.orders.submit";
+    public const string OrdersCancel = "buying.orders.cancel";
 
     /// <summary>Approve or reject purchase orders waiting for approval; set the approval threshold.</summary>
     public const string OrdersApprove = "buying.orders.approve";
 
     /// <summary>Requests for quotation: see them; prepare, send, record quotations, close and award them.</summary>
     public const string RfqRead = "buying.rfq.read";
-    public const string RfqManage = "buying.rfq.manage";
+    public const string RfqCreate = "buying.rfq.create";
+    public const string RfqEdit = "buying.rfq.edit";
+    public const string RfqCancel = "buying.rfq.cancel";
 
     public const string AgreementsRead = "buying.agreements.read";
     public const string AgreementsCreate = "buying.agreements.create";
     public const string AgreementsSubmit = "buying.agreements.submit";
+    public const string AgreementsCancel = "buying.agreements.cancel";
 
     /// <summary>Import letters of credit: see them; open, record costs, close and cancel them.</summary>
     public const string LcRead = "buying.lc.read";
-    public const string LcManage = "buying.lc.manage";
+    public const string LcCreate = "buying.lc.create";
+    public const string LcEdit = "buying.lc.edit";
+    public const string LcCancel = "buying.lc.cancel";
 
     /// <summary>Tenders: see them; prepare, publish, record bids, close and award them; score bids (committee).</summary>
     public const string TendersRead = "buying.tenders.read";
-    public const string TendersManage = "buying.tenders.manage";
+    public const string TendersCreate = "buying.tenders.create";
+    public const string TendersEdit = "buying.tenders.edit";
+    public const string TendersCancel = "buying.tenders.cancel";
     public const string TendersEvaluate = "buying.tenders.evaluate";
     public const string TransportRead = "buying.transport.read";
 
     /// <summary>Order transport, change its destination, record delivery and link the transporter's bill; keep route distances.</summary>
-    public const string TransportManage = "buying.transport.manage";
-
-    public static IReadOnlyList<string> All { get; } = [OrdersRead, OrdersCreate, OrdersSubmit, OrdersApprove, RfqRead, RfqManage, AgreementsRead, AgreementsCreate, AgreementsSubmit, LcRead, LcManage, TendersRead, TendersManage,
-        TendersEvaluate, TransportRead, TransportManage];
+    public const string TransportCreate = "buying.transport.create";
+    public const string TransportEdit = "buying.transport.edit";
+    public const string TransportCancel = "buying.transport.cancel";
 }
 
+/// <param name="Unit">The unit the line was written in when not the stock unit, with its size then, the quantity and the price of one.</param>
 public sealed record PurchaseOrderLineDto(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal Rate, decimal Amount, Guid? WarehouseId,
-    decimal ReceivedQty, decimal BilledQty);
+    decimal ReceivedQty, decimal BilledQty, string? Unit = null, decimal? UnitSize = null, decimal? UnitQty = null, decimal? UnitRate = null);
 
 /// <param name="State">Draft, ToReceiveAndBill, ToReceive, ToBill, Completed, Closed or Cancelled.</param>
 public sealed record PurchaseOrderDto(Guid Id, string? Number, Guid CompanyId, Guid SupplierId, string SupplierName, DateOnly OrderDate, DateOnly RequiredBy, string Status,

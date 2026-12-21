@@ -25,26 +25,26 @@ public static class BuyingEndpoints
             .WithName("GetTender").RequirePermission(BuyingPermissions.TendersRead);
         tn.MapPost("/", async (CreateTenderCommand command, ICommandHandler<CreateTenderCommand, TenderDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CreateTender").RequirePermission(BuyingPermissions.TendersManage);
+            .WithName("CreateTender").RequirePermission(BuyingPermissions.TendersCreate);
         foreach (var action in new[] { "publish", "close-bidding", "cancel" })
         {
             tn.MapPost($"/{{id:guid}}/{action}", async (Guid id, ICommandHandler<TenderActionCommand, TenderDto> h, CancellationToken ct) =>
                     (await h.Handle(new TenderActionCommand(id, action), ct).ConfigureAwait(false)).ToHttp())
-                .WithName($"Tender{string.Concat(action.Split('-').Select(w => char.ToUpperInvariant(w[0]) + w[1..]))}").RequirePermission(BuyingPermissions.TendersManage);
+                .WithName($"Tender{string.Concat(action.Split('-').Select(w => char.ToUpperInvariant(w[0]) + w[1..]))}").RequirePermission(action == "cancel" ? BuyingPermissions.TendersCancel : BuyingPermissions.TendersEdit);
         }
 
         tn.MapPost("/{id:guid}/documents", async (Guid id, DocumentSaleBody body, ICommandHandler<SellBidDocumentCommand, TenderDto> h, CancellationToken ct) =>
                 (await h.Handle(new SellBidDocumentCommand(id, body.SupplierId, body.Date, body.ReceiptNumber, body.AccountCode), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("SellBidDocument").RequirePermission(BuyingPermissions.TendersManage);
+            .WithName("SellBidDocument").RequirePermission(BuyingPermissions.TendersEdit);
         tn.MapPost("/{id:guid}/bids", async (Guid id, BidBody body, ICommandHandler<AddBidCommand, TenderDto> h, CancellationToken ct) =>
                 (await h.Handle(new AddBidCommand(id, body.SupplierId, body.SubmittedOn, body.UnitPrices ?? [], body.OfferedSpecs), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("AddBid").RequirePermission(BuyingPermissions.TendersManage);
+            .WithName("AddBid").RequirePermission(BuyingPermissions.TendersEdit);
         tn.MapPut("/{id:guid}/bids/{bidId:guid}/score", async (Guid id, Guid bidId, ScoreBody body, ICommandHandler<ScoreBidCommand, TenderDto> h, CancellationToken ct) =>
                 (await h.Handle(new ScoreBidCommand(id, bidId, body.Points ?? new Dictionary<string, decimal>()), ct).ConfigureAwait(false)).ToHttp())
             .WithName("ScoreBid").RequirePermission(BuyingPermissions.TendersEvaluate);
         tn.MapPost("/{id:guid}/award", async (Guid id, AwardBody body, ICommandHandler<AwardTenderCommand, TenderDto> h, CancellationToken ct) =>
                 (await h.Handle(new AwardTenderCommand(id, body.BidId, body.RequiredBy, body.WarehouseId), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("AwardTender").RequirePermission(BuyingPermissions.TendersManage);
+            .WithName("AwardTender").RequirePermission(BuyingPermissions.TendersEdit);
 
         // Specification templates: an item's standard components and merit points, from which a tender's criteria are filled.
         var sp = endpoints.MapGroup("/api/buying/specifications").WithTags("Buying: Tenders");
@@ -53,7 +53,7 @@ public static class BuyingEndpoints
             .WithName("ListSpecificationTemplates").RequirePermission(BuyingPermissions.TendersRead);
         sp.MapPut("/", async (SetSpecificationTemplateCommand command, ICommandHandler<SetSpecificationTemplateCommand, IReadOnlyList<SpecificationTemplateDto>> h,
                     CancellationToken ct) => (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
-            .WithName("SetSpecificationTemplate").RequirePermission(BuyingPermissions.TendersManage);
+            .WithName("SetSpecificationTemplate").RequirePermission(BuyingPermissions.TendersEdit);
         sp.MapGet("/criteria", async (Guid companyId, Guid[] itemIds, IQueryHandler<TenderCriteriaFromTemplatesQuery, IReadOnlyList<TenderCriterionDto>> h, CancellationToken ct) =>
                 (await h.Handle(new TenderCriteriaFromTemplatesQuery(companyId, itemIds), ct).ConfigureAwait(false)).ToHttp())
             .WithName("TenderCriteriaFromTemplates").RequirePermission(BuyingPermissions.TendersRead);
@@ -68,29 +68,29 @@ public static class BuyingEndpoints
             .WithName("GetTransportOrder").RequirePermission(BuyingPermissions.TransportRead);
         to.MapPost("/orders", async (CreateTransportOrderCommand command, ICommandHandler<CreateTransportOrderCommand, TransportOrderDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CreateTransportOrder").RequirePermission(BuyingPermissions.TransportManage);
+            .WithName("CreateTransportOrder").RequirePermission(BuyingPermissions.TransportCreate);
         foreach (var (route, action) in new[] { ("submit", TransportAction.Submit), ("cancel", TransportAction.Cancel) })
         {
             to.MapPost($"/orders/{{id:guid}}/{route}", async (Guid id, ICommandHandler<TransportActionCommand, TransportOrderDto> h, CancellationToken ct) =>
                     (await h.Handle(new TransportActionCommand(id, action), ct).ConfigureAwait(false)).ToHttp())
-                .WithName($"TransportOrder_{route}").RequirePermission(BuyingPermissions.TransportManage);
+                .WithName($"TransportOrder_{route}").RequirePermission(action == TransportAction.Cancel ? BuyingPermissions.TransportCancel : BuyingPermissions.TransportCreate);
         }
 
         to.MapPost("/orders/{id:guid}/destination", async (Guid id, DestinationBody body, ICommandHandler<ChangeDestinationCommand, TransportOrderDto> h, CancellationToken ct) =>
                 (await h.Handle(new ChangeDestinationCommand(id, body.WarehouseId, body.DistanceKm, body.Reason), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("ChangeTransportDestination").RequirePermission(BuyingPermissions.TransportManage);
+            .WithName("ChangeTransportDestination").RequirePermission(BuyingPermissions.TransportEdit);
         to.MapPost("/orders/{id:guid}/deliver", async (Guid id, DeliverBody body, ICommandHandler<DeliverTransportCommand, TransportOrderDto> h, CancellationToken ct) =>
                 (await h.Handle(new DeliverTransportCommand(id, body.Date, body.Quintals, body.DeliveredQtys), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("DeliverTransport").RequirePermission(BuyingPermissions.TransportManage);
+            .WithName("DeliverTransport").RequirePermission(BuyingPermissions.TransportEdit);
         to.MapPost("/orders/{id:guid}/bill", async (Guid id, BillBody body, ICommandHandler<RecordTransportBillCommand, TransportOrderDto> h, CancellationToken ct) =>
                 (await h.Handle(new RecordTransportBillCommand(id, body.InvoiceId), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("RecordTransportBill").RequirePermission(BuyingPermissions.TransportManage);
+            .WithName("RecordTransportBill").RequirePermission(BuyingPermissions.TransportEdit);
         to.MapGet("/routes", async (Guid companyId, IQueryHandler<ListRoutesQuery, IReadOnlyList<RouteDistanceDto>> h, CancellationToken ct) =>
                 (await h.Handle(new ListRoutesQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
             .WithName("ListRouteDistances").RequirePermission(BuyingPermissions.TransportRead);
         to.MapPut("/routes", async (SetRouteCommand command, ICommandHandler<SetRouteCommand, IReadOnlyList<RouteDistanceDto>> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
-            .WithName("SetRouteDistance").RequirePermission(BuyingPermissions.TransportManage);
+            .WithName("SetRouteDistance").RequirePermission(BuyingPermissions.TransportEdit);
 
         // Import letters of credit: costs posted as paid, moved into the goods' stock value when the LC is closed on the receipt.
         var lc = endpoints.MapGroup("/api/buying/letters-of-credit").WithTags("Buying: Letters of credit");
@@ -102,20 +102,20 @@ public static class BuyingEndpoints
             .WithName("GetLetterOfCredit").RequirePermission(BuyingPermissions.LcRead);
         lc.MapPost("/", async (OpenLetterOfCreditCommand command, ICommandHandler<OpenLetterOfCreditCommand, LetterOfCreditDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
-            .WithName("OpenLetterOfCredit").RequirePermission(BuyingPermissions.LcManage);
+            .WithName("OpenLetterOfCredit").RequirePermission(BuyingPermissions.LcCreate);
         lc.MapPost("/{id:guid}/costs", async (Guid id, LcCostBody body, ICommandHandler<AddLcCostCommand, LetterOfCreditDto> h, CancellationToken ct) =>
                 (await h.Handle(new AddLcCostCommand(id, body.Date, body.Kind, body.Description, body.Amount, body.PaidFromAccountCode ?? string.Empty, body.Reference), ct)
                     .ConfigureAwait(false)).ToHttp())
-            .WithName("AddLcCost").RequirePermission(BuyingPermissions.LcManage);
+            .WithName("AddLcCost").RequirePermission(BuyingPermissions.LcEdit);
         lc.MapDelete("/{id:guid}/costs/{costId:guid}", async (Guid id, Guid costId, ICommandHandler<RemoveLcCostCommand, LetterOfCreditDto> h, CancellationToken ct) =>
                 (await h.Handle(new RemoveLcCostCommand(id, costId), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("RemoveLcCost").RequirePermission(BuyingPermissions.LcManage);
+            .WithName("RemoveLcCost").RequirePermission(BuyingPermissions.LcEdit);
         lc.MapPost("/{id:guid}/close", async (Guid id, CloseLcBody body, ICommandHandler<CloseLetterOfCreditCommand, LetterOfCreditDto> h, CancellationToken ct) =>
                 (await h.Handle(new CloseLetterOfCreditCommand(id, body.ReceiptId, body.Date), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CloseLetterOfCredit").RequirePermission(BuyingPermissions.LcManage);
+            .WithName("CloseLetterOfCredit").RequirePermission(BuyingPermissions.LcEdit);
         lc.MapPost("/{id:guid}/cancel", async (Guid id, ICommandHandler<CancelLetterOfCreditCommand, LetterOfCreditDto> h, CancellationToken ct) =>
                 (await h.Handle(new CancelLetterOfCreditCommand(id), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CancelLetterOfCredit").RequirePermission(BuyingPermissions.LcManage);
+            .WithName("CancelLetterOfCredit").RequirePermission(BuyingPermissions.LcCancel);
 
         po.MapGet("/", async (Guid companyId, DateOnly from, DateOnly to, IQueryHandler<ListPurchaseOrdersQuery, IReadOnlyList<PurchaseOrderDto>> h, CancellationToken ct) =>
                 (await h.Handle(new ListPurchaseOrdersQuery(companyId, from, to), ct).ConfigureAwait(false)).ToHttp())
@@ -130,7 +130,7 @@ public static class BuyingEndpoints
         {
             po.MapPost($"/{{id:guid}}/{action.ToString().ToLowerInvariant()}", async (Guid id, ICommandHandler<PurchaseOrderActionCommand, PurchaseOrderDto> h, CancellationToken ct) =>
                     (await h.Handle(new PurchaseOrderActionCommand(id, action), ct).ConfigureAwait(false)).ToHttp())
-                .WithName($"{action}PurchaseOrder").RequirePermission(BuyingPermissions.OrdersSubmit);
+                .WithName($"{action}PurchaseOrder").RequirePermission(action == PurchaseOrderAction.Cancel ? BuyingPermissions.OrdersCancel : BuyingPermissions.OrdersSubmit);
         }
 
         po.MapPost("/{id:guid}/approve", async (Guid id, ICommandHandler<DecidePurchaseOrderCommand, PurchaseOrderDto> h, CancellationToken ct) =>
@@ -161,19 +161,19 @@ public static class BuyingEndpoints
             .WithName("GetRfq").RequirePermission(BuyingPermissions.RfqRead);
         rq.MapPost("/", async (CreateRfqCommand command, ICommandHandler<CreateRfqCommand, RfqDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CreateRfq").RequirePermission(BuyingPermissions.RfqManage);
+            .WithName("CreateRfq").RequirePermission(BuyingPermissions.RfqCreate);
         rq.MapPost("/{id:guid}/{action:regex(^(open|close|cancel)$)}", async (Guid id, string action, ICommandHandler<RfqActionCommand, RfqDto> h, CancellationToken ct) =>
                 (await h.Handle(new RfqActionCommand(id, action), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("RfqAction").RequirePermission(BuyingPermissions.RfqManage);
+            .WithName("RfqAction").RequirePermissionByAction(BuyingPermissions.RfqEdit, ("cancel", BuyingPermissions.RfqCancel));
         rq.MapPost("/{id:guid}/suppliers", async (Guid id, InviteBody body, ICommandHandler<InviteSupplierCommand, RfqDto> h, CancellationToken ct) =>
                 (await h.Handle(new InviteSupplierCommand(id, body.SupplierId), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("InviteRfqSupplier").RequirePermission(BuyingPermissions.RfqManage);
+            .WithName("InviteRfqSupplier").RequirePermission(BuyingPermissions.RfqEdit);
         rq.MapPut("/{id:guid}/quotations/{supplierId:guid}", async (Guid id, Guid supplierId, QuotationBody b, ICommandHandler<RecordQuotationCommand, RfqDto> h, CancellationToken ct) =>
                 (await h.Handle(new RecordQuotationCommand(id, supplierId, b.Reference, b.QuotedOn, b.ValidUntil, b.DeliveryDays, b.PaymentTerms, b.Prices ?? []), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("RecordRfqQuotation").RequirePermission(BuyingPermissions.RfqManage);
+            .WithName("RecordRfqQuotation").RequirePermission(BuyingPermissions.RfqEdit);
         rq.MapPost("/{id:guid}/award", async (Guid id, RfqAwardBody body, ICommandHandler<AwardRfqCommand, RfqDto> h, CancellationToken ct) =>
                 (await h.Handle(new AwardRfqCommand(id, body.Choices), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("AwardRfq").RequirePermission(BuyingPermissions.RfqManage);
+            .WithName("AwardRfq").RequirePermission(BuyingPermissions.RfqEdit);
 
         var ag = endpoints.MapGroup("/api/buying/agreements").WithTags("Buying");
         ag.MapGet("/", async (Guid companyId, Guid? supplierId, IQueryHandler<ListBlanketAgreementsQuery, IReadOnlyList<BlanketAgreementDto>> h, CancellationToken ct) =>
@@ -189,7 +189,7 @@ public static class BuyingEndpoints
         {
             ag.MapPost($"/{{id:guid}}/{action.ToString().ToLowerInvariant()}", async (Guid id, ICommandHandler<BlanketAgreementActionCommand, BlanketAgreementDto> h, CancellationToken ct) =>
                     (await h.Handle(new BlanketAgreementActionCommand(id, action), ct).ConfigureAwait(false)).ToHttp())
-                .WithName($"{action}BlanketAgreement").RequirePermission(BuyingPermissions.AgreementsSubmit);
+                .WithName($"{action}BlanketAgreement").RequirePermission(action == BlanketAgreementAction.Cancel ? BuyingPermissions.AgreementsCancel : BuyingPermissions.AgreementsSubmit);
         }
     }
 }

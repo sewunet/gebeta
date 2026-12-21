@@ -21,6 +21,19 @@
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
     <PackageVersion Include="EFCore.NamingConventions" Version="10.0.1" />
   </ItemGroup>
+  <ItemGroup Label="PDF and QR codes">
+    <!-- Stay on 6.2.x (MIT): from 6.5 on PDFsharp is AGPL-3.0, which Gebeta cannot ship with. -->
+    <PackageVersion Include="PDFsharp" Version="[6.2.4]" />
+    <PackageVersion Include="QRCoder" Version="1.8.1" />
+    <!-- PDFsharp asks for 8.0.1, which has known vulnerabilities. -->
+    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
+  </ItemGroup>
+  <ItemGroup Label="Scanner program (src/Tools/Gebeta.Scanner)">
+    <PackageVersion Include="NAPS2.Sdk" Version="1.6.1" />
+    <PackageVersion Include="NAPS2.Images.Gdi" Version="1.6.1" />
+    <PackageVersion Include="NAPS2.Images.Gtk" Version="1.6.1" />
+    <PackageVersion Include="NAPS2.Sdk.Worker.Win32" Version="1.6.1" />
+  </ItemGroup>
   <ItemGroup Label="Messaging">
     <PackageVersion Include="RabbitMQ.Client" Version="7.2.2" />
     <PackageVersion Include="Confluent.Kafka" Version="2.16.0" />

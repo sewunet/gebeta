@@ -29,7 +29,7 @@ export function Warehouses() {
       tableTitle={t("nav.warehouses")}
       count={warehouses.data?.length}
       messages={notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
-      toolbar={can(me, "stock.warehouses.manage") && <button onClick={() => setCreating(true)}>{t("ui.create")}</button>}
+      toolbar={can(me, "stock.warehouses.create") && <button onClick={() => setCreating(true)}>{t("stock.newWarehouse")}</button>}
     >
       {warehouses.data?.length ? (
         <table className="table responsive">

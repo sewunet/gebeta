@@ -23,7 +23,7 @@ export function MyPayslips() {
           <tbody>
             {rows.map((s) => (
               <tr key={s.id} className="navigable" onClick={() => void navigate({ to: "/me/payslips/$id", params: { id: s.id } })}>
-                <td data-label={t("me.period")}><span className="strong-link">{s.ethiopianPeriod}</span> <span className="muted small">{s.periodStart} – {s.periodEnd}</span></td>
+                <td data-label={t("me.period")}><Link to="/me/payslips/$id" params={{ id: s.id }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="strong-link">{s.ethiopianPeriod}</span> <span className="muted small">{s.periodStart} – {s.periodEnd}</span></Link></td>
                 <td data-label={t("fields.gross")} className="num">{formatMoney(s.grossPay)}</td>
                 <td data-label={t("fields.deductions")} className="num">{formatMoney(s.totalDeductions)}</td>
                 <td data-label={t("fields.net")} className="num strong">{formatMoney(s.netPay)}</td>

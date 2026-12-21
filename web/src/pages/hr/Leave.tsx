@@ -7,8 +7,11 @@ import { formatDate, toEthiopian, todayIso } from "../../lib/ethiopian";
 import { formData, useEmployees } from "../../lib/hooks";
 import { can, type LeaveApplicationDto, type LeaveBalanceDto } from "../../lib/types";
 import { currentMonth, monthRange } from "../payroll/month";
+import { yearAround } from "../home/waiting";
 import { LeaveRulesButton } from "./LeaveRules";
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus, statusTone } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 const TYPES = ["Annual", "Sick", "Maternity", "Paternity", "Marriage", "Bereavement", "Unpaid"];
 
@@ -22,13 +25,16 @@ export function Leave() {
   const [message, setMessage] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"apply" | "allocate" | null>(null);
   const [status, setStatus] = useState("");
-  const { start, end } = monthRange(month);
+  // What waits for approval is shown whatever its month.
+  const waiting = status === "waiting";
+  const around = yearAround(todayIso());
+  const { start, end } = waiting ? { start: around.from, end: around.to } : monthRange(month);
   const am = i18n.language === "am";
   const e = toEthiopian(todayIso());
   const [fiscalYear, setFiscalYear] = useState(e.month >= 11 ? e.year + 1 : e.year);
 
   const leave = useQuery({
-    queryKey: ["leave", company?.id, month],
+    queryKey: ["leave", company?.id, start, end],
     queryFn: () => api<LeaveApplicationDto[]>(`/api/hr/leave-applications?companyId=${company!.id}&from=${start}&to=${end}`),
     enabled: !!company,
   });
@@ -63,7 +69,7 @@ export function Leave() {
     apply.mutate(formData(event.currentTarget));
   };
 
-  const rows = (leave.data ?? []).filter((l) => (!employeeId || l.employeeId === employeeId) && (!status || l.status === status));
+  const rows = (leave.data ?? []).filter((l) => (!employeeId || l.employeeId === employeeId) && (!status || l.status === (waiting ? "Draft" : status)));
   const footer = (form: string, pending: boolean, label: string) => (
     <><button type="submit" form={form} disabled={pending}>{label}</button><button className="secondary" onClick={() => setDialog(null)}>{t("common.cancel")}</button></>
   );
@@ -74,14 +80,14 @@ export function Leave() {
       filters={
         <FilterBar>
           <FilterField label={t("fields.employee")}>
-            <select value={employeeId} onChange={(ev) => setEmployeeId(ev.target.value)}>
+            <SearchSelect value={employeeId} onChange={(ev) => setEmployeeId(ev.target.value)}>
               <option value="">{t("ui.all")}</option>
               {employees.data?.map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}
-            </select>
+            </SearchSelect>
           </FilterField>
           <FilterField label={t("fields.status")}>
             <select value={status} onChange={(ev) => setStatus(ev.target.value)}>
-              <option value="">{t("ui.all")}</option>
+              <option value="">{t("ui.all")}</option><option value="waiting">{t("leave.waiting")}</option>
               {["Draft", "Submitted", "Cancelled"].map((x) => <option key={x} value={x}>{t(`status.${x}`)}</option>)}
             </select>
           </FilterField>
@@ -130,7 +136,7 @@ export function Leave() {
                 <td data-label={t("fields.status")}><ObjectStatus tone={statusTone(l.status)}>{t(`status.${l.status}`)}</ObjectStatus></td>
                 <td className="actions">
                   {l.status === "Draft" && can(me, "hr.leave.approve") && <button onClick={() => act.mutate({ id: l.id, action: "approve" })} disabled={act.isPending}>{t("leave.approve")}</button>}
-                  {l.status === "Submitted" && can(me, "hr.leave.approve") && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate({ id: l.id, action: "cancel" })} disabled={act.isPending}>{t("leave.cancel")}</button>}
+                  {l.status === "Submitted" && can(me, "hr.leave.cancel") && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate({ id: l.id, action: "cancel" })} disabled={act.isPending}>{t("leave.cancel")}</button>}
                 </td>
               </tr>
             ))}
@@ -141,14 +147,14 @@ export function Leave() {
       <Dialog open={dialog === "apply"} title={t("leave.apply")} onClose={() => setDialog(null)} footer={footer("leave-apply", apply.isPending, t("leave.apply"))}>
         <form id="leave-apply" className="dialog-form" onSubmit={onApply}>
           <label>{t("fields.employee")}<span className="required" aria-hidden>*</span>
-            <select name="employeeId" required defaultValue={employeeId}>
+            <SearchSelect name="employeeId" required defaultValue={employeeId}>
               <option value="">—</option>
               {employees.data?.map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}
-            </select>
+            </SearchSelect>
           </label>
           <label>{t("leave.type")}<select name="type">{TYPES.map((x) => <option key={x} value={x}>{t(`leave.types.${x}`)}</option>)}</select></label>
-          <label>{t("leave.from")}<span className="required" aria-hidden>*</span><input type="date" name="fromDate" required /></label>
-          <label>{t("leave.to")}<span className="required" aria-hidden>*</span><input type="date" name="toDate" required /></label>
+          <label>{t("leave.from")}<span className="required" aria-hidden>*</span><DateField name="fromDate" required /></label>
+          <label>{t("leave.to")}<span className="required" aria-hidden>*</span><DateField name="toDate" required /></label>
           <label>{t("leave.reason")}<input name="reason" /></label>
           {apply.isError && <MessageStrip tone="negative">{apply.error.message}</MessageStrip>}
         </form>

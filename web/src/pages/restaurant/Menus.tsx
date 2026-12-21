@@ -4,9 +4,10 @@ import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { post, put } from "../../lib/api";
 import { useItems } from "../../lib/queries";
-import { can, type AddOnDto, type MenuDto, type MenuLineDto } from "../../lib/types";
+import { can, rightsOn, type AddOnDto, type MenuDto, type MenuLineDto } from "../../lib/types";
 import { Dialog, ListReport, MessageStrip, ObjectStatus } from "../../ui/fiori";
 import { useMenus } from "./Outlets";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 /** Menus of the company: choose one to write its sections and dishes, or to mark a dish sold out during service. */
 export function Menus() {
@@ -35,7 +36,7 @@ export function Menus() {
   });
   if (!company) return <p>{t("common.noCompany")}</p>;
   const menu = menus.data?.find((m) => m.id === chosen) ?? menus.data?.[0];
-  const manage = can(me, "restaurant.menus.manage");
+  const may = rightsOn(me, "restaurant.menus");
   const mark = can(me, "restaurant.menus.sold-out");
   const onName = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -55,10 +56,10 @@ export function Menus() {
           {soldOut.isError && <MessageStrip tone="negative">{soldOut.error.message}</MessageStrip>}
           <MessageStrip tone="information">{t("rest.menusHint")}</MessageStrip>
         </>}
-        toolbar={manage && <>
-          <button className="secondary" onClick={() => { name.reset(); setNaming("new"); }}>{t("rest.newMenu")}</button>
-          {menu && <button className="secondary" onClick={() => { name.reset(); setNaming(menu); }}>{t("rest.renameMenu")}</button>}
-          {menu && <button onClick={() => { contents.reset(); setEditing(true); }}>{t("ui.edit")}</button>}
+        toolbar={(may.create || may.edit) && <>
+          {may.create && <button className="secondary" onClick={() => { name.reset(); setNaming("new"); }}>{t("rest.newMenu")}</button>}
+          {may.edit && menu && <button className="secondary" onClick={() => { name.reset(); setNaming(menu); }}>{t("rest.renameMenu")}</button>}
+          {may.edit && menu && <button onClick={() => { contents.reset(); setEditing(true); }}>{t("ui.edit")}</button>}
         </>}>
         {menu?.lines.length ? (
           <table className="table responsive">
@@ -134,8 +135,8 @@ function MenuEditor({ menu, saving, error, onClose, onSave }: { menu: MenuDto; s
                 <label>{t("rest.addOn")}<input value={a.name} maxLength={60} required placeholder={t("rest.addOnExample")} onChange={(e) => setAddOn(s, a.key, { name: e.target.value })} /></label>
                 <label>{t("rest.amharicName")}<input value={a.amharicName ?? ""} maxLength={60} lang="am" onChange={(e) => setAddOn(s, a.key, { amharicName: e.target.value })} /></label>
                 <label>{t("rest.price")}<input type="number" min="0" step="0.01" value={a.price} required onChange={(e) => setAddOn(s, a.key, { price: e.target.value })} /></label>
-                <label>{t("rest.usesItem")}<select value={a.itemId ?? ""} onChange={(e) => setAddOn(s, a.key, { itemId: e.target.value })}>
-                  <option value="">—</option>{items.data?.filter((i) => i.isActive || i.id === a.itemId).map((i) => <option key={i.id} value={i.id}>{i.code} · {i.name}</option>)}</select></label>
+                <label>{t("rest.usesItem")}<SearchSelect value={a.itemId ?? ""} onChange={(e) => setAddOn(s, a.key, { itemId: e.target.value })}>
+                  <option value="">—</option>{items.data?.filter((i) => i.isActive || i.id === a.itemId).map((i) => <option key={i.id} value={i.id}>{i.code} · {i.name}</option>)}</SearchSelect></label>
                 {a.itemId && <label>{t("rest.quantity")}<input type="number" min="0.001" step="0.001" value={a.quantity} required onChange={(e) => setAddOn(s, a.key, { quantity: e.target.value })} /></label>}
                 <button type="button" className="secondary" onClick={() => setSection(s.key, { addOns: s.addOns.filter((x) => x.key !== a.key) })}>{t("ui.remove")}</button>
               </div>
@@ -147,9 +148,9 @@ function MenuEditor({ menu, saving, error, onClose, onSave }: { menu: MenuDto; s
         <p className="muted small">{t("rest.fastingHint")} {t("rest.packagingHint")}</p>
         {lines.map((l) => (
           <div key={l.key} className="rest-bar">
-            <label>{t("rest.item")}<select value={l.itemId} required onChange={(e) => set(l.key, { itemId: e.target.value, name: items.data?.find((i) => i.id === e.target.value)?.name ?? l.name })}>
+            <label>{t("rest.item")}<SearchSelect value={l.itemId} required onChange={(e) => set(l.key, { itemId: e.target.value, name: items.data?.find((i) => i.id === e.target.value)?.name ?? l.name })}>
               <option value="">—</option>
-              {items.data?.filter((i) => i.id === l.itemId || (i.isActive && !lines.some((x) => x.itemId === i.id))).map((i) => <option key={i.id} value={i.id}>{i.code} · {i.name}</option>)}</select></label>
+              {items.data?.filter((i) => i.id === l.itemId || (i.isActive && !lines.some((x) => x.itemId === i.id))).map((i) => <option key={i.id} value={i.id}>{i.code} · {i.name}</option>)}</SearchSelect></label>
             <label>{t("rest.nameOnMenu")}<input value={l.name} maxLength={140} required onChange={(e) => set(l.key, { name: e.target.value })} /></label>
             <label>{t("rest.amharicName")}<input value={l.amharicName} maxLength={140} lang="am" onChange={(e) => set(l.key, { amharicName: e.target.value })} /></label>
             <label>{t("rest.section")}<select value={l.section} required onChange={(e) => set(l.key, { section: e.target.value })}>

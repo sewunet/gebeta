@@ -42,6 +42,8 @@ internal sealed class DemoHost : WebApplicationFactory<Program>
         builder.UseSetting("Security:BootstrapAdmins:0", User);
         builder.UseSetting("Messaging:Enabled", "false");
         builder.UseSetting("Alerts:Enabled", "false");
+        // Printed in the QR code of the signed letter: where the web app of the demo runs.
+        builder.UseSetting("Documents:PublicUrl", Environment.GetEnvironmentVariable("GEBETA_PUBLIC_URL") ?? "http://localhost:5173");
         builder.ConfigureLogging(l => l.SetMinimumLevel(LogLevel.Warning));
         builder.ConfigureTestServices(services =>
         {
@@ -72,7 +74,7 @@ internal sealed class DemoClock : TimeProvider
     public void Now() => chosen = null;
 }
 
-/// <summary>Every request is the demo user.</summary>
+/// <summary>Every request is the demo user, or the person the loader lets act (<see cref="Api.As"/>), who has just typed a password: this API is in this process and serves nobody else.</summary>
 internal sealed class DemoAuth(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
@@ -80,9 +82,12 @@ internal sealed class DemoAuth(IOptionsMonitor<AuthenticationSchemeOptions> opti
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
+        var person = Request.Headers[Api.PersonHeader].ToString();
         var identity = new ClaimsIdentity(
         [
-            new Claim("sub", "gebeta-demo"), new Claim("preferred_username", DemoHost.User), new Claim("name", "Demo data"),
+            new Claim("sub", person.Length > 0 ? $"gebeta-{person}" : "gebeta-demo"), new Claim("preferred_username", person.Length > 0 ? person : DemoHost.User),
+            new Claim("name", person.Length > 0 ? Request.Headers[Api.NameHeader].ToString() : "Demo data"),
+            new Claim("auth_time", TimeProvider.GetUtcNow().ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)),
         ], SchemeName, "preferred_username", "role");
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName)));
     }
@@ -91,7 +96,38 @@ internal sealed class DemoAuth(IOptionsMonitor<AuthenticationSchemeOptions> opti
 /// <summary>Calls that stop the load with the API's own message when it refuses something.</summary>
 internal sealed class Api(HttpClient http)
 {
+    public const string PersonHeader = "X-Demo-Person", NameHeader = "X-Demo-Name";
+
     public int Calls { get; private set; }
+
+    /// <summary>From now on this person acts; null is the demo user again.</summary>
+    public Action<string?, string?> SignIn { get; init; } = (person, name) =>
+    {
+        http.DefaultRequestHeaders.Remove(PersonHeader);
+        http.DefaultRequestHeaders.Remove(NameHeader);
+        if (person is not null)
+        {
+            http.DefaultRequestHeaders.Add(PersonHeader, person);
+            http.DefaultRequestHeaders.Add(NameHeader, name);
+        }
+    };
+
+    public void As(string? person, string? name = null) => SignIn(person, name);
+
+    /// <summary>Sends a picture of this tool (Letters/) as a form.</summary>
+    public async Task<JsonElement> Upload(string path, string picture, Dictionary<string, string> fields)
+    {
+        Calls++;
+        using var stream = typeof(Api).Assembly.GetManifestResourceStream(picture) ?? throw new InvalidOperationException($"{picture} is not in the program.");
+        using var form = new MultipartFormDataContent { { new StreamContent(stream), "file", picture } };
+        foreach (var (name, value) in fields)
+        {
+            form.Add(new StringContent(value), name);
+        }
+
+        using var response = await http.PostAsync(new Uri(path, UriKind.Relative), form);
+        return await Read(response, "POST", path);
+    }
 
     public async Task<JsonElement> Post(string path, object? body = null)
     {

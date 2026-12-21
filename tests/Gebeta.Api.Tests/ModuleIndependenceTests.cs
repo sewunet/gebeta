@@ -30,7 +30,7 @@ public class ModuleIndependenceTests(GebetaApiFactory shared)
 
     private sealed record InstalledModule(string Id);
 
-    public static readonly string[] Business = ["accounting", "cash", "stock", "buying", "selling", "hr", "payroll", "manufacturing", "assets", "restaurant"];
+    public static readonly string[] Business = ["accounting", "cash", "stock", "buying", "selling", "hr", "payroll", "manufacturing", "assets", "restaurant", "documents"];
 
     /// <summary>The API with only <paramref name="modules"/> (Core is always there), on a database of its own.</summary>
     private sealed class ModulesFactory(string connectionString, string[] modules) : WebApplicationFactory<Program>
@@ -132,6 +132,7 @@ public class ModuleIndependenceTests(GebetaApiFactory shared)
         "manufacturing" => $"/api/manufacturing/boms?companyId={companyId}",
         "assets" => $"/api/assets/assets?companyId={companyId}",
         "restaurant" => $"/api/restaurant/outlets?companyId={companyId}",
+        "documents" => $"/api/letters/incoming?companyId={companyId}",
         _ => throw new ArgumentOutOfRangeException(nameof(module), module, null),
     };
 
@@ -165,6 +166,7 @@ public class ModuleIndependenceTests(GebetaApiFactory shared)
     [InlineData("manufacturing", "0800000390")]
     [InlineData("assets", "0800000391")]
     [InlineData("restaurant", "0800000392")]
+    [InlineData("documents", "0800000393")]
     public async Task Each_module_runs_with_only_core(string module, string tin)
     {
         await using var factory = new ModulesFactory(await FreshDatabaseAsync($"alone_{module}"), [module]);

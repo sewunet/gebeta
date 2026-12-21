@@ -20,7 +20,8 @@ public interface IOrderFulfilment
     Task<IReadOnlyDictionary<string, IReadOnlyList<OrderedItemQty>>> BilledAsync(Guid companyId, IReadOnlyCollection<string> orders, CancellationToken cancellationToken);
 }
 
-public sealed record PurchaseOrderLineInput(Guid ItemId, decimal Qty, decimal Rate, Guid? WarehouseId);
+/// <param name="Unit">One of the item's other units when the quantity and rate are in it; null for the stock unit.</param>
+public sealed record PurchaseOrderLineInput(Guid ItemId, decimal Qty, decimal Rate, Guid? WarehouseId, string? Unit = null);
 
 /// <summary>Material requests a purchase order may name (from Stock, when installed; otherwise none are found).</summary>
 public interface IMaterialRequests
@@ -99,7 +100,13 @@ public sealed class PurchaseOrderHandler(
                 return Error.Validation("Every line needs an active item of this company.");
             }
 
-            lines.Add(new PurchaseOrderLine(item.Id, item.Code, item.Name, item.Uom, l.Qty, l.Rate, l.WarehouseId));
+            var written = item.Read(l.Unit, l.Qty, l.Rate);
+            if (written.IsFailure)
+            {
+                return written.Error!;
+            }
+
+            lines.Add(new PurchaseOrderLine(item.Id, item.Code, item.Name, item.Uom, written.Value.Qty, written.Value.Rate, l.WarehouseId, written.Value.Pack));
         }
 
         PurchaseOrder order;
@@ -238,7 +245,7 @@ public sealed class PurchaseOrderHandler(
             && !string.Equals(creator, currentUser.Username, StringComparison.OrdinalIgnoreCase))
         {
             await (notifier ?? NoNotifier.Instance).NotifyUserAsync(order.CompanyId, creator,
-                new NotificationMessage($"Purchase order {order.Name} was cancelled", $"{currentUser.Username ?? "Someone"} cancelled the order to {order.SupplierName}.",
+                new NotificationMessage($"Purchase order cancelled · የግዢ ትዕዛዝ ተሰርዟል: {order.Name}", string.Join(" · ", new[] { order.SupplierName, currentUser.Username }.Where(x => x is { Length: > 0 })),
                     "PurchaseOrder", order.Id, NotificationSeverity.Warning), cancellationToken).ConfigureAwait(false);
         }
 
@@ -297,8 +304,8 @@ public sealed class PurchaseOrderHandler(
         if (order.ApprovalRequestedBy is { Length: > 0 } requester)
         {
             await (notifier ?? NoNotifier.Instance).NotifyUserAsync(order.CompanyId, requester, new NotificationMessage(
-                command.Approve ? $"Purchase order {order.Name} approved" : $"Purchase order {order.Name} rejected",
-                command.Approve ? $"{currentUser.Username} approved the order to {order.SupplierName}; it is submitted." : $"{currentUser.Username}: {order.RejectReason}",
+                command.Approve ? $"Purchase order approved · የግዢ ትዕዛዝ ጸድቋል: {order.Name}" : $"Purchase order rejected · የግዢ ትዕዛዝ አልጸደቀም: {order.Name}",
+                command.Approve ? $"{order.SupplierName} · {currentUser.Username}" : $"{currentUser.Username}: {order.RejectReason}",
                 "PurchaseOrder", order.Id, command.Approve ? NotificationSeverity.Info : NotificationSeverity.Warning), cancellationToken).ConfigureAwait(false);
         }
 
@@ -427,7 +434,7 @@ public sealed class PurchaseOrderHandler(
             var b = Sum(o.Name is null ? null : billed.GetValueOrDefault(o.Name));
             return new PurchaseOrderDto(o.Id, o.Name, o.CompanyId, o.SupplierId, o.SupplierName, o.PostingDate, o.RequiredBy, o.DocStatus.ToString(), o.StateFor(r, b).ToString(),
                 o.Lines.Select(l => new PurchaseOrderLineDto(l.ItemId, l.ItemCode, l.ItemName, l.Uom, l.Qty, l.Rate, l.Amount, l.WarehouseId,
-                    r.GetValueOrDefault(l.ItemId), b.GetValueOrDefault(l.ItemId))).ToList(),
+                    r.GetValueOrDefault(l.ItemId), b.GetValueOrDefault(l.ItemId), l.Pack?.Uom, l.Pack?.Size, l.Pack?.Qty, l.Pack?.Rate)).ToList(),
                 o.NetTotal, o.PercentOf(r), o.PercentOf(b), o.Remark, o.AgreementId, o.AgreementId is { } a ? agreementNumbers.GetValueOrDefault(a) : null,
                 o.Lines.Any(l => goods.Contains(l.ItemId) && b.GetValueOrDefault(l.ItemId) > r.GetValueOrDefault(l.ItemId)), o.MaterialRequestNumber,
                 o.Approval.ToString(), o.ApprovalRequestedBy, o.ApprovedBy, o.ApprovedAt, o.RejectReason, o.RfqNumber, o.CreatedBy);

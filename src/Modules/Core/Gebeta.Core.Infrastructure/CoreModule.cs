@@ -32,6 +32,7 @@ public sealed class CoreModule : IErpModule
     public ModuleInfo Info { get; } = new(Id, "Core", new Version(0, 2, 0));
     public IReadOnlyList<string> Requires { get; } = [];
     public IReadOnlyList<string> Enhances { get; } = [];
+    public IReadOnlyList<Type> PermissionNames => [typeof(CorePermissions)];
 
     public void Register(ModuleRegistrationContext context)
     {
@@ -44,6 +45,11 @@ public sealed class CoreModule : IErpModule
         services.AddSingleton(TimeProvider.System);
 
         services.AddDbContext<CoreDbContext>(options => ConfigureDbContext(options, connectionString));
+        var filesConnectionString = FilesDbContext.ConnectionString(context.Configuration.GetConnectionString(FilesDbContext.ConnectionStringName), connectionString);
+        services.AddDbContext<FilesDbContext>(options => FilesDbContext.Configure(options, filesConnectionString));
+        services.AddScoped<Gebeta.Core.Domain.Attachments.IFileStore, FileStore>();
+        services.AddScoped<Gebeta.Application.IFileVault, FileVault>();
+        services.AddScoped<FileMove>();
         services.AddScoped<IChangeHistory, Gebeta.Persistence.ModuleChangeHistory<CoreDbContext>>(); // this module's records in /api/history
         services.AddScoped<IRecordPermissions, Persistence.CoreRecordPermissions>(); // which permission guards a record, for its attachments
         services.AddScoped<ICoreUnitOfWork>(sp => sp.GetRequiredService<CoreDbContext>());
@@ -107,6 +113,15 @@ public sealed class CoreModule : IErpModule
         services.AddScoped<ICommandHandler<Gebeta.Core.Application.CostCenters.CreateCostCenterCommand, CostCenterDto>>(sp => sp.GetRequiredService<Gebeta.Core.Application.CostCenters.CostCenterHandler>());
         services.AddScoped<ICommandHandler<Gebeta.Core.Application.CostCenters.UpdateCostCenterCommand, CostCenterDto>>(sp => sp.GetRequiredService<Gebeta.Core.Application.CostCenters.CostCenterHandler>());
         services.AddScoped<IQueryHandler<Gebeta.Core.Application.CostCenters.ListCostCentersQuery, IReadOnlyList<CostCenterDto>>>(sp => sp.GetRequiredService<Gebeta.Core.Application.CostCenters.CostCenterHandler>());
+        services.AddScoped<Gebeta.Core.Domain.Departments.IDepartmentRepository, DepartmentRepository>();
+        services.AddScoped<Gebeta.Core.Application.Departments.CompanyUsers>();
+        services.AddScoped<ICompanyUsers>(sp => sp.GetRequiredService<Gebeta.Core.Application.Departments.CompanyUsers>());
+        services.AddScoped<Gebeta.Core.Application.Departments.DepartmentHandler>();
+        services.AddScoped<IDepartmentDirectory>(sp => sp.GetRequiredService<Gebeta.Core.Application.Departments.DepartmentHandler>());
+        services.AddScoped<ICommandHandler<Gebeta.Core.Application.Departments.CreateDepartmentCommand, DepartmentDto>>(sp => sp.GetRequiredService<Gebeta.Core.Application.Departments.DepartmentHandler>());
+        services.AddScoped<ICommandHandler<Gebeta.Core.Application.Departments.UpdateDepartmentCommand, DepartmentDto>>(sp => sp.GetRequiredService<Gebeta.Core.Application.Departments.DepartmentHandler>());
+        services.AddScoped<IQueryHandler<Gebeta.Core.Application.Departments.ListDepartmentsQuery, IReadOnlyList<DepartmentDto>>>(sp => sp.GetRequiredService<Gebeta.Core.Application.Departments.DepartmentHandler>());
+        services.AddScoped<IQueryHandler<Gebeta.Core.Application.Departments.ListLeadersQuery, IReadOnlyList<CompanyUser>>>(sp => sp.GetRequiredService<Gebeta.Core.Application.Departments.DepartmentHandler>());
         services.AddScoped<Gebeta.Core.Application.Items.ItemHandler>();
         services.AddScoped<IItemDirectory>(sp => sp.GetRequiredService<Gebeta.Core.Application.Items.ItemHandler>());
         services.AddScoped<ICommandHandler<Gebeta.Core.Application.Items.CreateItemCommand, ItemDto>>(sp => sp.GetRequiredService<Gebeta.Core.Application.Items.ItemHandler>());
@@ -135,7 +150,7 @@ public sealed class CoreModule : IErpModule
         services.AddScoped<IModuleMigrator, CoreMigrator>();
         services.AddOutboxDispatcher<CoreDbContext>(Id, CoreDbContext.SchemaName);
         services.AddIntegrationEventConsumer<EmployeeLeavingRequested, Gebeta.Core.Application.Employees.EmployeeLeavingRequestedConsumer, CoreDbContext>(Id); // HR separations
-        services.AddHealthChecks().AddCheck<CoreDatabaseHealthCheck>("core-database");
+        services.AddHealthChecks().AddCheck<CoreDatabaseHealthCheck>("core-database").AddCheck<FilesDatabaseHealthCheck>("files-database");
 
         services.AddScoped<ICommandHandler<CreateCompanyCommand, CompanyDto>, CreateCompanyHandler>();
         services.AddScoped<IQueryHandler<ListCompaniesQuery, IReadOnlyList<CompanyDto>>, ListCompaniesHandler>();
@@ -156,7 +171,11 @@ public sealed class CoreModule : IErpModule
         services.AddScoped<ICommandHandler<GrantCompanyAccessCommand, UserDto>>(sp => sp.GetRequiredService<CompanyAccessHandler>());
         services.AddScoped<ICommandHandler<RevokeCompanyAccessCommand, UserDto>>(sp => sp.GetRequiredService<CompanyAccessHandler>());
         services.AddScoped<IQueryHandler<ListRolesQuery, IReadOnlyList<RoleDto>>, ListRolesHandler>();
-        services.AddScoped<ICommandHandler<CreateRoleCommand, RoleDto>, CreateRoleHandler>();
+        services.AddScoped<RoleHandler>();
+        services.AddScoped<ICommandHandler<CreateRoleCommand, RoleDto>>(sp => sp.GetRequiredService<RoleHandler>());
+        services.AddScoped<ICommandHandler<UpdateRoleCommand, RoleDto>>(sp => sp.GetRequiredService<RoleHandler>());
+        services.AddScoped<ICommandHandler<DeleteRoleCommand, bool>>(sp => sp.GetRequiredService<RoleHandler>());
+        services.AddScoped<IQueryHandler<ListPermissionsQuery, IReadOnlyList<string>>, ListPermissionsHandler>();
 
         services.AddScoped<NamingSeriesHandler>();
         services.AddScoped<IQueryHandler<ListNamingSeriesQuery, IReadOnlyList<NamingSeriesDto>>>(sp => sp.GetRequiredService<NamingSeriesHandler>());

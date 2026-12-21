@@ -16,11 +16,11 @@ internal sealed class PayrollRecordPermissions(PayrollDbContext db) : IRecordPer
         }
         if (await db.Set<AdditionalSalary>().AsNoTracking().AnyAsync(e => e.Id == recordId && e.CompanyId == companyId, cancellationToken).ConfigureAwait(false))
         {
-            return new RecordPermissions(PayrollPermissions.AdditionalRead, PayrollPermissions.AdditionalManage);
+            return new RecordPermissions(PayrollPermissions.AdditionalRead, PayrollPermissions.AdditionalCreate);
         }
         if (await db.Set<EmployeeLoan>().AsNoTracking().AnyAsync(e => e.Id == recordId && e.CompanyId == companyId, cancellationToken).ConfigureAwait(false))
         {
-            return new RecordPermissions(PayrollPermissions.LoansRead, PayrollPermissions.LoansManage);
+            return new RecordPermissions(PayrollPermissions.LoansRead, PayrollPermissions.LoansEdit);
         }
         return null;
     }

@@ -27,6 +27,8 @@ export const RECORD_PAGE: Record<string, string> = {
   SalesGuarantee: "/selling/guarantees",
   StockEntry: "/stock/entries/$id",
   Item: "/items/$id",
+  OutgoingLetter: "/letters/outgoing/$id",
+  IncomingLetter: "/letters/incoming/$id",
 };
 
 /** The path of a record's page, or null when this kind has none. */

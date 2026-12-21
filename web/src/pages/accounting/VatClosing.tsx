@@ -4,10 +4,11 @@ import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post } from "../../lib/api";
-import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
+import { formatAmount, formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useBankAccounts } from "../../lib/queries";
 import { can, type VatClosingDto } from "../../lib/types";
 import { Dialog, MessageStrip, ObjectPage, ObjectStatus } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
 
 /** The first day of the previous Gregorian month: a date inside the month most likely to be closed next. */
 const lastMonth = () => {
@@ -113,13 +114,13 @@ export function VatClosing() {
                 {closings.data.map((c) => (
                   <tr key={c.id} className={c.status === "Cancelled" ? "muted" : ""}>
                     <td>{c.label}</td>
-                    <td className="num">{formatMoney(c.outputVat)}</td>
+                    <td className="num">{formatAmount(c.outputVat)}</td>
                     <td className="num" title={c.inputVat !== c.invoiceInputVat ? t("vatClose.byJournal", { amount: formatMoney(c.inputVat - c.invoiceInputVat) }) : undefined}>
-                      {formatMoney(c.inputVat)}</td>
-                    <td className="num">{formatMoney(c.creditBroughtForward)}</td>
-                    <td className="num strong">{formatMoney(c.payable)}{c.payable > 0 && <div className="muted small">{t("vatClose.dueOn", { date: date(c.dueDate) })}</div>}
+                      {formatAmount(c.inputVat)}</td>
+                    <td className="num">{formatAmount(c.creditBroughtForward)}</td>
+                    <td className="num strong">{formatAmount(c.payable)}{c.payable > 0 && <div className="muted small">{t("vatClose.dueOn", { date: date(c.dueDate) })}</div>}
                       {canPay && c.status === "Closed" && c.payable > 0 && <button className="link-button small" onClick={() => open("pay", c)}>{t("vatClose.pay")}</button>}</td>
-                    <td className="num">{formatMoney(c.creditCarriedForward)}</td>
+                    <td className="num">{formatAmount(c.creditCarriedForward)}</td>
                     <td>
                       {c.journalId && <Link to="/accounting/journals/$id" params={{ id: c.journalId }}>{c.journalNumber}</Link>}
                       {c.paymentJournalId && <> · <Link to="/accounting/journals/$id" params={{ id: c.paymentJournalId }}>{c.paymentJournalNumber}</Link></>}
@@ -140,7 +141,7 @@ export function VatClosing() {
       <Dialog open={dialog === "close"} title={t("vatClose.closeMonth")} onClose={() => setDialog(null)} footer={footer("close-vat", close.isPending || !p, t("periods.close"))}>
         <form id="close-vat" className="dialog-form" onSubmit={(e) => { e.preventDefault(); close.mutate(); }}>
           <p className="muted small">{t("vatClose.closeHint")}</p>
-          <label>{t("vatClose.monthOf")}<input type="date" value={monthDate} onChange={(e) => setMonthDate(e.target.value)} max={todayIso()} required /></label>
+          <label>{t("vatClose.monthOf")}<DateField value={monthDate} onChange={(e) => setMonthDate(e.target.value)} max={todayIso()} required /></label>
           {preview.isError && <MessageStrip tone="negative">{preview.error.message}</MessageStrip>}
           {p && (
             <table className="table inner"><tbody>
@@ -161,7 +162,7 @@ export function VatClosing() {
       <Dialog open={dialog === "pay"} title={selected ? t("vatClose.payTitle", { label: selected.label }) : ""} onClose={() => setDialog(null)} footer={footer("pay-vat", pay.isPending, t("vatClose.pay"))}>
         <form id="pay-vat" className="dialog-form" onSubmit={(e) => pay.mutate(field(e))}>
           {selected && <p>{t("vatClose.payAmount", { amount: formatMoney(selected.payable), due: date(selected.dueDate) })}</p>}
-          <label>{t("attendance.date")}<input name="postingDate" type="date" defaultValue={todayIso()} required /></label>
+          <label>{t("attendance.date")}<DateField name="postingDate" defaultValue={todayIso()} required /></label>
           <label>{t("vatClose.reference")}<input name="reference" placeholder={t("vatClose.referenceHint")} /></label>
           {!!bankAccounts.data?.length && (
             <label>{t("bank.bank")}

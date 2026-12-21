@@ -6,9 +6,11 @@ import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useEmployees } from "../../lib/hooks";
-import { can, type PieceRateDto, type PieceworkSheetDto, type PieceworkSuggestionDto } from "../../lib/types";
-import { Dialog, DynamicPage, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, statusTone } from "../../ui/fiori";
+import { can, rightsOn, type PieceRateDto, type PieceworkSheetDto, type PieceworkSuggestionDto } from "../../lib/types";
+import { Dialog, DynamicPage, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, statusTone } from "../../ui/fiori";
 import { historySection } from "../../app/history";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 type Row = { employeeId: string; date: string; operation: string; quantity: string; source: string };
 
@@ -28,7 +30,7 @@ export function PieceRates() {
     onSuccess: () => { setEditing(null); void queryClient.invalidateQueries({ queryKey: ["piece-rates"] }); },
   });
   if (!company) return <p>{t("common.noCompany")}</p>;
-  const manage = can(me, "payroll.piecework.manage");
+  const may = rightsOn(me, "payroll.piecework");
   const onSave = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -36,12 +38,12 @@ export function PieceRates() {
   };
   return (
     <ListReport title={t("nav.pieceRates")} tableTitle={t("nav.pieceRates")} count={rates.data?.length}
-      toolbar={manage && <button onClick={() => setEditing("new")}>{t("ui.create")}</button>}>
+      toolbar={may.create && <button onClick={() => setEditing("new")}>{t("pw.newRate")}</button>}>
       {rates.data?.length ? (
         <table className="table responsive">
           <thead><tr><th>{t("pw.operation")}</th><th>{t("pw.uom")}</th><th className="num">{t("pw.rate")}</th><th>{t("fields.status")}</th></tr></thead>
           <tbody>{rates.data.map((r) => (
-            <tr key={r.id} className={manage ? "navigable" : undefined} onClick={() => manage && setEditing(r)}>
+            <tr key={r.id} className={may.edit ? "navigable" : undefined} onClick={() => may.edit && setEditing(r)}>
               <td data-label={t("pw.operation")} className="strong-link">{r.operation}</td>
               <td data-label={t("pw.uom")}>{r.uom}</td>
               <td data-label={t("pw.rate")} className="num">{formatMoney(r.rate)}</td>
@@ -78,19 +80,19 @@ export function PieceworkList() {
   return (
     <ListReport title={t("nav.piecework")} tableTitle={t("nav.piecework")} count={list.data?.length}
       filters={<FilterBar>
-        <FilterField label={t("wo.from")}><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
-        <FilterField label={t("wo.to")}><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
+        <FilterField label={t("wo.from")}><DateField value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
+        <FilterField label={t("wo.to")}><DateField value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
       </FilterBar>}
       toolbar={<>
         <Link to="/payroll/piece-rates" className="button secondary">{t("nav.pieceRates")}</Link>
-        {can(me, "payroll.piecework.manage") && <button onClick={() => void navigate({ to: "/payroll/piecework/new" })}>{t("ui.create")}</button>}
+        {can(me, "payroll.piecework.create") && <button onClick={() => void navigate({ to: "/payroll/piecework/new" })}>{t("pw.new")}</button>}
       </>}>
       {list.data?.length ? (
         <table className="table responsive">
           <thead><tr><th>{t("fields.number")}</th><th>{t("ot.payrollMonth")}</th><th className="num">{t("ot.employees")}</th><th className="num">{t("cash.amount")}</th><th>{t("fields.status")}</th></tr></thead>
           <tbody>{list.data.map((s) => (
             <tr key={s.id} className="navigable" onClick={() => void navigate({ to: "/payroll/piecework/$id", params: { id: s.id } })}>
-              <td data-label={t("fields.number")} className="mono strong-link">{s.number}</td>
+              <td data-label={t("fields.number")} className="mono strong-link"><Link to="/payroll/piecework/$id" params={{ id: s.id }} className="row-link" onClick={(e) => e.stopPropagation()}>{s.number}</Link></td>
               <td data-label={t("ot.payrollMonth")}>{formatDate(s.payrollDate, me.calendar, am)}</td>
               <td data-label={t("ot.employees")} className="num">{new Set(s.lines.map((l) => l.employeeId)).size}</td>
               <td data-label={t("cash.amount")} className="num">{formatMoney(s.total)}</td>
@@ -142,7 +144,7 @@ function PieceworkEditor({ sheet, onSaved, onCancel }: { sheet?: PieceworkSheetD
       <section className="object-section">
         <h2>{t("ui.general")}</h2>
         <div className="form-columns">
-          <label>{t("ot.payrollMonth")}<input type="date" value={payrollDate} onChange={(e) => setPayrollDate(e.target.value)} required /></label>
+          <label>{t("ot.payrollMonth")}<DateField value={payrollDate} onChange={(e) => setPayrollDate(e.target.value)} required /></label>
           <label>{t("acc.remark")}<input value={remark} onChange={(e) => setRemark(e.target.value)} maxLength={500} /></label>
         </div>
         <p className="muted small">{t("pw.payrollHint")}</p>
@@ -151,8 +153,8 @@ function PieceworkEditor({ sheet, onSaved, onCancel }: { sheet?: PieceworkSheetD
         <section className="object-section">
           <h2>{t("pw.fromJobCards")}</h2>
           <div className="inline-form">
-            <label>{t("wo.from")} <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-            <label>{t("wo.to")} <input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+            <label>{t("wo.from")} <DateField value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+            <label>{t("wo.to")} <DateField value={to} onChange={(e) => setTo(e.target.value)} /></label>
             <button type="button" className="secondary" onClick={() => suggest.mutate()} disabled={suggest.isPending}>{t("ot.suggest")}</button>
           </div>
           <p className="muted small">{t("pw.suggestHint")}</p>
@@ -173,9 +175,9 @@ function PieceworkEditor({ sheet, onSaved, onCancel }: { sheet?: PieceworkSheetD
             const rate = rateOf(r.operation);
             return (
               <tr key={i}>
-                <td><select value={r.employeeId} onChange={(e) => setRow(i, { employeeId: e.target.value })} aria-label={t("nav.employees")}>
-                  <option value="">—</option>{employees.data?.map((e) => <option key={e.id} value={e.id}>{e.number} · {e.fullName}</option>)}</select></td>
-                <td><input type="date" value={r.date} onChange={(e) => setRow(i, { date: e.target.value })} aria-label={t("attendance.date")} /></td>
+                <td><SearchSelect value={r.employeeId} onChange={(e) => setRow(i, { employeeId: e.target.value })} aria-label={t("nav.employees")}>
+                  <option value="">—</option>{employees.data?.map((e) => <option key={e.id} value={e.id}>{e.number} · {e.fullName}</option>)}</SearchSelect></td>
+                <td><DateField value={r.date} onChange={(e) => setRow(i, { date: e.target.value })} aria-label={t("attendance.date")} /></td>
                 <td><select value={rate?.operation ?? r.operation} onChange={(e) => setRow(i, { operation: e.target.value })} aria-label={t("pw.operation")}>
                   <option value="">—</option>
                   {!rate && r.operation && <option value={r.operation}>{r.operation} ({t("pw.noRate")})</option>}
@@ -254,9 +256,9 @@ export function PieceworkDetail() {
       status={<ObjectStatus tone={statusTone(s.status)}>{t(`status.${s.status}`)}</ObjectStatus>}
       kpis={[{ label: t("cash.amount"), value: formatMoney(s.total) }, { label: t("ot.employees"), value: String(perEmployee.length) }]}
       actions={<>
-        {s.status === "Draft" && can(me, "payroll.piecework.manage") && <button className="secondary" onClick={() => setEditing(true)}>{t("ui.edit")}</button>}
+        {s.status === "Draft" && can(me, "payroll.piecework.edit") && <button className="secondary" onClick={() => setEditing(true)}>{t("ui.edit")}</button>}
         {s.status === "Draft" && can(me, "payroll.piecework.submit") && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
-        {s.status === "Submitted" && can(me, "payroll.piecework.submit") && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
+        <More>{s.status === "Submitted" && can(me, "payroll.piecework.cancel") && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("cancelDoc.sheet")}</button>}</More>
       </>}
       messages={<>
         {act.isError && <MessageStrip tone="negative">{act.error.message}</MessageStrip>}

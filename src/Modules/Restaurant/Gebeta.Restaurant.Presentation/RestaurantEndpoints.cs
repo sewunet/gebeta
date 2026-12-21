@@ -24,31 +24,31 @@ public static class RestaurantEndpoints
             .WithName("GetOutlet").RequirePermission(RestaurantPermissions.SetupRead);
         r.MapPost("/outlets", async (CreateOutletCommand command, ICommandHandler<CreateOutletCommand, OutletDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CreateOutlet").RequirePermission(RestaurantPermissions.SetupManage);
+            .WithName("CreateOutlet").RequirePermission(RestaurantPermissions.SetupCreate);
         r.MapPut("/outlets/{id:guid}", async (Guid id, OutletDetails body, ICommandHandler<UpdateOutletCommand, OutletDto> h, CancellationToken ct) =>
                 (await h.Handle(new UpdateOutletCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("UpdateOutlet").RequirePermission(RestaurantPermissions.SetupManage);
+            .WithName("UpdateOutlet").RequirePermission(RestaurantPermissions.SetupEdit);
         r.MapPut("/outlets/{id:guid}/floor", async (Guid id, FloorBody body, ICommandHandler<SetFloorCommand, OutletDto> h, CancellationToken ct) =>
                 (await h.Handle(new SetFloorCommand(id, body.Rooms), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("SetOutletFloor").RequirePermission(RestaurantPermissions.SetupManage);
+            .WithName("SetOutletFloor").RequirePermission(RestaurantPermissions.SetupEdit);
         r.MapPut("/outlets/{id:guid}/stations", async (Guid id, StationsBody body, ICommandHandler<SetStationsCommand, OutletDto> h, CancellationToken ct) =>
                 (await h.Handle(new SetStationsCommand(id, body.Stations), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("SetOutletStations").RequirePermission(RestaurantPermissions.SetupManage);
+            .WithName("SetOutletStations").RequirePermission(RestaurantPermissions.SetupEdit);
         r.MapPut("/outlets/{id:guid}/menus", async (Guid id, MenusBody body, ICommandHandler<AssignMenusCommand, OutletDto> h, CancellationToken ct) =>
                 (await h.Handle(new AssignMenusCommand(id, body.MenuId, body.ServiceMenus, body.RoomMenus), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("AssignOutletMenus").RequirePermission(RestaurantPermissions.SetupManage);
+            .WithName("AssignOutletMenus").RequirePermission(RestaurantPermissions.SetupEdit);
         r.MapPut("/outlets/{id:guid}/accounts", async (Guid id, OutletAccounts accounts, ICommandHandler<SetOutletAccountsCommand, OutletDto> h, CancellationToken ct) =>
                 (await h.Handle(new SetOutletAccountsCommand(id, accounts), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("SetOutletAccounts").RequirePermission(RestaurantPermissions.SetupManage);
+            .WithName("SetOutletAccounts").RequirePermission(RestaurantPermissions.SetupEdit);
         r.MapPut("/outlets/{id:guid}/store", async (Guid id, StoreBody body, ICommandHandler<SetOutletStoreCommand, OutletDto> h, CancellationToken ct) =>
                 (await h.Handle(new SetOutletStoreCommand(id, body.WarehouseId), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("SetOutletStore").RequirePermission(RestaurantPermissions.SetupManage);
+            .WithName("SetOutletStore").RequirePermission(RestaurantPermissions.SetupEdit);
         r.MapPut("/outlets/{id:guid}/guest-ordering", async (Guid id, GuestOrderingBody body, ICommandHandler<SetGuestOrderingCommand, OutletDto> h, CancellationToken ct) =>
                 (await h.Handle(new SetGuestOrderingCommand(id, body.Enabled), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("SetGuestOrdering").RequirePermission(RestaurantPermissions.SetupManage);
+            .WithName("SetGuestOrdering").RequirePermission(RestaurantPermissions.SetupEdit);
         r.MapPost("/outlets/{id:guid}/table-codes", async (Guid id, Guid? renew, ICommandHandler<TableCodesCommand, IReadOnlyList<TableCodeDto>> h, CancellationToken ct) =>
                 (await h.Handle(new TableCodesCommand(id, renew), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("TableCodes").RequirePermission(RestaurantPermissions.SetupManage);
+            .WithName("TableCodes").RequirePermission(RestaurantPermissions.SetupEdit);
         r.MapGet("/outlets/{id:guid}/guest-requests", async (Guid id, IQueryHandler<ListGuestRequestsQuery, IReadOnlyList<GuestRequestDto>> h, CancellationToken ct) =>
                 (await h.Handle(new ListGuestRequestsQuery(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("ListGuestRequests").RequirePermission(RestaurantPermissions.OrdersTake);
@@ -78,10 +78,10 @@ public static class RestaurantEndpoints
             .WithName("ListRecipes").RequirePermission(RestaurantPermissions.RecipesRead);
         r.MapPut("/recipes/{itemId:guid}", async (Guid itemId, RecipeBody body, ICommandHandler<SetRecipeCommand, RecipeDto> h, CancellationToken ct) =>
                 (await h.Handle(new SetRecipeCommand(body.CompanyId, itemId, body.Yield, body.Ingredients), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("SetRecipe").RequirePermission(RestaurantPermissions.RecipesManage);
+            .WithName("SetRecipe").RequirePermission(RestaurantPermissions.RecipesEdit);
         r.MapDelete("/recipes/{itemId:guid}", async (Guid itemId, Guid companyId, ICommandHandler<RemoveRecipeCommand, bool> h, CancellationToken ct) =>
                 (await h.Handle(new RemoveRecipeCommand(companyId, itemId), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("RemoveRecipe").RequirePermission(RestaurantPermissions.RecipesManage);
+            .WithName("RemoveRecipe").RequirePermission(RestaurantPermissions.RecipesDelete);
         r.MapGet("/outlets/{id:guid}/dish-costs", async (Guid id, IQueryHandler<DishCostsQuery, IReadOnlyList<DishCostDto>> h, CancellationToken ct) =>
                 (await h.Handle(new DishCostsQuery(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("DishCosts").RequirePermission(RestaurantPermissions.RecipesRead);
@@ -104,13 +104,13 @@ public static class RestaurantEndpoints
             .WithName("ListMenus").RequirePermission(RestaurantPermissions.SetupRead);
         r.MapPost("/menus", async (CreateMenuCommand command, ICommandHandler<CreateMenuCommand, MenuDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CreateMenu").RequirePermission(RestaurantPermissions.MenusManage);
+            .WithName("CreateMenu").RequirePermission(RestaurantPermissions.MenusCreate);
         r.MapPut("/menus/{id:guid}", async (Guid id, MenuBody body, ICommandHandler<ChangeMenuCommand, MenuDto> h, CancellationToken ct) =>
                 (await h.Handle(new ChangeMenuCommand(id, body.Name, body.IsActive), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("ChangeMenu").RequirePermission(RestaurantPermissions.MenusManage);
+            .WithName("ChangeMenu").RequirePermission(RestaurantPermissions.MenusEdit);
         r.MapPut("/menus/{id:guid}/contents", async (Guid id, ContentsBody body, ICommandHandler<SetMenuContentsCommand, MenuDto> h, CancellationToken ct) =>
                 (await h.Handle(new SetMenuContentsCommand(id, body.Sections, body.Lines), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("SetMenuContents").RequirePermission(RestaurantPermissions.MenusManage);
+            .WithName("SetMenuContents").RequirePermission(RestaurantPermissions.MenusEdit);
         r.MapPut("/menus/{id:guid}/items/{itemId:guid}/sold-out", async (Guid id, Guid itemId, SoldOutBody body, ICommandHandler<SetSoldOutCommand, MenuDto> h, CancellationToken ct) =>
                 (await h.Handle(new SetSoldOutCommand(id, itemId, body.SoldOut), ct).ConfigureAwait(false)).ToHttp())
             .WithName("SetSoldOut").RequirePermission(RestaurantPermissions.SoldOut);

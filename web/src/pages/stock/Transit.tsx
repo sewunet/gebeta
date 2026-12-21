@@ -8,6 +8,8 @@ import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useWarehouses } from "../../lib/queries";
 import { can, type RejectionReason, type StockEntryDto, type TransferReceiptDto } from "../../lib/types";
 import { Dialog, ListReport, MessageStrip, ObjectStatus, statusTone } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
+import { Paged } from "../../ui/Paged";
 
 const REASONS: RejectionReason[] = ["Damaged", "Missing", "WrongItem", "Other"];
 type Count = { received: string; reason: RejectionReason | ""; remark: string };
@@ -104,10 +106,11 @@ export function Transit() {
       <section className="object-section">
         <h2>{t("transit.receipts")}</h2>
         {receipts.data?.length ? (
-          <table className="table responsive">
+          <Paged rows={receipts.data} text={(r) => `${r.number} ${r.dispatchNumber} ${r.lines.map((l) => l.itemCode).join(" ")}`}>{(part) => (
+            <table className="table responsive">
             <thead><tr><th>{t("fields.number")}</th><th>{t("attendance.date")}</th><th>{t("transit.dispatch")}</th><th>{t("nav.items")}</th>
               <th className="num">{t("transit.rejected")}</th><th>{t("fields.status")}</th></tr></thead>
-            <tbody>{receipts.data.map((r) => (
+            <tbody>{part.map((r) => (
               <tr key={r.id} className="navigable" tabIndex={0} onClick={() => setOpenReceipt(r.id)} onKeyDown={(e) => { if (e.key === "Enter") setOpenReceipt(r.id); }}>
                 <td data-label={t("fields.number")} className="mono">{r.number}</td>
                 <td data-label={t("attendance.date")}>{date(r.date)}</td>
@@ -117,7 +120,7 @@ export function Transit() {
                 <td data-label={t("fields.status")}><ObjectStatus tone={statusTone(r.status)}>{t(`status.${r.status}`)}</ObjectStatus></td>
               </tr>
             ))}</tbody>
-          </table>
+          </table>)}</Paged>
         ) : <div className="empty">{receipts.isPending ? t("common.loading") : t("transit.noReceipts")}</div>}
       </section>
 
@@ -128,7 +131,7 @@ export function Transit() {
           <form id="transfer-receipt" className="dialog-form" onSubmit={onReceive}>
             <p className="muted small">{t("transit.receiveHint")}</p>
             <label>{t("transit.receivedOn")}<span className="required" aria-hidden>*</span>
-              <input type="date" name="date" defaultValue={todayIso()} min={dispatch.postingDate} max={todayIso()} required /></label>
+              <DateField name="date" defaultValue={todayIso()} min={dispatch.postingDate} max={todayIso()} required /></label>
             <table className="table edit-table">
               <thead><tr><th>{t("nav.items")}</th><th>{t("transit.goingTo")}</th><th className="num">{t("transit.sent")}</th><th className="num">{t("transit.receivedQty")}</th>
                 <th className="num">{t("transit.rejected")}</th><th>{t("transit.reason")}</th><th>{t("acc.remark")}</th></tr></thead>
@@ -166,9 +169,9 @@ export function Transit() {
 
       <Dialog open={!!receipt} wide title={receipt ? `${receipt.number} · ${receipt.dispatchNumber}` : ""} onClose={() => setOpenReceipt(null)}
         footer={receipt && <>
-          {receipt.status === "Submitted" && can(me, "stock.entries.submit") &&
-            <button data-confirm={t("ui.confirmCancel")} className="danger" disabled={cancel.isPending}
-              onClick={() => window.confirm(t("transit.confirmCancel", { number: receipt.number })) && cancel.mutate(receipt.id)}>{t("transit.cancelReceipt")}</button>}
+          {receipt.status === "Submitted" && can(me, "stock.entries.cancel") &&
+            <button data-confirm={t("transit.confirmCancel", { number: receipt.number })} className="danger" disabled={cancel.isPending}
+              onClick={() => cancel.mutate(receipt.id)}>{t("transit.cancelReceipt")}</button>}
           <button className="secondary" onClick={() => setOpenReceipt(null)}>{t("common.close")}</button></>}>
         {receipt && <>
           <table className="table responsive">

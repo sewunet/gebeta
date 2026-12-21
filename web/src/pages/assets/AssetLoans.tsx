@@ -7,6 +7,7 @@ import { todayIso } from "../../lib/ethiopian";
 import { can, type AssetLoanDto } from "../../lib/types";
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip } from "../../ui/fiori";
 import { LoanTable } from "./Assets";
+import { DateField } from "../../app/DateField";
 
 /** Assets lent out to sister companies or outside parties, and assets borrowed in, with overdue loans first. */
 export function AssetLoans() {
@@ -64,7 +65,7 @@ export function AssetLoans() {
         count={rows.length}
       >
         {rows.length
-          ? <LoanTable loans={rows} onReturn={can(me, "assets.assets.manage") ? setReturning : undefined} />
+          ? <LoanTable loans={rows} onReturn={can(me, "assets.assets.edit") ? setReturning : undefined} />
           : <div className="empty">{loans.isPending ? t("common.loading") : t("common.empty")}</div>}
       </ListReport>
 
@@ -72,7 +73,7 @@ export function AssetLoans() {
         footer={<><button type="submit" form="loan-return" disabled={giveBack.isPending}>{t("assetLoan.return")}</button>
           <button className="secondary" onClick={() => setReturning(null)}>{t("common.cancel")}</button></>}>
         <form id="loan-return" className="dialog-form" onSubmit={onReturn}>
-          <label>{t("attendance.date")}<input type="date" name="date" defaultValue={todayIso()} min={returning?.startDate} required /></label>
+          <label>{t("attendance.date")}<DateField name="date" defaultValue={todayIso()} min={returning?.startDate} required /></label>
           <label>{t("assetLoan.condition")}<input name="condition" maxLength={300} /></label>
           {giveBack.isError && <MessageStrip tone="negative">{giveBack.error.message}</MessageStrip>}
         </form>

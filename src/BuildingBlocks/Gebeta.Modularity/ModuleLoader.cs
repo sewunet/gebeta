@@ -43,6 +43,7 @@ public static class ModuleLoader
         var bindings = capabilities.Apply(services);
         var registry = new ModuleRegistry(ordered, bindings);
         services.AddSingleton(registry);
+        services.AddSingleton<Gebeta.Application.IPermissionCatalogue>(registry);
         return registry;
     }
 

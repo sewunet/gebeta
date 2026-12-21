@@ -85,7 +85,9 @@ public static class ChangeHistoryModel
                         }
 
                         var field = property.Metadata.Name.TrimStart('_');
-                        rows.Add(property.CurrentValue is IEnumerable and not string
+                        rows.Add(property is { OriginalValue: IEnumerable<string> before, CurrentValue: IEnumerable<string> after }
+                            ? Row("Changed", field, Names(before.Except(after)), Names(after.Except(before))) // what was taken away, what was added
+                            : property.CurrentValue is IEnumerable and not string
                             ? Row("Changed", field) // a list (lines, allocations): the document itself shows it
                             : Row("Changed", field, Format(property.OriginalValue), Format(property.CurrentValue)));
                     }
@@ -95,6 +97,12 @@ public static class ChangeHistoryModel
         }
 
         return rows;
+    }
+
+    private static string? Names(IEnumerable<string> names)
+    {
+        var text = string.Join(", ", names);
+        return text.Length == 0 ? null : text.Length <= MaxValue ? text : text[..(MaxValue - 1)] + "…";
     }
 
     private static string? Format(object? value)

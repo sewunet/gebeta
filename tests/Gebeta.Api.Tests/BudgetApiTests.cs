@@ -94,7 +94,7 @@ public class BudgetApiTests(GebetaApiFactory factory)
         Assert.Equal(["6300"], factoryOnly.Sections.SelectMany(s => s.Rows).Where(r => !r.Unbudgeted).Select(r => r.AccountCode));
 
         // Approval locks the lines until reopened; someone without the approval right cannot approve.
-        var (keeper, _, _) = await factory.UserWithAsync(admin, "budget.keeper", id, BudgetPermissions.Read, BudgetPermissions.Manage);
+        var (keeper, _, _) = await factory.UserWithAsync(admin, "budget.keeper", id, BudgetPermissions.Read, BudgetPermissions.Create, BudgetPermissions.Edit, BudgetPermissions.Delete);
         using var keeperClient = keeper;
         Assert.Equal(HttpStatusCode.Forbidden, (await keeperClient.PostAsync(U($"/api/accounting/budgets/{budget.Id}/approve"), null, Ct)).StatusCode);
         var approved = await OkAsync<BudgetDto>(await admin.PostAsync(U($"/api/accounting/budgets/{budget.Id}/approve"), null, Ct));

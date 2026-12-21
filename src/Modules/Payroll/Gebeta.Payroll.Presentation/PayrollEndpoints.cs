@@ -24,13 +24,13 @@ public static class PayrollEndpoints
             .WithName("GetAdditionalSalary").RequirePermission(PayrollPermissions.AdditionalRead);
         additional.MapPost("/", async (CreateAdditionalSalaryCommand command, ICommandHandler<CreateAdditionalSalaryCommand, AdditionalSalaryDto> h, CancellationToken ct) =>
                 Created(await h.Handle(command, ct).ConfigureAwait(false), r => $"/api/payroll/additional-salaries/{r.Id}"))
-            .WithName("CreateAdditionalSalary").RequirePermission(PayrollPermissions.AdditionalManage);
+            .WithName("CreateAdditionalSalary").RequirePermission(PayrollPermissions.AdditionalCreate);
         additional.MapPost("/{id:guid}/submit", async (Guid id, ICommandHandler<SubmitAdditionalSalaryCommand, AdditionalSalaryDto> h, CancellationToken ct) =>
                 (await h.Handle(new SubmitAdditionalSalaryCommand(id), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("SubmitAdditionalSalary").RequirePermission(PayrollPermissions.AdditionalManage);
+            .WithName("SubmitAdditionalSalary").RequirePermission(PayrollPermissions.AdditionalSubmit);
         additional.MapPost("/{id:guid}/cancel", async (Guid id, ICommandHandler<CancelAdditionalSalaryCommand, AdditionalSalaryDto> h, CancellationToken ct) =>
                 (await h.Handle(new CancelAdditionalSalaryCommand(id), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CancelAdditionalSalary").RequirePermission(PayrollPermissions.AdditionalManage);
+            .WithName("CancelAdditionalSalary").RequirePermission(PayrollPermissions.AdditionalCancel);
 
         // The salary scale: grades and steps; a revision applied from a date; the annual step increase.
         var scale = endpoints.MapGroup("/api/payroll/salary-grades").WithTags("Payroll: Salary scale");
@@ -39,19 +39,19 @@ public static class PayrollEndpoints
             .WithName("ListSalaryGrades").RequirePermission(PayrollPermissions.StructuresRead);
         scale.MapPost("/", async (CreateSalaryGradeCommand command, ICommandHandler<CreateSalaryGradeCommand, SalaryGradeDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CreateSalaryGrade").RequirePermission(PayrollPermissions.ScaleManage);
+            .WithName("CreateSalaryGrade").RequirePermission(PayrollPermissions.ScaleCreate);
         scale.MapPut("/{id:guid}", async (Guid id, SalaryGradeInput body, ICommandHandler<UpdateSalaryGradeCommand, SalaryGradeDto> h, CancellationToken ct) =>
                 (await h.Handle(new UpdateSalaryGradeCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("UpdateSalaryGrade").RequirePermission(PayrollPermissions.ScaleManage);
+            .WithName("UpdateSalaryGrade").RequirePermission(PayrollPermissions.ScaleEdit);
         scale.MapGet("/placements", async (Guid companyId, DateOnly? asOf, IQueryHandler<ListScalePlacementsQuery, IReadOnlyList<ScalePlacementDto>> h, CancellationToken ct) =>
                 (await h.Handle(new ListScalePlacementsQuery(companyId, asOf ?? DateOnly.FromDateTime(DateTime.Today)), ct).ConfigureAwait(false)).ToHttp())
             .WithName("ListScalePlacements").RequirePermission(PayrollPermissions.StructuresRead);
         scale.MapPost("/apply", async (ApplySalaryScaleCommand command, ICommandHandler<ApplySalaryScaleCommand, ScaleChangeDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
-            .WithName("ApplySalaryScale").RequirePermission(PayrollPermissions.ScaleManage);
+            .WithName("ApplySalaryScale").RequirePermission(PayrollPermissions.ScaleEdit);
         scale.MapPost("/step-increase", async (StepIncreaseCommand command, ICommandHandler<StepIncreaseCommand, ScaleChangeDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
-            .WithName("StepIncrease").RequirePermission(PayrollPermissions.ScaleManage);
+            .WithName("StepIncrease").RequirePermission(PayrollPermissions.ScaleEdit);
 
         // Part of net pay in cash, the rest by bank transfer, for an approved period.
         var distributions = endpoints.MapGroup("/api/payroll/distributions").WithTags("Payroll: Salary payment distribution");
@@ -60,10 +60,10 @@ public static class PayrollEndpoints
             .WithName("ListSalaryDistributions").RequirePermission(PayrollPermissions.DistributionsRead);
         distributions.MapPost("/", async (RequestSalaryDistributionCommand command, ICommandHandler<RequestSalaryDistributionCommand, SalaryPaymentDistributionDto> h,
                 CancellationToken ct) => (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
-            .WithName("RequestSalaryDistribution").RequirePermission(PayrollPermissions.DistributionsManage);
+            .WithName("RequestSalaryDistribution").RequirePermission(PayrollPermissions.DistributionsCreate);
         distributions.MapPost("/{id:guid}/cancel", async (Guid id, ICommandHandler<DecideSalaryDistributionCommand, SalaryPaymentDistributionDto> h, CancellationToken ct) =>
                 (await h.Handle(new DecideSalaryDistributionCommand(id, "cancel"), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CancelSalaryDistribution").RequirePermission(PayrollPermissions.DistributionsManage);
+            .WithName("CancelSalaryDistribution").RequirePermission(PayrollPermissions.DistributionsCancel);
         distributions.MapPost("/{id:guid}/{action:regex(^(approve|reject)$)}", async (Guid id, string action, DecisionBody? body,
                 ICommandHandler<DecideSalaryDistributionCommand, SalaryPaymentDistributionDto> h, CancellationToken ct) =>
                 (await h.Handle(new DecideSalaryDistributionCommand(id, action, body?.Reason), ct).ConfigureAwait(false)).ToHttp())
@@ -78,14 +78,14 @@ public static class PayrollEndpoints
             .WithName("GetEmployeeLoan").RequirePermission(PayrollPermissions.LoansRead);
         loans.MapPost("/", async (CreateEmployeeLoanCommand command, ICommandHandler<CreateEmployeeLoanCommand, EmployeeLoanDto> h, CancellationToken ct) =>
                 Created(await h.Handle(command, ct).ConfigureAwait(false), r => $"/api/payroll/loans/{r.Id}"))
-            .WithName("CreateEmployeeLoan").RequirePermission(PayrollPermissions.LoansManage);
+            .WithName("CreateEmployeeLoan").RequirePermission(PayrollPermissions.LoansCreate);
         loans.MapPost("/{id:guid}/{action:regex(^(submit|pause|resume|cancel)$)}", async (Guid id, string action, ICommandHandler<EmployeeLoanActionCommand, EmployeeLoanDto> h,
                 CancellationToken ct) =>
                 (await h.Handle(new EmployeeLoanActionCommand(id, Enum.Parse<LoanAction>(action, ignoreCase: true)), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("EmployeeLoanAction").RequirePermission(PayrollPermissions.LoansManage);
+            .WithName("EmployeeLoanAction").RequirePermissionByAction(PayrollPermissions.LoansEdit, ("cancel", PayrollPermissions.LoansCancel), ("submit", PayrollPermissions.LoansSubmit));
         loans.MapPost("/{id:guid}/settle", async (Guid id, SettleLoanBody body, ICommandHandler<SettleEmployeeLoanCommand, EmployeeLoanDto> h, CancellationToken ct) =>
                 (await h.Handle(new SettleEmployeeLoanCommand(id, body.Date, body.Reference), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("SettleEmployeeLoan").RequirePermission(PayrollPermissions.LoansManage);
+            .WithName("SettleEmployeeLoan").RequirePermission(PayrollPermissions.LoansEdit);
 
         // Self-service: always the signed-in employee's own payslips.
         payroll.MapGet("/my/salary-slips", async (IQueryHandler<MySalarySlipsQuery, IReadOnlyList<SalarySlipDto>> handler, CancellationToken ct) =>
@@ -114,7 +114,7 @@ public static class PayrollEndpoints
         payroll.MapPost("/structures", async (CreateSalaryStructureCommand command, ICommandHandler<CreateSalaryStructureCommand, SalaryStructureDto> handler, CancellationToken ct) =>
                 Created(await handler.Handle(command, ct).ConfigureAwait(false), r => $"/api/payroll/structures/{r.Id}"))
             .WithName("CreateSalaryStructure")
-            .RequirePermission(PayrollPermissions.StructuresManage);
+            .RequirePermission(PayrollPermissions.StructuresCreate);
 
         // Assignments
         payroll.MapGet("/employees/{employeeId:guid}/assignments", async (Guid employeeId, IQueryHandler<ListAssignmentsQuery, IReadOnlyList<SalaryStructureAssignmentDto>> handler, CancellationToken ct) =>
@@ -125,7 +125,7 @@ public static class PayrollEndpoints
         payroll.MapPost("/assignments", async (AssignSalaryStructureCommand command, ICommandHandler<AssignSalaryStructureCommand, SalaryStructureAssignmentDto> handler, CancellationToken ct) =>
                 Created(await handler.Handle(command, ct).ConfigureAwait(false), r => $"/api/payroll/employees/{r.EmployeeId}/assignments"))
             .WithName("AssignSalaryStructure")
-            .RequirePermission(PayrollPermissions.AssignmentsManage);
+            .RequirePermission(PayrollPermissions.AssignmentsCreate);
 
         // Salary slips
         payroll.MapGet("/salary-slips", async (Guid companyId, DateOnly? from, DateOnly? to, IQueryHandler<ListSalarySlipsQuery, IReadOnlyList<SalarySlipDto>> handler, CancellationToken ct) =>
@@ -167,10 +167,10 @@ public static class PayrollEndpoints
             .WithName("ListPieceRates").RequirePermission(PayrollPermissions.PieceworkRead);
         rates.MapPost("/", async (CreatePieceRateCommand command, ICommandHandler<CreatePieceRateCommand, PieceRateDto> h, CancellationToken ct) =>
                 Created(await h.Handle(command, ct).ConfigureAwait(false), r => $"/api/payroll/piece-rates/{r.Id}"))
-            .WithName("CreatePieceRate").RequirePermission(PayrollPermissions.PieceworkManage);
+            .WithName("CreatePieceRate").RequirePermission(PayrollPermissions.PieceworkCreate);
         rates.MapPut("/{id:guid}", async (Guid id, PieceRateBody body, ICommandHandler<UpdatePieceRateCommand, PieceRateDto> h, CancellationToken ct) =>
                 (await h.Handle(new UpdatePieceRateCommand(id, body.Operation, body.Uom, body.Rate, body.IsActive), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("UpdatePieceRate").RequirePermission(PayrollPermissions.PieceworkManage);
+            .WithName("UpdatePieceRate").RequirePermission(PayrollPermissions.PieceworkEdit);
 
         var pw = endpoints.MapGroup("/api/payroll/piecework").WithTags("Payroll: Piece work");
         pw.MapGet("/", async (Guid companyId, DateOnly from, DateOnly to, IQueryHandler<ListPieceworkSheetsQuery, IReadOnlyList<PieceworkSheetDto>> h, CancellationToken ct) =>
@@ -178,22 +178,22 @@ public static class PayrollEndpoints
             .WithName("ListPieceworkSheets").RequirePermission(PayrollPermissions.PieceworkRead);
         pw.MapGet("/suggest", async (Guid companyId, DateOnly from, DateOnly to, IQueryHandler<SuggestPieceworkQuery, PieceworkSuggestionDto> h, CancellationToken ct) =>
                 (await h.Handle(new SuggestPieceworkQuery(companyId, from, to), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("SuggestPiecework").RequirePermission(PayrollPermissions.PieceworkManage);
+            .WithName("SuggestPiecework").RequirePermission(PayrollPermissions.PieceworkCreate, PayrollPermissions.PieceworkEdit);
         pw.MapGet("/{id:guid}", async (Guid id, IQueryHandler<GetPieceworkSheetQuery, PieceworkSheetDto> h, CancellationToken ct) =>
                 (await h.Handle(new GetPieceworkSheetQuery(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("GetPieceworkSheet").RequirePermission(PayrollPermissions.PieceworkRead);
         pw.MapPost("/", async (CreatePieceworkSheetCommand command, ICommandHandler<CreatePieceworkSheetCommand, PieceworkSheetDto> h, CancellationToken ct) =>
                 Created(await h.Handle(command, ct).ConfigureAwait(false), r => $"/api/payroll/piecework/{r.Id}"))
-            .WithName("CreatePieceworkSheet").RequirePermission(PayrollPermissions.PieceworkManage);
+            .WithName("CreatePieceworkSheet").RequirePermission(PayrollPermissions.PieceworkCreate);
         pw.MapPut("/{id:guid}", async (Guid id, PieceworkBody body, ICommandHandler<UpdatePieceworkSheetCommand, PieceworkSheetDto> h, CancellationToken ct) =>
                 (await h.Handle(new UpdatePieceworkSheetCommand(id, body.PayrollDate, body.Lines ?? [], body.Remark), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("UpdatePieceworkSheet").RequirePermission(PayrollPermissions.PieceworkManage);
+            .WithName("UpdatePieceworkSheet").RequirePermission(PayrollPermissions.PieceworkEdit);
         pw.MapPost("/{id:guid}/submit", async (Guid id, ICommandHandler<SubmitPieceworkSheetCommand, PieceworkSheetDto> h, CancellationToken ct) =>
                 (await h.Handle(new SubmitPieceworkSheetCommand(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("SubmitPieceworkSheet").RequirePermission(PayrollPermissions.PieceworkSubmit);
         pw.MapPost("/{id:guid}/cancel", async (Guid id, ICommandHandler<CancelPieceworkSheetCommand, PieceworkSheetDto> h, CancellationToken ct) =>
                 (await h.Handle(new CancelPieceworkSheetCommand(id), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CancelPieceworkSheet").RequirePermission(PayrollPermissions.PieceworkSubmit);
+            .WithName("CancelPieceworkSheet").RequirePermission(PayrollPermissions.PieceworkCancel);
     }
 
     public static void MapOvertime(IEndpointRouteBuilder endpoints)
@@ -206,22 +206,22 @@ public static class PayrollEndpoints
         ot.MapGet("/suggest", async (Guid companyId, DateOnly from, DateOnly to, OvertimeSource? source, Guid? exceptSheetId,
                     IQueryHandler<SuggestOvertimeQuery, IReadOnlyList<OvertimeLineDto>> h, CancellationToken ct) =>
                 (await h.Handle(new SuggestOvertimeQuery(companyId, from, to, source ?? OvertimeSource.JobCards, exceptSheetId), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("SuggestOvertime").RequirePermission(PayrollPermissions.OvertimeManage);
+            .WithName("SuggestOvertime").RequirePermission(PayrollPermissions.OvertimeCreate, PayrollPermissions.OvertimeEdit);
         ot.MapGet("/{id:guid}", async (Guid id, IQueryHandler<GetOvertimeSheetQuery, OvertimeSheetDto> h, CancellationToken ct) =>
                 (await h.Handle(new GetOvertimeSheetQuery(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("GetOvertimeSheet").RequirePermission(PayrollPermissions.OvertimeRead);
         ot.MapPost("/", async (CreateOvertimeSheetCommand command, ICommandHandler<CreateOvertimeSheetCommand, OvertimeSheetDto> h, CancellationToken ct) =>
                 Created(await h.Handle(command, ct).ConfigureAwait(false), r => $"/api/payroll/overtime/{r.Id}"))
-            .WithName("CreateOvertimeSheet").RequirePermission(PayrollPermissions.OvertimeManage);
+            .WithName("CreateOvertimeSheet").RequirePermission(PayrollPermissions.OvertimeCreate);
         ot.MapPut("/{id:guid}", async (Guid id, OvertimeBody body, ICommandHandler<UpdateOvertimeSheetCommand, OvertimeSheetDto> h, CancellationToken ct) =>
                 (await h.Handle(new UpdateOvertimeSheetCommand(id, body.PayrollDate, body.Lines ?? [], body.Remark), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("UpdateOvertimeSheet").RequirePermission(PayrollPermissions.OvertimeManage);
+            .WithName("UpdateOvertimeSheet").RequirePermission(PayrollPermissions.OvertimeEdit);
         ot.MapPost("/{id:guid}/submit", async (Guid id, ICommandHandler<SubmitOvertimeSheetCommand, OvertimeSheetDto> h, CancellationToken ct) =>
                 (await h.Handle(new SubmitOvertimeSheetCommand(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("SubmitOvertimeSheet").RequirePermission(PayrollPermissions.OvertimeSubmit);
         ot.MapPost("/{id:guid}/cancel", async (Guid id, ICommandHandler<CancelOvertimeSheetCommand, OvertimeSheetDto> h, CancellationToken ct) =>
                 (await h.Handle(new CancelOvertimeSheetCommand(id), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CancelOvertimeSheet").RequirePermission(PayrollPermissions.OvertimeSubmit);
+            .WithName("CancelOvertimeSheet").RequirePermission(PayrollPermissions.OvertimeCancel);
     }
 
     public static void MapBackPayments(IEndpointRouteBuilder endpoints)

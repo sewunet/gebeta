@@ -43,10 +43,10 @@ export function Shifts() {
                 <td data-label={t("rest.businessDay")}>{formatDate(s.businessDay, me.calendar, i18n.language === "am")}</td>
                 <td data-label={t("rest.hours")}>{clock(s.openedAt)}–{s.closedAt ? clock(s.closedAt) : ""}</td>
                 <td data-label={t("rest.float")} className="num">{birr(s.openingFloat)}</td>
-                <td data-label={t("rest.counted")} className="num">{s.countedCash == null ? "—" : birr(s.countedCash)}{s.remark && <small className="muted"> {s.remark}</small>}</td>
+                <td data-label={t("rest.counted")} className="num">{s.countedCash == null ? "—" : birr(s.countedCash)}{s.remark && <div className="muted small cell-note">{s.remark}</div>}</td>
                 <td data-label={t("rest.difference")} className="num"><Difference shift={s} /></td>
                 <td data-label={t("fields.status")}><ObjectStatus tone={s.isOpen ? "positive" : "neutral"}>{t(s.isOpen ? "rest.shiftOpen" : "rest.shiftClosed")}</ObjectStatus>
-                  {s.isOpen && (s.cashier === me.username || can(me, "restaurant.shifts.manage")) && <> <button type="button" className="secondary" onClick={() => start(s)}>{t("rest.closeShift")}</button></>}</td>
+                  {s.isOpen && (s.cashier === me.username || can(me, "restaurant.shifts.manage")) && <div className="cell-button"><button type="button" className="secondary" onClick={() => start(s)}>{t("rest.closeShift")}</button></div>}</td>
               </tr>
             ))}</tbody>
           </table>

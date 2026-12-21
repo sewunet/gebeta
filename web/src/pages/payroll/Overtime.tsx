@@ -7,8 +7,10 @@ import { api, post, put } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useEmployees } from "../../lib/hooks";
 import { can, type OvertimeKind, type OvertimeLineDto, type OvertimeSheetDto } from "../../lib/types";
-import { DynamicPage, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, statusTone } from "../../ui/fiori";
+import { DynamicPage, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, statusTone } from "../../ui/fiori";
 import { historySection } from "../../app/history";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 const KINDS: OvertimeKind[] = ["Day", "Night", "RestDay", "Holiday"];
 const MULTIPLIER: Record<OvertimeKind, number> = { Day: 1.5, Night: 1.75, RestDay: 2, Holiday: 2.5 };
@@ -27,16 +29,16 @@ export function OvertimeList() {
   return (
     <ListReport title={t("nav.overtime")} tableTitle={t("nav.overtime")} count={list.data?.length}
       filters={<FilterBar>
-        <FilterField label={t("wo.from")}><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
-        <FilterField label={t("wo.to")}><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
+        <FilterField label={t("wo.from")}><DateField value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
+        <FilterField label={t("wo.to")}><DateField value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
       </FilterBar>}
-      toolbar={can(me, "payroll.overtime.manage") && <button onClick={() => void navigate({ to: "/payroll/overtime/new" })}>{t("ui.create")}</button>}>
+      toolbar={can(me, "payroll.overtime.create") && <button onClick={() => void navigate({ to: "/payroll/overtime/new" })}>{t("ot.new")}</button>}>
       {list.data?.length ? (
         <table className="table responsive">
           <thead><tr><th>{t("fields.number")}</th><th>{t("ot.payrollMonth")}</th><th className="num">{t("ot.employees")}</th><th className="num">{t("ot.hours")}</th><th className="num">{t("cash.amount")}</th><th>{t("fields.status")}</th></tr></thead>
           <tbody>{list.data.map((s) => (
             <tr key={s.id} className="navigable" onClick={() => void navigate({ to: "/payroll/overtime/$id", params: { id: s.id } })}>
-              <td data-label={t("fields.number")} className="mono strong-link">{s.number}</td>
+              <td data-label={t("fields.number")} className="mono strong-link"><Link to="/payroll/overtime/$id" params={{ id: s.id }} className="row-link" onClick={(e) => e.stopPropagation()}>{s.number}</Link></td>
               <td data-label={t("ot.payrollMonth")}>{formatDate(s.payrollDate, me.calendar, am)}</td>
               <td data-label={t("ot.employees")} className="num">{new Set(s.lines.map((l) => l.employeeId)).size}</td>
               <td data-label={t("ot.hours")} className="num">{s.totalHours}</td>
@@ -96,7 +98,7 @@ function OvertimeEditor({ sheet, fill, onSaved, onCancel }: { sheet?: OvertimeSh
       <section className="object-section">
         <h2>{t("ui.general")}</h2>
         <div className="form-columns">
-          <label>{t("ot.payrollMonth")}<input type="date" value={payrollDate} onChange={(e) => setPayrollDate(e.target.value)} required /></label>
+          <label>{t("ot.payrollMonth")}<DateField value={payrollDate} onChange={(e) => setPayrollDate(e.target.value)} required /></label>
           <label>{t("acc.remark")}<input value={remark} onChange={(e) => setRemark(e.target.value)} maxLength={500} /></label>
         </div>
         <p className="muted small">{t("ot.payrollHint")}</p>
@@ -109,8 +111,8 @@ function OvertimeEditor({ sheet, fill, onSaved, onCancel }: { sheet?: OvertimeSh
               <label>{t("ot.source")} <select value={source} onChange={(e) => { setSource(e.target.value as Source); suggest.reset(); }}>
                 {sources.map((s) => <option key={s} value={s}>{t(`ot.sources.${s}`)}</option>)}</select></label>
             )}
-            <label>{t("wo.from")} <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-            <label>{t("wo.to")} <input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+            <label>{t("wo.from")} <DateField value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+            <label>{t("wo.to")} <DateField value={to} onChange={(e) => setTo(e.target.value)} /></label>
             <button type="button" className="secondary" onClick={() => suggest.mutate()} disabled={suggest.isPending}>{t(`ot.suggestFrom.${source}`)}</button>
           </div>
           <p className="muted small">{t(source === "Attendance" ? "ot.suggestHintClock" : "ot.suggestHint")} {t("ot.notTwice")}</p>
@@ -125,9 +127,9 @@ function OvertimeEditor({ sheet, fill, onSaved, onCancel }: { sheet?: OvertimeSh
           <thead><tr><th>{t("nav.employees")}</th><th>{t("attendance.date")}</th><th>{t("fields.type")}</th><th className="num">{t("ot.hours")}</th><th>{t("ot.source")}</th><th /></tr></thead>
           <tbody>{rows.map((r, i) => (
             <tr key={i}>
-              <td><select value={r.employeeId} onChange={(e) => setRow(i, { employeeId: e.target.value })} aria-label={t("nav.employees")}>
-                <option value="">—</option>{employees.data?.map((e) => <option key={e.id} value={e.id}>{e.number} · {e.fullName}</option>)}</select></td>
-              <td><input type="date" value={r.date} onChange={(e) => setRow(i, { date: e.target.value })} aria-label={t("attendance.date")} /></td>
+              <td><SearchSelect value={r.employeeId} onChange={(e) => setRow(i, { employeeId: e.target.value })} aria-label={t("nav.employees")}>
+                <option value="">—</option>{employees.data?.map((e) => <option key={e.id} value={e.id}>{e.number} · {e.fullName}</option>)}</SearchSelect></td>
+              <td><DateField value={r.date} onChange={(e) => setRow(i, { date: e.target.value })} aria-label={t("attendance.date")} /></td>
               <td><select value={r.kind} onChange={(e) => setRow(i, { kind: e.target.value as OvertimeKind })} aria-label={t("fields.type")}>
                 {KINDS.map((k) => <option key={k} value={k}>{t(`ot.kind.${k}`)} × {MULTIPLIER[k]}</option>)}</select></td>
               <td><input className="num" type="number" min={0.25} max={24} step={0.25} value={r.hours} onChange={(e) => setRow(i, { hours: e.target.value })} aria-label={t("ot.hours")} /></td>
@@ -203,9 +205,9 @@ export function OvertimeDetail() {
         { label: t("ot.employees"), value: String(perEmployee.length) },
       ]}
       actions={<>
-        {s.status === "Draft" && can(me, "payroll.overtime.manage") && <button className="secondary" onClick={() => setEditing(true)}>{t("ui.edit")}</button>}
+        {s.status === "Draft" && can(me, "payroll.overtime.edit") && <button className="secondary" onClick={() => setEditing(true)}>{t("ui.edit")}</button>}
         {s.status === "Draft" && can(me, "payroll.overtime.submit") && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
-        {s.status === "Submitted" && can(me, "payroll.overtime.submit") && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
+        <More>{s.status === "Submitted" && can(me, "payroll.overtime.cancel") && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("cancelDoc.sheet")}</button>}</More>
       </>}
       messages={<>
         {act.isError && <MessageStrip tone="negative">{act.error.message}</MessageStrip>}

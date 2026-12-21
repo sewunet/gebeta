@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { written } from "../../lib/units";
 import { useSession } from "../../app/context";
 import { api } from "../../lib/api";
 import { formatDate, formatMoney } from "../../lib/ethiopian";
@@ -61,7 +62,7 @@ export function StockEntryPrint() {
         { label: t("print.requisition"), value: e.materialRequestNumber },
       ]),
       lines: [], priced: kind !== "delivery", noWords: kind === "delivery" || kind === "count", remark: e.remark,
-      items: e.lines.map((l) => ({ code: l.itemCode, description: l.itemName, uom: l.uom, qty: l.qty, rate: l.rate, amount: l.value })),
+      items: e.lines.map((l) => ({ code: l.itemCode, description: l.itemName, ...written(l), amount: l.value })),
       signatures: signatures[kind],
     }} />
   );
@@ -86,7 +87,7 @@ export function PurchaseOrderPrint() {
         { label: t("print.requisition"), value: o.materialRequestNumber },
       ]),
       lines: [], priced: true, remark: o.remark,
-      items: o.lines.map((l) => ({ code: l.itemCode, description: l.itemName, uom: l.uom, qty: l.qty, rate: l.rate, amount: l.amount })),
+      items: o.lines.map((l) => ({ code: l.itemCode, description: l.itemName, ...written(l), amount: l.amount })),
       note: t("print.purchaseOrderNote"),
       signatures: [t("voucher.prepared"), t("voucher.approved"), t("print.supplierAcceptance")],
     }} />
@@ -108,7 +109,7 @@ export function SalesOrderPrint() {
       party: { label: t("inv.customer"), name: o.customerName, tin },
       fields: [{ label: t("print.deliveryDate"), value: date(o.deliveryDate) }],
       lines: [], priced: true, remark: o.remark,
-      items: o.lines.map((l) => ({ code: l.itemCode, description: l.itemName, uom: l.uom, qty: l.qty, rate: l.rate, amount: l.amount })),
+      items: o.lines.map((l) => ({ code: l.itemCode, description: l.itemName, ...written(l, l.discountPercent), amount: l.amount })),
       note: t("print.salesOrderNote"),
       signatures: [t("voucher.prepared"), t("voucher.approved"), t("print.customerAcceptance")],
     }} />
@@ -540,7 +541,7 @@ export function QuotationPrint() {
         { label: t("common.total"), value: formatMoney(x.grandTotal) },
       ],
       lines: [], priced: true, remark: x.remark ?? undefined,
-      items: x.lines.map((l) => ({ code: l.itemCode, description: l.discountPercent ? `${l.itemName} (−${l.discountPercent}%)` : l.itemName, uom: l.uom, qty: l.qty, rate: l.netRate, amount: l.amount })),
+      items: x.lines.map((l) => ({ code: l.itemCode, description: l.discountPercent ? `${l.itemName} (−${l.discountPercent}%)` : l.itemName, ...written({ ...l, rate: l.netRate }, l.discountPercent), amount: l.amount })),
       note: t("print.proformaNote", { date: date(x.validUntil) }),
       signatures: [t("voucher.prepared"), t("voucher.approved")],
     }} />

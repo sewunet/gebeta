@@ -34,13 +34,12 @@ module to its own container is only a configuration change.
 | `server` | `abay/gebeta-server` | API + event consumers for the enabled modules; scale with replicas |
 | `jobs` (planned) | `abay/gebeta-server` with `Gebeta__Role=Jobs` | Hangfire background jobs (payroll runs, reposting, revaluation) |
 | `migrate` | `abay/gebeta-server` with `--migrate` | Runs once before `server` starts |
-| `postgres` | `postgres:18` | One database, one schema per module |
+| `postgres` | `postgres:18` | The main database, one schema per module, and the files database (attachments) |
 | `rabbitmq` | `rabbitmq:4-management` | Event bus, quorum queues (the default) |
 | `kafka` | `apache/kafka:4.1.0` | Event bus for large customers instead of RabbitMQ (profile `kafka`, one KRaft node) |
 | `redis` | `redis:7` | Cache and distributed locks |
 | `keycloak` | `quay.io/keycloak/keycloak:26.5` | Login (OIDC), with the Gebeta theme |
 | `seq` | `datalust/seq` | Logs (or Grafana Loki) |
-| file storage | any S3-compatible service | Attachments; local volume in development |
 
 ## Choosing the event broker
 
@@ -128,7 +127,7 @@ Users never see "Keycloak": sign-in, password reset and the admin console's sign
 |---|---|---|
 | PostgreSQL | `pgdata` | pgBackRest: WAL archiving + nightly full backup, copied off the server; monthly restore test |
 | RabbitMQ | `rabbitmq-data` | Definitions exported nightly; messages are not backed up (the outbox can resend) |
-| Files | S3 bucket or `files` volume | Bucket versioning or nightly sync |
+| Attachments | `pgdata`, database `gebeta_files` ([ADR 0010](adr/0010-files-database.md)) | With the main database, at the same time; restore both from the same backup |
 | Keycloak | its own database in PostgreSQL | Included in the PostgreSQL backup |
 
 ## Upgrades
@@ -138,3 +137,12 @@ Users never see "Keycloak": sign-in, password reset and the admin console's sign
    working while it runs).
 3. Restart `server` and `jobs` one replica at a time.
 4. Roll back by going back to the previous tags; the database stays compatible for one release.
+
+**Letters and their QR codes:** `GEBETA_PUBLIC_URL` is the address people outside use (for example `https://erp.example.et`). Set it before the first
+letter goes out: it is printed on the letter. Only `/v/*` and `/api/public/*` (and the app's own files) need to be reachable from outside. Empty: the
+address the office has open.
+
+**Exception, step 130 (attachments move to the files database):** back up, stop the old servers, run `migrate`, then start the new ones. An
+older server cannot open attachments afterwards, so going back means restoring the backup. The database user needs the right to create a
+database (`ALTER ROLE gebeta CREATEDB`); otherwise an administrator creates `gebeta_files`, owned by that user, beforehand.
+`ConnectionStrings__Files` places it elsewhere, for example on a server with larger disks.

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
-import { can, type BranchOfficeDto } from "../../lib/types";
+import { rightsOn, type BranchOfficeDto } from "../../lib/types";
 import { Dialog, ListReport, MessageStrip, ObjectStatus } from "../../ui/fiori";
 
 /** The selected company's branch offices. */
@@ -27,7 +27,7 @@ export function BranchOffices() {
   const branches = useBranchOffices();
   const [editing, setEditing] = useState<BranchOfficeDto | "new" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const manage = can(me, "hr.jobs.manage");
+  const may = rightsOn(me, "hr.jobs");
   const current = editing && editing !== "new" ? editing : null;
   const save = useMutation({
     mutationFn: (branch: object) => current
@@ -50,13 +50,13 @@ export function BranchOffices() {
           <MessageStrip tone="information">{t("branches.hint")}</MessageStrip>
         </>}
         tableTitle={t("nav.branchOffices")} count={branches.data?.length ?? 0}
-        toolbar={manage && <button onClick={() => { save.reset(); setEditing("new"); }}>{t("ui.create")}</button>}>
+        toolbar={may.create && <button onClick={() => { save.reset(); setEditing("new"); }}>{t("branches.new")}</button>}>
         {branches.data?.length ? (
           <table className="table responsive">
             <thead><tr><th>{t("fields.name")}</th><th>{t("branches.address")}</th><th>{t("branches.phone")}</th><th className="num">{t("branches.employees")}</th>
               <th>{t("fields.status")}</th></tr></thead>
             <tbody>{branches.data.map((b) => (
-              <tr key={b.id} className={manage ? "navigable" : ""} onClick={() => { if (manage) { save.reset(); setEditing(b); } }}>
+              <tr key={b.id} className={may.edit ? "navigable" : ""} onClick={() => { if (may.edit) { save.reset(); setEditing(b); } }}>
                 <td data-label={t("fields.name")}>{b.name}</td><td data-label={t("branches.address")}>{b.address ?? "—"}</td>
                 <td data-label={t("branches.phone")}>{b.phone ?? "—"}</td><td data-label={t("branches.employees")} className="num">{b.employees}</td>
                 <td data-label={t("fields.status")}><ObjectStatus tone={b.isActive ? "positive" : "neutral"}>{t(b.isActive ? "grades.active" : "grades.inactive")}</ObjectStatus></td>

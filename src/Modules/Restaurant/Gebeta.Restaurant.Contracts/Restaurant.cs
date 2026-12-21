@@ -6,10 +6,12 @@ public static class RestaurantPermissions
     public const string SetupRead = "restaurant.setup.read";
 
     /// <summary>Keep outlets, rooms, tables and stations, and choose which menus they use.</summary>
-    public const string SetupManage = "restaurant.setup.manage";
+    public const string SetupCreate = "restaurant.setup.create";
+    public const string SetupEdit = "restaurant.setup.edit";
 
     /// <summary>Write menus and their prices.</summary>
-    public const string MenusManage = "restaurant.menus.manage";
+    public const string MenusCreate = "restaurant.menus.create";
+    public const string MenusEdit = "restaurant.menus.edit";
 
     /// <summary>Mark a dish sold out or available again during service.</summary>
     public const string SoldOut = "restaurant.menus.sold-out";
@@ -46,13 +48,11 @@ public static class RestaurantPermissions
     /// <summary>See recipes, what dishes cost to make, and the food cost of an outlet.</summary>
     public const string RecipesRead = "restaurant.recipes.read";
 
-    public const string RecipesManage = "restaurant.recipes.manage";
+    public const string RecipesEdit = "restaurant.recipes.edit";
+    public const string RecipesDelete = "restaurant.recipes.delete";
 
     /// <summary>See what was sold, cancelled and given back, by whom, and the guests who order often.</summary>
     public const string ReportsRead = "restaurant.reports.read";
-
-    public static IReadOnlyList<string> All { get; } =
-        [SetupRead, SetupManage, MenusManage, SoldOut, OrdersRead, OrdersTake, OrdersManage, OrdersCancel, BillsTake, BillsDiscount, BillsRefund, KitchenWork, ShiftsOperate, ShiftsManage, RecipesRead, RecipesManage, ReportsRead];
 }
 
 /// <param name="Shape">Square, Rectangle or Round.</param>

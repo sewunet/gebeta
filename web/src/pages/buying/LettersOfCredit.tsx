@@ -5,8 +5,9 @@ import { useSession } from "../../app/context";
 import { api, post } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useBankAccounts } from "../../lib/queries";
-import { can, type LetterOfCreditDto, type PurchaseOrderDto, type StockEntryDto } from "../../lib/types";
-import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus, type Tone } from "../../ui/fiori";
+import { rightsOn, type LetterOfCreditDto, type PurchaseOrderDto, type StockEntryDto } from "../../lib/types";
+import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectStatus, type Tone } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
 
 const KINDS = ["Freight", "Insurance", "CustomsDuty", "ExciseTax", "Surtax", "ClearingAndForwarding", "BankCharges", "InlandTransport", "Other", "ImportVat", "CustomsWithholding", "Margin"] as const;
 const TONE: Record<string, Tone> = { Open: "information", Closed: "positive", Cancelled: "neutral" };
@@ -22,7 +23,7 @@ export function LettersOfCredit() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [step, setStep] = useState<"cost" | "close" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const manage = can(me, "buying.lc.manage");
+  const may = rightsOn(me, "buying.lc");
   const list = useQuery({ queryKey: ["letters-of-credit", company?.id],
     queryFn: () => api<LetterOfCreditDto[]>(`/api/buying/letters-of-credit?companyId=${company!.id}`), enabled: !!company });
   const orders = useQuery({ queryKey: ["purchase-orders", "for-lc", company?.id],
@@ -67,7 +68,7 @@ export function LettersOfCredit() {
         </>}
         tableTitle={t("nav.lettersOfCredit")}
         count={rows.length}
-        toolbar={manage && company.isImporter && <button onClick={() => setOpening(true)}>{t("lc.open")}</button>}
+        toolbar={may.create && company.isImporter && <button onClick={() => setOpening(true)}>{t("lc.open")}</button>}
       >
         {rows.length ? (
           <table className="table responsive">
@@ -103,8 +104,8 @@ export function LettersOfCredit() {
                 .map((o) => <option key={o.id} value={o.id}>{o.number} · {o.supplierName} · {formatMoney(o.netTotal)}</option>)}</select>
           </label>
           <label>{t("bank.bank")}<span className="required" aria-hidden>*</span><input name="bank" maxLength={140} required placeholder="Commercial Bank of Ethiopia" /></label>
-          <label>{t("lc.openingDate")}<span className="required" aria-hidden>*</span><input type="date" name="openingDate" defaultValue={todayIso()} required /></label>
-          <label>{t("lc.expiryDate")}<input type="date" name="expiryDate" /></label>
+          <label>{t("lc.openingDate")}<span className="required" aria-hidden>*</span><DateField name="openingDate" defaultValue={todayIso()} required /></label>
+          <label>{t("lc.expiryDate")}<DateField name="expiryDate" /></label>
           <label>{t("lc.currency")}<span className="required" aria-hidden>*</span><input name="currency" defaultValue="USD" maxLength={3} required /></label>
           <label>{t("lc.foreignAmount")}<span className="required" aria-hidden>*</span><input type="number" name="foreignAmount" step="0.01" min="0.01" required /></label>
           <label>{t("lc.rate")}<span className="required" aria-hidden>*</span><input type="number" name="exchangeRate" step="0.0001" min="0.0001" required /></label>
@@ -114,10 +115,10 @@ export function LettersOfCredit() {
 
       <Dialog open={!!lc} title={lc ? `LC ${lc.number} · ${lc.supplierName}` : ""} onClose={() => { setOpenId(null); setStep(null); }}
         footer={lc && <>
-          {lc.status === "Open" && manage && !step && <>
-            <button onClick={() => setStep("cost")}>{t("lc.addCost")}</button>
-            <button className="secondary" onClick={() => setStep("close")}>{t("lc.close")}</button>
-            {lc.costs.length === 0 && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => cancel.mutate()} disabled={cancel.isPending}>{t("common.cancel")}</button>}
+          {lc.status === "Open" && (may.edit || may.cancel) && !step && <>
+            {may.edit && <button onClick={() => setStep("cost")}>{t("lc.addCost")}</button>}
+            {may.edit && <button className="secondary" onClick={() => setStep("close")}>{t("lc.close")}</button>}
+            <More>{may.cancel && lc.costs.length === 0 && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => cancel.mutate()} disabled={cancel.isPending}>{t("cancelDoc.lc")}</button>}</More>
           </>}
           {step && <button className="secondary" onClick={() => setStep(null)}>{t("common.back")}</button>}
         </>}>
@@ -144,7 +145,7 @@ export function LettersOfCredit() {
                 paidFromAccountCode: f.get("paidFrom"), reference: f.get("reference") || null });
             }}>
               <label>{t("lc.kind")}<select name="kind" defaultValue="Freight">{KINDS.map((k) => <option key={k} value={k}>{t(`lc.kinds.${k}`)}</option>)}</select></label>
-              <label>{t("attendance.date")}<input type="date" name="date" defaultValue={todayIso()} required /></label>
+              <label>{t("attendance.date")}<DateField name="date" defaultValue={todayIso()} required /></label>
               <label>{t("cash.amount")}<input type="number" name="amount" step="0.01" min="0.01" required /></label>
               <label>{t("claims.paidFrom")}<select name="paidFrom" defaultValue={bankAccounts.data?.[0]?.ledgerAccountCode ?? "1120"}>{payAccounts}</select></label>
               <label>{t("cash.description")}<input name="description" maxLength={200} /></label>
@@ -164,7 +165,7 @@ export function LettersOfCredit() {
                   {receipts.data?.map((r) => <option key={r.id} value={r.id}>{r.number} · {date(r.postingDate)} · {formatMoney(r.totalValue)}</option>)}</select>
               </label>
               {receipts.data && !receipts.data.length && <MessageStrip tone="critical">{t("lc.noReceipt", { order: lc.orderNumber })}</MessageStrip>}
-              <label>{t("attendance.date")}<input type="date" name="date" defaultValue={todayIso()} required /></label>
+              <label>{t("attendance.date")}<DateField name="date" defaultValue={todayIso()} required /></label>
               <div><button type="submit" disabled={close.isPending || !receipts.data?.length}>{t("lc.close")}</button></div>
             </form>
           )}
@@ -174,7 +175,7 @@ export function LettersOfCredit() {
               <tr key={c.id}><td>{date(c.date)}</td>
                 <td>{t(`lc.kinds.${c.kind}`)}{c.description && <div className="muted small">{c.description}</div>}{!c.landed && <div className="muted small">{t("lc.notLanded")}</div>}</td>
                 <td className="mono">{c.accountCode} ← {c.paidFromAccountCode}</td><td className="num">{formatMoney(c.amount)}</td>
-                <td className="actions">{lc.status === "Open" && manage &&
+                <td className="actions">{lc.status === "Open" && may.edit &&
                   <button className="link-button" onClick={() => removeCost.mutate(c.id)} disabled={removeCost.isPending}>{t("ui.remove")}</button>}</td></tr>
             ))}</tbody>
           </table>

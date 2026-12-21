@@ -6,8 +6,10 @@ import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { ethiopianMonthOf, formatDate, todayIso } from "../../lib/ethiopian";
 import { useEmployees } from "../../lib/hooks";
-import { can, type AttendanceDaysDto, type AttendancePolicyDto, type PunchImportDto } from "../../lib/types";
+import { can, rightsOn, type AttendanceDaysDto, type AttendancePolicyDto, type PunchImportDto } from "../../lib/types";
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus, type Tone } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 const TONE: Record<string, Tone> = { Present: "positive", Late: "critical", HalfDay: "critical", MissingPunch: "negative", Absent: "negative", OnLeave: "information",
   RestDay: "neutral", Holiday: "neutral" };
@@ -18,7 +20,7 @@ export function TimeClock() {
   const { t, i18n } = useTranslation();
   const { me, company, modules } = useSession();
   const navigate = useNavigate();
-  const toOvertime = can(me, "payroll.overtime.manage") && modules.some((m) => m.id === "payroll");
+  const toOvertime = can(me, "payroll.overtime.create") && modules.some((m) => m.id === "payroll");
   const queryClient = useQueryClient();
   const employees = useEmployees();
   const am = i18n.language === "am";
@@ -30,7 +32,7 @@ export function TimeClock() {
   const [notice, setNotice] = useState<string | null>(null);
   const [imported, setImported] = useState<PunchImportDto | null>(null);
   const [onlyIssues, setOnlyIssues] = useState(false);
-  const manage = can(me, "hr.attendance.manage");
+  const may = rightsOn(me, "hr.attendance");
   const days = useQuery({ queryKey: ["attendance-days", company?.id, from, to], queryFn: () => api<AttendanceDaysDto>(`/api/hr/attendance-days?companyId=${company!.id}&from=${from}&to=${to}`),
     enabled: !!company && !!from && !!to });
   const detail = useQuery({ queryKey: ["attendance-days", company?.id, from, to, person],
@@ -76,8 +78,8 @@ export function TimeClock() {
     <>
       <ListReport title={t("nav.timeClock")}
         filters={<FilterBar>
-          <FilterField label={t("leave.from")}><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
-          <FilterField label={t("leave.to")}><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
+          <FilterField label={t("leave.from")}><DateField value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
+          <FilterField label={t("leave.to")}><DateField value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
           <FilterField label={t("clock.show")}><label className="check"><input type="checkbox" checked={onlyIssues} onChange={(e) => setOnlyIssues(e.target.checked)} /> {t("clock.onlyIssues")}</label></FilterField>
         </FilterBar>}
         messages={<>
@@ -87,12 +89,13 @@ export function TimeClock() {
             saturday: policy.data.saturdayHours, week: policy.data.weeklyHours, lunch: policy.data.breakMinutes })}</p>}
         </>}
         tableTitle={t("clock.summary")} count={rows.length}
-        toolbar={(manage || toOvertime) && <>
+        toolbar={(may.create || may.edit || toOvertime) && <>
           {toOvertime && <button className="secondary" title={t("clock.toOvertimeHint")}
             onClick={() => void navigate({ to: "/payroll/overtime/new", search: { from, to, source: "Attendance" } })}>{t("clock.toOvertime")}</button>}
-          {manage && <>
-          <button onClick={() => { importLog.reset(); setImported(null); setDialog("import"); }}>{t("clock.import")}</button>
-          <button className="secondary" onClick={() => { punch.reset(); setDialog("punch"); }}>{t("clock.punch")}</button>
+          {may.create && <>
+        <button onClick={() => { importLog.reset(); setImported(null); setDialog("import"); }}>{t("clock.import")}</button>
+          <button className="secondary" onClick={() => { punch.reset(); setDialog("punch"); }}>{t("clock.punch")}</button></>}
+        {may.edit && <>
           <button className="secondary" onClick={() => { process.reset(); setDialog("process"); }}>{t("clock.process")}</button>
           <button className="secondary" onClick={() => { savePolicy.reset(); setDialog("policy"); }}>{t("clock.policy")}</button>
           </>}
@@ -146,7 +149,7 @@ export function TimeClock() {
                 <td>{date(p.time.slice(0, 10))} {time(p.time)}</td>
                 <td>{t(`clock.directions.${p.direction}`)}</td>
                 <td>{p.source === "Device" ? (p.device ?? t("clock.device")) : <>{t("clock.byHand")} <span className="muted small">· {p.reason}</span></>}</td>
-                <td className="actions">{manage && p.source === "Manual" && <button className="link-button" data-confirm={t("clock.confirmRemove")} onClick={() => removePunch.mutate(p.id)}>{t("ui.remove")}</button>}</td>
+                <td className="actions">{may.delete && p.source === "Manual" && <button className="link-button" data-confirm={t("clock.confirmRemove")} onClick={() => removePunch.mutate(p.id)}>{t("ui.remove")}</button>}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -176,8 +179,8 @@ export function TimeClock() {
       <Dialog open={dialog === "punch"} title={t("clock.punch")} onClose={() => setDialog(null)} footer={footer("punch-form", punch.isPending, t("common.save"))}>
         <form id="punch-form" className="dialog-form" onSubmit={onPunch}>
           <p className="muted small">{t("clock.punchHint")}</p>
-          <label>{t("clock.employees")}<span className="required" aria-hidden>*</span><select name="employeeIds" multiple required size={8}>
-            {employees.data?.filter((e) => e.status === "Active").map((e) => <option key={e.id} value={e.id}>{e.number} · {e.fullName}</option>)}</select></label>
+          <label>{t("clock.employees")}<span className="required" aria-hidden>*</span><SearchSelect name="employeeIds" multiple required size={8}>
+            {employees.data?.filter((e) => e.status === "Active").map((e) => <option key={e.id} value={e.id}>{e.number} · {e.fullName}</option>)}</SearchSelect></label>
           <div className="form-columns">
             <label>{t("clock.time")}<span className="required" aria-hidden>*</span><input type="datetime-local" name="time" required /></label>
             <label>{t("clock.direction")}<select name="direction">{["In", "Out"].map((d) => <option key={d} value={d}>{t(`clock.directions.${d}`)}</option>)}</select></label>

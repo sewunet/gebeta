@@ -6,7 +6,7 @@ namespace Gebeta.Core.Domain.Attachments;
 /// <summary>
 /// A file attached to a record of any module (docs/requirements/sap-features.md #5): the supplier's invoice scan, the court order behind a standing
 /// deduction, a contract. Kept by Core for every module; the record is named only by its id and company. Adding and removing show in the record's
-/// history. The bytes are kept apart (<see cref="AttachmentContent"/>) so lists never load them.
+/// history. The bytes are kept apart (<see cref="AttachmentContent"/>), in the files database.
 /// </summary>
 public sealed class Attachment : Entity, IAudited
 {
@@ -96,7 +96,7 @@ public sealed class Attachment : Entity, IAudited
     private static bool Starts(byte[] bytes, ReadOnlySpan<byte> prefix) => bytes.AsSpan().StartsWith(prefix);
 }
 
-/// <summary>The bytes of an attachment, stored apart from its description.</summary>
+/// <summary>The bytes of an attachment, stored apart from its description (<see cref="IFileStore"/>).</summary>
 public sealed class AttachmentContent(Guid id, byte[] data)
 {
     public Guid Id { get; private set; } = id;
@@ -107,7 +107,17 @@ public interface IAttachmentRepository
 {
     Task<Attachment?> GetAsync(Guid id, CancellationToken cancellationToken);
     Task<IReadOnlyList<Attachment>> ForEntityAsync(Guid companyId, Guid entityId, CancellationToken cancellationToken);
-    Task<byte[]?> ContentAsync(Guid id, CancellationToken cancellationToken);
-    void Add(Attachment attachment, AttachmentContent content);
-    Task RemoveAsync(Attachment attachment, CancellationToken cancellationToken);
+    void Add(Attachment attachment);
+    void Remove(Attachment attachment);
+}
+
+/// <summary>
+/// The files database. It commits on its own, not with the record: save the bytes before the record that names them, and delete them after it, so a
+/// failure in between leaves at worst bytes nobody names, never a record without its file.
+/// </summary>
+public interface IFileStore
+{
+    Task SaveAsync(AttachmentContent content, CancellationToken cancellationToken);
+    Task<byte[]?> ReadAsync(Guid id, CancellationToken cancellationToken);
+    Task DeleteAsync(Guid id, CancellationToken cancellationToken);
 }

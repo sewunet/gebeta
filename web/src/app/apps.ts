@@ -1,8 +1,8 @@
 /**
- * The menu and home page groups, in the order work flows: your own records, the restaurant, selling, buying and stock, the books (entries, cash, then
+ * The menu and home page groups, in the order work flows: your own records, the Documentation Office, the restaurant, selling, buying and stock, the books (entries, cash, then
  * reports), people and payroll, and the settings an administrator uses.
  */
-export const GROUPS = ["me", "restaurant", "selling", "buying", "stock", "manufacturing", "accounting", "cash", "reports", "hr", "payroll", "settings"] as const;
+export const GROUPS = ["me", "documents", "restaurant", "selling", "buying", "stock", "manufacturing", "accounting", "cash", "reports", "hr", "payroll", "settings"] as const;
 export type Group = (typeof GROUPS)[number];
 
 /** Every screen as an "app": the navigation menu and the home page tiles are both built from this list, in this order within a group. */
@@ -28,6 +28,15 @@ export const APPS: AppEntry[] = [
   { id: "my-vacancies", group: "me", path: "/me/vacancies", title: "nav.myVacancies", subtitle: "tiles.myVacancies", permission: "hr.self.read", module: "hr" },
   { id: "my-training", group: "me", path: "/me/training", title: "nav.myTraining", subtitle: "tiles.myTraining", permission: "hr.self.read", module: "hr" },
   { id: "my-record", group: "me", path: "/me/record", title: "nav.myRecord", subtitle: "tiles.myRecord", permission: "hr.self.read", module: "hr" },
+
+  { id: "my-letters", group: "me", path: "/me/letters", title: "nav.myLetters", subtitle: "tiles.myLetters", permission: "documents.letters.work", module: "documents" },
+
+  { id: "my-writing", group: "me", path: "/me/writing", title: "nav.myWriting", subtitle: "tiles.myWriting", permission: "documents.letters.work", module: "documents" },
+  { id: "my-signature", group: "me", path: "/me/signature", title: "nav.mySignature", subtitle: "tiles.mySignature", permission: "documents.outgoing.sign", module: "documents" },
+  { id: "incoming-letters", group: "documents", path: "/letters/incoming", title: "nav.incomingLetters", subtitle: "tiles.incomingLetters", permission: "documents.incoming.read", module: "documents" },
+  { id: "overdue-letters", group: "documents", path: "/letters/overdue", title: "nav.overdueLetters", subtitle: "tiles.overdueLetters", permission: "documents.incoming.read", module: "documents" },
+  { id: "outgoing-letters", group: "documents", path: "/letters/outgoing", title: "nav.outgoingLetters", subtitle: "tiles.outgoingLetters", permission: "documents.outgoing.read", module: "documents" },
+  { id: "stamps", group: "documents", path: "/letters/stamps", title: "nav.stamps", subtitle: "tiles.stamps", permission: "documents.stamps.edit", module: "documents" },
 
   { id: "restaurant-orders", group: "restaurant", path: "/pos", title: "nav.restaurantOrders", subtitle: "tiles.restaurantOrders", permission: "restaurant.orders.read", module: "restaurant" },
   { id: "restaurant-kitchen", group: "restaurant", path: "/kds", title: "nav.kitchen", subtitle: "tiles.kitchen", permission: "restaurant.kitchen.work", module: "restaurant" },
@@ -127,6 +136,7 @@ export const APPS: AppEntry[] = [
   { id: "calculator", group: "payroll", path: "/payroll/calculator", title: "nav.calculator", subtitle: "tiles.calculator", permission: "payroll.calculator.use", module: "payroll" },
 
   { id: "companies", group: "settings", path: "/companies", title: "nav.companies", subtitle: "tiles.companies", permission: "core.companies.read" },
+  { id: "departments", group: "settings", path: "/departments", title: "nav.departments", subtitle: "tiles.departments", permission: "core.departments.read" },
   { id: "cost-centers", group: "settings", path: "/cost-centers", title: "nav.costCenters", subtitle: "tiles.costCenters", permission: "core.cost-centers.read" },
   { id: "naming-series", group: "settings", path: "/settings/naming-series", title: "nav.namingSeries", subtitle: "tiles.namingSeries", permission: "core.naming-series.read" },
   { id: "holidays", group: "settings", path: "/settings/holidays", title: "nav.holidays", subtitle: "tiles.holidays", permission: "core.holidays.read" },

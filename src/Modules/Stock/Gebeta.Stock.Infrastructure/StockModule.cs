@@ -23,6 +23,7 @@ public sealed class StockModule : IErpModule
     public ModuleInfo Info { get; } = new(Id, "Stock", new Version(0, 1, 0));
     public IReadOnlyList<string> Requires { get; } = [ModuleLoader.CoreModuleId];
     public IReadOnlyList<string> Enhances { get; } = ["manufacturing", "accounting", "buying", "selling"];
+    public IReadOnlyList<Type> PermissionNames => [typeof(StockPermissions)];
 
     public void Register(ModuleRegistrationContext context)
     {
@@ -88,6 +89,10 @@ public sealed class StockModule : IErpModule
         services.AddScoped<IQueryHandler<GetReorderLevelsQuery, IReadOnlyList<ReorderLevelDto>>>(sp => sp.GetRequiredService<ReorderHandler>());
         services.AddScoped<ICommandHandler<SetReorderLevelsCommand, IReadOnlyList<ReorderLevelDto>>>(sp => sp.GetRequiredService<ReorderHandler>());
         services.AddScoped<IQueryHandler<ReorderReportQuery, ReorderReportDto>>(sp => sp.GetRequiredService<ReorderHandler>());
+        services.AddScoped<BatchHandler>();
+        services.AddScoped<IQueryHandler<ItemBatchesQuery, ItemBatchesDto>>(sp => sp.GetRequiredService<BatchHandler>());
+        services.AddScoped<ICommandHandler<AssignBatchCommand, ItemBatchesDto>>(sp => sp.GetRequiredService<BatchHandler>());
+        services.AddScoped<ICommandHandler<SetBatchDatesCommand, ItemBatchesDto>>(sp => sp.GetRequiredService<BatchHandler>());
         services.AddScoped<StockHandler>();
         services.AddScoped<IQueryHandler<ListWarehousesQuery, IReadOnlyList<WarehouseDto>>>(sp => sp.GetRequiredService<StockHandler>());
         services.AddScoped<ICommandHandler<CreateWarehouseCommand, WarehouseDto>>(sp => sp.GetRequiredService<StockHandler>());

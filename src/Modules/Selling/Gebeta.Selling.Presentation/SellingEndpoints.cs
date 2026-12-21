@@ -31,7 +31,7 @@ public static class SellingEndpoints
         {
             po.MapPost($"/{{id:guid}}/{action.ToString().ToLowerInvariant()}", async (Guid id, ICommandHandler<SalesOrderActionCommand, SalesOrderDto> h, CancellationToken ct) =>
                     (await h.Handle(new SalesOrderActionCommand(id, action), ct).ConfigureAwait(false)).ToHttp())
-                .WithName($"{action}SalesOrder").RequirePermission(SellingPermissions.OrdersSubmit);
+                .WithName($"{action}SalesOrder").RequirePermission(action == SalesOrderAction.Cancel ? SellingPermissions.OrdersCancel : SellingPermissions.OrdersSubmit);
         }
 
         // Quotations (pro-forma invoices): sent, accepted into a sales order at the quoted net prices, or lost.
@@ -44,21 +44,21 @@ public static class SellingEndpoints
             .WithName("GetQuotation").RequirePermission(SellingPermissions.QuotationsRead);
         qt.MapPost("/", async (CreateQuotationCommand command, ICommandHandler<CreateQuotationCommand, SalesQuotationDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CreateQuotation").RequirePermission(SellingPermissions.QuotationsManage);
+            .WithName("CreateQuotation").RequirePermission(SellingPermissions.QuotationsCreate);
         qt.MapPut("/{id:guid}", async (Guid id, ReviseQuotationBody b, ICommandHandler<ReviseQuotationCommand, SalesQuotationDto> h, CancellationToken ct) =>
                 (await h.Handle(new ReviseQuotationCommand(id, b.ValidUntil, b.Lines ?? [], b.DeliveryTerms, b.PaymentTerms, b.Remark, b.TenderReference, b.TenderClosingDate,
                     b.ProductLine, b.BidBondRequired), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("ReviseQuotation").RequirePermission(SellingPermissions.QuotationsManage);
+            .WithName("ReviseQuotation").RequirePermission(SellingPermissions.QuotationsEdit);
         qt.MapPost("/{id:guid}/{action:regex(^(approve|reject)$)}", async (Guid id, string action, DecisionBody body, ICommandHandler<DecideQuotationMarginCommand, SalesQuotationDto> h,
                 CancellationToken ct) =>
                 (await h.Handle(new DecideQuotationMarginCommand(id, action == "approve", body.Comment), ct).ConfigureAwait(false)).ToHttp())
             .WithName("DecideQuotationMargin").RequirePermission(SellingPermissions.MarginsApprove);
         qt.MapPost("/{id:guid}/{action:regex(^(send|cancel|request-approval)$)}", async (Guid id, string action, ICommandHandler<QuotationActionCommand, SalesQuotationDto> h, CancellationToken ct) =>
                 (await h.Handle(new QuotationActionCommand(id, action), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("QuotationAction").RequirePermission(SellingPermissions.QuotationsManage);
+            .WithName("QuotationAction").RequirePermissionByAction(SellingPermissions.QuotationsEdit, ("cancel", SellingPermissions.QuotationsCancel));
         qt.MapPost("/{id:guid}/lost", async (Guid id, LostBody body, ICommandHandler<MarkQuotationLostCommand, SalesQuotationDto> h, CancellationToken ct) =>
                 (await h.Handle(new MarkQuotationLostCommand(id, body.Reason ?? string.Empty), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("MarkQuotationLost").RequirePermission(SellingPermissions.QuotationsManage);
+            .WithName("MarkQuotationLost").RequirePermission(SellingPermissions.QuotationsEdit);
         qt.MapPost("/{id:guid}/accept", async (Guid id, AcceptBody body, ICommandHandler<AcceptQuotationCommand, SalesQuotationDto> h, CancellationToken ct) =>
                 (await h.Handle(new AcceptQuotationCommand(id, body.CustomerId, body.DeliveryDate), ct).ConfigureAwait(false)).ToHttp())
             .WithName("AcceptQuotation").RequirePermission(SellingPermissions.OrdersCreate);
@@ -74,18 +74,18 @@ public static class SellingEndpoints
             .WithName("GetMarginPolicy").RequirePermission(SellingPermissions.QuotationsRead);
         mp.MapPut("/", async (SetMarginPolicyCommand command, ICommandHandler<SetMarginPolicyCommand, MarginPolicyDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
-            .WithName("SetMarginPolicy").RequirePermission(SellingPermissions.MarginsManage);
+            .WithName("SetMarginPolicy").RequirePermission(SellingPermissions.MarginsEdit);
         var bg = endpoints.MapGroup("/api/selling/guarantees").WithTags("Selling");
         bg.MapGet("/", async (Guid companyId, IQueryHandler<ListGuaranteesQuery, IReadOnlyList<SalesGuaranteeDto>> h, CancellationToken ct) =>
                 (await h.Handle(new ListGuaranteesQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
             .WithName("ListSalesGuarantees").RequirePermission(SellingPermissions.GuaranteesRead);
         bg.MapPost("/", async (CreateGuaranteeCommand command, ICommandHandler<CreateGuaranteeCommand, SalesGuaranteeDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CreateSalesGuarantee").RequirePermission(SellingPermissions.GuaranteesManage);
+            .WithName("CreateSalesGuarantee").RequirePermission(SellingPermissions.GuaranteesCreate);
         bg.MapPost("/{id:guid}/{action:regex(^(extend|return|forfeit)$)}", async (Guid id, string action, GuaranteeActionBody body,
                 ICommandHandler<GuaranteeActionCommand, SalesGuaranteeDto> h, CancellationToken ct) =>
                 (await h.Handle(new GuaranteeActionCommand(id, action, body.Date, body.Remark), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("SalesGuaranteeAction").RequirePermission(SellingPermissions.GuaranteesManage);
+            .WithName("SalesGuaranteeAction").RequirePermission(SellingPermissions.GuaranteesEdit);
 
         endpoints.MapGet("/api/selling/analysis", async (Guid companyId, DateOnly from, DateOnly to, IQueryHandler<SalesAnalysisQuery, SalesAnalysisDto> h, CancellationToken ct) =>
                 (await h.Handle(new SalesAnalysisQuery(companyId, from, to), ct).ConfigureAwait(false)).ToHttp())
@@ -98,16 +98,16 @@ public static class SellingEndpoints
             .WithName("ListPriceLists").RequirePermission(SellingPermissions.PricesRead);
         pl.MapPost("/", async (CreatePriceListCommand command, ICommandHandler<CreatePriceListCommand, PriceListDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CreatePriceList").RequirePermission(SellingPermissions.PricesManage);
+            .WithName("CreatePriceList").RequirePermission(SellingPermissions.PricesCreate);
         pl.MapPut("/{id:guid}", async (Guid id, PriceListBody b, ICommandHandler<ChangePriceListCommand, PriceListDto> h, CancellationToken ct) =>
                 (await h.Handle(new ChangePriceListCommand(id, b.Name ?? string.Empty, b.IsDefault, b.IsActive), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("ChangePriceList").RequirePermission(SellingPermissions.PricesManage);
+            .WithName("ChangePriceList").RequirePermission(SellingPermissions.PricesEdit);
         pl.MapPut("/{id:guid}/prices", async (Guid id, IReadOnlyList<PriceRuleDto> rules, ICommandHandler<SetPricesCommand, PriceListDto> h, CancellationToken ct) =>
                 (await h.Handle(new SetPricesCommand(id, rules), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("SetPrices").RequirePermission(SellingPermissions.PricesManage);
+            .WithName("SetPrices").RequirePermission(SellingPermissions.PricesEdit);
         pl.MapPut("/{id:guid}/customers", async (Guid id, IReadOnlyList<Guid> customerIds, ICommandHandler<SetPriceListCustomersCommand, PriceListDto> h, CancellationToken ct) =>
                 (await h.Handle(new SetPriceListCustomersCommand(id, customerIds), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("SetPriceListCustomers").RequirePermission(SellingPermissions.PricesManage);
+            .WithName("SetPriceListCustomers").RequirePermission(SellingPermissions.PricesEdit);
         endpoints.MapPost("/api/selling/prices", async (PriceLookupBody b, IQueryHandler<ItemPricesQuery, IReadOnlyList<ItemPriceDto>> h, CancellationToken ct) =>
                 (await h.Handle(new ItemPricesQuery(b.CompanyId, b.CustomerId, (b.Items ?? []).Select(i => (i.ItemId, i.Qty)).ToList(), b.On), ct).ConfigureAwait(false)).ToHttp())
             .WithTags("Selling").WithName("ItemPrices").RequirePermission(SellingPermissions.OrdersRead);

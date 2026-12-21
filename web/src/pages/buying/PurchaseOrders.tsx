@@ -2,16 +2,22 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { Qty, UnitChoice } from "../../app/Units";
+import { rateFor, rest, sizeOf, written } from "../../lib/units";
 import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { can, type PurchaseOrderDto } from "../../lib/types";
-import { Dialog, DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, type Tone } from "../../ui/fiori";
+import { Dialog, DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, type Tone } from "../../ui/fiori";
 import { currentMonth, monthRange } from "../payroll/month";
 import { useBlanketAgreement, useItems, useMaterialRequest, useParties, usePurchaseOrder, useWarehouses } from "../../lib/queries";
 import { historySection } from "../../app/history";
 import { attachmentsSection } from "../../app/attachments";
 import { relatedSection } from "../../app/related";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
+import { FormRule } from "../../app/FormCheck";
+import { NewParty } from "../../app/NewParty";
 
 const TONE: Record<PurchaseOrderDto["state"], Tone> = {
   Draft: "critical", ToReceiveAndBill: "information", ToReceive: "information", ToBill: "information", Completed: "positive", Closed: "neutral", Cancelled: "negative",
@@ -54,14 +60,14 @@ export function PurchaseOrders() {
               {(Object.keys(TONE) as PurchaseOrderDto["state"][]).map((s) => <option key={s} value={s}>{t(`buy.states.${s}`)}</option>)}
             </select>
           </FilterField>
-          <FilterField label={t("periods.from")}><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
-          <FilterField label={t("periods.to")}><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
+          <FilterField label={t("periods.from")}><DateField value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
+          <FilterField label={t("periods.to")}><DateField value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
         </FilterBar>
       }
       tableTitle={t("nav.purchaseOrders")}
       count={rows.length}
       toolbar={<>
-        {can(me, "buying.orders.create") && <button onClick={() => void navigate({ to: "/buying/orders/new" })}>{t("ui.create")}</button>}
+        {can(me, "buying.orders.create") && <button onClick={() => void navigate({ to: "/buying/orders/new" })}>{t("buy.newOrder")}</button>}
         {can(me, "buying.orders.approve") && <button className="secondary" onClick={() => { savePolicy.reset(); setPolicyOpen(true); }}>{t("approval.rule")}</button>}
       </>}
       messages={policy.data?.threshold != null && <p className="muted small">{t("approval.ruleLine", { amount: formatMoney(policy.data.threshold) })}</p>}
@@ -72,7 +78,7 @@ export function PurchaseOrders() {
             <th className="num">{t("inv.net")}</th><th className="num">{t("buy.received")}</th><th className="num">{t("buy.billed")}</th><th>{t("fields.status")}</th></tr></thead>
           <tbody>{rows.map((o) => (
             <tr key={o.id} className="navigable" onClick={() => void navigate({ to: "/buying/orders/$id", params: { id: o.id } })}>
-              <td data-label={t("fields.number")}><span className="mono strong-link">{o.number}</span></td>
+              <td data-label={t("fields.number")}><Link to="/buying/orders/$id" params={{ id: o.id }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="mono strong-link">{o.number}</span></Link></td>
               <td data-label={t("attendance.date")}>{formatDate(o.orderDate, me.calendar, am)}</td>
               <td data-label={t("inv.supplier")}>{o.supplierName}</td>
               <td data-label={t("buy.requiredBy")}>{formatDate(o.requiredBy, me.calendar, am)}</td>
@@ -98,12 +104,12 @@ export function PurchaseOrders() {
   );
 }
 
-type Line = { itemId: string; qty: string; rate: string; warehouseId: string };
+type Line = { itemId: string; unit: string; qty: string; rate: string; warehouseId: string };
 
 /** A new purchase order. */
 export function PurchaseOrderCreate() {
   const { t } = useTranslation();
-  const { company } = useSession();
+  const { me, company } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const parties = useParties();
@@ -114,31 +120,36 @@ export function PurchaseOrderCreate() {
   // Copying an order: same supplier, items, quantities, rates and warehouses; dated today, and not as a call-off of the agreement the original drew on.
   const source = usePurchaseOrder(copy);
   const agreement = useBlanketAgreement(agreementId);
+  const [supplierId, setSupplierId] = useState("");
+  const agreedSupplier = agreement.data?.supplierId ?? source.data?.supplierId;
+  useEffect(() => { if (agreedSupplier) setSupplierId(agreedSupplier); }, [agreedSupplier]);
+  const [adding, setAdding] = useState<string | null>(null); // the name typed for a supplier not there yet
   // From the reorder list: "itemId~qty~warehouseId" per line, comma separated; the buyer picks the supplier and enters the rates.
   const [lines, setLines] = useState<Line[]>(() => {
     const fromReorder = (reorder ?? "").split(",").map((p) => p.split("~")).filter((p) => p.length === 3 && p[0] && Number(p[1]) > 0)
-      .map(([itemId, qty, warehouseId]): Line => ({ itemId: itemId!, qty: qty!, rate: "", warehouseId: warehouseId ?? "" }));
-    return fromReorder.length ? fromReorder : [{ itemId: "", qty: "", rate: "", warehouseId: "" }];
+      .map(([itemId, qty, warehouseId]): Line => ({ itemId: itemId!, unit: "", qty: qty!, rate: "", warehouseId: warehouseId ?? "" }));
+    return fromReorder.length ? fromReorder : [{ itemId: "", unit: "", qty: "", rate: "", warehouseId: "" }];
   });
   // Calling off an agreement: its items come with their agreed rates; the buyer enters the quantities.
   const agreedId = agreement.data?.id;
   useEffect(() => {
-    if (agreement.data) setLines(agreement.data.lines.map((l) => ({ itemId: l.itemId, qty: "", rate: String(l.rate), warehouseId: "" })));
+    if (agreement.data) setLines(agreement.data.lines.map((l) => ({ itemId: l.itemId, unit: "", qty: "", rate: String(l.rate), warehouseId: "" })));
   }, [agreedId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // Ordering for an approved purchase request: what is still to order, into its warehouse; the buyer picks the supplier and enters the rates.
     const r = request.data;
-    if (r?.type === "Purchase") setLines(r.lines.filter((l) => l.remainingQty > 0).map((l) => ({ itemId: l.itemId, qty: String(l.remainingQty), rate: "", warehouseId: r.warehouseId })));
+    if (r?.type === "Purchase") setLines(r.lines.filter((l) => l.remainingQty > 0).map((l) => ({ itemId: l.itemId, unit: "", qty: String(l.remainingQty), rate: "", warehouseId: r.warehouseId })));
   }, [request.data]);
   useEffect(() => {
-    if (source.data) setLines(source.data.lines.map((l) => ({ itemId: l.itemId, qty: String(l.qty), rate: String(l.rate), warehouseId: l.warehouseId ?? "" })));
-  }, [source.data]);
+    if (source.data && !items.isLoading) setLines(source.data.lines.map((l) => ({ itemId: l.itemId, ...rest(l, l.qty, items.data?.find((x) => x.id === l.itemId)), warehouseId: l.warehouseId ?? "" })));
+  }, [source.data, items.data, items.isLoading]);
   const create = useMutation({
     mutationFn: (body: object) => post<PurchaseOrderDto>("/api/buying/purchase-orders", body),
     onSuccess: (o) => { void queryClient.invalidateQueries({ queryKey: ["purchase-orders"] }); void navigate({ to: "/buying/orders/$id", params: { id: o.id } }); },
   });
   if (!company) return <p>{t("common.noCompany")}</p>;
   const setLine = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  const itemOf = (l: Line) => items.data?.find((x) => x.id === l.itemId);
   const total = lines.reduce((a, l) => a + Number(l.qty || 0) * Number(l.rate || 0), 0);
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -146,7 +157,7 @@ export function PurchaseOrderCreate() {
     create.mutate({
       companyId: company.id, supplierId: f.get("supplierId"), orderDate: f.get("orderDate"), requiredBy: f.get("requiredBy") || null, remark: f.get("remark") || null, agreementId: agreementId ?? null,
       materialRequestNumber: request.data?.type === "Purchase" ? request.data.number : null,
-      lines: lines.filter((l) => l.itemId && Number(l.qty) > 0).map((l) => ({ itemId: l.itemId, qty: Number(l.qty), rate: Number(l.rate || 0), warehouseId: l.warehouseId || null })),
+      lines: lines.filter((l) => l.itemId && Number(l.qty) > 0).map((l) => ({ itemId: l.itemId, unit: l.unit || null, qty: Number(l.qty), rate: Number(l.rate || 0), warehouseId: l.warehouseId || null })),
     });
   };
 
@@ -157,22 +168,24 @@ export function PurchaseOrderCreate() {
       footer={<>
         {create.isError && <span className="error">{create.error.message}</span>}
         <span className="muted">{t("inv.net")} {formatMoney(total)}</span>
-        <button type="submit" form="po-create" disabled={create.isPending || total <= 0}>{t("inv.saveDraft")}</button>
+        <button type="submit" form="po-create" disabled={create.isPending}>{t("inv.saveDraft")}</button>
         <button className="secondary" onClick={() => void navigate({ to: "/buying/orders" })}>{t("common.cancel")}</button>
       </>}
     >
       <form id="po-create" onSubmit={onSubmit}>
+        <FormRule ok={total > 0} message={t("formCheck.lines")} />
         <section className="object-section">
           <h2>{t("ui.general")}</h2>
           <div className="form-columns">
             <label>{t("inv.supplier")}<span className="required" aria-hidden>*</span>
-              <select name="supplierId" required defaultValue={agreement.data?.supplierId ?? source.data?.supplierId ?? ""} key={agreedId ?? source.data?.id ?? "free"}>
+              <SearchSelect name="supplierId" required value={supplierId} onChange={(e) => setSupplierId(e.target.value)}
+                create={can(me, "core.parties.create") ? { label: t("pick.newSupplier"), onCreate: setAdding } : undefined}>
                 <option value="" disabled>—</option>
-                {parties.data?.filter((p) => p.type !== "Customer").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+                {parties.data?.filter((p) => p.type !== "Customer").map((p) => <option data-search={p.tin ?? undefined} key={p.id} value={p.id}>{p.name}</option>)}
+              </SearchSelect>
             </label>
-            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><input type="date" name="orderDate" defaultValue={todayIso()} required /></label>
-            <label>{t("buy.requiredBy")}<input type="date" name="requiredBy" /></label>
+            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><DateField name="orderDate" defaultValue={todayIso()} required /></label>
+            <label>{t("buy.requiredBy")}<DateField name="requiredBy" /></label>
             <label>{t("acc.remark")}<input name="remark" /></label>
           </div>
         </section>
@@ -186,11 +199,12 @@ export function PurchaseOrderCreate() {
             <thead><tr><th>{t("nav.items")}</th><th className="num">{t("stock.qty")}</th><th className="num">{t("inv.rate")}</th><th>{t("stock.to")}</th><th className="num">{t("cash.amount")}</th><th /></tr></thead>
             <tbody>{lines.map((l, i) => (
               <tr key={i}>
-                <td><select aria-label={t("nav.items")} value={l.itemId} onChange={(e) => setLine(i, { itemId: e.target.value })} required={i === 0}>
+                <td><SearchSelect aria-label={t("nav.items")} value={l.itemId} onChange={(e) => setLine(i, { itemId: e.target.value, unit: items.data?.find((x) => x.id === e.target.value)?.buyingUnit ?? "" })} required={i === 0}>
                   <option value="">—</option>{items.data?.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name} ({x.uom})</option>)}
-                </select></td>
-                <td><input aria-label={t("stock.qty")} className="num" type="number" step="0.001" min="0" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} /></td>
-                <td><input aria-label={t("inv.rate")} className="num" type="number" step="0.01" min="0" value={l.rate} onChange={(e) => setLine(i, { rate: e.target.value })} /></td>
+                </SearchSelect></td>
+                <td><input aria-label={t("stock.qty")} className="num" type="number" step="0.001" min="0" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} />
+                  <UnitChoice item={itemOf(l)} value={l.unit} qty={l.qty} onChange={(unit) => setLine(i, { unit, rate: rateFor(l.rate, sizeOf(itemOf(l), l.unit), sizeOf(itemOf(l), unit)) })} /></td>
+                <td><input aria-label={t("inv.rate")} className="num" type="number" step="any" min="0" value={l.rate} onChange={(e) => setLine(i, { rate: e.target.value })} /></td>
                 <td><select aria-label={t("stock.to")} value={l.warehouseId} onChange={(e) => setLine(i, { warehouseId: e.target.value })}>
                   <option value="">—</option>{warehouses.data?.map((w) => <option key={w.id} value={w.id}>{w.code}</option>)}
                 </select></td>
@@ -198,11 +212,12 @@ export function PurchaseOrderCreate() {
                 <td>{lines.length > 1 && <button type="button" className="link-button" aria-label={t("ui.remove")} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>×</button>}</td>
               </tr>
             ))}</tbody>
-            <tfoot><tr><td colSpan={4}><button type="button" className="secondary" onClick={() => setLines((ls) => [...ls, { itemId: "", qty: "", rate: "", warehouseId: "" }])}>{t("acc.addLine")}</button></td>
+            <tfoot><tr><td colSpan={4}><button type="button" className="secondary" onClick={() => setLines((ls) => [...ls, { itemId: "", unit: "", qty: "", rate: "", warehouseId: "" }])}>{t("acc.addLine")}</button></td>
               <td className="num">{formatMoney(total)}</td><td /></tr></tfoot>
           </table>
         </section>
       </form>
+      <NewParty open={adding !== null} name={adding ?? ""} type="Supplier" onClose={() => setAdding(null)} onSaved={(p) => { setAdding(null); setSupplierId(p.id); }} />
     </DynamicPage>
   );
 }
@@ -259,8 +274,8 @@ export function PurchaseOrderDetail() {
           <button className="secondary" onClick={() => void navigate({ to: "/accounting/invoices/new", search: { kind: "Purchase", po: o.id } })}>{t("buy.bill")}</button>}
         {open && can(me, "buying.orders.submit") && <button className="secondary" onClick={() => act.mutate("close")} disabled={act.isPending}>{t("buy.close")}</button>}
         {o.state === "Closed" && can(me, "buying.orders.submit") && <button className="secondary" onClick={() => act.mutate("reopen")} disabled={act.isPending}>{t("buy.reopen")}</button>}
-        {o.status === "Submitted" && o.percentReceived === 0 && o.percentBilled === 0 && can(me, "buying.orders.submit") &&
-          <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("common.cancel")}</button>}
+        <More>{o.status === "Submitted" && o.percentReceived === 0 && o.percentBilled === 0 && can(me, "buying.orders.cancel") &&
+          <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("cancelDoc.order")}</button>}</More>
           {o?.id && <Link to="/print/purchase-order/$id" params={{ id: o.id }} className="button secondary">{t("print.print")}</Link>}
       </>}
       messages={<>
@@ -279,10 +294,10 @@ export function PurchaseOrderDetail() {
               <th className="num">{t("buy.received")}</th><th className="num">{t("buy.billed")}</th></tr></thead>
             <tbody>{o.lines.map((l) => (
               <tr key={l.itemId}>
-                <td><span className="mono">{l.itemCode}</span> · {l.itemName}</td><td className="num">{l.qty} {l.uom}</td><td className="num">{formatMoney(l.rate)}</td>
+                <td><span className="mono">{l.itemCode}</span> · {l.itemName}</td><td className="num"><Qty line={l} /></td><td className="num">{formatMoney(written(l).rate ?? 0)}</td>
                 <td className="num">{formatMoney(l.amount)}</td>
-                <td className="num"><ObjectStatus tone={l.receivedQty >= l.qty ? "positive" : "neutral"}>{l.receivedQty}</ObjectStatus></td>
-                <td className="num"><ObjectStatus tone={l.billedQty >= l.qty ? "positive" : "neutral"}>{l.billedQty}</ObjectStatus></td>
+                <td className="num"><ObjectStatus tone={l.receivedQty >= l.qty ? "positive" : "neutral"}>{l.receivedQty}{l.unit ? ` ${l.uom}` : ""}</ObjectStatus></td>
+                <td className="num"><ObjectStatus tone={l.billedQty >= l.qty ? "positive" : "neutral"}>{l.billedQty}{l.unit ? ` ${l.uom}` : ""}</ObjectStatus></td>
               </tr>
             ))}</tbody>
             <tfoot><tr><td colSpan={3}>{t("common.total")}</td><td className="num">{formatMoney(o.netTotal)}</td><td /><td /></tr></tfoot>

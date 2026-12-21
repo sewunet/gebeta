@@ -20,6 +20,7 @@ public sealed class RestaurantModule : IErpModule
     public ModuleInfo Info { get; } = new(Id, "Restaurant", new Version(0, 1, 0));
     public IReadOnlyList<string> Requires { get; } = [ModuleLoader.CoreModuleId];
     public IReadOnlyList<string> Enhances { get; } = ["accounting", "stock"];
+    public IReadOnlyList<Type> PermissionNames => [typeof(RestaurantPermissions)];
 
     public void Register(ModuleRegistrationContext context)
     {

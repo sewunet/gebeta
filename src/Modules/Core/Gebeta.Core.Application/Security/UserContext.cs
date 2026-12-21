@@ -93,6 +93,10 @@ public sealed class UserContext(
         return loaded is { } l && l.Roles.Any(r => r.Allows(permission));
     }
 
+    /// <summary>Holds a role that covers everything (System Manager).</summary>
+    public async Task<bool> HasFullAccessAsync(CancellationToken cancellationToken) =>
+        await GetAsync(cancellationToken).ConfigureAwait(false) is { } l && l.Roles.Any(r => r.IsFullAccess);
+
     public async Task<IReadOnlySet<Guid>?> GetAccessibleCompanyIdsAsync(CancellationToken cancellationToken)
     {
         var loaded = await GetAsync(cancellationToken).ConfigureAwait(false);

@@ -64,6 +64,13 @@ public sealed class NamingPattern
     public string PrefixFor(DateOnly date, string companyAbbreviation) =>
         string.Concat(_parts.Take(_numberIndex).Select(p => Render(p, date, companyAbbreviation)));
 
+    /// <summary>What follows the number when it holds a date (<c>/2019</c> in IN/.####./.EYYYY), else null. The count restarts when it changes.</summary>
+    public string? DatedSuffix(DateOnly date, string companyAbbreviation)
+    {
+        var after = _parts.Skip(_numberIndex + 1).ToList();
+        return after.Any(p => Tokens.Contains(p) && p != "ABBR") ? string.Concat(after.Select(p => Render(p, date, companyAbbreviation))) : null;
+    }
+
     public string Format(DateOnly date, string companyAbbreviation, long number)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(number);

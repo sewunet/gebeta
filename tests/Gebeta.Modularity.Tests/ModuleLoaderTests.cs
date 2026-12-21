@@ -27,6 +27,7 @@ public class ModuleLoaderTests
         public ModuleInfo Info { get; } = new(id, id, new Version(1, 0));
         public IReadOnlyList<string> Requires { get; } = requires ?? (id == "core" ? [] : ["core"]);
         public IReadOnlyList<string> Enhances { get; } = [];
+        public IReadOnlyList<Type> PermissionNames => [];
         public void Register(ModuleRegistrationContext context) => register?.Invoke(context);
         public void MapEndpoints(IEndpointRouteBuilder endpoints) { }
     }

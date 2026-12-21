@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post } from "../../lib/api";
@@ -9,6 +9,7 @@ import { useBankAccounts } from "../../lib/queries";
 import { can, type PaymentProposalDto, type PaymentRunDto, type ProposedInvoiceDto } from "../../lib/types";
 import { Dialog, DynamicPage, FilterBar, FilterField, MessageStrip, ObjectStatus } from "../../ui/fiori";
 import { useInvoiceRefresh } from "./invoices/shared";
+import { DateField } from "../../app/DateField";
 
 const inDays = (iso: string, days: number) => {
   const d = new Date(`${iso}T00:00:00`);
@@ -87,7 +88,7 @@ export function PaymentProposal() {
       actions={canPay && <button disabled={!ticked.length} onClick={() => { pay.reset(); setPaying(true); }}>{t("proposal.pay")} ({ticked.length})</button>}
       header={<>
         <FilterBar>
-          <FilterField label={t("proposal.dueBy")}><input type="date" value={dueBy} onChange={(e) => { setDueBy(e.target.value); setUnticked(new Set()); }} /></FilterField>
+          <FilterField label={t("proposal.dueBy")}><DateField value={dueBy} onChange={(e) => { setDueBy(e.target.value); setUnticked(new Set()); }} /></FilterField>
         </FilterBar>
         {proposal.data && (
           <div className="kpis" style={{ marginTop: 12 }}>
@@ -124,7 +125,7 @@ export function PaymentProposal() {
                     <tr key={i.invoiceId} className="navigable" onClick={() => void navigate({ to: "/accounting/invoices/$id", params: { id: i.invoiceId } })}>
                       <td onClick={(e) => e.stopPropagation()}>{canPay && <input type="checkbox" aria-label={i.number} checked={!unticked.has(i.invoiceId)}
                         onChange={(e) => toggle([i.invoiceId], e.target.checked)} />}</td>
-                      <td data-label={t("fields.number")}><span className="mono strong-link">{i.number}</span></td>
+                      <td data-label={t("fields.number")}><Link to="/accounting/invoices/$id" params={{ id: i.invoiceId }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="mono strong-link">{i.number}</span></Link></td>
                       <td data-label={t("proposal.supplierInvoice")} className="mono">{i.supplierInvoiceNumber}</td>
                       <td data-label={t("attendance.date")}>{formatDate(i.postingDate, me.calendar, am)}</td>
                       <td data-label={t("proposal.due")}>{formatDate(i.dueDate, me.calendar, am)} {dueLabel(i)}</td>
@@ -152,7 +153,7 @@ export function PaymentProposal() {
             })}
             <tr><td className="strong">{t("common.total")}</td><td className="num strong">{formatMoney(tickedTotal)}</td></tr>
           </tbody></table>
-          <label>{t("attendance.date")}<input name="postingDate" type="date" defaultValue={today} required /></label>
+          <label>{t("attendance.date")}<DateField name="postingDate" defaultValue={today} required /></label>
           <label>{t("inv.reference")}<input name="reference" placeholder="CHQ / TRF" /></label>
           {!!bankAccounts.data?.length && (
             <label>{t("bank.bank")}

@@ -3,9 +3,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
-import { formatMoney, todayIso } from "../../lib/ethiopian";
-import { can, type SalaryGradeDto, type ScaleChangeDto, type ScalePlacementDto } from "../../lib/types";
+import { formatAmount, formatMoney, todayIso } from "../../lib/ethiopian";
+import { rightsOn, type SalaryGradeDto, type ScaleChangeDto, type ScalePlacementDto } from "../../lib/types";
 import { Dialog, ListReport, MessageStrip, ObjectStatus } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
 
 /** The salary scale: job grades by rank, each step's monthly salary; a revision applied to everyone placed on it from a date. */
 export function SalaryScale() {
@@ -20,7 +21,7 @@ export function SalaryScale() {
   const [increaseFrom, setIncreaseFrom] = useState(todayIso());
   const [gradeFilter, setGradeFilter] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const manage = can(me, "payroll.scale.manage");
+  const may = rightsOn(me, "payroll.scale");
   const placements = useQuery({ queryKey: ["scale-placements", company?.id, increaseFrom],
     queryFn: () => api<ScalePlacementDto[]>(`/api/payroll/salary-grades/placements?companyId=${company!.id}&asOf=${increaseFrom}`), enabled: !!company && increasing });
   const shown = useMemo(() => (placements.data ?? []).filter((p) => !gradeFilter || p.gradeId === gradeFilter), [placements.data, gradeFilter]);
@@ -66,10 +67,11 @@ export function SalaryScale() {
   return (
     <>
       <ListReport title={t("nav.salaryScale")} tableTitle={t("scale.grades")} count={list.length}
-        toolbar={manage && <>
-          <button onClick={() => open("new")}>{t("scale.newGrade")}</button>
+        toolbar={(may.create || may.edit) && <>
+        {may.create && <button onClick={() => open("new")}>{t("scale.newGrade")}</button>}
+        {may.edit && <>
           <button className="secondary" onClick={() => { apply.reset(); setApplying(true); }} disabled={!list.length}>{t("scale.apply")}</button>
-          <button className="secondary" onClick={() => { increase.reset(); setPicked(new Set()); setIncreasing(true); }} disabled={!list.length}>{t("scale.stepIncrease")}</button>
+          <button className="secondary" onClick={() => { increase.reset(); setPicked(new Set()); setIncreasing(true); }} disabled={!list.length}>{t("scale.stepIncrease")}</button></>}
         </>}
         messages={result && (
           <MessageStrip tone="positive" onClose={() => setResult(null)}>
@@ -82,10 +84,10 @@ export function SalaryScale() {
           <table className="table responsive scale-table">
             <thead><tr><th>{t("scale.grade")}</th>{Array.from({ length: width }, (_, i) => <th key={i} className="num">{t("scale.stepShort", { step: i + 1 })}</th>)}</tr></thead>
             <tbody>{list.map((g) => (
-              <tr key={g.id} className={manage ? "navigable" : undefined} onClick={() => manage && open(g)}>
+              <tr key={g.id} className={may.edit ? "navigable" : undefined} onClick={() => may.edit && open(g)}>
                 <td data-label={t("scale.grade")}><strong className="mono">{g.code}</strong> {g.name}
                   {!g.isActive && <> <ObjectStatus tone="neutral">{t("grades.inactive")}</ObjectStatus></>}</td>
-                {Array.from({ length: width }, (_, i) => <td key={i} data-label={t("scale.stepShort", { step: i + 1 })} className="num">{g.steps[i] != null ? formatMoney(g.steps[i]) : ""}</td>)}
+                {Array.from({ length: width }, (_, i) => <td key={i} data-label={t("scale.stepShort", { step: i + 1 })} className="num">{g.steps[i] != null ? formatAmount(g.steps[i]) : ""}</td>)}
               </tr>
             ))}</tbody>
           </table>
@@ -124,7 +126,7 @@ export function SalaryScale() {
           <button className="secondary" onClick={() => setApplying(false)}>{t("common.cancel")}</button></>}>
         <form id="apply-form" className="dialog-form" onSubmit={onApply}>
           <p className="muted small">{t("scale.applyHint")}</p>
-          <label>{t("scale.fromDate")}<span className="required" aria-hidden>*</span><input type="date" name="fromDate" defaultValue={todayIso()} required /></label>
+          <label>{t("scale.fromDate")}<span className="required" aria-hidden>*</span><DateField name="fromDate" defaultValue={todayIso()} required /></label>
           <label>{t("scale.grade")}
             <select name="gradeId" defaultValue=""><option value="">{t("scale.allGrades")}</option>
               {list.map((g) => <option key={g.id} value={g.id}>{g.code} · {g.name}</option>)}</select>
@@ -138,7 +140,7 @@ export function SalaryScale() {
         <div className="dialog-form">
           <p className="muted small">{t("scale.stepIncreaseHint")}</p>
           <div className="inline-fields">
-            <label>{t("scale.fromDate")} <input type="date" value={increaseFrom} onChange={(e) => { setIncreaseFrom(e.target.value); setPicked(new Set()); }} /></label>
+            <label>{t("scale.fromDate")} <DateField value={increaseFrom} onChange={(e) => { setIncreaseFrom(e.target.value); setPicked(new Set()); }} /></label>
             <label>{t("scale.grade")}{" "}
               <select value={gradeFilter} onChange={(e) => setGradeFilter(e.target.value)}><option value="">{t("scale.allGrades")}</option>
                 {list.map((g) => <option key={g.id} value={g.id}>{g.code} · {g.name}</option>)}</select>

@@ -3,13 +3,11 @@ namespace Gebeta.Cash.Contracts;
 public static class CashPermissions
 {
     public const string CashiersRead = "cash.cashiers.read";
-    public const string CashiersManage = "cash.cashiers.manage";
+    public const string CashiersCreate = "cash.cashiers.create";
     public const string TransactionsCreate = "cash.transactions.create";
     public const string PettyCashRequest = "cash.petty-cash.request";
     public const string PettyCashApprove = "cash.petty-cash.approve";
-    public const string SettingsManage = "cash.settings.manage";
-
-    public static IReadOnlyList<string> All { get; } = [CashiersRead, CashiersManage, TransactionsCreate, PettyCashRequest, PettyCashApprove, SettingsManage];
+    public const string SettingsEdit = "cash.settings.edit";
 }
 
 public sealed record CashierDto(Guid Id, Guid CompanyId, string Code, string Name, string Type, string Status, string CashAccountCode, bool AutoTopUp,

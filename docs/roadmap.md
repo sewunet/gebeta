@@ -59,7 +59,7 @@ periods stay in ERPNext (read-only) or are migrated for history.
 
 ## Phase 5: Stock, Buying, Selling
 
-Items, warehouses, stock ledger and valuation, reposting, material requests with approval (built, step 80) and annual supply plans per department (built, step 99), purchase orders and
+Items, warehouses, stock ledger and valuation, reposting, material requests with approval (built, step 80) and annual supply plans per department (built, step 99), units of an item with their size, on orders, quotations, invoices and stock entries (built, step 135), batches with expiry dates, earliest expiry first and expired stock only written off, returned or moved (built, step 136), purchase orders and
 receipts, landed costs (built, step 59), framework agreements with suppliers (built, step 61), notification inbox (built, step 62) and alerts from saved conditions (built, step 63), reorder levels with a "below reorder level" list and alert (built, step 64), customer credit limits on sales orders and invoices (built, step 65), copy document with one record per supplier tax invoice (built, step 66), recurring journals and invoices by Ethiopian month (built, step 67), three-way match of supplier invoices against order and goods received (built, step 68), budgets against actual by Ethiopian fiscal month (built, step 69), import LCs (built, step 93), tenders with supplier scoring (built, steps 94–95), sales orders and delivery, transport orders (built, step 97).
 
 ## Phase 6: Manufacturing, Assets, Projects
@@ -74,6 +74,13 @@ The features of URY (a restaurant app for ERPNext), designed again for Ethiopian
 ([modules/restaurant.md](modules/restaurant.md)): outlets, tables, stations and menus with fasting dishes (built, step 122); cashier shifts and orders at tables, takeaway and delivery (built, step 123); kitchen tickets and screen (built, step 124), since then a full-screen till and kitchen display; bills and payment with Telebirr, CBE Birr, TIN, service charge and packaging (built, step 125);
 shift close with the cash difference, posted to Accounting as paid sales invoices, and the credit limit (built, step 126);
 recipes, ingredients taken from Stock when a bill is paid, waste and food cost (built, step 127); reports (built, step 128); ordering from a QR code (built, step 129).
+
+## Documentation Office (መዝገብ ቤት)
+
+Letters that arrive are registered, numbered and dispatched to a department's manager or a person; letters that leave are approved, signed,
+numbered in sequence, stamped and dispatched. Attachments in a database of their own (built, step 130, [ADR 0010](adr/0010-files-database.md));
+departments with managers and incoming letters (built, step 131, [modules/documents.md](modules/documents.md)); outgoing letters and memos with approval and numbering (built, step 132); signature, stamp, final PDF and QR check
+(built, step 133); scanning from the browser with Gebeta Scan ([scanner.md](scanner.md), built, not yet tried with a physical scanner); search, overdue letters with reminders, registers to print and demo data (built, step 134).
 
 ## Phase 7: switch off ERPNext
 

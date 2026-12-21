@@ -7,9 +7,9 @@ public static class RecurringPermissions
     public const string Read = "accounting.recurring.read";
 
     /// <summary>Create, change, pause and delete templates, and create the due documents (which also needs the right to create journals or invoices).</summary>
-    public const string Manage = "accounting.recurring.manage";
-
-    public static IReadOnlyList<string> All { get; } = [Read, Manage];
+    public const string Create = "accounting.recurring.create";
+    public const string Edit = "accounting.recurring.edit";
+    public const string Delete = "accounting.recurring.delete";
 }
 
 public sealed record RecurringJournalLineDto(string AccountCode, decimal Debit, decimal Credit, string? Description, Guid? CostCenterId);

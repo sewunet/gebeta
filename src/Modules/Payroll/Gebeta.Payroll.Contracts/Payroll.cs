@@ -6,9 +6,9 @@ public static class PayrollPermissions
     public const string CalculatorUse = "payroll.calculator.use";
     public const string TaxTablesRead = "payroll.tax-tables.read";
     public const string StructuresRead = "payroll.structures.read";
-    public const string StructuresManage = "payroll.structures.manage";
+    public const string StructuresCreate = "payroll.structures.create";
     public const string AssignmentsRead = "payroll.assignments.read";
-    public const string AssignmentsManage = "payroll.assignments.manage";
+    public const string AssignmentsCreate = "payroll.assignments.create";
     public const string SlipsRead = "payroll.salary-slips.read";
     public const string SlipsCreate = "payroll.salary-slips.create";
     public const string SlipsSubmit = "payroll.salary-slips.submit";
@@ -17,45 +17,53 @@ public static class PayrollPermissions
     public const string BackPaymentsCreate = "payroll.back-payments.create";
     public const string BackPaymentsSubmit = "payroll.back-payments.submit";
     public const string BackPaymentsCancel = "payroll.back-payments.cancel";
-    public const string ProfilesManage = "payroll.profiles.manage";
+    public const string ProfilesEdit = "payroll.profiles.edit";
     public const string RunsRead = "payroll.runs.read";
-    public const string RunsManage = "payroll.runs.manage";
+    public const string RunsCreate = "payroll.runs.create";
+    public const string RunsEdit = "payroll.runs.edit";
+    public const string RunsSubmit = "payroll.runs.submit";
     public const string ReportsRead = "payroll.reports.read";
 
     public const string AdditionalRead = "payroll.additional-salary.read";
-    public const string AdditionalManage = "payroll.additional-salary.manage";
+    public const string AdditionalCreate = "payroll.additional-salary.create";
+    public const string AdditionalSubmit = "payroll.additional-salary.submit";
+    public const string AdditionalCancel = "payroll.additional-salary.cancel";
     public const string LoansRead = "payroll.loans.read";
-    public const string LoansManage = "payroll.loans.manage";
+    public const string LoansCreate = "payroll.loans.create";
+    public const string LoansEdit = "payroll.loans.edit";
+    public const string LoansSubmit = "payroll.loans.submit";
+    public const string LoansCancel = "payroll.loans.cancel";
 
     /// <summary>Self-service: an employee sees their own submitted payslips.</summary>
     public const string SelfRead = "payroll.self.read";
 
     public const string OvertimeRead = "payroll.overtime.read";
-    public const string OvertimeManage = "payroll.overtime.manage";
+    public const string OvertimeCreate = "payroll.overtime.create";
+    public const string OvertimeEdit = "payroll.overtime.edit";
 
     /// <summary>Submit an overtime sheet (it is then paid with the month's slips) or cancel it.</summary>
     public const string OvertimeSubmit = "payroll.overtime.submit";
+    public const string OvertimeCancel = "payroll.overtime.cancel";
 
     public const string PieceworkRead = "payroll.piecework.read";
 
     /// <summary>Keep piece rates and prepare piece-work sheets.</summary>
-    public const string PieceworkManage = "payroll.piecework.manage";
+    public const string PieceworkCreate = "payroll.piecework.create";
+    public const string PieceworkEdit = "payroll.piecework.edit";
 
     /// <summary>Submit a piece-work sheet (it is then paid with the month's slips) or cancel it.</summary>
     public const string PieceworkSubmit = "payroll.piecework.submit";
+    public const string PieceworkCancel = "payroll.piecework.cancel";
 
     /// <summary>Part of net pay in cash: see the requests; make them for employees; approve or reject them.</summary>
     public const string DistributionsRead = "payroll.distributions.read";
-    public const string DistributionsManage = "payroll.distributions.manage";
+    public const string DistributionsCreate = "payroll.distributions.create";
+    public const string DistributionsCancel = "payroll.distributions.cancel";
     public const string DistributionsApprove = "payroll.distributions.approve";
 
     /// <summary>Keep the salary scale (grades and steps), apply a revision and move employees up a step.</summary>
-    public const string ScaleManage = "payroll.scale.manage";
-
-    public static IReadOnlyList<string> All { get; } =
-        [PieceworkRead, PieceworkManage, PieceworkSubmit, OvertimeRead, OvertimeManage, OvertimeSubmit, CalculatorUse, TaxTablesRead, StructuresRead, StructuresManage, AssignmentsRead, AssignmentsManage, SlipsRead, SlipsCreate, SlipsSubmit, SlipsCancel,
-         BackPaymentsRead, BackPaymentsCreate, BackPaymentsSubmit, BackPaymentsCancel, ProfilesManage, RunsRead, RunsManage, ReportsRead, SelfRead, AdditionalRead, AdditionalManage, LoansRead, LoansManage,
-         DistributionsRead, DistributionsManage, DistributionsApprove, ScaleManage];
+    public const string ScaleCreate = "payroll.scale.create";
+    public const string ScaleEdit = "payroll.scale.edit";
 }
 
 /// <summary>A salary component. Type: Earning, Deduction or EmployerContribution.</summary>

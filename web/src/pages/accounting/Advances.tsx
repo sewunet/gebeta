@@ -4,10 +4,12 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post } from "../../lib/api";
-import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
+import { formatAmount, formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useBankAccounts, useParties } from "../../lib/queries";
-import { can, type CustomerAdvanceDto, type InvoiceDto } from "../../lib/types";
+import { rightsOn, type CustomerAdvanceDto, type InvoiceDto } from "../../lib/types";
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 /** Customer advances: money received before the invoice, with its VAT; set against the customer's invoices. */
 export function Advances() {
@@ -21,7 +23,7 @@ export function Advances() {
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [receiving, setReceiving] = useState(!!search.order);
   const [applying, setApplying] = useState<CustomerAdvanceDto | null>(null);
-  const manage = can(me, "accounting.payments.create");
+  const may = rightsOn(me, "accounting.payments");
   const customers = (parties.data ?? []).filter((p) => p.type !== "Supplier");
   const list = useQuery({ queryKey: ["advances", company?.id, customer], queryFn: () => api<CustomerAdvanceDto[]>(`/api/accounting/advances?companyId=${company!.id}${customer ? `&customerId=${customer}` : ""}`),
     enabled: !!company });
@@ -48,8 +50,8 @@ export function Advances() {
     <>
       <ListReport title={t("nav.customerAdvances")}
         filters={<FilterBar>
-          <FilterField label={t("inv.customer")}><select value={customer} onChange={(e) => setCustomer(e.target.value)}><option value="">{t("ui.all")}</option>
-            {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></FilterField>
+          <FilterField label={t("inv.customer")}><SearchSelect value={customer} onChange={(e) => setCustomer(e.target.value)}><option value="">{t("ui.all")}</option>
+            {customers.map((c) => <option data-search={c.tin ?? undefined} key={c.id} value={c.id}>{c.name}</option>)}</SearchSelect></FilterField>
           <FilterField label={t("clock.show")}><label className="check"><input type="checkbox" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} /> {t("adv.onlyOpen")}</label></FilterField>
         </FilterBar>}
         messages={<>
@@ -57,28 +59,27 @@ export function Advances() {
           {held > 0 && <div className="kpis kpis-gap"><div className="kpi"><div className="kpi-label">{t("adv.held")}</div><div className="kpi-value">{formatMoney(held)}</div></div></div>}
         </>}
         tableTitle={t("nav.customerAdvances")} count={rows.length}
-        toolbar={manage && <button onClick={() => { receive.reset(); setReceiving(true); }}>{t("adv.receive")}</button>}>
+        toolbar={may.create && <button onClick={() => { receive.reset(); setReceiving(true); }}>{t("adv.receive")}</button>}>
         {rows.length ? (
           <table className="table responsive">
-            <thead><tr><th>{t("fields.number")}</th><th>{t("attendance.date")}</th><th>{t("inv.customer")}</th><th>{t("adv.order")}</th><th className="num">{t("cash.amount")}</th>
+            <thead><tr><th>{t("fields.number")}</th><th>{t("attendance.date")}</th><th>{t("inv.customer")}</th><th className="num">{t("cash.amount")}</th>
               <th className="num">{t("adv.vat")}</th><th className="num">{t("adv.remaining")}</th><th>{t("adv.appliedTo")}</th><th>{t("fields.status")}</th><th /></tr></thead>
             <tbody>{rows.map((a) => (
               <tr key={a.id}>
-                <td data-label={t("fields.number")} className="mono">{a.number}</td>
+                <td data-label={t("fields.number")} className="mono">{a.number}{a.orderReference && <div className="muted small" title={t("adv.order")}>{a.orderReference}</div>}</td>
                 <td data-label={t("attendance.date")}>{date(a.postingDate)}</td>
                 <td data-label={t("inv.customer")}>{a.customerName}{a.reference && <div className="muted small">{a.reference}</div>}</td>
-                <td data-label={t("adv.order")} className="mono small">{a.orderReference ?? "—"}</td>
-                <td data-label={t("cash.amount")} className="num">{formatMoney(a.amount)}</td>
-                <td data-label={t("adv.vat")} className="num">{a.vatAmount ? formatMoney(a.vatAmount) : "—"}</td>
-                <td data-label={t("adv.remaining")} className="num strong">{a.status === "Submitted" ? formatMoney(a.remaining) : "—"}</td>
-                <td data-label={t("adv.appliedTo")} className="small">{a.applications.map((x) => `${x.invoiceNumber} (${formatMoney(x.amount)})`).join(", ") || "—"}</td>
+                <td data-label={t("cash.amount")} className="num">{formatAmount(a.amount)}</td>
+                <td data-label={t("adv.vat")} className="num">{a.vatAmount ? formatAmount(a.vatAmount) : "—"}</td>
+                <td data-label={t("adv.remaining")} className="num strong">{a.status === "Submitted" ? formatAmount(a.remaining) : "—"}</td>
+                <td data-label={t("adv.appliedTo")} className="small">{a.applications.map((x) => `${x.invoiceNumber} (${formatAmount(x.amount)})`).join(", ") || "—"}</td>
                 <td data-label={t("fields.status")}><ObjectStatus tone={a.status === "Cancelled" ? "neutral" : a.remaining > 0 ? "information" : "positive"}>
                   {t(a.status === "Cancelled" ? "status.Cancelled" : a.remaining > 0 ? "adv.open" : "adv.used")}</ObjectStatus></td>
                 <td className="actions">
                   <Link to="/print/customer-advance/$id" params={{ id: a.id }} className="link-button">{t("print.print")}</Link>
-                  {manage && a.status === "Submitted" && a.remaining > 0 && <button className="link-button" onClick={() => { act.reset(); setApplying(a); }}>{t("adv.apply")}</button>}
-                  {manage && a.status === "Submitted" && a.applications.length === 0 &&
-                    <button className="link-button" data-confirm={t("adv.confirmCancel")} onClick={() => act.mutate({ id: a.id, path: "cancel" })}>{t("common.cancel")}</button>}
+                  {may.create && a.status === "Submitted" && a.remaining > 0 && <button className="link-button" onClick={() => { act.reset(); setApplying(a); }}>{t("adv.apply")}</button>}
+                  {may.cancel && a.status === "Submitted" && a.applications.length === 0 &&
+                    <button className="link-button" data-confirm={t("adv.confirmCancel")} onClick={() => act.mutate({ id: a.id, path: "cancel" })}>{t("cancelDoc.advance")}</button>}
                 </td>
               </tr>
             ))}</tbody>
@@ -92,9 +93,9 @@ export function Advances() {
         <form id="adv-form" className="dialog-form" onSubmit={onReceive}>
           <p className="muted small">{t("adv.receiveHint")}</p>
           <div className="form-columns">
-            <label>{t("inv.customer")}<span className="required" aria-hidden>*</span><select name="customerId" required defaultValue={search.customer ?? ""}><option value="" disabled>—</option>
-              {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><input type="date" name="postingDate" required defaultValue={todayIso()} /></label>
+            <label>{t("inv.customer")}<span className="required" aria-hidden>*</span><SearchSelect name="customerId" required defaultValue={search.customer ?? ""}><option value="" disabled>—</option>
+              {customers.map((c) => <option data-search={c.tin ?? undefined} key={c.id} value={c.id}>{c.name}</option>)}</SearchSelect></label>
+            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><DateField name="postingDate" required defaultValue={todayIso()} /></label>
             <label>{t("adv.amountReceived")}<span className="required" aria-hidden>*</span><input type="number" name="amount" min={0.01} step="0.01" required /></label>
             <label>{t("adv.into")}<select name="bank" defaultValue=""><option value="">{t("adv.mainBank")}</option>
               {banks.data?.map((b) => <option key={b.id} value={b.ledgerAccountCode}>{b.name} · {b.ledgerAccountCode}</option>)}<option value="1110">{t("adv.cash")}</option></select></label>

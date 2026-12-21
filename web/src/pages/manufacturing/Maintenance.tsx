@@ -6,9 +6,11 @@ import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useItems, useWarehouses } from "../../lib/queries";
-import { can, type EmployeeDto, type MaintenanceDepartmentDto, type MaintenanceRequestDto, type WorkstationDto } from "../../lib/types";
-import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, type Tone } from "../../ui/fiori";
+import { can, rightsOn, type EmployeeDto, type MaintenanceDepartmentDto, type MaintenanceRequestDto, type WorkstationDto } from "../../lib/types";
+import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, type Tone } from "../../ui/fiori";
 import { historySection } from "../../app/history";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 const priorityTone: Record<MaintenanceRequestDto["priority"], Tone> = { Low: "neutral", Normal: "information", High: "critical", Urgent: "negative" };
 const statusTone: Record<MaintenanceRequestDto["status"], Tone> = { Open: "critical", InProgress: "information", Completed: "positive", Cancelled: "neutral" };
@@ -67,12 +69,12 @@ export function MaintenanceList() {
             <option value="open">{t("repair.open")}</option><option value="all">{t("repair.all")}</option>
           </select>
         </FilterField>
-        {!openOnly && <FilterField label={t("wo.from")}><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>}
-        {!openOnly && <FilterField label={t("wo.to")}><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>}
+        {!openOnly && <FilterField label={t("wo.from")}><DateField value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>}
+        {!openOnly && <FilterField label={t("wo.to")}><DateField value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>}
       </FilterBar>}
       toolbar={<>
         {can(me, "manufacturing.maintenance.request") && <button onClick={() => setDialog("new")}>{t("repair.raise")}</button>}
-        {can(me, "manufacturing.maintenance.manage") && <button className="secondary" onClick={() => setDialog("departments")}>{t("repair.departments")}</button>}
+        {(can(me, "manufacturing.maintenance.edit") || can(me, "manufacturing.maintenance.create")) && <button className="secondary" onClick={() => setDialog("departments")}>{t("repair.departments")}</button>}
       </>}>
       {list.data?.length ? (
         <table className="table responsive">
@@ -80,7 +82,7 @@ export function MaintenanceList() {
             <th className="num">{t("repair.downtime")}</th><th>{t("fields.status")}</th></tr></thead>
           <tbody>{list.data.map((r) => (
             <tr key={r.id} className="navigable" onClick={() => void navigate({ to: "/manufacturing/maintenance/$id", params: { id: r.id } })}>
-              <td data-label={t("fields.number")} className="mono strong-link">{r.number}</td>
+              <td data-label={t("fields.number")} className="mono strong-link"><Link to="/manufacturing/maintenance/$id" params={{ id: r.id }} className="row-link" onClick={(e) => e.stopPropagation()}>{r.number}</Link></td>
               <td data-label={t("repair.equipment")}>{r.equipment}{r.departmentName && <span className="muted"> · {r.departmentName}</span>}</td>
               <td data-label={t("fields.type")}>{t(`repair.type.${r.type}`)}</td>
               <td data-label={t("repair.priority")}><ObjectStatus tone={priorityTone[r.priority]}>{t(`repair.priorityKind.${r.priority}`)}</ObjectStatus></td>
@@ -109,7 +111,7 @@ export function MaintenanceList() {
             <select name="departmentId" defaultValue=""><option value="">—</option>{departments.data?.filter((d) => d.isActive).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
           </label>
           <label>{t("repair.description")}<span className="required" aria-hidden>*</span><textarea name="description" required maxLength={2000} rows={3} /></label>
-          <label>{t("attendance.date")}<input name="requestDate" type="date" required defaultValue={todayIso()} /></label>
+          <label>{t("attendance.date")}<DateField name="requestDate" required defaultValue={todayIso()} /></label>
           <label className="check"><input type="checkbox" name="stopped" /> {t("repair.machineStopped")}</label>
           <label>{t("repair.downFrom")}<input name="downFrom" type="datetime-local" defaultValue={addisNow()} /></label>
           {create.isError && <MessageStrip tone="negative">{create.error.message}</MessageStrip>}
@@ -117,8 +119,8 @@ export function MaintenanceList() {
       </Dialog>
 
       <Dialog open={dialog === "departments"} title={t("repair.departments")} onClose={() => setDialog(null)}>
-        <ul className="plain-list">{departments.data?.map((d) => <DepartmentRow key={d.id} department={d} />)}</ul>
-        <form className="inline-form" onSubmit={(e) => {
+        <ul className="plain-list">{departments.data?.map((d) => <DepartmentRow key={d.id} department={d} mayEdit={can(me, "manufacturing.maintenance.edit")} />)}</ul>
+        {can(me, "manufacturing.maintenance.create") && <form className="inline-form" onSubmit={(e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
           addDepartment.mutate({ companyId: company.id, code: f.get("code"), name: f.get("name") }, { onSuccess: () => (e.target as HTMLFormElement).reset() });
@@ -126,7 +128,7 @@ export function MaintenanceList() {
           <input name="code" required maxLength={20} placeholder={t("acc.code")} aria-label={t("acc.code")} />
           <input name="name" required maxLength={140} placeholder={t("repair.departmentNameHint")} aria-label={t("fields.name")} />
           <button type="submit" disabled={addDepartment.isPending}>{t("ui.add")}</button>
-        </form>
+        </form>}
         {addDepartment.isError && <MessageStrip tone="negative">{addDepartment.error.message}</MessageStrip>}
       </Dialog>
     </ListReport>
@@ -151,7 +153,7 @@ export function MaintenanceDetail() {
   if (request.isError) return <MessageStrip tone="negative">{request.error.message}</MessageStrip>;
   const r = request.data;
   const am = i18n.language === "am";
-  const manage = can(me, "manufacturing.maintenance.manage");
+  const may = rightsOn(me, "manufacturing.maintenance");
   const live = r.status === "Open" || r.status === "InProgress";
   const footer = (form: string) => <><button type="submit" form={form} disabled={act.isPending}>{t("common.save")}</button><button className="secondary" onClick={() => setDialog(null)}>{t("common.cancel")}</button></>;
 
@@ -163,9 +165,9 @@ export function MaintenanceDetail() {
           const f = new FormData(e.currentTarget);
           act.mutate({ path: "labour", body: { employeeId: f.get("employeeId"), date: f.get("date"), hours: Number(f.get("hours")), note: f.get("note") || null } });
         }}>
-          <label>{t("repair.technician")}<select name="employeeId" required defaultValue=""><option value="" disabled>—</option>
-            {employees.data?.map((e) => <option key={e.id} value={e.id}>{e.number} · {e.fullName}</option>)}</select></label>
-          <label>{t("attendance.date")}<input name="date" type="date" required defaultValue={todayIso()} /></label>
+          <label>{t("repair.technician")}<SearchSelect name="employeeId" required defaultValue=""><option value="" disabled>—</option>
+            {employees.data?.map((e) => <option key={e.id} value={e.id}>{e.number} · {e.fullName}</option>)}</SearchSelect></label>
+          <label>{t("attendance.date")}<DateField name="date" required defaultValue={todayIso()} /></label>
           <label>{t("repair.hours")}<input name="hours" type="number" min={0.25} max={24} step={0.25} required /></label>
           <label>{t("acc.remark")}<input name="note" maxLength={300} /></label>
           {act.isError && <MessageStrip tone="negative">{act.error.message}</MessageStrip>}
@@ -177,12 +179,12 @@ export function MaintenanceDetail() {
           const f = new FormData(e.currentTarget);
           act.mutate({ path: "parts", body: { date: f.get("date"), warehouseId: f.get("warehouseId") || null, parts: [{ itemId: f.get("itemId"), qty: Number(f.get("qty")) }] } });
         }}>
-          <label>{t("repair.part")}<select name="itemId" required defaultValue=""><option value="" disabled>—</option>
-            {items.data?.filter((i) => i.isActive).map((i) => <option key={i.id} value={i.id}>{i.code} · {i.name} ({i.uom})</option>)}</select></label>
+          <label>{t("repair.part")}<SearchSelect name="itemId" required defaultValue=""><option value="" disabled>—</option>
+            {items.data?.filter((i) => i.isActive).map((i) => <option key={i.id} value={i.id}>{i.code} · {i.name} ({i.uom})</option>)}</SearchSelect></label>
           <label>{t("stock.qty")}<input name="qty" type="number" min={0.001} step="any" required /></label>
           {r.stockTracked && <label>{t("wo.fromWarehouse")}<select name="warehouseId" required defaultValue=""><option value="" disabled>—</option>
             {warehouses.data?.map((w) => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}</select></label>}
-          <label>{t("attendance.date")}<input name="date" type="date" required defaultValue={todayIso()} /></label>
+          <label>{t("attendance.date")}<DateField name="date" required defaultValue={todayIso()} /></label>
           <p className="muted small">{r.stockTracked ? t("repair.partsHint") : t("repair.partsNoStock")}</p>
           {act.isError && <MessageStrip tone="negative">{act.error.message}</MessageStrip>}
         </form>
@@ -208,11 +210,11 @@ export function MaintenanceDetail() {
           { label: t("repair.labourHours"), value: `${r.labourHours} h` },
           { label: t("repair.partsValue"), value: formatMoney(r.partsValue) },
         ]}
-        actions={live && manage && <>
-          <button onClick={() => setDialog("labour")}>{t("repair.logHours")}</button>
+        actions={live && (may.edit || may.cancel) && <>
+        {may.edit && <><button onClick={() => setDialog("labour")}>{t("repair.logHours")}</button>
           <button className="secondary" onClick={() => setDialog("parts")}>{t("repair.useParts")}</button>
-          <button className="secondary" onClick={() => setDialog("complete")}>{t("wo.complete")}</button>
-          {r.status === "Open" && <button className="secondary" onClick={() => act.mutate({ path: "cancel" })} disabled={act.isPending}>{t("common.cancel")}</button>}
+          <button className="secondary" onClick={() => setDialog("complete")}>{t("wo.complete")}</button></>}
+        <More>{may.cancel && r.status === "Open" && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate({ path: "cancel" })} disabled={act.isPending}>{t("cancelDoc.request")}</button>}</More>
         </>}
         messages={act.isError && !dialog && <MessageStrip tone="negative">{act.error.message}</MessageStrip>}
         sections={[
@@ -253,7 +255,7 @@ export function MaintenanceDetail() {
 
 
 /** A department in the list: renamed, or made inactive (it then no longer appears on new requests). */
-function DepartmentRow({ department: d }: { department: MaintenanceDepartmentDto }) {
+function DepartmentRow({ department: d, mayEdit }: { department: MaintenanceDepartmentDto; mayEdit: boolean }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
@@ -265,7 +267,7 @@ function DepartmentRow({ department: d }: { department: MaintenanceDepartmentDto
     return (
       <li className="row-between">
         <span><span className="mono">{d.code}</span> · {d.name}{!d.isActive && <span className="muted"> ({t("mfg.inactive")})</span>}</span>
-        <button type="button" className="secondary" onClick={() => setEditing(true)}>{t("ui.edit")}</button>
+        {mayEdit && <button type="button" className="secondary" onClick={() => setEditing(true)}>{t("ui.edit")}</button>}
       </li>
     );
   }

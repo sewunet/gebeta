@@ -86,6 +86,12 @@ export function useRoles() {
   return useQuery({ queryKey: ["roles"], queryFn: () => api<RoleDto[]>("/api/core/roles"), enabled: can(me, "core.roles.read") || can(me, "core.users.read") });
 }
 
+/** Every right that exists in this installation, for the role grid. */
+export function useRightsCatalogue() {
+  const { me } = useSession();
+  return useQuery({ queryKey: ["rights"], queryFn: () => api<string[]>("/api/core/permissions"), enabled: can(me, "core.roles.read"), staleTime: Infinity });
+}
+
 /** A role that lets its users see every company (their company list then does not matter). */
 export const seesAllCompanies = (role: RoleDto | undefined) => !!role?.permissions.some((p) => p === "*" || p === "core.*" || p === "core.companies.access-all");
 

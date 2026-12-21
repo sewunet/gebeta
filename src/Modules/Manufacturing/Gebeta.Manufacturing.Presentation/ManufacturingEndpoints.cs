@@ -25,10 +25,10 @@ public static class ManufacturingEndpoints
                 var result = await h.Handle(new CreateWorkstationCommand(body.CompanyId, body.ToInput()), ct).ConfigureAwait(false);
                 return result.IsSuccess ? Results.Created($"/api/manufacturing/workstations/{result.Value.Id}", result.Value) : result.ToHttp();
             })
-            .WithName("CreateWorkstation").RequirePermission(ManufacturingPermissions.WorkstationsManage);
+            .WithName("CreateWorkstation").RequirePermission(ManufacturingPermissions.WorkstationsCreate);
         ws.MapPut("/{id:guid}", async (Guid id, WorkstationBody body, ICommandHandler<UpdateWorkstationCommand, WorkstationDto> h, CancellationToken ct) =>
                 (await h.Handle(new UpdateWorkstationCommand(id, body.ToInput()), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("UpdateWorkstation").RequirePermission(ManufacturingPermissions.WorkstationsManage);
+            .WithName("UpdateWorkstation").RequirePermission(ManufacturingPermissions.WorkstationsEdit);
 
         var boms = endpoints.MapGroup("/api/manufacturing/boms").WithTags("Manufacturing: Bills of materials");
         boms.MapGet("/", async (Guid companyId, Guid? itemId, IQueryHandler<ListBomsQuery, IReadOnlyList<BomDto>> h, CancellationToken ct) =>
@@ -42,16 +42,16 @@ public static class ManufacturingEndpoints
                 var result = await h.Handle(new CreateBomCommand(body.CompanyId, body.ItemId, body.ToInput()), ct).ConfigureAwait(false);
                 return result.IsSuccess ? Results.Created($"/api/manufacturing/boms/{result.Value.Id}", result.Value) : result.ToHttp();
             })
-            .WithName("CreateBom").RequirePermission(ManufacturingPermissions.BomsManage);
+            .WithName("CreateBom").RequirePermission(ManufacturingPermissions.BomsCreate);
         boms.MapPut("/{id:guid}", async (Guid id, BomBody body, ICommandHandler<UpdateBomCommand, BomDto> h, CancellationToken ct) =>
                 (await h.Handle(new UpdateBomCommand(id, body.ToInput()), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("UpdateBom").RequirePermission(ManufacturingPermissions.BomsManage);
+            .WithName("UpdateBom").RequirePermission(ManufacturingPermissions.BomsEdit);
         boms.MapDelete("/{id:guid}", async (Guid id, ICommandHandler<DeleteBomCommand, BomDto> h, CancellationToken ct) =>
                 (await h.Handle(new DeleteBomCommand(id), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("DeleteBom").RequirePermission(ManufacturingPermissions.BomsManage);
+            .WithName("DeleteBom").RequirePermission(ManufacturingPermissions.BomsDelete);
         boms.MapPost("/{id:guid}/new-version", async (Guid id, ICommandHandler<NewBomVersionCommand, BomDto> h, CancellationToken ct) =>
                 (await h.Handle(new NewBomVersionCommand(id), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("NewBomVersion").RequirePermission(ManufacturingPermissions.BomsManage);
+            .WithName("NewBomVersion").RequirePermission(ManufacturingPermissions.BomsCreate);
         MapWorkOrders(endpoints);
         MapMaintenance(endpoints);
         foreach (var (action, path) in new[] { (BomAction.Submit, "submit"), (BomAction.MakeDefault, "make-default"), (BomAction.Deactivate, "deactivate") })
@@ -70,10 +70,10 @@ public static class ManufacturingEndpoints
             .WithName("ListMaintenanceDepartments").RequirePermission(ManufacturingPermissions.MaintenanceRead);
         dep.MapPost("/", async (CreateDepartmentCommand command, ICommandHandler<CreateDepartmentCommand, MaintenanceDepartmentDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CreateMaintenanceDepartment").RequirePermission(ManufacturingPermissions.MaintenanceManage);
+            .WithName("CreateMaintenanceDepartment").RequirePermission(ManufacturingPermissions.MaintenanceCreate);
         dep.MapPut("/{id:guid}", async (Guid id, DepartmentBody body, ICommandHandler<UpdateDepartmentCommand, MaintenanceDepartmentDto> h, CancellationToken ct) =>
                 (await h.Handle(new UpdateDepartmentCommand(id, body.Code, body.Name, body.IsActive), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("UpdateMaintenanceDepartment").RequirePermission(ManufacturingPermissions.MaintenanceManage);
+            .WithName("UpdateMaintenanceDepartment").RequirePermission(ManufacturingPermissions.MaintenanceEdit);
 
         var plans = endpoints.MapGroup("/api/manufacturing/maintenance-plans").WithTags("Manufacturing: Maintenance");
         plans.MapGet("/", async (Guid companyId, IQueryHandler<ListMaintenancePlansQuery, IReadOnlyList<MaintenancePlanDto>> h, CancellationToken ct) =>
@@ -81,13 +81,13 @@ public static class ManufacturingEndpoints
             .WithName("ListMaintenancePlans").RequirePermission(ManufacturingPermissions.MaintenanceRead);
         plans.MapPost("/", async (MaintenancePlanBody body, ICommandHandler<CreateMaintenancePlanCommand, MaintenancePlanDto> h, CancellationToken ct) =>
                 (await h.Handle(new CreateMaintenancePlanCommand(body.CompanyId, body.ToInput()), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CreateMaintenancePlan").RequirePermission(ManufacturingPermissions.MaintenanceManage);
+            .WithName("CreateMaintenancePlan").RequirePermission(ManufacturingPermissions.MaintenanceCreate);
         plans.MapPut("/{id:guid}", async (Guid id, MaintenancePlanBody body, ICommandHandler<UpdateMaintenancePlanCommand, MaintenancePlanDto> h, CancellationToken ct) =>
                 (await h.Handle(new UpdateMaintenancePlanCommand(id, body.ToInput()), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("UpdateMaintenancePlan").RequirePermission(ManufacturingPermissions.MaintenanceManage);
+            .WithName("UpdateMaintenancePlan").RequirePermission(ManufacturingPermissions.MaintenanceEdit);
         plans.MapPost("/raise", async (Guid companyId, Guid? planId, ICommandHandler<RaiseFromPlansCommand, IReadOnlyList<MaintenanceRequestDto>> h, CancellationToken ct) =>
                 (await h.Handle(new RaiseFromPlansCommand(companyId, planId), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("RaiseFromMaintenancePlans").RequirePermission(ManufacturingPermissions.MaintenanceManage);
+            .WithName("RaiseFromMaintenancePlans").RequirePermission(ManufacturingPermissions.MaintenanceEdit);
 
         endpoints.MapGet("/api/manufacturing/reports/downtime", async (Guid companyId, DateOnly from, DateOnly to, IQueryHandler<DowntimeReportQuery, DowntimeReportDto> h,
                 CancellationToken ct) => (await h.Handle(new DowntimeReportQuery(companyId, from, to), ct).ConfigureAwait(false)).ToHttp())
@@ -109,16 +109,16 @@ public static class ManufacturingEndpoints
             .WithName("CreateMaintenanceRequest").RequirePermission(ManufacturingPermissions.MaintenanceRequest);
         mr.MapPost("/{id:guid}/labour", async (Guid id, LabourBody body, ICommandHandler<LogMaintenanceLabourCommand, MaintenanceRequestDto> h, CancellationToken ct) =>
                 (await h.Handle(new LogMaintenanceLabourCommand(id, body.EmployeeId, body.Date, body.Hours, body.Note), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("LogMaintenanceLabour").RequirePermission(ManufacturingPermissions.MaintenanceManage);
+            .WithName("LogMaintenanceLabour").RequirePermission(ManufacturingPermissions.MaintenanceEdit);
         mr.MapPost("/{id:guid}/parts", async (Guid id, PartsBody body, ICommandHandler<UseMaintenancePartsCommand, MaintenanceRequestDto> h, CancellationToken ct) =>
                 (await h.Handle(new UseMaintenancePartsCommand(id, body.Date, body.WarehouseId, body.Parts ?? []), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("UseMaintenanceParts").RequirePermission(ManufacturingPermissions.MaintenanceManage);
+            .WithName("UseMaintenanceParts").RequirePermission(ManufacturingPermissions.MaintenanceEdit);
         mr.MapPost("/{id:guid}/complete", async (Guid id, CompleteBody body, ICommandHandler<CompleteMaintenanceCommand, MaintenanceRequestDto> h, CancellationToken ct) =>
                 (await h.Handle(new CompleteMaintenanceCommand(id, body.DownTo, body.Note), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CompleteMaintenanceRequest").RequirePermission(ManufacturingPermissions.MaintenanceManage);
+            .WithName("CompleteMaintenanceRequest").RequirePermission(ManufacturingPermissions.MaintenanceEdit);
         mr.MapPost("/{id:guid}/cancel", async (Guid id, ICommandHandler<CancelMaintenanceCommand, MaintenanceRequestDto> h, CancellationToken ct) =>
                 (await h.Handle(new CancelMaintenanceCommand(id), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CancelMaintenanceRequest").RequirePermission(ManufacturingPermissions.MaintenanceManage);
+            .WithName("CancelMaintenanceRequest").RequirePermission(ManufacturingPermissions.MaintenanceCancel);
     }
 
     private static void MapWorkOrders(IEndpointRouteBuilder endpoints)
@@ -135,30 +135,30 @@ public static class ManufacturingEndpoints
                 var result = await h.Handle(command, ct).ConfigureAwait(false);
                 return result.IsSuccess ? Results.Created($"/api/manufacturing/work-orders/{result.Value.Id}", result.Value) : result.ToHttp();
             })
-            .WithName("CreateWorkOrder").RequirePermission(ManufacturingPermissions.WorkOrdersManage);
+            .WithName("CreateWorkOrder").RequirePermission(ManufacturingPermissions.WorkOrdersCreate);
         wo.MapPut("/{id:guid}", async (Guid id, WorkOrderBody body, ICommandHandler<UpdateWorkOrderCommand, WorkOrderDto> h, CancellationToken ct) =>
                 (await h.Handle(new UpdateWorkOrderCommand(id, body.Quantity, body.PlannedStart, body.Remark), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("UpdateWorkOrder").RequirePermission(ManufacturingPermissions.WorkOrdersManage);
+            .WithName("UpdateWorkOrder").RequirePermission(ManufacturingPermissions.WorkOrdersEdit);
         foreach (var action in Enum.GetValues<WorkOrderAction>())
         {
             wo.MapPost($"/{{id:guid}}/{action.ToString().ToLowerInvariant()}", async (Guid id, ICommandHandler<WorkOrderActionCommand, WorkOrderDto> h, CancellationToken ct) =>
                     (await h.Handle(new WorkOrderActionCommand(id, action), ct).ConfigureAwait(false)).ToHttp())
-                .WithName($"{action}WorkOrder").RequirePermission(ManufacturingPermissions.WorkOrdersSubmit);
+                .WithName($"{action}WorkOrder").RequirePermission(action == WorkOrderAction.Cancel ? ManufacturingPermissions.WorkOrdersCancel : ManufacturingPermissions.WorkOrdersSubmit);
         }
 
         wo.MapPost("/{id:guid}/production", async (Guid id, ProductionBody body, ICommandHandler<RecordProductionCommand, WorkOrderDto> h, CancellationToken ct) =>
                 (await h.Handle(new RecordProductionCommand(id, body.Qty), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("RecordProduction").RequirePermission(ManufacturingPermissions.WorkOrdersManage);
+            .WithName("RecordProduction").RequirePermission(ManufacturingPermissions.WorkOrdersEdit);
         wo.MapPut("/{id:guid}/materials-used", async (Guid id, MaterialsUsedBody body, ICommandHandler<RecordMaterialsUsedCommand, WorkOrderDto> h, CancellationToken ct) =>
                 (await h.Handle(new RecordMaterialsUsedCommand(id, body.Lines ?? []), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("RecordMaterialsUsed").RequirePermission(ManufacturingPermissions.WorkOrdersManage);
+            .WithName("RecordMaterialsUsed").RequirePermission(ManufacturingPermissions.WorkOrdersEdit);
 
         wo.MapPost("/{id:guid}/issue", async (Guid id, IssueBody body, ICommandHandler<IssueMaterialsCommand, WorkOrderDto> h, CancellationToken ct) =>
                 (await h.Handle(new IssueMaterialsCommand(id, body.Date, body.Lines ?? []), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("IssueWorkOrderMaterials").RequirePermission(ManufacturingPermissions.WorkOrdersManage);
+            .WithName("IssueWorkOrderMaterials").RequirePermission(ManufacturingPermissions.WorkOrdersEdit);
         wo.MapPost("/{id:guid}/receive", async (Guid id, ReceiveBody body, ICommandHandler<ReceiveProductionCommand, WorkOrderDto> h, CancellationToken ct) =>
                 (await h.Handle(new ReceiveProductionCommand(id, body.Date, body.Qty, body.WarehouseId, body.OutputWarehouseId), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("ReceiveWorkOrderProduction").RequirePermission(ManufacturingPermissions.WorkOrdersManage);
+            .WithName("ReceiveWorkOrderProduction").RequirePermission(ManufacturingPermissions.WorkOrdersEdit);
 
         var jc = endpoints.MapGroup("/api/manufacturing/job-cards").WithTags("Manufacturing: Job cards");
         jc.MapGet("/", async (Guid companyId, IQueryHandler<ListOpenJobCardsQuery, IReadOnlyList<JobCardDto>> h, CancellationToken ct) =>

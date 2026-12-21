@@ -200,23 +200,6 @@ namespace Gebeta.Core.Infrastructure.Persistence.Migrations
                     b.ToTable("attachment", "core");
                 });
 
-            modelBuilder.Entity("Gebeta.Core.Domain.Attachments.AttachmentContent", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<byte[]>("Data")
-                        .IsRequired()
-                        .HasColumnType("bytea")
-                        .HasColumnName("data");
-
-                    b.HasKey("Id")
-                        .HasName("pk_attachment_content");
-
-                    b.ToTable("attachment_content", "core");
-                });
-
             modelBuilder.Entity("Gebeta.Core.Domain.Companies.Company", b =>
                 {
                     b.Property<Guid>("Id")
@@ -382,6 +365,73 @@ namespace Gebeta.Core.Infrastructure.Persistence.Migrations
                     b.ToTable("cost_center", "core");
                 });
 
+            modelBuilder.Entity("Gebeta.Core.Domain.Departments.Department", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("code");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid?>("DeputyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deputy_id");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<Guid?>("ManagerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("manager_id");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("modified_by");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NameAmharic")
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("name_amharic");
+
+                    b.HasKey("Id")
+                        .HasName("pk_department");
+
+                    b.HasIndex("CompanyId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_department_company_id_code");
+
+                    b.ToTable("department", "core");
+                });
+
             modelBuilder.Entity("Gebeta.Core.Domain.Employees.Employee", b =>
                 {
                     b.Property<Guid>("Id")
@@ -480,6 +530,11 @@ namespace Gebeta.Core.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("BuyingUnit")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("buying_unit");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -527,11 +582,29 @@ namespace Gebeta.Core.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(140)")
                         .HasColumnName("name");
 
+                    b.Property<string>("SellingUnit")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("selling_unit");
+
+                    b.Property<int?>("ShelfLifeDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("shelf_life_days");
+
+                    b.Property<bool>("TracksBatches")
+                        .HasColumnType("boolean")
+                        .HasColumnName("tracks_batches");
+
                     b.Property<string>("Uom")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("uom");
+
+                    b.Property<string>("_units")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("units");
 
                     b.HasKey("Id")
                         .HasName("pk_item");
@@ -1103,16 +1176,6 @@ namespace Gebeta.Core.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_alert_notified_alert_rule_rule_id");
-                });
-
-            modelBuilder.Entity("Gebeta.Core.Domain.Attachments.AttachmentContent", b =>
-                {
-                    b.HasOne("Gebeta.Core.Domain.Attachments.Attachment", null)
-                        .WithOne()
-                        .HasForeignKey("Gebeta.Core.Domain.Attachments.AttachmentContent", "Id")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_attachment_content_attachment_id");
                 });
 #pragma warning restore 612, 618
         }

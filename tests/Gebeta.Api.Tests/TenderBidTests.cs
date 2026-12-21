@@ -52,8 +52,8 @@ public class TenderBidTests(GebetaApiFactory factory)
         await OkAsync<StockEntryDto>(await admin.PostAsync(U($"/api/stock/entries/{receipt.Id}/submit"), null, Ct));
         var ministry = await OkAsync<PartyDto>(await admin.PostAsJsonAsync(U("/api/core/parties"), new { companyId = id, name = "Ethiopian Roads Administration", type = "Customer" }, Ct));
 
-        var (sales, _, _) = await factory.UserWithAsync(admin, "tender.sales", id, SellingPermissions.QuotationsRead, SellingPermissions.QuotationsManage,
-            SellingPermissions.GuaranteesRead, SellingPermissions.GuaranteesManage, CorePermissions.PartiesRead, CorePermissions.ItemsRead);
+        var (sales, _, _) = await factory.UserWithAsync(admin, "tender.sales", id, SellingPermissions.QuotationsRead, SellingPermissions.QuotationsCreate, SellingPermissions.QuotationsEdit, SellingPermissions.QuotationsCancel,
+            SellingPermissions.GuaranteesRead, SellingPermissions.GuaranteesCreate, SellingPermissions.GuaranteesEdit, CorePermissions.PartiesRead, CorePermissions.ItemsRead);
         var (manager, _, _) = await factory.UserWithAsync(admin, "tender.manager", id, SellingPermissions.QuotationsRead, SellingPermissions.MarginsApprove);
 
         // Minimum margins: the salesperson cannot set them; 15% on building materials, 8% on steel, 10% on anything else.

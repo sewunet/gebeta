@@ -23,6 +23,8 @@ public sealed class StockDbContext(DbContextOptions<StockDbContext> options, Tim
     public DbSet<StockLedgerEntry> Ledger => Set<StockLedgerEntry>();
     public DbSet<LandedCost> LandedCosts => Set<LandedCost>();
     public DbSet<ReorderLevel> ReorderLevels => Set<ReorderLevel>();
+    public DbSet<Batch> Batches => Set<Batch>();
+    public DbSet<BatchMovement> BatchMovements => Set<BatchMovement>();
 
     // New ledger rows in the order the domain added them; numbered in that order on save (see AssignSequence).
     private readonly List<StockLedgerEntry> _newLedgerRows = [];
@@ -163,6 +165,41 @@ internal sealed class LandedCostConfiguration : IEntityTypeConfiguration<LandedC
     }
 }
 
+internal sealed class BatchConfiguration : IEntityTypeConfiguration<Batch>
+{
+    public void Configure(EntityTypeBuilder<Batch> builder)
+    {
+        builder.ToTable("batch");
+        builder.HasKey(b => b.Id);
+        builder.Property(b => b.Id).ValueGeneratedNever();
+        builder.Property(b => b.Number).HasMaxLength(40).IsRequired();
+        builder.HasIndex(b => new { b.CompanyId, b.ItemId, b.Number }).IsUnique();
+        builder.HasIndex(b => new { b.CompanyId, b.ExpiryDate });
+        builder.Property(b => b.PartyName).HasMaxLength(140);
+        builder.Property(b => b.Source).HasMaxLength(60);
+        builder.Property(b => b.CreatedBy).HasMaxLength(140);
+        builder.Property(b => b.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(b => b.DomainEvents);
+    }
+}
+
+internal sealed class BatchMovementConfiguration : IEntityTypeConfiguration<BatchMovement>
+{
+    public void Configure(EntityTypeBuilder<BatchMovement> builder)
+    {
+        builder.ToTable("batch_movement");
+        builder.HasKey(m => m.Id);
+        builder.Property(m => m.Id).ValueGeneratedNever();
+        builder.Property(m => m.Qty).HasPrecision(18, 3);
+        builder.HasIndex(m => new { m.CompanyId, m.ItemId, m.WarehouseId });
+        builder.HasIndex(m => m.BatchId);
+        builder.HasIndex(m => m.VoucherId).HasFilter("voucher_id IS NOT NULL");
+        builder.Property(m => m.CreatedBy).HasMaxLength(140);
+        builder.Property(m => m.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(m => m.DomainEvents);
+    }
+}
+
 internal sealed class StockLedgerEntryConfiguration : IEntityTypeConfiguration<StockLedgerEntry>
 {
     public void Configure(EntityTypeBuilder<StockLedgerEntry> builder)
@@ -260,6 +297,23 @@ internal sealed class StockRepository(StockDbContext db) : IStockRepository
             .OrderBy(e => e.PostingDate).ThenBy(e => e.Sequence).ToListAsync(cancellationToken).ConfigureAwait(false);
 
     public void Add(IEnumerable<StockLedgerEntry> rows) => db.AddLedgerRows(rows);
+
+    public async Task<IReadOnlyList<Batch>> BatchesAsync(Guid companyId, IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken) =>
+        await db.Batches.Where(b => b.CompanyId == companyId && itemIds.Contains(b.ItemId)).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public Task<Batch?> GetBatchAsync(Guid id, CancellationToken cancellationToken) => db.Batches.FirstOrDefaultAsync(b => b.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<(Guid BatchId, Guid WarehouseId, decimal Qty)>> BatchBalancesAsync(Guid companyId, IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken) =>
+        (await db.BatchMovements.AsNoTracking().Where(m => m.CompanyId == companyId && itemIds.Contains(m.ItemId) && !m.IsCancelled)
+            .GroupBy(m => new { m.BatchId, m.WarehouseId }).Select(g => new { g.Key.BatchId, g.Key.WarehouseId, Qty = g.Sum(m => m.Qty) })
+            .ToListAsync(cancellationToken).ConfigureAwait(false)).Select(b => (b.BatchId, b.WarehouseId, b.Qty)).ToList();
+
+    public async Task<IReadOnlyList<BatchMovement>> BatchMovementsForVoucherAsync(Guid voucherId, CancellationToken cancellationToken) =>
+        await db.BatchMovements.Where(m => m.VoucherId == voucherId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public void Add(IEnumerable<Batch> batches) => db.Batches.AddRange(batches);
+
+    public void Add(IEnumerable<BatchMovement> movements) => db.BatchMovements.AddRange(movements);
 
     public Task<StockEntry?> GetEntryAsync(Guid id, CancellationToken cancellationToken) => db.Entries.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
 
@@ -435,7 +489,7 @@ internal sealed class StockProductionMovements(
     public Task<(Gebeta.Manufacturing.Contracts.ProductionStockMovement? Movement, string? Problem)> ReceiveAsync(Guid companyId, string workOrderNumber, DateOnly date,
         IReadOnlyList<Gebeta.Manufacturing.Contracts.ProductionStockLine> lines, CancellationToken cancellationToken) =>
         MoveAsync(companyId, workOrderNumber, date, StockEntryPurpose.Receipt, $"Made on {workOrderNumber}",
-            lines.Select(l => new Gebeta.Stock.Application.StockEntryLineInput(l.ItemId, l.Qty, l.Rate ?? 0m, null, l.WarehouseId)).ToList(), cancellationToken);
+            lines.Select(l => new Gebeta.Stock.Application.StockEntryLineInput(l.ItemId, l.Qty, l.Rate ?? 0m, null, l.WarehouseId)).ToList(), cancellationToken, batchFromReference: true);
 
     public Task<(Gebeta.Manufacturing.Contracts.ProductionStockMovement? Movement, string? Problem)> IssueToExpenseAsync(Guid companyId, string reference, DateOnly date,
         string accountCode, IReadOnlyList<Gebeta.Manufacturing.Contracts.ProductionStockLine> lines, CancellationToken cancellationToken) =>
@@ -450,9 +504,11 @@ internal sealed class StockProductionMovements(
     }
 
     private async Task<(Gebeta.Manufacturing.Contracts.ProductionStockMovement? Movement, string? Problem)> MoveAsync(Guid companyId, string workOrderNumber, DateOnly date,
-        StockEntryPurpose purpose, string remark, List<Gebeta.Stock.Application.StockEntryLineInput> lines, CancellationToken cancellationToken, string? counterAccount = null)
+        StockEntryPurpose purpose, string remark, List<Gebeta.Stock.Application.StockEntryLineInput> lines, CancellationToken cancellationToken, string? counterAccount = null,
+        bool batchFromReference = false)
     {
-        var draft = await create.Handle(new Gebeta.Stock.Application.CreateStockEntryCommand(companyId, purpose, date, lines, counterAccount ?? Wip, remark, null, workOrderNumber), cancellationToken)
+        var draft = await create.Handle(new Gebeta.Stock.Application.CreateStockEntryCommand(companyId, purpose, date, lines, counterAccount ?? Wip, remark, null, workOrderNumber,
+                BatchFromReference: batchFromReference), cancellationToken)
             .ConfigureAwait(false);
         if (draft.IsFailure)
         {

@@ -138,7 +138,7 @@ HTTP endpoint
 |---|---|
 | Auth | OIDC (Keycloak), JWT access tokens, refresh in the React app |
 | Realtime | SignalR hubs for notifications and job progress |
-| Files | S3-compatible storage (any S3 service; a local volume in development) |
+| Files | A second PostgreSQL database ([ADR 0010](adr/0010-files-database.md)) |
 | Logging | Serilog → Seq or Grafana Loki; OpenTelemetry traces |
 | Config | appsettings + environment variables; secrets never in git |
 | Localisation | English and Amharic UI strings; Ethiopian calendar display option |
@@ -199,9 +199,34 @@ hand-written test uses. New tests use it; older tests move over when they are ne
 ### Users and roles screens (step 45)
 
 Users: list, invite, add or take away roles and companies, deactivate or activate (nobody can
-deactivate themselves). Roles are read-only on screen: there is no catalogue of permissions yet, so a
-custom-role editor would mean typing permission names blind. Add one when a company asks for custom
-roles: each module would declare its permissions with a label, and the editor would offer them.
+deactivate themselves). A user's page also shows **What they can do**: all their roles together.
+
+### A right for each action on each kind of record
+
+A permission is `module.resource.action`: what may be done (`read`, `create`, `edit`, `delete` or `cancel`, and
+steps of its own such as `submit`, `approve`, `pay`) to one kind of record. There is no `manage` that means
+several of them. Posted documents are cancelled, never deleted, so they have `cancel` where other records have
+`delete`. Steps that move a record on without a right of their own (closing a letter of credit, awarding a tender)
+belong to `edit`.
+
+- **Declaring.** A module's permission names are constants in its `…Permissions` classes, which the module lists in
+  `IErpModule.PermissionNames`. Together they are the catalogue (`IPermissionCatalogue`,
+  `GET /api/core/permissions`). A test fails when an address asks for a right that is not in it, when one in it is
+  not used, and when one has no name in English or Amharic (`rights` in the web texts).
+- **Asking.** `RequirePermission(x)`; `RequirePermission(x, y)` when either is enough (a list both the new and the edit
+  form need); `RequirePermissionByAction(x, ("cancel", y))` when the address names the step. In the web,
+  `rightsOn(me, "core.items")` gives `create`, `edit`, `delete`, `submit`, `cancel`, `approve`, and each button asks
+  for its own.
+- **Roles.** Gebeta's own roles change with releases, so they cannot be edited; a company copies one or starts an
+  empty one (`POST`, `PUT`, `DELETE /api/core/roles`). The editor is a grid: kinds of record down, View, Create, Edit,
+  Delete or cancel and other rights across. "Everything in an area" stores the wildcard (`stock.*`), which also covers
+  what later versions add. A role someone holds, or an alert tells, cannot be deleted; a new name reaches the alerts.
+  The history says which rights were added and taken away.
+- **Not a way to everything.** Only someone with full access (`*`) may give, take away, make or change a role that has it, or
+  deactivate someone who holds one. Nobody else may give themselves a role or change a role they hold. Someone who keeps roles
+  and users can still give others any other right, so those two stay with trusted people.
+- **Roles saved before the split** are converted once by the migration `RightsPerAction`: each old right becomes
+  exactly the new ones it covered.
 
 ### Employee self-service (step 46)
 

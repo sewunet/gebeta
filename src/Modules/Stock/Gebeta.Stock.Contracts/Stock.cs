@@ -3,35 +3,49 @@ namespace Gebeta.Stock.Contracts;
 public static class StockPermissions
 {
     public const string WarehousesRead = "stock.warehouses.read";
-    public const string WarehousesManage = "stock.warehouses.manage";
+    public const string WarehousesCreate = "stock.warehouses.create";
+    public const string WarehousesEdit = "stock.warehouses.edit";
     public const string EntriesRead = "stock.entries.read";
     public const string EntriesCreate = "stock.entries.create";
     public const string EntriesSubmit = "stock.entries.submit";
+    public const string EntriesCancel = "stock.entries.cancel";
     public const string ReportsRead = "stock.reports.read";
     public const string LandedCostsRead = "stock.landedcosts.read";
     public const string LandedCostsCreate = "stock.landedcosts.create";
     public const string LandedCostsSubmit = "stock.landedcosts.submit";
+    public const string LandedCostsCancel = "stock.landedcosts.cancel";
     public const string RequestsRead = "stock.requests.read";
 
     /// <summary>Write, submit and cancel material requests.</summary>
     public const string RequestsCreate = "stock.requests.create";
+    public const string RequestsCancel = "stock.requests.cancel";
 
     /// <summary>Approve, reject and stop material requests (the department head or store manager).</summary>
     public const string RequestsApprove = "stock.requests.approve";
-
-    public static IReadOnlyList<string> All { get; } =
-        [WarehousesRead, WarehousesManage, EntriesRead, EntriesCreate, EntriesSubmit, ReportsRead, LandedCostsRead, LandedCostsCreate, LandedCostsSubmit,
-            RequestsRead, RequestsCreate, RequestsApprove];
 }
 
 public sealed record WarehouseDto(Guid Id, Guid CompanyId, string Code, string Name, string StockAccountCode, bool IsTransit = false);
 
+/// <param name="Unit">The unit the line was written in when not the stock unit, with its size then, the quantity and the price of one.</param>
 public sealed record StockEntryLineDto(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal? Rate, Guid? SourceWarehouseId, string? SourceWarehouse,
-    Guid? TargetWarehouseId, string? TargetWarehouse, decimal Value, Guid? FinalWarehouseId = null, string? FinalWarehouse = null);
+    Guid? TargetWarehouseId, string? TargetWarehouse, decimal Value, Guid? FinalWarehouseId = null, string? FinalWarehouse = null,
+    string? Unit = null, decimal? UnitSize = null, decimal? UnitQty = null, decimal? UnitRate = null, IReadOnlyList<BatchQtyDto>? Batches = null);
+
+/// <summary>So much of a line in one batch; the dates are those of the batch when the entry was submitted.</summary>
+public sealed record BatchQtyDto(string Number, decimal Qty, DateOnly? Expiry = null, DateOnly? MadeOn = null);
+
+public sealed record BatchWarehouseDto(Guid WarehouseId, string Warehouse, decimal Qty);
+
+/// <param name="Qty">In all warehouses together.</param>
+public sealed record BatchDto(Guid Id, string Number, DateOnly? Expiry, DateOnly? MadeOn, DateOnly ReceivedOn, string? PartyName, string? Source, bool IsExpired, decimal Qty,
+    IReadOnlyList<BatchWarehouseDto> Warehouses);
+
+/// <param name="NoBatch">Stock no batch holds, per warehouse: there before batches were turned on, until assigned. It can still be sold and used.</param>
+public sealed record ItemBatchesDto(Guid ItemId, bool TracksBatches, IReadOnlyList<BatchDto> Batches, IReadOnlyList<BatchWarehouseDto> NoBatch);
 
 public sealed record StockEntryDto(Guid Id, string? Number, Guid CompanyId, string Purpose, DateOnly PostingDate, string Status, string CounterAccountCode, string? Remark,
     IReadOnlyList<StockEntryLineDto> Lines, decimal TotalValue, Guid? PartyId = null, string? PartyName = null, string? Reference = null,
-    Guid? MaterialRequestId = null, string? MaterialRequestNumber = null, bool ViaTransit = false, Guid? TransferReceiptId = null, bool IsReturn = false);
+    Guid? MaterialRequestId = null, string? MaterialRequestNumber = null, bool ViaTransit = false, Guid? TransferReceiptId = null, bool IsReturn = false, bool IsWriteOff = false);
 
 public sealed record TransferReceiptLineDto(int LineIndex, Guid ItemId, string ItemCode, string ItemName, string Uom, Guid TransitWarehouseId, string? TransitWarehouse,
     Guid WarehouseId, string? Warehouse, decimal SentQty, decimal ReceivedQty, decimal RejectedQty, string? Reason, string? Remark, bool Kept);

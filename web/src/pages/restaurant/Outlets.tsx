@@ -5,9 +5,10 @@ import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { useItems } from "../../lib/queries";
-import { SERVICE_TYPES, can, type AccountDto, type DiningTableDto, type MenuDto, type OfferedMenuDto, type OutletDto, type RoomDto, type ServiceType, type StationDto } from "../../lib/types";
+import { SERVICE_TYPES, can, rightsOn, type AccountDto, type DiningTableDto, type MenuDto, type OfferedMenuDto, type OutletDto, type RoomDto, type ServiceType, type StationDto } from "../../lib/types";
 import { Dialog, Fields, ListReport, MessageStrip, ObjectPage, ObjectStatus } from "../../ui/fiori";
 import { GRID_COLUMNS, freePlace, nextTableName } from "./model";
+import { DateField } from "../../app/DateField";
 
 type Draft<T> = Omit<T, "id"> & { id?: string };
 
@@ -67,7 +68,7 @@ export function Outlets() {
     <>
       <ListReport title={t("nav.outlets")} tableTitle={t("nav.outlets")} count={outlets.data?.length ?? 0}
         messages={<>{outlets.isError && <MessageStrip tone="negative">{outlets.error.message}</MessageStrip>}<MessageStrip tone="information">{t("rest.outletsHint")}</MessageStrip></>}
-        toolbar={can(me, "restaurant.setup.manage") && <button onClick={() => { create.reset(); setCreating(true); }}>{t("ui.create")}</button>}>
+        toolbar={can(me, "restaurant.setup.create") && <button onClick={() => { create.reset(); setCreating(true); }}>{t("rest.newOutlet")}</button>}>
         {outlets.data?.length ? (
           <table className="table responsive">
             <thead><tr><th>{t("rest.code")}</th><th>{t("fields.name")}</th><th>{t("rest.services")}</th><th className="num">{t("rest.tables")}</th><th>{t("fields.status")}</th></tr></thead>
@@ -116,12 +117,12 @@ export function OutletDetail() {
   if (outlet.isError) return <MessageStrip tone="negative">{outlet.error.message}</MessageStrip>;
   if (!outlet.data) return <p>{t("common.loading")}</p>;
   const o = outlet.data;
-  const manage = can(me, "restaurant.setup.manage");
+  const may = rightsOn(me, "restaurant.setup");
   return (
     <>
       <ObjectPage title={o.name} subtitle={o.code} breadcrumb={<Link to="/restaurant/outlets">{t("nav.outlets")}</Link>}
         status={<ObjectStatus tone={o.isActive ? "positive" : "neutral"}>{t(o.isActive ? "grades.active" : "grades.inactive")}</ObjectStatus>}
-        actions={manage && <button onClick={() => { save.reset(); setEditing(true); }}>{t("ui.edit")}</button>}
+        actions={may.edit && <button onClick={() => { save.reset(); setEditing(true); }}>{t("ui.edit")}</button>}
         messages={<>
           {notice && <MessageStrip tone="positive" onClose={() => setNotice(false)}>{t("ui.saved")}</MessageStrip>}
           {save.isError && !editing && <MessageStrip tone="negative">{save.error.message}</MessageStrip>}
@@ -139,20 +140,20 @@ export function OutletDetail() {
             { label: t("branches.phone"), value: o.phone ?? "—" },
           ]} /> },
           { id: "offer", title: t("rest.offered"), content: <Offered outlet={o} /> },
-          { id: "menus", title: t("rest.menusUsed"), content: <MenuChoice key={JSON.stringify([o.menuId, o.serviceMenus, o.rooms, o.services])} outlet={o} manage={manage} saving={save.isPending} onSave={(body) => save.mutate({ part: "/menus", body })} /> },
+          { id: "menus", title: t("rest.menusUsed"), content: <MenuChoice key={JSON.stringify([o.menuId, o.serviceMenus, o.rooms, o.services])} outlet={o} manage={may.edit} saving={save.isPending} onSave={(body) => save.mutate({ part: "/menus", body })} /> },
           { id: "floor", title: t("rest.floor"), hidden: !o.services.includes("DineIn"),
-            content: <Floor key={JSON.stringify(o.rooms)} outlet={o} manage={manage} saving={save.isPending} onSave={(rooms) => save.mutate({ part: "/floor", body: { rooms } })} /> },
+            content: <Floor key={JSON.stringify(o.rooms)} outlet={o} manage={may.edit} saving={save.isPending} onSave={(rooms) => save.mutate({ part: "/floor", body: { rooms } })} /> },
           { id: "stations", title: t("rest.stations"),
-            content: <Stations key={JSON.stringify(o.stations)} outlet={o} manage={manage} saving={save.isPending} onSave={(stations) => save.mutate({ part: "/stations", body: { stations } })} /> },
+            content: <Stations key={JSON.stringify(o.stations)} outlet={o} manage={may.edit} saving={save.isPending} onSave={(stations) => save.mutate({ part: "/stations", body: { stations } })} /> },
           { id: "qr", title: t("rest.guestOrdering"), hidden: !o.services.includes("DineIn"), content: <>
             <p className="muted small">{t("rest.guestOrderingHint")}</p>
             <div className="rest-bar"><ObjectStatus tone={o.guestOrdering ? "positive" : "neutral"}>{t(o.guestOrdering ? "rest.orderingOn" : "rest.orderingOff")}</ObjectStatus>
-              {manage && <button type="button" className="secondary" disabled={save.isPending} onClick={() => save.mutate({ part: "/guest-ordering", body: { enabled: !o.guestOrdering } })}>{t(o.guestOrdering ? "rest.turnOff" : "rest.turnOn")}</button>}
-              {manage && o.guestOrdering && <Link to="/restaurant/outlets/$id/cards" params={{ id: o.id }}>{t("rest.tableCards")}</Link>}</div></> },
+              {may.edit && <button type="button" className="secondary" disabled={save.isPending} onClick={() => save.mutate({ part: "/guest-ordering", body: { enabled: !o.guestOrdering } })}>{t(o.guestOrdering ? "rest.turnOff" : "rest.turnOn")}</button>}
+              {may.edit && o.guestOrdering && <Link to="/restaurant/outlets/$id/cards" params={{ id: o.id }}>{t("rest.tableCards")}</Link>}</div></> },
           { id: "store", title: t("rest.store"),
-            content: <Store key={o.warehouseId ?? ""} outlet={o} manage={manage} saving={save.isPending} onSave={(body) => save.mutate({ part: "/store", body })} /> },
+            content: <Store key={o.warehouseId ?? ""} outlet={o} manage={may.edit} saving={save.isPending} onSave={(body) => save.mutate({ part: "/store", body })} /> },
           { id: "accounts", title: t("rest.accounts"),
-            content: <Accounts key={JSON.stringify(o.accounts)} outlet={o} manage={manage} saving={save.isPending} onSave={(body) => save.mutate({ part: "/accounts", body })} /> },
+            content: <Accounts key={JSON.stringify(o.accounts)} outlet={o} manage={may.edit} saving={save.isPending} onSave={(body) => save.mutate({ part: "/accounts", body })} /> },
         ]} />
       <Dialog open={editing} title={o.name} onClose={() => setEditing(false)}
         footer={<><button type="submit" form="outlet-edit" disabled={save.isPending}>{t("common.save")}</button>
@@ -229,7 +230,7 @@ function Offered({ outlet }: { outlet: OutletDto }) {
           {outlet.services.map((s) => <option key={s} value={s}>{t(`rest.service.${s}`)}</option>)}</select></label>
         {chosen === "DineIn" && outlet.rooms.length > 0 && <label>{t("rest.room")}<select value={room} onChange={(e) => setRoomId(e.target.value)}>
           <option value="">{t("ui.all")}</option>{outlet.rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>}
-        <label>{t("attendance.date")}<input type="date" value={date || m?.date || ""} onChange={(e) => setDate(e.target.value)} /></label>
+        <label>{t("attendance.date")}<DateField value={date || m?.date || ""} onChange={(e) => setDate(e.target.value)} /></label>
       </div>
       {menu.isError && <MessageStrip tone="negative">{menu.error.message}</MessageStrip>}
       {m?.fast && <MessageStrip tone="information">{t("rest.fastToday", { fast: amharic ? m.fast.amharicName : m.fast.name })}</MessageStrip>}

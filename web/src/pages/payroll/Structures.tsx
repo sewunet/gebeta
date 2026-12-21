@@ -26,7 +26,7 @@ export function Structures() {
       filters={<FilterBar><FilterField label={t("ui.search")}><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} /></FilterField></FilterBar>}
       tableTitle={t("nav.salaryStructures")}
       count={rows.length}
-      toolbar={can(me, "payroll.structures.manage") && <button onClick={() => void navigate({ to: "/payroll/structures/new" })}>{t("ui.create")}</button>}
+      toolbar={can(me, "payroll.structures.create") && <button onClick={() => void navigate({ to: "/payroll/structures/new" })}>{t("structures.new")}</button>}
     >
       {rows.length ? (
         <table className="table responsive">
@@ -34,7 +34,7 @@ export function Structures() {
           <tbody>
             {rows.map((s) => (
               <tr key={s.id} className="navigable" onClick={() => void navigate({ to: "/payroll/structures/$id", params: { id: s.id } })}>
-                <td data-label={t("fields.name")}><span className="strong-link">{s.name}</span></td>
+                <td data-label={t("fields.name")}><Link to="/payroll/structures/$id" params={{ id: s.id }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="strong-link">{s.name}</span></Link></td>
                 <td data-label={t("structures.components")} className="mono small">{s.components.map((c) => c.abbreviation).join(" · ")}</td>
                 <td data-label={t("structures.payValues")} className="mono small">{s.variables?.length ? s.variables.join(", ") : "—"}</td>
                 <td data-label={t("fields.status")}><ObjectStatus tone={s.isActive ? "positive" : "neutral"}>{t(s.isActive ? "status.Active" : "status.Inactive")}</ObjectStatus></td>

@@ -36,5 +36,9 @@ public interface IRoleRepository
     Task<Role?> GetByNameAsync(string name, CancellationToken cancellationToken);
     Task<IReadOnlyList<Role>> ListAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<Role>> GetManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
+    /// <summary>The role as saved now, locked until the transaction ends, so two people changing it do not mix their changes.</summary>
+    Task<Role?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken);
     void Add(Role role);
+    void Remove(Role role);
 }

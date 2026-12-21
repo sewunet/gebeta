@@ -85,7 +85,35 @@
 > road. The truck, driver and freight of a dispatch are a transport order in Buying (step 97). Not yet: partial receipts of one dispatch over several days and a claim
 > follow-up for what was written off to 1290.
 >
-> Not yet: batches and serial numbers, units of measure conversions, automatic matching of invoices to goods received.
+> **Units** (step 135): an item keeps its stock unit (`uom`) and may have others, each with how much of the stock unit it holds
+> (1 ctn = 24 pcs, 1 ton = 10 qt), and which of them buying and selling start in (`units`, `buyingUnit`, `sellingUnit` on
+> `/api/core/items`; leaving `units` out of an update keeps them). Purchase and sales orders, sales quotations, invoices and stock
+> entries take a `unit` on a line; quantity and rate are then for that unit. The line is **stored in the stock unit** (rates to ten
+> decimals), so the ledger, reservations, order progress, credit limits and invoice matching never convert. It also keeps how it was
+> written (`PackedQty`: unit, its size that day, quantity, price), and its amount comes from that: 10 ctn at 100 is 1,000 and never
+> 240 × 4.1667. A later change of the size leaves documents alone; an accepted quotation makes its order, and a credit note returns,
+> at the size written then. A form offers what is left of an order in its unit while that comes out whole, else in the stock unit.
+> The stock unit cannot change while other units count in it, and should be the smallest one used: stock keeps three decimals.
+> Material requests, supplier quotations (RFQ), tenders, agreements, price lists, recipes and BOMs are in the stock unit; a sales
+> line multiplies its list price by the unit's size.
+>
+> **Batches and expiry** (step 136): an item may be kept in batches (`tracksBatches`, and `shelfLifeDays` for a batch given no
+> expiry date). A receipt names the batches of each line (`batches`: number, quantity in the stock unit, expiry, made on; one line
+> may be split over several), and must account for the whole quantity; a batch number already known keeps its expiry. Production
+> receipts put what was made into one batch named after the work order, with the shelf life as expiry. Issues and transfers take
+> the batches chosen, and the rest automatically: stock in no batch first (it was there before batches were turned on, so it is the
+> oldest), then the batch that expires first. A sale, production, the kitchen or an issue to a department never takes an expired
+> batch (expired = the expiry date is before the posting date), and there is no override; expired stock leaves only by a
+> **write-off** (an issue with `writeOff`, to no customer and for no request, which takes expired batches first), a return to the
+> supplier, or a transfer (the batch moves with the goods). The kitchen counts expired milk as missing and records a shortage.
+> A stock count of an item with batches counts batch by batch, and leaves nothing without a batch. When batches are turned on,
+> the stock there is "no batch" and still sells; the item's Batches section assigns it to batches (`/api/stock/items/{id}/batches/assign`)
+> and corrects a batch's dates (`PUT /api/stock/batches/{id}`; documents keep the dates they were written with). Cancelling an
+> entry is refused once a batch it brought in has gone out. Batches hold quantities only: valuation stays per item and warehouse
+> (moving average or FIFO). Batch movements are kept per stock entry (`stock.batch_movement`); a backdated issue may take a
+> batch received later, and a receipt out of transit takes the batches by expiry, not the ones the dispatch sent.
+>
+> Not yet: serial numbers; the expiry report and alert, tracing a batch from supplier to customers, and batches on delivery papers (step 137).
 
 ## Scope
 

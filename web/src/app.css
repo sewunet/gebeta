@@ -82,7 +82,7 @@ a { color: var(--navy); }
 .nav-group { display: flex; width: 100%; align-items: center; justify-content: space-between; margin: 10px 0 2px; padding: 6px 12px; background: none; border: 0; border-radius: 8px;
   cursor: pointer; transition: background-color .15s ease, color .15s ease; }
 .nav-group:hover:not(:disabled) { background: #f1f4f8; color: var(--ink); }
-.nav-group-label { display: inline-flex; align-items: center; gap: 10px; }
+.nav-group-label { display: inline-flex; align-items: center; gap: 10px; text-align: start; }
 .nav-group .chevron { display: inline-flex; transition: transform .15s ease; }
 .nav-group .chevron .icon { width: 14px; height: 14px; }
 .nav-group[aria-expanded="false"] .chevron { transform: rotate(-90deg); }
@@ -324,6 +324,7 @@ a.button.secondary { border: 1px solid var(--line); color: var(--ink); backgroun
 .toolbar { margin: 12px 0; }
 tr.suggested td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 .file-button { cursor: pointer; }
+label.file-button { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--accent); font-size: 14px; font-weight: 600; }
 
 @media print {
   .shell-bar, .sidebar, .nav-scrim, .skip-link, .no-print { display: none !important; }
@@ -529,28 +530,24 @@ th[aria-sort="descending"]::after { content: "↓"; opacity: 1; }
 .palette-close svg { display: none; }
 @media (max-width: 640px) { .palette-close kbd { display: none; } .palette-close svg { display: block; } .palette-close { padding: 6px; } }
 
-/* The sidebar fits the screen: one group open, compact rows, no scrollbar (it only scrolls, invisibly, on a very short screen). */
-.sidebar-nav { scrollbar-width: none; padding: 4px 8px 8px; }
-.sidebar-nav::-webkit-scrollbar { display: none; }
+/* One group open at a time, compact rows; the menu scrolls when they do not fit, with a thin bar that says so. */
+.sidebar-nav { scrollbar-width: thin; scrollbar-color: #c3cdd8 transparent; padding: 4px 8px 8px; }
 .sidebar-filter { padding: 8px 8px 2px; }
 .sidebar-filter input { height: 32px; }
 .sidebar .nav-group { margin: 1px 0; padding: 6px 12px; min-height: 32px; }
 .sidebar .nav-link { padding: 6px 12px; min-height: 32px; }
-.sidebar .nav-items .nav-link { padding-top: 5px; padding-bottom: 5px; min-height: 30px; font-size: 14px; }
+.sidebar .nav-items .nav-link { padding: 5px 12px 5px 40px; min-height: 30px; font-size: 14px; }
 .sidebar .nav-section + .nav-section { margin-top: 0; }
 .sidebar.rail .nav-link { padding: 8px 0; }
-.nav-flyout { position: fixed; top: var(--shell-h); left: var(--sidebar-w); z-index: 25; width: 260px; max-height: calc(100vh - var(--shell-h)); overflow-y: auto; padding: 8px;
-  background: var(--surface); border-right: 1px solid var(--line); box-shadow: 8px 0 24px rgba(10, 39, 64, .12); }
-.nav-flyout-title { padding: 8px 12px 6px; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
-.nav-flyout .nav-link { padding: 7px 12px; }
 
 /* ── SAP Fiori (Horizon) alignment ─────────────────────────────────────────────────────────────────────────────── */
 /* Buttons: 36 px (cozy), 14 px semibold. One emphasized (filled) action where a decision is final; table toolbars use transparent buttons. */
 button, a.button { font-size: 14px; font-weight: 600; min-height: 36px; padding: 0 14px; line-height: 1.2; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 button.link-button { min-height: 0; padding: 0; display: inline; }
 .icon-button { min-height: 32px; }
-.table-toolbar .toolbar-actions > button, .table-toolbar .toolbar-actions > a.button { background: transparent; color: var(--accent); border: 1px solid transparent; }
-.table-toolbar .toolbar-actions > button:hover:not(:disabled), .table-toolbar .toolbar-actions > a.button:hover { background: var(--accent-soft-blue, #ebf5fe); }
+/* One solid button in a list's toolbar: making a new one. The others, marked secondary, are text. */
+.table-toolbar .toolbar-actions > :is(button, a.button):is(.secondary, .tool-button) { background: transparent; color: var(--accent); border: 1px solid transparent; }
+.table-toolbar .toolbar-actions > :is(button, a.button):is(.secondary, .tool-button):hover:not(:disabled) { background: var(--accent-soft-blue, #ebf5fe); }
 /* Dialogs: the emphasized action first, Cancel/Close transparent. */
 .fiori-dialog > footer button.secondary { background: transparent; border-color: transparent; }
 .fiori-dialog > footer button.secondary:hover:not(:disabled) { background: #ebf5fe; }
@@ -559,7 +556,7 @@ button.danger:hover:not(:disabled) { background: #a5160f; }
 .confirm-message { margin: 4px 0; font-size: 14px; color: var(--ink); line-height: 1.5; }
 /* Column headers in sentence case (Horizon), not capitals. */
 .table th { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 600; color: #556b82; }
-.nav-flyout-title, .palette-section { text-transform: none; letter-spacing: 0; font-size: 13px; }
+.palette-section { text-transform: none; letter-spacing: 0; font-size: 13px; }
 /* Message toast: bottom centre, dark, short. */
 .message-toast { position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%); z-index: 1000; max-width: min(480px, calc(100vw - 32px)); padding: 12px 18px;
   border-radius: 8px; background: #1d2d3e; color: #fff; font-size: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); cursor: default; animation: toast-in .2s ease; }
@@ -677,6 +674,22 @@ textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--line); borde
 @media print { article.voucher ~ article.voucher { break-before: page; } }
 .voucher ~ .no-print { margin-top: 24px; }
 
+/* A letter register on paper: wide, so landscape; every page repeats the column names. */
+@page register { size: A4 landscape; margin: 12mm 10mm; }
+.receipt.register-sheet { max-width: 1240px; }
+.register-sheet .table { font-size: 13px; }
+.register-choices { gap: 8px 16px; }
+.register-choices label { display: inline-flex; align-items: center; gap: 8px; }
+.receipt.register-sheet .table th, .receipt.register-sheet .table td { border: 1px solid #9aa7b5; padding: 4px 6px; vertical-align: top; white-space: normal; }
+.register-sheet .table td.mono { white-space: nowrap; }
+.register-sign { break-before: avoid; margin-top: 48px; width: 260px; break-inside: avoid; }
+.register-sign .line { border-top: 1px solid currentColor; margin-bottom: 4px; }
+@media print {
+  .register-sheet { page: register; }
+  .register-sheet .table-scroll { overflow: visible; }
+  .register-sheet .table { font-size: 9pt; }
+}
+
 /* Restaurant: floor plan and setup forms */
 .rest-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: 8px 0; }
 .rest-bar label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
@@ -769,7 +782,7 @@ textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--line); borde
 
 /* ── Nothing distorted on narrow screens (checked over every screen at 1280, 820 and 390 px). ───────────── */
 .shell-brand { flex: none; white-space: nowrap; }
-.content > .no-print > .dynamic-page { margin: -20px -24px -24px; }
+.content > .no-print > .dynamic-page, .content > form > .dynamic-page { margin: -20px -24px -24px; }
 .page-body > .kpis, .page-body > div > .kpis { margin-bottom: 14px; }
 .table .mono { white-space: nowrap; }
 .table td > button + button { margin-left: 8px; }
@@ -795,9 +808,9 @@ textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--line); borde
 @media (max-width: 1023px) {
   /* Lines of a document being written: fields wide enough to read, the table scrolls inside its section. */
   .edit-table { display: block; overflow-x: auto; }
-  .edit-table td:has(> select) { min-width: 170px; } .edit-table td:has(> input.num) { min-width: 96px; } .edit-table td:has(> input:not(.num, [type=checkbox])) { min-width: 140px; }
+  .edit-table td:has(> select, > .combo) { min-width: 170px; } .edit-table td:has(> .date-field) { min-width: 150px; } .edit-table td:has(> input.num) { min-width: 96px; } .edit-table td:has(> input:not(.num, [type=checkbox])) { min-width: 140px; }
 }
-@media (max-width: 760px) { .content > .no-print > .dynamic-page { margin: -16px; } .footer-bar { gap: 6px; } .footer-bar button { padding: 8px 12px; } }
+@media (max-width: 760px) { .content > .no-print > .dynamic-page, .content > form > .dynamic-page { margin: -16px; } .footer-bar { gap: 6px; } .footer-bar button { padding: 8px 12px; } }
 /* Documents on A4: long numbers and headings may take a second line; nothing runs off the paper. */
 .receipt .table th, .receipt .table td { padding-left: 6px; padding-right: 6px; }
 .receipt .table th.num, .receipt .table td:not(.num) .mono, .receipt .table td.mono { white-space: normal; overflow-wrap: break-word; }
@@ -808,3 +821,230 @@ textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--line); borde
 @media (max-width: 1023px) and (min-width: 761px) { .receipt .table { font-size: 12.5px; } }
 @media screen and (max-width: 760px) { .receipt { padding: 16px; } .receipt .table { max-width: 100%; } .voucher .signatures.three, .voucher .signatures.four { grid-template-columns: 1fr 1fr; } }
 @media print { .receipt .table { display: table; } }  /* A4 is narrower than 760 px: not the phone layout */
+
+/* Letters (Documentation Office): chosen recipients, the letter on screen, and the letter on paper. */
+.picked { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.picked li { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); font-size: 13px; }
+.picked button { min-height: 24px; width: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 16px; line-height: 1; }
+.picked button:hover { background: #eef2f6; color: var(--ink); }
+.form-columns label.wide { grid-column: 1 / -1; }
+.letter-text textarea { line-height: 1.7; font-size: 14px; }
+.letter-view { max-width: 72ch; line-height: 1.7; overflow-wrap: anywhere; }
+.letter-view p, .letter-sheet .letter-body p { white-space: pre-line; }
+.letter-sheet { max-width: 800px; }
+.letter-sheet .letter-ref { display: grid; justify-content: end; gap: 2px; margin: 12px 0; }
+.letter-sheet .letter-to { margin: 12px 0; white-space: pre-line; }
+.letter-sheet .letter-subject { text-align: center; font-weight: 700; text-decoration: underline; margin: 18px 0; }
+.letter-sheet .letter-body { text-align: justify; overflow-wrap: anywhere; }
+.letter-sheet .letter-sign { margin: 40px 0 24px auto; width: 260px; text-align: center; break-inside: avoid; }
+.letter-sheet .letter-sign .line { height: 56px; border-bottom: 1px solid var(--ink); margin-bottom: 6px; }
+.letter-sheet .letter-copies { font-size: 13px; break-inside: avoid; }
+.letter-sheet .letter-copies ul { margin: 2px 0 0; padding-left: 20px; }
+
+/* Signatures, stamps and the public check of a letter */
+.seal-card { display: grid; gap: 12px; justify-items: start; max-width: 720px; padding: 16px; }
+.seal-picture { max-width: 220px; max-height: 110px; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+.table .seal-picture { max-width: 72px; max-height: 72px; padding: 3px; }
+.sign-pad { width: 100%; aspect-ratio: 3; background: #fff; border: 1px dashed var(--muted); border-radius: 6px; touch-action: none; cursor: crosshair; }
+.sign-pad-foot { width: 100%; display: flex; justify-content: space-between; gap: 12px; }
+.choices { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+.choices legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
+.letter-sheet .letter-check { display: flex; align-items: center; gap: 10px; margin-top: 24px; padding-top: 10px; border-top: 1px solid #999; overflow-wrap: anywhere; break-inside: avoid; }
+.letter-sheet .letter-check svg { width: 84px; flex: none; }
+.check-page { max-width: 560px; margin: 0 auto; padding: 16px; }
+.check-page header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.check-page h1 { font-size: 22px; margin: 0 0 6px; }
+.check-page h2 { font-size: 16px; margin: 24px 0 4px; }
+.check-answer { border-radius: 8px; padding: 16px; border-left: 6px solid; }
+.check-answer p { margin: 0; }
+.check-answer.good { background: #e8f5ec; color: #14532d; border-color: #1f8a4c; }
+.check-answer.bad { background: #fdecea; color: #7a1c14; border-color: #c0392b; }
+.check-page dl > div { display: grid; grid-template-columns: 9rem 1fr; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.check-page dt { color: var(--muted); }
+.check-page dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+
+/* Scanning (Attachments) */
+@media (hover: none) and (max-width: 900px) { .scan-button { display: none; } } /* a phone has no scanner */
+.scan-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 12px; }
+.scan-form label { flex: 1 1 150px; min-width: 0; }
+.scan-form select { width: 100%; }
+.scan-pages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.scan-pages li { border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: #fff; }
+.scan-pages img { width: 100%; height: 190px; object-fit: contain; display: block; }
+.scan-pages li > div { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.scan-pages li > div > :last-child { margin-inline-start: auto; }
+
+/* Lists on a laptop: every amount in sight. Headings of amounts and notes under an amount take a second line; buttons of a row stand under each other when they must. */
+.cell-button { margin-top: 4px; white-space: nowrap; }
+.cell-note { white-space: normal; min-width: 110px; max-width: 220px; margin-left: auto; overflow-wrap: anywhere; }
+@media (min-width: 1024px) and (max-width: 1500px) {
+  .table-card .table.responsive :is(th, td) { padding-left: 6px; padding-right: 6px; }
+  .table-card .table.scale-table :is(th, td) { padding-left: 4px; padding-right: 4px; }
+  .table-card .table.responsive th.num, .table-scroll .table th.num { white-space: normal; vertical-align: bottom; }
+  .table-card .table.responsive td.actions { white-space: normal; min-width: 130px; }
+  .table-card .table.responsive td.actions > * { margin-left: 8px; white-space: normal; text-align: right; }
+}
+
+/* The viewer of PDFs and pictures. */
+.fiori-dialog.wide:has(.viewer) { width: min(1100px, calc(100vw - 32px)); max-height: calc(100dvh - 24px); }
+.dialog-body:has(.viewer) { padding: 0; max-height: none; overflow: hidden; }
+.viewer { display: flex; flex-direction: column; height: calc(100dvh - 140px); background: #e9ecf0; }
+.viewer-bar { display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 6px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.viewer-bar > span { margin-right: auto; }
+.viewer-bar button { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; }
+.viewer-wait { padding: 16px; }
+.viewer-pages { flex: 1; min-height: 0; overflow: auto; padding: 12px; }
+.viewer-pages > img { display: block; margin: 0 auto; background: #fff; }
+.pdf-page { position: relative; margin: 0 auto 12px; background: #fff; box-shadow: 0 1px 4px rgba(29, 45, 62, .25); }
+.pdf-page canvas { display: block; width: 100%; height: 100%; }
+.pdf-page > p { position: absolute; inset: 40% 12px auto; margin: 0; text-align: center; }
+@media (max-width: 760px) { .fiori-dialog.wide:has(.viewer) { width: 100%; max-width: 100%; margin: auto 0; border-radius: 0; } .viewer { height: calc(100dvh - 150px); } .viewer-bar button { min-width: 44px; min-height: 44px; } .viewer-pages { padding: 8px; } }
+
+/* A screen that failed, or an address no screen has (app/Problem.tsx). */
+.problem { max-width: 560px; margin: 12vh auto 0; padding: 0 16px; }
+.problem h1 { margin: 0 0 8px; font-size: 22px; }
+.problem p { margin: 0 0 12px; color: var(--muted); }
+.problem code { overflow-wrap: anywhere; font-size: 13px; }
+.problem-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.problem details { color: var(--muted); font-size: 13px; }
+
+/* A field to type in that finds one of many (ui/SearchSelect), and a date in the Ethiopian calendar (app/DateField). The real select or date input
+   stays in the form under the text box, unseen: it holds the value and takes part in the form's checks. */
+.combo, .date-field { position: relative; display: inline-block; min-width: 0; max-width: 100%; }
+.combo { width: 260px; }
+.date-field { width: 168px; }
+.combo > input, .date-field > input[type="text"] { width: 100%; padding-right: 30px; text-overflow: ellipsis; }
+.combo > .icon, .date-field > .icon { position: absolute; right: 9px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.combo > select, .date-field > input[type="date"] { position: absolute; inset: auto 0 0 0; width: 100%; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+.form-columns .combo, .dialog-form .combo, .edit-table .combo, .form-columns .date-field, .dialog-form .date-field, .edit-table .date-field { width: 100%; }
+.combo-list, .date-popup { position: fixed; inset: auto; margin: 0; padding: 4px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink);
+  box-shadow: 0 8px 28px rgba(16, 33, 54, .2); font-size: 14px; font-weight: 400; text-align: start; }
+.combo-option { padding: 7px 10px; border-radius: 6px; cursor: pointer; overflow-wrap: anywhere; }
+.combo-option[aria-selected="true"] { background: var(--row-hover); box-shadow: inset 2px 0 0 var(--accent); }
+.combo-note { padding: 7px 10px; color: var(--muted); font-size: 13px; }
+.combo-create { position: sticky; bottom: -4px; display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--line); border-radius: 0; background: var(--surface); color: var(--accent-hover); font-weight: 600; }
+.combo-create .icon { width: 16px; height: 16px; }
+.date-popup { width: 296px; padding: 10px; }
+.date-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.date-head select { flex: 1 1 0; width: auto; min-width: 0; }
+.date-head select + select { flex: 0 0 78px; }
+.date-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.date-week { padding: 4px 0; color: var(--muted); font-size: 12px; }
+.date-day { min-width: 0; height: 36px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink); font-weight: 500; }
+.date-day:hover:not(:disabled) { background: var(--row-hover); color: var(--ink); }
+.date-day.today { box-shadow: inset 0 0 0 1px var(--accent); }
+.date-day.chosen, .date-day.chosen:hover:not(:disabled) { background: var(--accent); color: #fff; }
+.date-day:disabled { opacity: .35; }
+.date-foot { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.date-foot > :first-child { margin-right: auto; }
+
+/* What a form still needs (app/FormCheck): the field is outlined and says why, and one message names them all. */
+[data-problem]:not([data-rule])::after { content: attr(data-problem); display: block; flex: 1 0 100%; margin-top: 2px; color: var(--danger); font-size: 12px; font-weight: 500; }
+[data-problem] :is(input, select, textarea) { border-color: var(--danger); }
+.form-rule { position: relative; height: 0; }
+.form-rule input { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+.form-message { position: fixed; inset: auto auto 76px 50%; transform: translateX(-50%); width: max-content; max-width: min(560px, calc(100vw - 32px)); margin: 0; padding: 12px 16px; border: 1px solid #fecaca;
+  border-left: 4px solid var(--danger); border-radius: 8px; background: #fef2f2; color: #7f1d1d; font-size: 14px; box-shadow: 0 8px 28px rgba(16, 33, 54, .2); }
+
+/* An invoice's totals while it is typed. */
+.invoice-totals { display: grid; gap: 6px; width: min(360px, 100%); margin: 12px 0 12px auto; }
+.invoice-totals > div { display: flex; justify-content: space-between; gap: 16px; }
+.invoice-totals dt { color: var(--muted); }
+.invoice-totals dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.invoice-totals .strong { padding-top: 6px; border-top: 1px solid var(--line); font-weight: 700; }
+.invoice-totals .strong dt { color: var(--ink); }
+.invoice-totals.old dd { opacity: .45; }
+.invoice-totals-hint { margin: 12px 0; text-align: end; }
+
+/* Home page: what waits, the figures, favourites and recent pages. */
+.home-section { margin-top: 24px; }
+.home-head { display: flex; align-items: baseline; gap: 16px; margin-bottom: 10px; }
+.home-head h2 { font-size: 16px; margin: 0; color: var(--ink); }
+.home-hint { display: flex; align-items: center; gap: 8px; margin: 0; } .home-hint svg { flex: none; }
+.waiting { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-items: start; }
+.waiting-card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.waiting-card h3 { margin: 0; font-size: 14px; border-bottom: 1px solid var(--line); }
+.waiting-card h3 a { display: flex; align-items: center; gap: 8px; padding: 12px 14px; color: var(--ink); text-decoration: none; } .waiting-card h3 svg { flex: none; color: var(--danger); }
+.waiting-card h3 a:hover, .home-list a:hover { background: #f6f9fc; }
+.waiting-count { margin-left: auto; min-width: 26px; padding: 2px 8px; border-radius: 999px; background: #e8eef5; color: var(--navy); text-align: center; font-size: 13px; }
+.waiting-card.urgent .waiting-count { background: var(--danger); color: #fff; }
+.waiting-all { display: flex; align-items: center; gap: 4px; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 13px; }
+.home-list { list-style: none; margin: 0; padding: 0; }
+.home-list li + li { border-top: 1px solid #eef1f5; }
+.home-list a { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 9px 14px; color: var(--ink); text-decoration: none; font-size: 14px; }
+.home-list a > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .home-list a > :last-child:not(:first-child) { flex: none; max-width: 50%; text-align: right; }
+.home-list.recent { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; max-width: 720px; overflow: hidden; }
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.figure { display: grid; gap: 4px; padding: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; color: var(--ink); text-decoration: none; }
+.figure strong { font-size: 22px; font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; } .figure:hover { border-color: #b9c6d6; }
+.launchpad .tile { height: auto; min-height: 104px; }
+.favourite-group { border: 0; padding: 0; margin: 0 0 16px; display: grid; gap: 4px; } .favourite-group legend { font-weight: 600; margin-bottom: 4px; } .favourite-group .check { padding: 5px 0; }
+.crumbs .star { background: transparent; border: 0; padding: 4px; min-height: 0; color: var(--muted); display: inline-flex; } .crumbs .star svg { width: 16px; height: 16px; } .crumbs .star.on { color: var(--gold-dark); } .crumbs .star.on svg { fill: currentColor; }
+.inbox-subject { margin: 2px 0; font-size: 14px; }
+
+/* A row's own link looks like the text it holds. */
+.row-link { color: inherit; text-decoration: none; } .row-link:hover { text-decoration: underline; }
+tr.navigable:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* The "More" menu of a document; in a footer it opens upwards. */
+.more { position: relative; display: inline-flex; } .more > button { display: inline-flex; align-items: center; gap: 4px; }
+.more-menu:not([hidden]) { position: absolute; right: 0; top: calc(100% + 4px); z-index: 45; display: grid; min-width: 200px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(29, 45, 62, .16); }
+footer .more-menu:not([hidden]) { top: auto; bottom: calc(100% + 4px); }
+.more-menu > button { justify-content: flex-start; text-align: left; white-space: nowrap; background: transparent; border-color: transparent; color: var(--danger); } .more-menu > button:hover:not(:disabled) { background: #fdeeee; }
+.fiori-dialog:has(.more-menu:not([hidden])) { overflow: visible; }
+
+/* On a phone the filters wait behind one button, a list row is a short card, and each line of a document is a card of its own. */
+.filter-fold { display: none; }
+@media (max-width: 640px) {
+  .filter-fold { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; } .fold-count { font-weight: 400; color: var(--muted); }
+  .waiting .home-list li:nth-child(n + 3) { display: none; } /* two of each, so favourites are not far down; the heading and "See all" lead to the rest */
+  .filter-field > .combo { width: 100%; max-width: 100%; }
+  .filter-bar.folded > .filter-field:not(:first-of-type) { display: none; }
+}
+@media screen and (max-width: 760px) {
+  :is(.table-card, .object-section) .table.responsive tbody tr:not(.detail) { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; padding: 10px 16px; }
+  :is(.table-card, .object-section) .table.responsive tbody tr:not(.detail) > td { padding: 0; min-width: 0; width: auto; font-size: 13.5px; overflow-wrap: anywhere; white-space: normal; position: static; background: transparent; }
+  :is(.table-card, .object-section) .table.responsive tbody tr:not(.detail) > td[data-label]::before { display: inline; margin-right: 6px; font-family: "Inter", "Segoe UI", "Noto Sans Ethiopic", "Nyala", system-ui, sans-serif; font-weight: 400; font-size: 12px; }
+  :is(.table-card, .object-section) .table.responsive tbody td:is([data-label=""], [colspan], .actions, :has(input, select, button)) { grid-column: 1 / -1; }
+  :is(.table-card, .object-section) .table.responsive tbody td:is(:empty, [data-none]) { display: none; }
+  :is(.table-card, .object-section) .table.responsive tbody tr:not(.detail) > td.mono:first-child { white-space: nowrap; }
+  .edit-table, .edit-table tbody, .edit-table tfoot { display: block; overflow: visible; } .edit-table thead { display: none; }
+  .edit-table tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 12px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  .edit-table tbody td { display: block; border: 0; padding: 0; min-width: 0 !important; width: auto; grid-column: 1 / -1; text-align: left; }
+  .edit-table tbody td.num, .edit-table tbody td:has(> input:is(.num, [type=number], [type=checkbox])) { grid-column: auto; }
+  .edit-table tbody td[data-label]:not([data-label=""])::before { content: attr(data-label); display: block; margin-bottom: 3px; font-size: 12px; color: var(--muted); }
+  .edit-table tbody td > :is(input:not([type=checkbox]), select, textarea, .combo, .date-field) { width: 100%; max-width: 100%; }
+  .edit-table tfoot tr { display: flex; flex-wrap: wrap; justify-content: space-between; } .edit-table tfoot td { border: 0; } .edit-table tfoot td:empty { display: none; } .edit-table tfoot button { white-space: nowrap; }
+}
+.sidebar.drawer:not(.open) { box-shadow: none; }
+.paged-search { margin: 8px 0; max-width: 360px; }
+
+/* The grid of a role's rights (app/RightsGrid). */
+.rights-find { display: grid; gap: 4px; max-width: 320px; margin: 0 0 12px; }
+.rights-whole { padding: 0 12px 10px; }
+.rights .table { table-layout: fixed; } .rights .table th:first-child { width: 26%; } .rights .table th:last-child { width: 30%; }
+.right-tick { min-height: 24px; } .right-held { display: inline-flex; align-items: center; gap: 6px; } .right-held .icon { color: var(--positive, #1f8a4c); }
+.rights-others { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.rights > summary { list-style: none; } .rights > summary::before { content: ""; width: 7px; height: 7px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); flex: none; } .rights[open] > summary::before { transform: rotate(45deg); }
+.rights-start { display: grid; gap: 4px; max-width: 320px; margin-bottom: 12px; }
+@media (max-width: 760px) {
+  .rights .table { table-layout: auto; } .rights .table th:first-child, .rights .table th:last-child { width: auto; }
+  .rights.check-group .table.responsive tbody tr { display: block; padding: 8px 12px; }
+  .rights.check-group .table.responsive tbody td { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 2px 0; } .rights.check-group .table.responsive tbody td::before { font-size: 13px; margin: 0; }
+  .rights.check-group .table.responsive tbody td:has(> span.muted) { display: none; }
+  .rights.check-group .table.responsive tbody td:first-child { font-weight: 600; } .rights.check-group .table.responsive tbody td:first-child::before { content: none; }
+  .right-tick { min-height: 44px; min-width: 44px; } .rights-others { display: grid; gap: 0; justify-items: start; }
+}
+
+/* Units: the choice beside a quantity (app/Units) and the list on an item. */
+.unit-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; } .unit-choice select { width: auto; min-width: 72px; } .unit-name { display: block; margin-top: 2px; text-align: right; }
+.item-units { grid-column: 1 / -1; border: 1px solid var(--line); border-radius: 8px; min-width: 0; max-width: 100%; box-sizing: border-box; padding: 12px; margin: 0; } .item-units .form-columns { margin-top: 12px; } .item-units label, .item-units select { min-width: 0; max-width: 100%; } .item-units legend { font-weight: 600; padding: 0 4px; }
+.unit-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .unit-row input { flex: 0 1 120px; width: 120px; min-width: 0; }
+
+/* Batches: under a line of a stock entry (app/Batches), and on an item. */
+.batch-line > td { padding-top: 0; border-top: 0; } .batch-entry { padding: 8px 12px; border-left: 3px solid var(--line); background: var(--bg); border-radius: 0 6px 6px 0; }
+.batch-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-bottom: 6px; } .warn-text { color: var(--gold-dark); font-weight: 600; }
+.batch-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin-bottom: 8px; } .batch-row label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; }
+.batch-row input { width: 140px; max-width: 100%; } .batch-entry .table.compact input { width: 90px; }
+.line-batches { list-style: none; margin: 4px 0 0; padding: 0; text-align: right; } .line-batches li { white-space: nowrap; }
+.item-units-hint { grid-column: 1 / -1; margin: 0; }

@@ -36,9 +36,9 @@ public enum InvoiceKind
 
 /// <summary>An invoice line. <see cref="AccountCode"/> is the income (sales) or expense/asset (purchase) account.</summary>
 public sealed record InvoiceLine(string Description, decimal Quantity, decimal Rate, string AccountCode, bool IsService, bool VatApplicable = true, Guid? ItemId = null,
-    string? ItemCode = null)
+    string? ItemCode = null, PackedQty? Pack = null)
 {
-    public decimal Amount => Rounding.ToCurrency(Quantity * Rate);
+    public decimal Amount => Pack?.Net() ?? Rounding.ToCurrency(Quantity * Rate);
 }
 
 /// <summary>Money a till took into an account; below zero when more was given back.</summary>

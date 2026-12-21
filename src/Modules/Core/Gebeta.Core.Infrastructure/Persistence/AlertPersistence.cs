@@ -66,6 +66,9 @@ internal sealed class AlertRuleRepository(CoreDbContext db) : IAlertRuleReposito
     public async Task<IReadOnlyList<AlertRule>> ListAsync(Guid companyId, CancellationToken cancellationToken) =>
         await db.Set<AlertRule>().AsNoTracking().Where(r => r.CompanyId == companyId).OrderBy(r => r.Name).ThenBy(r => r.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
 
+    public async Task<IReadOnlyList<AlertRule>> ListTellingRoleAsync(string roleName, CancellationToken cancellationToken) => // few rules, so picked from the list
+        (await db.Set<AlertRule>().ToListAsync(cancellationToken).ConfigureAwait(false)).Where(r => r.RoleNames.Contains(roleName, StringComparer.OrdinalIgnoreCase)).ToList();
+
     public async Task<IReadOnlyList<Guid>> ListDueAsync(DateOnly today, CancellationToken cancellationToken) =>
         await db.Set<AlertRule>().AsNoTracking().Where(r => r.IsEnabled && (r.LastRunOn == null || r.LastRunOn < today)).OrderBy(r => r.Id).Select(r => r.Id)
             .ToListAsync(cancellationToken).ConfigureAwait(false);

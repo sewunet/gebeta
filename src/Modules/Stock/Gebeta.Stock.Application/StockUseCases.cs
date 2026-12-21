@@ -20,11 +20,16 @@ public sealed record GetItemStockSettingQuery(Guid ItemId) : IQuery<ItemStockSet
 public sealed record SetItemValuationCommand(Guid ItemId, ValuationMethod Method) : ICommand<ItemStockSettingDto>;
 
 /// <param name="FinalWarehouseId">A dispatch (a transfer into a transit warehouse): where the goods are going.</param>
-public sealed record StockEntryLineInput(Guid ItemId, decimal Qty, decimal? Rate, Guid? SourceWarehouseId, Guid? TargetWarehouseId, Guid? FinalWarehouseId = null);
+/// <param name="Unit">One of the item's other units when the quantity and rate are in it; null for the stock unit.</param>
+/// <param name="Batches">For an item kept in batches: on a receipt, the batches received (with their expiry); on an issue or transfer, the batches chosen (the rest
+/// is taken automatically, the one that expires first first). Quantities in the stock unit.</param>
+public sealed record StockEntryLineInput(Guid ItemId, decimal Qty, decimal? Rate, Guid? SourceWarehouseId, Guid? TargetWarehouseId, Guid? FinalWarehouseId = null, string? Unit = null,
+    IReadOnlyList<BatchQtyDto>? Batches = null);
 
 /// <param name="PartyId">Supplier (goods received) or customer (goods delivered); sets the counter account default to 2150 or 5000.</param>
 public sealed record CreateStockEntryCommand(Guid CompanyId, StockEntryPurpose Purpose, DateOnly PostingDate, IReadOnlyList<StockEntryLineInput> Lines,
-    string? CounterAccountCode, string? Remark, Guid? PartyId = null, string? Reference = null, Guid? MaterialRequestId = null, bool IsReturn = false) : ICommand<StockEntryDto>;
+    string? CounterAccountCode, string? Remark, Guid? PartyId = null, string? Reference = null, Guid? MaterialRequestId = null, bool IsReturn = false, bool WriteOff = false,
+    bool BatchFromReference = false) : ICommand<StockEntryDto>;
 
 public sealed record SubmitStockEntryCommand(Guid Id) : ICommand<StockEntryDto>;
 
@@ -196,7 +201,14 @@ public sealed class StockHandler(
                 return Error.Validation($"{item.Code}: goods in transit are taken in by a transfer receipt against their dispatch.");
             }
 
-            lines.Add(new StockEntryLine(item.Id, item.Code, item.Name, item.Uom, l.Qty, l.Rate, l.SourceWarehouseId, l.TargetWarehouseId, 0m, l.FinalWarehouseId));
+            var written = item.Read(l.Unit, l.Qty, l.Rate ?? 0m);
+            if (written.IsFailure)
+            {
+                return written.Error!;
+            }
+
+            lines.Add(new StockEntryLine(item.Id, item.Code, item.Name, item.Uom, written.Value.Qty, l.Rate is null ? null : written.Value.Rate, l.SourceWarehouseId, l.TargetWarehouseId,
+                0m, l.FinalWarehouseId, written.Value.Pack, Batches(l)));
         }
 
         (Guid, string)? party = null;
@@ -249,6 +261,16 @@ public sealed class StockHandler(
             if (command.IsReturn)
             {
                 entry.MarkReturn();
+            }
+
+            if (command.WriteOff)
+            {
+                entry.MarkWriteOff();
+            }
+
+            if (command.BatchFromReference)
+            {
+                entry.NameBatchesAfterReference();
             }
         }
         catch (DomainException ex)
@@ -343,9 +365,11 @@ public sealed class StockHandler(
         var methods = entry.Lines.Select(l => l.ItemId).Distinct()
             .ToDictionary(id => id, id => settings.GetValueOrDefault(id)?.Method ?? ValuationMethod.MovingAverage);
 
+        BatchPostingResult? batched;
         StockPostingResult posted;
         try
         {
+            batched = await BatchesAsync(entry, pairs, cancellationToken).ConfigureAwait(false);
             posted = StockPosting.Post(entry, positions, methods, warehouses, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
             entry.Submit();
         }
@@ -360,6 +384,17 @@ public sealed class StockHandler(
         }
 
         stock.Add(posted.Rows);
+        if (batched is not null)
+        {
+            foreach (var made in batched.NewBatches.Cast<Entity>().Concat(batched.Movements))
+            {
+                (made.CreatedAt, made.CreatedBy) = (clock.GetUtcNow(), currentUser.Username);
+            }
+
+            stock.Add(batched.NewBatches);
+            stock.Add(batched.Movements);
+        }
+
         entry.ModifiedAt = clock.GetUtcNow();
         entry.ModifiedBy = currentUser.Username;
         if (posted.JournalLines.Count > 0)
@@ -451,6 +486,12 @@ public sealed class StockHandler(
             Add(signed, warehouses[row.WarehouseId].StockAccountCode, -row.ValueChange);
         }
 
+        var batchMoves = await stock.BatchMovementsForVoucherAsync(entry.Id, cancellationToken).ConfigureAwait(false);
+        foreach (var move in batchMoves)
+        {
+            move.MarkCancelled();
+        }
+
         if (entry.Purpose != StockEntryPurpose.Transfer)
         {
             Add(signed, entry.CounterAccountCode, rows.Sum(r => r.ValueChange));
@@ -460,6 +501,16 @@ public sealed class StockHandler(
         entry.ModifiedBy = currentUser.Username;
         PublishAdjustment(entry, signed, $"Cancelled {entry.Name}");
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        if (batchMoves.Count > 0)
+        {
+            // A batch that came in with this entry and has gone out since cannot be taken back.
+            var balances = await stock.BatchBalancesAsync(entry.CompanyId, batchMoves.Select(m => m.ItemId).Distinct().ToList(), cancellationToken).ConfigureAwait(false);
+            if (balances.FirstOrDefault(b => b.Qty < 0m && batchMoves.Any(m => m.BatchId == b.BatchId && m.WarehouseId == b.WarehouseId)) is { BatchId: var short_ } bad)
+            {
+                var batch = await stock.GetBatchAsync(short_, cancellationToken).ConfigureAwait(false);
+                return Error.Validation($"Batch {batch?.Number} in {warehouses[bad.WarehouseId].Code} has gone out since {entry.Name}; cancel that first.");
+            }
+        }
         try
         {
             var settings = await stock.SettingsAsync(entry.CompanyId, cancellationToken).ConfigureAwait(false);
@@ -556,6 +607,37 @@ public sealed class StockHandler(
         return new StockLedgerDto(item.Id, item.Code, item.Name, rows);
     }
 
+    /// <summary>The batches of a new line as given; null when none are (production's are named after the work order when submitted).</summary>
+    private static List<BatchQty>? Batches(StockEntryLineInput line) =>
+        line.Batches is { Count: > 0 } given ? given.Select(b => new BatchQty(b.Number ?? string.Empty, b.Qty, b.Expiry, b.MadeOn)).ToList() : null;
+
+    /// <summary>Decides the batches of an entry being submitted, under the item and warehouse locks; null when no line is of an item kept in batches.</summary>
+    private async Task<BatchPostingResult?> BatchesAsync(StockEntry entry, List<(Guid Item, Guid Warehouse)> pairs, CancellationToken cancellationToken)
+    {
+        var catalogue = (await items.ListAsync(entry.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(i => i.Id);
+        var tracked = entry.Lines.Select(l => l.ItemId).Distinct().Where(id => catalogue.TryGetValue(id, out var i) && i.TracksBatches).ToList();
+        if (tracked.Count == 0 && entry.Lines.All(l => l.Batches is not { Count: > 0 }))
+        {
+            return null;
+        }
+
+        var known = (await stock.BatchesAsync(entry.CompanyId, tracked, cancellationToken).ConfigureAwait(false));
+        var balances = await stock.BatchBalancesAsync(entry.CompanyId, tracked, cancellationToken).ConfigureAwait(false);
+        var byId = known.ToDictionary(b => b.Id);
+        var positions = new Dictionary<(Guid, Guid), BatchPosition>();
+        foreach (var pair in pairs.Where(p => tracked.Contains(p.Item)))
+        {
+            var held = balances.Where(b => b.WarehouseId == pair.Warehouse && byId.TryGetValue(b.BatchId, out var x) && x.ItemId == pair.Item)
+                .Select(b => new BatchStock(byId[b.BatchId], b.Qty)).ToList();
+            var total = (await stock.LastAtOrBeforeAsync(pair.Item, pair.Warehouse, DateOnly.MaxValue, long.MaxValue, cancellationToken).ConfigureAwait(false))?.QtyAfter ?? 0m;
+            positions[pair] = new BatchPosition(total - held.Sum(b => b.Qty), held);
+        }
+
+        var settings = entry.Lines.Select(l => l.ItemId).Distinct().ToDictionary(id => id,
+            id => catalogue.TryGetValue(id, out var i) ? new BatchItem(i.TracksBatches, i.ShelfLifeDays) : new BatchItem(false, null));
+        return BatchPosting.Post(entry, settings, positions, known.ToDictionary(b => (b.ItemId, b.Number)), entry.BatchFromReference);
+    }
+
     internal static List<(Guid Item, Guid Warehouse)> Pairs(StockEntry entry) =>
         entry.Lines.SelectMany(l => new[] { l.SourceWarehouseId, l.TargetWarehouseId }.Where(w => w is not null).Select(w => (l.ItemId, w!.Value))).Distinct().ToList();
 
@@ -587,6 +669,7 @@ public sealed class StockHandler(
         e.Lines.Select(l => new StockEntryLineDto(l.ItemId, l.ItemCode, l.ItemName, l.Uom, l.Qty, l.Rate, l.SourceWarehouseId,
             l.SourceWarehouseId is { } s ? warehouses.GetValueOrDefault(s)?.Code : null, l.TargetWarehouseId,
             l.TargetWarehouseId is { } t ? warehouses.GetValueOrDefault(t)?.Code : null, l.Value, l.FinalWarehouseId,
-            l.FinalWarehouseId is { } f ? warehouses.GetValueOrDefault(f)?.Code : null)).ToList(),
-        e.TotalValue, e.PartyId, e.PartyName, e.Reference, e.MaterialRequestId, requestNumber, e.ViaTransit, e.TransferReceiptId, e.IsReturn);
+            l.FinalWarehouseId is { } f ? warehouses.GetValueOrDefault(f)?.Code : null,
+            l.Pack?.Uom, l.Pack?.Size, l.Pack?.Qty, l.Rate is null ? null : l.Pack?.Rate, l.Batches?.Select(b => new BatchQtyDto(b.Number, b.Qty, b.Expiry, b.MadeOn)).ToList())).ToList(),
+        e.TotalValue, e.PartyId, e.PartyName, e.Reference, e.MaterialRequestId, requestNumber, e.ViaTransit, e.TransferReceiptId, e.IsReturn, e.IsWriteOff);
 }

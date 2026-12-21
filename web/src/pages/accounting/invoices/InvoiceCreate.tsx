@@ -2,21 +2,28 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { UnitChoice } from "../../../app/Units";
+import { rateFor, rest, sizeOf, written } from "../../../lib/units";
 import { useSession } from "../../../app/context";
 import { api, post } from "../../../lib/api";
 import { formatMoney, todayIso } from "../../../lib/ethiopian";
-import { withholdingApplies, type AccountDto, type InvoiceDto, type TransportOrderDto } from "../../../lib/types";
+import { can, withholdingApplies, type AccountDto, type InvoiceDto, type TransportOrderDto } from "../../../lib/types";
 import { DynamicPage, MessageStrip } from "../../../ui/fiori";
 import { useInvoiceRefresh, type Kind } from "./shared";
 import { useItems, useParties, usePurchaseOrder, useSalesOrder } from "../../../lib/queries";
+import { DateField } from "../../../app/DateField";
+import { SearchSelect } from "../../../ui/SearchSelect";
+import { FormRule } from "../../../app/FormCheck";
+import { NewParty } from "../../../app/NewParty";
+import { InvoiceTotals } from "./InvoiceTotals";
 
-type Line = { itemId: string; description: string; quantity: string; rate: string; accountCode: string; isService: boolean; vatApplicable: boolean };
-const emptyLine = (kind: Kind): Line => ({ itemId: "", description: "", quantity: "1", rate: "", accountCode: kind === "Sales" ? "4100" : "", isService: false, vatApplicable: true });
+type Line = { itemId: string; unit: string; description: string; quantity: string; rate: string; accountCode: string; isService: boolean; vatApplicable: boolean };
+const emptyLine = (kind: Kind): Line => ({ itemId: "", unit: "", description: "", quantity: "1", rate: "", accountCode: kind === "Sales" ? "4100" : "", isService: false, vatApplicable: true });
 
 /** A new invoice as a page in create mode, with Save and Cancel in the footer bar. */
 export function InvoiceCreate() {
   const { t } = useTranslation();
-  const { company } = useSession();
+  const { me, company } = useSession();
   const navigate = useNavigate();
   const { kind, po, so, copy, transport } = useSearch({ from: "/accounting/invoices/new" });
   const trip = useQuery({ queryKey: ["transport-order", transport], queryFn: () => api<TransportOrderDto>(`/api/buying/transport/orders/${transport}`), enabled: !!transport });
@@ -33,37 +40,45 @@ export function InvoiceCreate() {
   const items = useItems();
   useEffect(() => {
     // Billing a purchase order: its supplier and what is not billed yet, on 2150 for stock items (cleared against the goods received).
-    if (!order.data || !items.data) return;
+    if (!order.data || !items.data) return; // whether a line is goods or a service comes from the item
     setPartyId(order.data.supplierId);
     setLines(order.data.lines.filter((l) => l.qty > l.billedQty).map((l) => {
-      const item = items.data!.find((x) => x.id === l.itemId);
-      return { itemId: l.itemId, description: l.itemName, quantity: String(l.qty - l.billedQty), rate: String(l.rate),
+      const item = items.data?.find((x) => x.id === l.itemId);
+      const { unit, qty, rate } = rest(l, l.qty - l.billedQty, item);
+      return { itemId: l.itemId, unit, description: l.itemName, quantity: qty, rate,
         accountCode: item?.isStockItem ? "2150" : "", isService: !item?.isStockItem, vatApplicable: true };
     }));
-  }, [order.data, items.data]);
+  }, [order.data, items.data, items.isLoading]);
   useEffect(() => {
     // Invoicing a sales order: its customer and what is not invoiced yet.
-    if (!salesOrder.data) return;
+    if (!salesOrder.data || items.isLoading) return;
     setPartyId(salesOrder.data.customerId);
-    setLines(salesOrder.data.lines.filter((l) => l.qty > l.billedQty).map((l) => ({
-      itemId: l.itemId, description: l.itemName, quantity: String(l.qty - l.billedQty), rate: String(l.rate), accountCode: "4100", isService: false, vatApplicable: true,
-    })));
-  }, [salesOrder.data]);
+    setLines(salesOrder.data.lines.filter((l) => l.qty > l.billedQty).map((l) => {
+      // The price after the order's discount, in the unit the order was written in.
+      const { unit, qty, rate } = rest({ ...l, unitRate: l.unit ? written(l, l.discountPercent).rate : null }, l.qty - l.billedQty, items.data?.find((x) => x.id === l.itemId));
+      return { itemId: l.itemId, unit, description: l.itemName, quantity: qty, rate, accountCode: "4100", isService: false, vatApplicable: true };
+    }));
+  }, [salesOrder.data, items.data, items.isLoading]);
   useEffect(() => {
     // The transporter's bill for a transport order: the freight as one service line (3% withheld above ETB 3,000), on 2150 for goods bought
     // (cleared into their cost by a landed cost) or 6400 Freight and Transport.
     if (!trip.data) return;
     const o = trip.data;
     setPartyId(o.transporterId);
-    setLines([{ itemId: "", description: `Freight ${o.number}${o.plateNumber ? `, truck ${o.plateNumber}` : ""}: ${o.quintals} qt × ${o.distanceKm} km × ${o.ratePerQuintalKm}`,
+    setLines([{ itemId: "", unit: "", description: `Freight ${o.number}${o.plateNumber ? `, truck ${o.plateNumber}` : ""}: ${o.quintals} qt × ${o.distanceKm} km × ${o.ratePerQuintalKm}`,
       quantity: "1", rate: String(o.amount), accountCode: o.billAccountCode, isService: true, vatApplicable: true }]);
   }, [trip.data]);
   useEffect(() => {
-    if (!source.data) return;
+    if (!source.data || items.isLoading) return;
     setPartyId(source.data.partyId);
-    setLines(source.data.lines.map((l) => ({ itemId: l.itemId ?? "", description: l.description, quantity: String(l.quantity), rate: String(l.rate),
-      accountCode: l.accountCode, isService: l.isService, vatApplicable: l.vatApplicable })));
-  }, [source.data]);
+    setLines(source.data.lines.map((l) => {
+      const { unit, qty, rate } = rest({ ...l, qty: l.quantity }, l.quantity, items.data?.find((x) => x.id === l.itemId));
+      return { itemId: l.itemId ?? "", unit, description: l.description, quantity: qty, rate, accountCode: l.accountCode, isService: l.isService, vatApplicable: l.vatApplicable };
+    }));
+  }, [source.data, items.data, items.isLoading]);
+  const [withholds, setWithholds] = useState(false);
+  useEffect(() => { if (source.data) setWithholds(source.data.withholdingAmount > 0); }, [source.data]);
+  const [adding, setAdding] = useState<string | null>(null); // the name typed for a customer or supplier not there yet
   const refresh = useInvoiceRefresh();
   const accounts = useQuery({
     queryKey: ["accounts", company?.id],
@@ -93,11 +108,14 @@ export function InvoiceCreate() {
   const pickItem = (i: number, itemId: string) => {
     const item = items.data?.find((x) => x.id === itemId);
     setLine(i, item
-      ? { itemId, description: item.name, isService: !item.isStockItem, accountCode: sales ? "4100" : item.isStockItem ? "2150" : shown(i).accountCode }
-      : { itemId: "" });
+      ? { itemId, unit: (sales ? item.sellingUnit : item.buyingUnit) ?? "", description: item.name, isService: !item.isStockItem, accountCode: sales ? "4100" : item.isStockItem ? "2150" : shown(i).accountCode }
+      : { itemId: "", unit: "" });
   };
+  const itemOf = (l: Line) => items.data?.find((x) => x.id === l.itemId);
   const shown = (i: number) => lines[i]!;
   const setLine = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  // A line nobody filled in is left out; any other needs its description and account, or it would be dropped without a word.
+  const unused = (l: Line) => !l.itemId && !l.description.trim() && !Number(l.rate || 0);
   const net = lines.reduce((a, l) => a + Number(l.quantity || 0) * Number(l.rate || 0), 0);
   const back = () => void navigate({ to: "/accounting/invoices", search: { kind } });
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
@@ -107,8 +125,8 @@ export function InvoiceCreate() {
       kind, companyId: company.id, partyId: f.get("partyId"), postingDate: f.get("postingDate"), dueDate: f.get("dueDate") || null,
       supplierInvoiceNumber: supplierNumber.trim() || null,
       seller: needsVoucher ? { name: f.get("sellerName") || null, idNumber: f.get("sellerIdNumber") || null, address: f.get("sellerAddress") || null,
-        phone: f.get("sellerPhone") || null } : null, customerWithholds: !noWithholding && f.get("customerWithholds") === "on", orderReference: order.data?.number ?? salesOrder.data?.number ?? null,
-      lines: lines.filter((l) => l.description && l.accountCode).map((l) => ({ ...l, itemId: l.itemId || null, quantity: Number(l.quantity), rate: Number(l.rate || 0) })),
+        phone: f.get("sellerPhone") || null } : null, customerWithholds: sales && !noWithholding && withholds, orderReference: order.data?.number ?? salesOrder.data?.number ?? null,
+      lines: lines.filter((l) => !unused(l)).map((l) => ({ ...l, itemId: l.itemId || null, unit: l.unit || null, quantity: Number(l.quantity), rate: Number(l.rate || 0) })),
     });
   };
 
@@ -118,7 +136,7 @@ export function InvoiceCreate() {
       breadcrumb={<Link to="/accounting/invoices" search={{ kind }}>{t("nav.invoices")}</Link>}
       footer={<>
         {create.isError && <span className="error">{create.error.message}</span>}
-        <button type="submit" form="invoice-create" disabled={create.isPending || net <= 0}>{t("inv.saveDraft")}</button>
+        <button type="submit" form="invoice-create" disabled={create.isPending}>{t("inv.saveDraft")}</button>
         <button className="secondary" onClick={back}>{t("common.cancel")}</button>
       </>}
     >
@@ -126,19 +144,21 @@ export function InvoiceCreate() {
       {source.data && <MessageStrip tone="information">{t("copy.from", { number: source.data.number })}{!sales && <> {t("copy.supplierNumber")}</>}</MessageStrip>}
       {salesOrder.data && <MessageStrip tone="information">{t("sell.invoicingAgainst", { number: salesOrder.data.number, customer: salesOrder.data.customerName })}</MessageStrip>}
       <form id="invoice-create" onSubmit={onSubmit}>
+        <FormRule ok={net > 0} message={t("formCheck.lines")} />
         <section className="object-section">
           <h2>{t("ui.general")}</h2>
           <div className="form-columns">
             <label>{t(sales ? "inv.customer" : "inv.supplier")}<span className="required" aria-hidden>*</span>
-              <select name="partyId" required value={partyId} onChange={(e) => setPartyId(e.target.value)}>
+              <SearchSelect name="partyId" required value={partyId} onChange={(e) => setPartyId(e.target.value)}
+                create={can(me, "core.parties.create") ? { label: t(sales ? "pick.newCustomer" : "pick.newSupplier"), onCreate: setAdding } : undefined}>
                 <option value="" disabled>—</option>
-                {partyList.map((p) => <option key={p.id} value={p.id}>{p.name}{p.tin ? ` · ${p.tin}` : ""}</option>)}
-              </select>
+                {partyList.map((p) => <option data-search={p.tin ?? undefined} key={p.id} value={p.id}>{p.name}{p.tin ? ` · ${p.tin}` : ""}</option>)}
+              </SearchSelect>
             </label>
-            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><input type="date" name="postingDate" defaultValue={todayIso()} required /></label>
-            <label>{t("inv.dueDate")}<input type="date" name="dueDate" /></label>
+            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><DateField name="postingDate" defaultValue={todayIso()} required /></label>
+            <label>{t("inv.dueDate")}<DateField name="dueDate" /></label>
             {sales && noWithholding ? null : sales
-              ? <label className="check"><input type="checkbox" name="customerWithholds" key={source.data?.id ?? "new"} defaultChecked={(source.data?.withholdingAmount ?? 0) > 0} /> {t("inv.customerWithholds")}</label>
+              ? <label className="check"><input type="checkbox" checked={withholds} onChange={(e) => setWithholds(e.target.checked)} /> {t("inv.customerWithholds")}</label>
               : <label>{t("inv.supplierInvoiceNumber")}<input name="supplierInvoiceNumber" maxLength={60} value={supplierNumber} onChange={(e) => setSupplierNumber(e.target.value)} /></label>}
           </div>
         </section>
@@ -162,17 +182,18 @@ export function InvoiceCreate() {
             <tbody>
               {lines.map((l, i) => (
                 <tr key={i}>
-                  <td><select aria-label={t("nav.items")} value={l.itemId} onChange={(e) => pickItem(i, e.target.value)}>
+                  <td><SearchSelect aria-label={t("nav.items")} value={l.itemId} onChange={(e) => pickItem(i, e.target.value)}>
                     <option value="">—</option>{items.data?.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}
-                  </select></td>
-                  <td><input aria-label={t("cash.description")} value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} /></td>
-                  <td><input aria-label={t("inv.qty")} className="num" type="number" step="0.001" min="0" value={l.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} /></td>
-                  <td><input aria-label={t("inv.rate")} className="num" type="number" step="0.01" min="0" value={l.rate} onChange={(e) => setLine(i, { rate: e.target.value })} /></td>
+                  </SearchSelect></td>
+                  <td><input aria-label={t("cash.description")} required={!unused(l)} value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} /></td>
+                  <td><input aria-label={t("inv.qty")} className="num" type="number" step="0.001" min="0" value={l.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} />
+                    <UnitChoice item={itemOf(l)} value={l.unit} qty={l.quantity} onChange={(unit) => setLine(i, { unit, rate: rateFor(l.rate, sizeOf(itemOf(l), l.unit), sizeOf(itemOf(l), unit)) })} /></td>
+                  <td><input aria-label={t("inv.rate")} className="num" type="number" step="any" min="0" value={l.rate} onChange={(e) => setLine(i, { rate: e.target.value })} /></td>
                   <td>
-                    <select aria-label={t("acc.code")} value={l.accountCode} onChange={(e) => setLine(i, { accountCode: e.target.value })}>
+                    <SearchSelect aria-label={t("acc.code")} required={!unused(l)} value={l.accountCode} onChange={(e) => setLine(i, { accountCode: e.target.value })}>
                       <option value="">—</option>
                       {postable.map((a) => <option key={a.id} value={a.code}>{a.code} · {a.name}</option>)}
-                    </select>
+                    </SearchSelect>
                   </td>
                   <td><input type="checkbox" aria-label={t("inv.service")} checked={l.isService} onChange={(e) => setLine(i, { isService: e.target.checked })} /></td>
                   <td><input type="checkbox" aria-label={t("inv.vat")} checked={l.vatApplicable} onChange={(e) => setLine(i, { vatApplicable: e.target.checked })} /></td>
@@ -186,9 +207,11 @@ export function InvoiceCreate() {
           </table>
           {!sales && party && !party.tin && !noWithholding && <MessageStrip tone="critical">{t("party.noTinRate", { name: party.name })}</MessageStrip>}
           {noWithholding && <MessageStrip tone="information">{t("party.noWithholding", { name: party.name, type: party.transactionType })}</MessageStrip>}
-          <MessageStrip tone="information">{t("inv.taxesOnSave")}{!sales && <> {t("inv.stockItemHint")}</>}</MessageStrip>
+          <InvoiceTotals kind={kind} partyId={partyId} customerWithholds={sales && !noWithholding && withholds} lines={lines} />
+          {!sales && <MessageStrip tone="information">{t("inv.stockItemHint")}</MessageStrip>}
         </section>
       </form>
+      <NewParty open={adding !== null} name={adding ?? ""} type={sales ? "Customer" : "Supplier"} onClose={() => setAdding(null)} onSaved={(p) => { setAdding(null); setPartyId(p.id); }} />
     </DynamicPage>
   );
 }

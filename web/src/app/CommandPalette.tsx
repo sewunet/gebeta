@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { Building2, FileText, LayoutGrid, Package, Search, X } from "lucide-react";
+import { Building2, FileText, Mail, LayoutGrid, Package, Search, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useItems, useParties } from "../lib/queries";
 import { can } from "../lib/types";
@@ -11,6 +11,7 @@ import { useSession } from "./context";
 import { recordPath } from "./recordPages";
 
 type Result = { key: string; section: string; label: string; hint?: string; icon: ReactNode; go: () => void };
+type FoundLetter = { id: string; kind: "Incoming" | "Letter" | "Memo"; number?: string | null; party: string; subject: string };
 type FoundDocument = { type: string; id: string; number: string; date?: string; status?: string };
 
 /** Looks like a document number (SINV-2019-00012, PO-2019-00003): letters, a dash, and digits. */
@@ -18,7 +19,7 @@ const looksLikeNumber = (q: string) => /^[A-Za-z]{1,6}-[\w-]*\d/.test(q.trim());
 
 /**
  * The shell's search (⌘K / Ctrl+K): screens by name (the way a transaction code opens one), a document by its number (any module that knows it, for a
- * user who may read it), items by code or name, and customers and suppliers by name or TIN. Arrow keys move, Enter opens, Escape closes.
+ * user who may read it), letters by number, sender, addressee or words in them, items by code or name, and customers and suppliers by name or TIN. Arrow keys move, Enter opens, Escape closes.
  */
 export function CommandPalette({ open, onClose, apps }: { open: boolean; onClose: () => void; apps: AppEntry[] }) {
   const { t } = useTranslation();
@@ -38,6 +39,21 @@ export function CommandPalette({ open, onClose, apps }: { open: boolean; onClose
     retry: false,
   });
 
+  // Letters are looked for on the server, once the typing pauses.
+  const [settled, setSettled] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(query.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [query]);
+  const searchesLetters = open && !!company && can(me, "documents.letters.work") && query.trim().length >= 2;
+  const letters = useQuery({
+    queryKey: ["find-letters", company?.id, settled],
+    queryFn: () => api<FoundLetter[]>(`/api/letters/find?companyId=${company!.id}&text=${encodeURIComponent(settled)}`),
+    enabled: searchesLetters && settled.length >= 2,
+    retry: false,
+  });
+  const searching = (!!number && found.isFetching) || (searchesLetters && (settled !== query.trim() || letters.isFetching));
+
   useEffect(() => {
     if (open) { setQuery(""); setActive(0); setTimeout(() => input.current?.focus(), 0); }
   }, [open]);
@@ -52,6 +68,10 @@ export function CommandPalette({ open, onClose, apps }: { open: boolean; onClose
     const screens = apps.filter((a) => !q || t(a.title).toLowerCase().includes(q) || t(`nav.${a.group}`).toLowerCase().includes(q)).slice(0, q ? 8 : 6);
     list.push(...screens.map((a) => ({ key: `app-${a.id}`, section: t("search.screens"), label: t(a.title), hint: t(`nav.${a.group}`), icon: <LayoutGrid className="icon" size={18} aria-hidden />, go: go(a.path) })));
     if (q.length >= 2) {
+      if (searchesLetters && settled === query.trim()) {
+        list.push(...(letters.data ?? []).slice(0, 8).map((l) => ({ key: `letter-${l.id}`, section: t("search.letters"), label: `${l.number ?? t("letters.noNumber")} · ${l.subject}`, hint: l.party,
+          icon: <Mail className="icon" size={18} aria-hidden />, go: go(`/letters/${l.kind === "Incoming" ? "incoming" : "outgoing"}/${l.id}`) })));
+      }
       if (can(me, "core.items.read")) {
         list.push(...(items.data ?? []).filter((i) => i.code.toLowerCase().includes(q) || i.name.toLowerCase().includes(q)).slice(0, 5)
           .map((i) => ({ key: `item-${i.id}`, section: t("search.items"), label: `${i.code} · ${i.name}`, hint: i.uom, icon: <Package className="icon" size={18} aria-hidden />, go: go(`/items/${i.id}`) })));
@@ -63,7 +83,7 @@ export function CommandPalette({ open, onClose, apps }: { open: boolean; onClose
       }
     }
     return list;
-  }, [apps, q, found.data, items.data, parties.data, me, t, navigate, onClose]);
+  }, [apps, q, query, settled, searchesLetters, letters.data, found.data, items.data, parties.data, me, t, navigate, onClose]);
 
   useEffect(() => { setActive(0); }, [query]);
   if (!open) return null;
@@ -98,7 +118,7 @@ export function CommandPalette({ open, onClose, apps }: { open: boolean; onClose
                 {r.icon}<span>{r.label}</span>{r.hint && <span className="hint">{r.hint}</span>}
               </li>];
           })}
-          {results.length === 0 && <li className="palette-empty">{number && found.isFetching ? t("common.loading") : t("search.nothing")}</li>}
+          {results.length === 0 && <li className="palette-empty">{searching ? t("common.loading") : t("search.nothing")}</li>}
         </ul>
         <div className="palette-foot"><span><kbd>↑</kbd> <kbd>↓</kbd> {t("search.move")}</span><span><kbd>↵</kbd> {t("search.open")}</span><span>{t("search.numberHint")}</span></div>
       </div>

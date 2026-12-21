@@ -21,14 +21,14 @@ public static class StockEndpoints
             .WithName("ListWarehouses").RequirePermission(StockPermissions.WarehousesRead);
         st.MapPost("/warehouses", async (CreateWarehouseCommand command, ICommandHandler<CreateWarehouseCommand, WarehouseDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CreateWarehouse").RequirePermission(StockPermissions.WarehousesManage);
+            .WithName("CreateWarehouse").RequirePermission(StockPermissions.WarehousesCreate);
 
         st.MapGet("/items/{itemId:guid}/settings", async (Guid itemId, IQueryHandler<GetItemStockSettingQuery, ItemStockSettingDto> h, CancellationToken ct) =>
                 (await h.Handle(new GetItemStockSettingQuery(itemId), ct).ConfigureAwait(false)).ToHttp())
             .WithName("GetItemStockSetting").RequirePermission(StockPermissions.WarehousesRead);
         st.MapPut("/items/{itemId:guid}/settings", async (Guid itemId, ValuationBody body, ICommandHandler<SetItemValuationCommand, ItemStockSettingDto> h, CancellationToken ct) =>
                 (await h.Handle(new SetItemValuationCommand(itemId, body.Method), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("SetItemValuation").RequirePermission(StockPermissions.WarehousesManage);
+            .WithName("SetItemValuation").RequirePermission(StockPermissions.WarehousesEdit);
 
         st.MapGet("/items/{itemId:guid}/reorder-levels", async (Guid itemId, IQueryHandler<GetReorderLevelsQuery, IReadOnlyList<ReorderLevelDto>> h, CancellationToken ct) =>
                 (await h.Handle(new GetReorderLevelsQuery(itemId), ct).ConfigureAwait(false)).ToHttp())
@@ -36,7 +36,18 @@ public static class StockEndpoints
         st.MapPut("/items/{itemId:guid}/reorder-levels", async (Guid itemId, ReorderLevelsBody body, ICommandHandler<SetReorderLevelsCommand, IReadOnlyList<ReorderLevelDto>> h,
                 CancellationToken ct) =>
                 (await h.Handle(new SetReorderLevelsCommand(itemId, body.Levels ?? []), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("SetReorderLevels").RequirePermission(StockPermissions.WarehousesManage);
+            .WithName("SetReorderLevels").RequirePermission(StockPermissions.WarehousesEdit);
+
+        // Batches of an item: what each holds where, stock in no batch yet, assigning it, correcting dates.
+        st.MapGet("/items/{itemId:guid}/batches", async (Guid itemId, IQueryHandler<ItemBatchesQuery, ItemBatchesDto> h, CancellationToken ct) =>
+                (await h.Handle(new ItemBatchesQuery(itemId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("GetItemBatches").RequirePermission(StockPermissions.EntriesRead);
+        st.MapPost("/items/{itemId:guid}/batches/assign", async (Guid itemId, AssignBatchBody body, ICommandHandler<AssignBatchCommand, ItemBatchesDto> h, CancellationToken ct) =>
+                (await h.Handle(new AssignBatchCommand(itemId, body.WarehouseId, body.Number ?? string.Empty, body.Qty, body.Expiry, body.MadeOn), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("AssignBatch").RequirePermission(StockPermissions.EntriesSubmit);
+        st.MapPut("/batches/{id:guid}", async (Guid id, BatchDatesBody body, ICommandHandler<SetBatchDatesCommand, ItemBatchesDto> h, CancellationToken ct) =>
+                (await h.Handle(new SetBatchDatesCommand(id, body.Expiry, body.MadeOn), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("SetBatchDates").RequirePermission(StockPermissions.EntriesSubmit);
 
         // Transfers through transit: a dispatch puts goods in a transit warehouse; the receiving store's transfer receipt takes them in.
         st.MapGet("/in-transit", async (Guid companyId, IQueryHandler<InTransitQuery, IReadOnlyList<StockEntryDto>> h, CancellationToken ct) =>
@@ -57,7 +68,7 @@ public static class StockEndpoints
             .WithName("SubmitTransferReceipt").RequirePermission(StockPermissions.EntriesSubmit);
         st.MapPost("/transfer-receipts/{id:guid}/cancel", async (Guid id, ICommandHandler<CancelTransferReceiptCommand, TransferReceiptDto> h, CancellationToken ct) =>
                 (await h.Handle(new CancelTransferReceiptCommand(id), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CancelTransferReceipt").RequirePermission(StockPermissions.EntriesSubmit);
+            .WithName("CancelTransferReceipt").RequirePermission(StockPermissions.EntriesCancel);
 
         // Material requests: a department asks; an approver approves or rejects; stock entries and purchase orders naming the request fulfil it.
         // Annual supply plans per department, measured against its approved material requests.
@@ -90,7 +101,7 @@ public static class StockEndpoints
         foreach (var (route, action, permission) in new[]
                  {
                      ("submit", MaterialRequestAction.Submit, StockPermissions.RequestsCreate),
-                     ("cancel", MaterialRequestAction.Cancel, StockPermissions.RequestsCreate),
+                     ("cancel", MaterialRequestAction.Cancel, StockPermissions.RequestsCancel),
                      ("approve", MaterialRequestAction.Approve, StockPermissions.RequestsApprove),
                      ("reject", MaterialRequestAction.Reject, StockPermissions.RequestsApprove),
                      ("stop", MaterialRequestAction.Stop, StockPermissions.RequestsApprove),
@@ -116,7 +127,7 @@ public static class StockEndpoints
             .WithName("SubmitStockEntry").RequirePermission(StockPermissions.EntriesSubmit);
         st.MapPost("/entries/{id:guid}/cancel", async (Guid id, ICommandHandler<CancelStockEntryCommand, StockEntryDto> h, CancellationToken ct) =>
                 (await h.Handle(new CancelStockEntryCommand(id), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CancelStockEntry").RequirePermission(StockPermissions.EntriesSubmit);
+            .WithName("CancelStockEntry").RequirePermission(StockPermissions.EntriesCancel);
 
         st.MapGet("/landed-costs", async (Guid receiptId, IQueryHandler<ListLandedCostsQuery, IReadOnlyList<LandedCostDto>> h, CancellationToken ct) =>
                 (await h.Handle(new ListLandedCostsQuery(receiptId), ct).ConfigureAwait(false)).ToHttp())
@@ -132,7 +143,7 @@ public static class StockEndpoints
             .WithName("SubmitLandedCost").RequirePermission(StockPermissions.LandedCostsSubmit);
         st.MapPost("/landed-costs/{id:guid}/cancel", async (Guid id, ICommandHandler<CancelLandedCostCommand, LandedCostDto> h, CancellationToken ct) =>
                 (await h.Handle(new CancelLandedCostCommand(id), ct).ConfigureAwait(false)).ToHttp())
-            .WithName("CancelLandedCost").RequirePermission(StockPermissions.LandedCostsSubmit);
+            .WithName("CancelLandedCost").RequirePermission(StockPermissions.LandedCostsCancel);
 
         st.MapGet("/reports/balance", async (Guid companyId, DateOnly asOf, IQueryHandler<StockBalanceQuery, StockBalanceDto> h, CancellationToken ct) =>
                 (await h.Handle(new StockBalanceQuery(companyId, asOf), ct).ConfigureAwait(false)).ToHttp())
@@ -152,3 +163,7 @@ public sealed record ValuationBody(ValuationMethod Method);
 public sealed record ReorderLevelsBody(IReadOnlyList<ReorderLevelInput>? Levels);
 
 public sealed record RequestReasonBody(string? Reason);
+
+public sealed record AssignBatchBody(Guid WarehouseId, string? Number, decimal Qty, DateOnly? Expiry = null, DateOnly? MadeOn = null);
+
+public sealed record BatchDatesBody(DateOnly? Expiry, DateOnly? MadeOn);

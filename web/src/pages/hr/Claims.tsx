@@ -7,9 +7,11 @@ import { api, post, put } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useEmployees } from "../../lib/hooks";
 import { useBankAccounts } from "../../lib/queries";
-import { can, type EmployeeAdvanceDto, type EmployeeGradeDto, type ExpenseCategoryDto, type PerDiemClaimDto, type PerDiemComponentDto, type PerDiemGradeDto,
+import { can, rightsOn, type EmployeeAdvanceDto, type EmployeeGradeDto, type ExpenseCategoryDto, type PerDiemClaimDto, type PerDiemComponentDto, type PerDiemGradeDto,
   type TripRule } from "../../lib/types";
-import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus, type Tone } from "../../ui/fiori";
+import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectStatus, type Tone } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 const TONE: Record<PerDiemClaimDto["state"], Tone> = { Draft: "critical", Pending: "information", Approved: "positive", Rejected: "negative", Paid: "positive", Cancelled: "neutral" };
 
@@ -212,10 +214,10 @@ export function Claims() {
         filters={
           <FilterBar>
             <FilterField label={t("fields.employee")}>
-              <select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
+              <SearchSelect value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
                 <option value="">{t("ui.all")}</option>
                 {employees.data?.map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}
-              </select>
+              </SearchSelect>
             </FilterField>
             <FilterField label={t("fields.status")}>
               <select value={state} onChange={(e) => setState(e.target.value)}>
@@ -254,25 +256,25 @@ export function Claims() {
       </ListReport>
 
       <Dialog open={!!creating} title={t(creating === "Expense" ? "claims.newExpense" : "claims.newPerDiem")} onClose={() => setCreating(null)}
-        footer={<><button type="submit" form="claim-new" disabled={create.isPending || !newEmployee}>{t("common.save")}</button>
+        footer={<><button type="submit" form="claim-new" disabled={create.isPending}>{t("common.save")}</button>
           <button className="secondary" onClick={() => setCreating(null)}>{t("common.cancel")}</button></>}>
         <form id="claim-new" className="dialog-form" onSubmit={onCreate} key={creating ?? ""}>
           <label>{t("fields.employee")}<span className="required" aria-hidden>*</span>
-            <select value={newEmployee} onChange={(e) => setNewEmployee(e.target.value)} required>
+            <SearchSelect value={newEmployee} onChange={(e) => setNewEmployee(e.target.value)} required>
               <option value="" disabled>—</option>
               {employees.data?.filter((x) => x.status === "Active").map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}{gradeOf(x.id) ? ` · ${gradeOf(x.id)}` : ""}</option>)}
-            </select>
+            </SearchSelect>
           </label>
           {newEmployee && !gradeOf(newEmployee) && <MessageStrip tone="critical">{t("claims.noGrade")}</MessageStrip>}
           <label>{t("claims.purpose")}<span className="required" aria-hidden>*</span><input name="purpose" maxLength={300} required /></label>
           {creating === "PerDiem" ? <>
             <label>{t("claims.destination")}<input name="destination" maxLength={140} /></label>
-            <label>{t("claims.from")}<span className="required" aria-hidden>*</span><input type="date" name="fromDate" required /></label>
-            <label>{t("claims.to")}<span className="required" aria-hidden>*</span><input type="date" name="toDate" required /></label>
+            <label>{t("claims.from")}<span className="required" aria-hidden>*</span><DateField name="fromDate" required /></label>
+            <label>{t("claims.to")}<span className="required" aria-hidden>*</span><DateField name="toDate" required /></label>
             <label>{t("claims.departure")}<input type="time" name="departureTime" /></label>
             <label>{t("claims.return")}<input type="time" name="returnTime" /></label>
             <label>{t("claims.hotelReceipts")}<input type="number" name="hotelReceipts" step="0.01" min="0" defaultValue="0" /></label>
-            <label>{t("attendance.date")}<input type="date" name="date" defaultValue={todayIso()} /></label>
+            <label>{t("attendance.date")}<DateField name="date" defaultValue={todayIso()} /></label>
             {newGrade && newGrade.components.length > 0 && (
               <fieldset className="dialog-form">
                 <legend>{t("claims.providedFree")}</legend>
@@ -284,7 +286,7 @@ export function Claims() {
             {newGrade && <p className="muted small">{gradeRule(t, newGrade)}</p>}
             <p className="muted small">{t("claims.perDiemHint")}</p>
           </> : <>
-            <label>{t("claims.spentOn")}<span className="required" aria-hidden>*</span><input type="date" name="date" defaultValue={todayIso()} required /></label>
+            <label>{t("claims.spentOn")}<span className="required" aria-hidden>*</span><DateField name="date" defaultValue={todayIso()} required /></label>
             <label>{t("cash.amount")}<span className="required" aria-hidden>*</span><input type="number" name="amount" step="0.01" min="0.01" required /></label>
             {(categories.data?.some((x) => x.isActive) ?? false) && (
               <label>{t("claims.category")}
@@ -310,8 +312,8 @@ export function Claims() {
           {c.state === "Approved" && can(me, "hr.claims.pay") && <button onClick={() => {
             setAdvanceId(advances.data?.find((a) => a.employeeId === c.employeeId && a.outstanding > 0)?.id ?? ""); setWithSalary(false); setStep("pay");
           }}>{t("claims.pay")}</button>}
-          {c.status === "Submitted" && !c.paidWithSalary && can(me, "hr.claims.approve") && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate({ id: c.id, action: "cancel" })} disabled={act.isPending}>
-            {t(c.state === "Paid" ? "claims.cancelPaid" : "common.cancel")}</button>}
+          <More>{c.status === "Submitted" && !c.paidWithSalary && can(me, "hr.claims.cancel") && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate({ id: c.id, action: "cancel" })} disabled={act.isPending}>
+            {t(c.state === "Paid" ? "claims.cancelPaid" : "cancelDoc.claim")}</button>}</More>
           {c?.id && <Link to="/print/claim/$id" params={{ id: c.id }} className="button secondary">{t("print.print")}</Link>}
         </>}>
         {c && <>
@@ -358,7 +360,7 @@ export function Claims() {
                 ? <label>{t("claims.rejectReason")}<span className="required" aria-hidden>*</span><input name="reason" maxLength={300} required autoFocus /></label>
                 : <>
                   {payroll && <label className="check"><input type="checkbox" checked={withSalary} onChange={(e) => setWithSalary(e.target.checked)} /> {t("claims.payWithSalary")}</label>}
-                  <label>{t(withSalary ? "claims.payrollMonth" : "attendance.date")}<input type="date" name="date" defaultValue={todayIso()} min={c.date} required /></label>
+                  <label>{t(withSalary ? "claims.payrollMonth" : "attendance.date")}<DateField name="date" defaultValue={todayIso()} min={c.date} required /></label>
                   {withSalary && <p className="muted small">{t("claims.withSalaryHint")}</p>}
                   {!withSalary && <>
                   {advances.data?.some((a) => a.employeeId === c.employeeId && a.outstanding > 0) && (
@@ -399,7 +401,7 @@ export function PerDiemGrades() {
   const [editing, setEditing] = useState<PerDiemGradeDto | "new" | null>(null);
   const [editingCategory, setEditingCategory] = useState<ExpenseCategoryDto | "new" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const manage = can(me, "hr.grades.manage");
+  const may = rightsOn(me, "hr.grades");
   const save = useMutation({
     mutationFn: (body: object) => editing === "new"
       ? post<PerDiemGradeDto>("/api/hr/per-diem-grades", { companyId: company!.id, grade: body })
@@ -437,14 +439,14 @@ export function PerDiemGrades() {
         </>}
         tableTitle={t("nav.perDiemGrades")}
         count={grades.data?.length ?? 0}
-        toolbar={manage && <button onClick={() => setEditing("new")}>{t("ui.create")}</button>}
+        toolbar={may.create && <button onClick={() => setEditing("new")}>{t("grades.new")}</button>}
       >
         {grades.data?.length ? (
           <table className="table responsive">
             <thead><tr><th>{t("grades.code")}</th><th>{t("fields.name")}</th><th className="num">{t("grades.dailyRate")}</th><th className="num">{t("grades.bedLimit")}</th>
               <th className="num">{t("grades.monthlyLimit")}</th><th>{t("fields.status")}</th></tr></thead>
             <tbody>{grades.data.map((g) => (
-              <tr key={g.id} className={manage ? "navigable" : ""} onClick={() => manage && setEditing(g)}>
+              <tr key={g.id} className={may.edit ? "navigable" : ""} onClick={() => may.edit && setEditing(g)}>
                 <td data-label={t("grades.code")} className="mono">{g.code}</td><td data-label={t("fields.name")}>{g.name}</td>
                 <td data-label={t("grades.dailyRate")} className="num">{g.basis === "SalaryPercent" ? t("grades.percentOfSalary", { percent: g.salaryPercent }) : formatMoney(g.dailyRate)}
                   {g.components.length > 0 && <div className="muted small">{g.components.map((x) => `${x.name} ${x.sharePercent}%`).join(" · ")}</div>}</td>
@@ -457,12 +459,12 @@ export function PerDiemGrades() {
         ) : <div className="empty">{grades.isPending ? t("common.loading") : t("common.empty")}</div>}
 
         <h2>{t("grades.categories")}</h2>
-        {manage && <p><button className="secondary" onClick={() => setEditingCategory("new")}>{t("grades.newCategory")}</button></p>}
+        {may.create && <p><button className="secondary" onClick={() => setEditingCategory("new")}>{t("grades.newCategory")}</button></p>}
         {categories.data?.length ? (
           <table className="table responsive">
             <thead><tr><th>{t("fields.name")}</th><th>{t("claims.account")}</th><th>{t("fields.status")}</th></tr></thead>
             <tbody>{categories.data.map((x) => (
-              <tr key={x.id} className={manage ? "navigable" : ""} onClick={() => manage && setEditingCategory(x)}>
+              <tr key={x.id} className={may.edit ? "navigable" : ""} onClick={() => may.edit && setEditingCategory(x)}>
                 <td data-label={t("fields.name")}>{x.name}</td><td data-label={t("claims.account")} className="mono">{x.accountCode}</td>
                 <td data-label={t("fields.status")}><ObjectStatus tone={x.isActive ? "positive" : "neutral"}>{t(x.isActive ? "grades.active" : "grades.inactive")}</ObjectStatus></td>
               </tr>
@@ -479,7 +481,7 @@ export function PerDiemGrades() {
               return (
                 <tr key={x.id}>
                   <td data-label={t("fields.number")} className="mono">{x.number}</td><td data-label={t("fields.employee")}>{x.fullName}</td>
-                  <td data-label={t("grades.grade")}>{manage
+                  <td data-label={t("grades.grade")}>{may.edit
                     ? <select aria-label={`${t("grades.grade")} · ${x.fullName}`} value={mine?.gradeId ?? ""} disabled={assign.isPending}
                         onChange={(e) => e.target.value && assign.mutate({ employeeId: x.id, gradeId: e.target.value })}>
                         <option value="">—</option>{active.map((g) => <option key={g.id} value={g.id}>{g.code} · {g.name}</option>)}
@@ -579,7 +581,7 @@ export function Advances() {
         </>}
         tableTitle={t("nav.advances")}
         count={rows.length}
-        toolbar={can(me, "hr.claims.create") && <button onClick={() => setCreating(true)}>{t("ui.create")}</button>}
+        toolbar={can(me, "hr.claims.create") && <button onClick={() => setCreating(true)}>{t("advances.new")}</button>}
       >
         {rows.length ? (
           <table className="table responsive">
@@ -604,13 +606,13 @@ export function Advances() {
         footer={<><button type="submit" form="advance-new" disabled={create.isPending}>{t("common.save")}</button><button className="secondary" onClick={() => setCreating(false)}>{t("common.cancel")}</button></>}>
         <form id="advance-new" className="dialog-form" onSubmit={onCreate}>
           <label>{t("fields.employee")}<span className="required" aria-hidden>*</span>
-            <select name="employeeId" required defaultValue=""><option value="" disabled>—</option>
-              {employees.data?.filter((x) => x.status === "Active").map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}</select>
+            <SearchSelect name="employeeId" required defaultValue=""><option value="" disabled>—</option>
+              {employees.data?.filter((x) => x.status === "Active").map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}</SearchSelect>
           </label>
           <label>{t("claims.purpose")}<span className="required" aria-hidden>*</span><input name="purpose" maxLength={300} required /></label>
           <label>{t("cash.amount")}<span className="required" aria-hidden>*</span><input type="number" name="amount" step="0.01" min="0.01" required /></label>
-          <label>{t("attendance.date")}<input type="date" name="date" defaultValue={todayIso()} /></label>
-          <label>{t("advances.settleBy")}<span className="required" aria-hidden>*</span><input type="date" name="settleBy" required /></label>
+          <label>{t("attendance.date")}<DateField name="date" defaultValue={todayIso()} /></label>
+          <label>{t("advances.settleBy")}<span className="required" aria-hidden>*</span><DateField name="settleBy" required /></label>
           <p className="muted small">{t("advances.hint")}</p>
           {create.isError && <MessageStrip tone="negative">{create.error.message}</MessageStrip>}
         </form>
@@ -625,8 +627,8 @@ export function Advances() {
           {open.state === "Approved" && can(me, "hr.claims.pay") && <button onClick={() => setStep("pay")}>{t("claims.pay")}</button>}
           {open.state === "Outstanding" && can(me, "hr.claims.pay") && <button className="secondary" onClick={() => setStep("return")}>{t("advances.return")}</button>}
           {open.state === "Outstanding" && can(me, "hr.claims.approve") && <button className="secondary" onClick={() => setStep("salary")}>{t("advances.fromSalary")}</button>}
-          {open.status === "Submitted" && open.settlements.length === 0 && can(me, "hr.claims.approve") &&
-            <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate({ action: "cancel" })} disabled={act.isPending}>{t("common.cancel")}</button>}
+          <More>{open.status === "Submitted" && open.settlements.length === 0 && can(me, "hr.claims.cancel") &&
+            <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate({ action: "cancel" })} disabled={act.isPending}>{t("cancelDoc.advance")}</button>}</More>
           {open?.id && <Link to="/print/advance/$id" params={{ id: open.id }} className="button secondary">{t("print.print")}</Link>}
         </>}>
         {open && <>
@@ -651,7 +653,7 @@ export function Advances() {
           {step && (
             <form className="dialog-form" onSubmit={onStep}>
               {step === "reject" && <label>{t("claims.rejectReason")}<span className="required" aria-hidden>*</span><input name="reason" maxLength={300} required autoFocus /></label>}
-              {(step === "pay" || step === "return" || step === "salary") && <label>{t("attendance.date")}<input type="date" name="date" defaultValue={todayIso()} required /></label>}
+              {(step === "pay" || step === "return" || step === "salary") && <label>{t("attendance.date")}<DateField name="date" defaultValue={todayIso()} required /></label>}
               {step === "return" && <label>{t("cash.amount")}<input type="number" name="amount" step="0.01" min="0.01" max={open.outstanding} defaultValue={open.outstanding} required /></label>}
               {(step === "pay" || step === "return") && <>
                 <label>{t(step === "pay" ? "claims.paidFrom" : "advances.returnedTo")}<select name="account" defaultValue="1110"><PayAccountOptions /></select></label>
@@ -660,7 +662,7 @@ export function Advances() {
               {step === "salary" && <>
                 <p className="muted small">{t("advances.salaryHint", { amount: formatMoney(open.outstanding) })}</p>
                 <label>{t("advances.instalment")}<input type="number" name="instalment" step="0.01" min="0.01" max={open.outstanding} defaultValue={open.outstanding} required /></label>
-                <label>{t("advances.startMonth")}<input type="date" name="startMonth" defaultValue={todayIso()} required /></label>
+                <label>{t("advances.startMonth")}<DateField name="startMonth" defaultValue={todayIso()} required /></label>
               </>}
               <div><button type="submit" disabled={act.isPending}>{t("common.save")}</button>{" "}
                 <button type="button" className="secondary" onClick={() => setStep(null)}>{t("common.cancel")}</button></div>

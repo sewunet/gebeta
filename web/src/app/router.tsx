@@ -3,15 +3,23 @@ import { ConfirmHost } from "../ui/fiori";
 import { validateKind } from "../pages/accounting/invoices/shared";
 import { validateItem, validatePurpose, validateRequestType } from "../pages/stock/search";
 import { posView } from "../pages/pos/view";
+import { LIST_PARAM } from "../lib/listAddress";
 import { Layout } from "./Layout";
+import { ScreenFailed, ScreenMissing } from "./Problem";
+import { FormCheck } from "./FormCheck";
+import { UnsavedGuard } from "./UnsavedGuard";
 
 /** The till and the kitchen display are pages of their own, without the shell bar and the menu. */
 function Root() {
   const alone = useRouterState({ select: (s) => /^\/(pos|kds)\/?$/.test(s.location.pathname) });
-  return alone ? <><Outlet /><ConfirmHost /></> : <Layout />;
+  return alone ? <><Outlet /><ConfirmHost /></> : <><Layout /><UnsavedGuard /><FormCheck /></>;
 }
 
-const root = createRootRoute({ component: Root });
+const root = createRootRoute({
+  component: Root,
+  // Every list keeps its filters in the address (ui/useListAddress), also on a page that checks its own parameters.
+  validateSearch: (s: Record<string, unknown>): { [LIST_PARAM]?: string } => (typeof s[LIST_PARAM] === "string" ? { [LIST_PARAM]: s[LIST_PARAM] } : {}),
+});
 
 const inbox = createRoute({ getParentRoute: () => root, path: "/inbox", component: lazyRouteComponent(() => import("../pages/Inbox"), "Inbox") });
 const salesOrders = createRoute({ getParentRoute: () => root, path: "/selling/orders", component: lazyRouteComponent(() => import("../pages/selling/SalesOrders"), "SalesOrders") });
@@ -63,11 +71,31 @@ const dashboard = createRoute({ getParentRoute: () => root, path: "/", component
 const companies = createRoute({ getParentRoute: () => root, path: "/companies", component: lazyRouteComponent(() => import("../pages/Companies"), "Companies") });
 const employees = createRoute({ getParentRoute: () => root, path: "/employees", component: lazyRouteComponent(() => import("../pages/Employees"), "Employees") });
 const alerts = createRoute({ getParentRoute: () => root, path: "/alerts", component: lazyRouteComponent(() => import("../pages/Alerts"), "Alerts") });
+const departments = createRoute({ getParentRoute: () => root, path: "/departments", component: lazyRouteComponent(() => import("../pages/Departments"), "Departments") });
+const letters = createRoute({ getParentRoute: () => root, path: "/letters/incoming", component: lazyRouteComponent(() => import("../pages/documents/Letters"), "Letters") });
+const letterOne = createRoute({ getParentRoute: () => root, path: "/letters/incoming/$id", component: lazyRouteComponent(() => import("../pages/documents/LetterDetail"), "LetterDetail") });
+const overdueLetters = createRoute({ getParentRoute: () => root, path: "/letters/overdue", component: lazyRouteComponent(() => import("../pages/documents/Registers"), "OverdueLetters") });
+const printRegister = createRoute({ getParentRoute: () => root, path: "/print/letter-register",
+  validateSearch: (s: Record<string, unknown>): { kind?: "Incoming" | "Letters" | "Memos"; from?: string; to?: string } => {
+    const day = (v: unknown) => (typeof v === "string" && /^\d{4}-\d\d-\d\d$/.test(v) ? v : undefined);
+    return { kind: s.kind === "Incoming" || s.kind === "Letters" || s.kind === "Memos" ? s.kind : undefined, from: day(s.from), to: day(s.to) };
+  }, component: lazyRouteComponent(() => import("../pages/documents/Registers"), "RegisterPrint") });
+const myLetters = createRoute({ getParentRoute: () => root, path: "/me/letters", component: lazyRouteComponent(() => import("../pages/documents/Letters"), "MyLetters") });
+const outgoing = createRoute({ getParentRoute: () => root, path: "/letters/outgoing", component: lazyRouteComponent(() => import("../pages/documents/Outgoing"), "OutgoingLetters") });
+const mySignature = createRoute({ getParentRoute: () => root, path: "/me/signature", component: lazyRouteComponent(() => import("../pages/documents/Seals"), "MySignature") });
+const stamps = createRoute({ getParentRoute: () => root, path: "/letters/stamps", component: lazyRouteComponent(() => import("../pages/documents/Seals"), "Stamps") });
+const outgoingNew = createRoute({ getParentRoute: () => root, path: "/letters/outgoing/new", validateSearch: (s: Record<string, unknown>): { answers?: string } => (typeof s.answers === "string" ? { answers: s.answers } : {}), component: lazyRouteComponent(() => import("../pages/documents/OutgoingForm"), "OutgoingForm") });
+const outgoingOne = createRoute({ getParentRoute: () => root, path: "/letters/outgoing/$id", component: lazyRouteComponent(() => import("../pages/documents/OutgoingDetail"), "OutgoingDetail") });
+const outgoingEdit = createRoute({ getParentRoute: () => root, path: "/letters/outgoing/$id/edit", component: lazyRouteComponent(() => import("../pages/documents/OutgoingForm"), "OutgoingForm") });
+const myWriting = createRoute({ getParentRoute: () => root, path: "/me/writing", component: lazyRouteComponent(() => import("../pages/documents/Outgoing"), "MyWriting") });
+const printLetter = createRoute({ getParentRoute: () => root, path: "/print/letter/$id", component: lazyRouteComponent(() => import("../pages/documents/LetterPrint"), "LetterPrint") });
 const costCenters = createRoute({ getParentRoute: () => root, path: "/cost-centers", component: lazyRouteComponent(() => import("../pages/CostCenters"), "CostCenters") });
 const companyPage = createRoute({ getParentRoute: () => root, path: "/companies/$id", component: lazyRouteComponent(() => import("../pages/Companies"), "CompanyDetail") });
 const users = createRoute({ getParentRoute: () => root, path: "/users", component: lazyRouteComponent(() => import("../pages/Users"), "Users") });
 const userPage = createRoute({ getParentRoute: () => root, path: "/users/$id", component: lazyRouteComponent(() => import("../pages/Users"), "UserDetail") });
 const roles = createRoute({ getParentRoute: () => root, path: "/roles", component: lazyRouteComponent(() => import("../pages/Roles"), "Roles") });
+const roleNew = createRoute({ getParentRoute: () => root, path: "/roles/new", component: lazyRouteComponent(() => import("../pages/Roles"), "RoleCreate"),
+  validateSearch: (s: Record<string, unknown>): { from?: string } => (typeof s.from === "string" ? { from: s.from } : {}) });
 const rolePage = createRoute({ getParentRoute: () => root, path: "/roles/$id", component: lazyRouteComponent(() => import("../pages/Roles"), "RoleDetail") });
 const myPayslips = createRoute({ getParentRoute: () => root, path: "/me/payslips", component: lazyRouteComponent(() => import("../pages/me/MyPayslips"), "MyPayslips") });
 const myPayslip = createRoute({ getParentRoute: () => root, path: "/me/payslips/$id", component: lazyRouteComponent(() => import("../pages/me/MyPayslips"), "MyPayslip") });
@@ -106,7 +134,8 @@ const perDiemGrades = createRoute({ getParentRoute: () => root, path: "/hr/per-d
 const attendance = createRoute({ getParentRoute: () => root, path: "/hr/attendance", component: lazyRouteComponent(() => import("../pages/hr/Attendance"), "Attendance") });
 const branchOffices = createRoute({ getParentRoute: () => root, path: "/hr/branch-offices", component: lazyRouteComponent(() => import("../pages/hr/BranchOffices"), "BranchOffices") });
 const timeClock = createRoute({ getParentRoute: () => root, path: "/hr/time-clock", component: lazyRouteComponent(() => import("../pages/hr/TimeClock"), "TimeClock") });
-const training = createRoute({ getParentRoute: () => root, path: "/hr/training", component: lazyRouteComponent(() => import("../pages/hr/Training"), "Training") });
+const training = createRoute({ getParentRoute: () => root, path: "/hr/training", component: lazyRouteComponent(() => import("../pages/hr/Training"), "Training"),
+  validateSearch: (s: Record<string, unknown>): { tab?: "plan" | "commitments" } => (s.tab === "plan" || s.tab === "commitments" ? { tab: s.tab } : {}) });
 const records = createRoute({ getParentRoute: () => root, path: "/hr/records", component: lazyRouteComponent(() => import("../pages/hr/Records"), "Records") });
 const myRecord = createRoute({ getParentRoute: () => root, path: "/me/record", component: lazyRouteComponent(() => import("../pages/hr/Records"), "MyRecord") });
 const myTraining = createRoute({ getParentRoute: () => root, path: "/me/training", component: lazyRouteComponent(() => import("../pages/hr/Training"), "MyTraining") });
@@ -204,7 +233,9 @@ const restaurantMenus = createRoute({ getParentRoute: () => root, path: "/restau
 const ageing = createRoute({ getParentRoute: () => root, path: "/accounting/ageing", component: lazyRouteComponent(() => import("../pages/accounting/Ageing"), "Ageing") });
 
 export const router = createRouter({
-  routeTree: root.addChildren([outlets, outletOne, restaurantMenus, tableCards, restaurantReports, restaurantFoodCost, pos, kds, restaurantOrders, restaurantKitchen, restaurantBills, restaurantShifts, quotationOpen, margins, salesGuarantees, salesAnalysis, purchaseAnalysis, advancesPage, printCustomerAdvance, priceLists, quotations, printQuotation, rfqs, printRfq, records, myRecord, training, myTraining, printCommitment, branchOffices, timeClock, leavePlans, vacancies, myVacancies, printVacancy, jobChanges, printJobChange, printStockEntry, printPurchaseOrder, printSalesOrder, printMaterialRequest, printTransportOrder, printClaim, printAdvance, printSeparation, printDiscipline, printGuarantee, printAssetLoan, tenders, transportOrders, lettersOfCredit, inbox, salesOrders, salesOrderNew, salesOrder, purchaseOrders, purchaseOrderNew, purchaseOrder, agreements, agreementNew, agreement, items, item, warehouses, stockEntries, stockEntryNew, stockEntry, transit, supplyPlans, materialRequests, materialRequestNew, materialRequest, stockBalance, stockLedger, stockReorder, dashboard, companies, companyPage, costCenters, alerts, employees, employeePage, myPayslips, myPayslip, myLeave, users, userPage, roles, rolePage, slips, slip, run, structures, structureNew, structure, additionalSalaries, additionalSalaryNew, additionalSalary, loans, distributions, salaryScale, loanNew, loan, calculator, leave, attendance, claims, advances, perDiemGrades, separations, discipline, guarantees, appraisals, myAppraisals, cashiers, cashier, pettyCash, accounts, journals, journalNew, journal, recurringList, recurringOne, budgetList, budgetOne, workstations, boms, bomNew, bom, workOrders, workOrderNew, workOrder, jobCards, jobCard, maintenanceList, maintenanceOne, maintenancePlans, downtime, backPayments, backPayment, overtimeList, overtimeNew, overtimeOne, pieceRates, pieceworkList, pieceworkNew, pieceworkOne, taxTables, namingSeries, holidays, journalVoucher, paymentVoucher, purchaseVoucher, cashVoucher, trialBalance, parties, party, partyStatement, invoices, invoiceNew, invoice, taxReports, periods, financial, ageing, paymentProposal, vatClosing, assetList, assetNew, assetCategories, depreciation, assetLoans, assetOne, receipt, banking]),
+  defaultErrorComponent: ScreenFailed,
+  defaultNotFoundComponent: ScreenMissing,
+  routeTree: root.addChildren([departments, mySignature, stamps, letters, letterOne, overdueLetters, printRegister, myLetters, outgoing, outgoingNew, outgoingOne, outgoingEdit, myWriting, printLetter, outlets, outletOne, restaurantMenus, tableCards, restaurantReports, restaurantFoodCost, pos, kds, restaurantOrders, restaurantKitchen, restaurantBills, restaurantShifts, quotationOpen, margins, salesGuarantees, salesAnalysis, purchaseAnalysis, advancesPage, printCustomerAdvance, priceLists, quotations, printQuotation, rfqs, printRfq, records, myRecord, training, myTraining, printCommitment, branchOffices, timeClock, leavePlans, vacancies, myVacancies, printVacancy, jobChanges, printJobChange, printStockEntry, printPurchaseOrder, printSalesOrder, printMaterialRequest, printTransportOrder, printClaim, printAdvance, printSeparation, printDiscipline, printGuarantee, printAssetLoan, tenders, transportOrders, lettersOfCredit, inbox, salesOrders, salesOrderNew, salesOrder, purchaseOrders, purchaseOrderNew, purchaseOrder, agreements, agreementNew, agreement, items, item, warehouses, stockEntries, stockEntryNew, stockEntry, transit, supplyPlans, materialRequests, materialRequestNew, materialRequest, stockBalance, stockLedger, stockReorder, dashboard, companies, companyPage, costCenters, alerts, employees, employeePage, myPayslips, myPayslip, myLeave, users, userPage, roles, roleNew, rolePage, slips, slip, run, structures, structureNew, structure, additionalSalaries, additionalSalaryNew, additionalSalary, loans, distributions, salaryScale, loanNew, loan, calculator, leave, attendance, claims, advances, perDiemGrades, separations, discipline, guarantees, appraisals, myAppraisals, cashiers, cashier, pettyCash, accounts, journals, journalNew, journal, recurringList, recurringOne, budgetList, budgetOne, workstations, boms, bomNew, bom, workOrders, workOrderNew, workOrder, jobCards, jobCard, maintenanceList, maintenanceOne, maintenancePlans, downtime, backPayments, backPayment, overtimeList, overtimeNew, overtimeOne, pieceRates, pieceworkList, pieceworkNew, pieceworkOne, taxTables, namingSeries, holidays, journalVoucher, paymentVoucher, purchaseVoucher, cashVoucher, trialBalance, parties, party, partyStatement, invoices, invoiceNew, invoice, taxReports, periods, financial, ageing, paymentProposal, vatClosing, assetList, assetNew, assetCategories, depreciation, assetLoans, assetOne, receipt, banking]),
 });
 
 declare module "@tanstack/react-router" {

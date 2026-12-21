@@ -6,6 +6,7 @@ import { api } from "../../lib/api";
 import { MONTHS_AM, MONTHS_EN, fiscalYearOf, formatMoney, todayIso } from "../../lib/ethiopian";
 import type { PurchaseAnalysisDto, SalesAnalysisDto } from "../../lib/types";
 import { DynamicPage, FilterBar, FilterField, MessageStrip } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
 
 const pct = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 1000) / 10}%` : "—");
 
@@ -17,8 +18,8 @@ function Period({ from, to, setFrom, setTo }: { from: string; to: string; setFro
   const { t } = useTranslation();
   return (
     <FilterBar>
-      <FilterField label={t("periods.from")}><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
-      <FilterField label={t("periods.to")}><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
+      <FilterField label={t("periods.from")}><DateField value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
+      <FilterField label={t("periods.to")}><DateField value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
     </FilterBar>
   );
 }

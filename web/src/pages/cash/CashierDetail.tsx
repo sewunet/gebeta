@@ -9,6 +9,7 @@ import { formData } from "../../lib/hooks";
 import { can, type CashLedgerEntryDto, type CashMovementDto } from "../../lib/types";
 import { Dialog, Fields, MessageStrip, ObjectPage, ObjectStatus, statusTone } from "../../ui/fiori";
 import { useCashiers } from "../../lib/queries";
+import { DateField } from "../../app/DateField";
 
 type Mode = "Receipt" | "Payment" | "Transfer";
 
@@ -97,7 +98,7 @@ export function CashierDetail() {
             <label>{t("cash.account")}<input name="account" required defaultValue={mode === "Receipt" ? "4100" : "6900"} /></label>
           )}
           <label>{t("cash.description")}<input name="description" required={mode !== "Transfer"} /></label>
-          <label>{t("attendance.date")}<input name="date" type="date" defaultValue={todayIso()} required /></label>
+          <label>{t("attendance.date")}<DateField name="date" defaultValue={todayIso()} required /></label>
           {move.isError && <MessageStrip tone="negative">{move.error.message}</MessageStrip>}
         </form>
       </Dialog>

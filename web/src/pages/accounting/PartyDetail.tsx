@@ -72,7 +72,7 @@ export function PartyDetail() {
       ]}
       actions={!editing && <>
         {can(me, "accounting.invoices.read") && <Link to="/accounting/parties/$id/statement" params={{ id }} className="button secondary">{t("statement.open")}</Link>}
-        {can(me, "core.parties.manage") && <button onClick={() => { setNotice(null); setEditing(true); }}>{t("ui.edit")}</button>}
+        {can(me, "core.parties.edit") && <button onClick={() => { setNotice(null); setEditing(true); }}>{t("ui.edit")}</button>}
       </>}
       footer={editing && <EditFooter form="party-edit" saving={save.isPending} error={save.error?.message} onCancel={() => setEditing(false)}
         saveLabel={t("common.save")} cancelLabel={t("common.cancel")} />}
@@ -121,7 +121,7 @@ export function PartyDetail() {
               const state = paymentState(i, today);
               return (
                 <tr key={i.id} className="navigable" onClick={() => void navigate({ to: "/accounting/invoices/$id", params: { id: i.id } })}>
-                  <td className="mono strong-link">{i.number ?? t("status.Draft")}</td>
+                  <td className="mono strong-link"><Link to="/accounting/invoices/$id" params={{ id: i.id }} className="row-link" onClick={(e) => e.stopPropagation()}>{i.number ?? t("status.Draft")}</Link></td>
                   <td>{i.isReturn ? t(i.kind === "Sales" ? "inv.creditNote" : "inv.debitNote") : t(`inv.kind.${i.kind}`)}</td>
                   <td>{formatDate(i.postingDate, me.calendar, am)}</td>
                   <td className="num">{formatMoney(i.payableAmount)}</td>

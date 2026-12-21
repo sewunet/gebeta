@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { api, download } from "../../lib/api";
 import type { PayrollChecksDto, PayrollRunDto } from "../../lib/types";
 import { MessageStrip, ObjectStatus } from "../../ui/fiori";
+import { Paged } from "../../ui/Paged";
 
 /** Checks as the server names them, to translation keys. */
 const CHECK_KEY: Record<string, string> = {
@@ -50,9 +51,10 @@ export function RunChecks({ run }: { run: PayrollRunDto }) {
             <ObjectStatus tone={count.severity === "Error" ? "negative" : "critical"}>{t(`checks.severity.${count.severity}`)}</ObjectStatus>
             <strong>{name(count.check)}</strong> <span className="muted">({count.employees})</span>
           </summary>
-          <table className="table responsive">
+          <Paged rows={c.rows.filter((r) => r.check === count.check)} text={(r) => `${r.employeeNumber} ${r.employeeName}`}>{(part) => (
+            <table className="table responsive">
             <tbody>
-              {c.rows.filter((r) => r.check === count.check).map((r) => (
+              {part.map((r) => (
                 <tr key={`${r.slipId}-${r.check}`}>
                   <td data-label={t("fields.number")} className="mono">{r.employeeNumber}</td>
                   <td data-label={t("fields.name")}><Link to="/payroll/slips/$id" params={{ id: r.slipId }}>{r.employeeName}</Link></td>
@@ -60,7 +62,7 @@ export function RunChecks({ run }: { run: PayrollRunDto }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table>)}</Paged>
         </details>
       ))}
     </section>

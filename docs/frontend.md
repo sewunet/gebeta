@@ -31,7 +31,7 @@
 >   approval, crimson blocked or overdue, blue information, grey neutral).
 > - **Not adopted from the Horizon brief:** a slide-over drawer instead of object pages (object pages stay full pages:
 >   they are linked to from search, notifications and related documents, and carry history and attachments).
-> - **Launchpad** home: tiles grouped by area, key tiles with a live figure (receivables, payables, VAT this
+> - **Launchpad** home: (replaced, see "Home page" below) tiles grouped by area, key tiles with a live figure (receivables, payables, VAT this
 >   month, lock date, bank accounts, employees).
 > - **List report**: filter bar in the page header, a table card with its own toolbar (title with count,
 >   actions), rows that open the object page; tables collapse to label/value cards on phones.
@@ -199,17 +199,53 @@ other text in natural order (SAL-2019-00009 before SAL-2019-00010), empty cells 
 written with a line break before the Gregorian date; a list cell holding only a date shows it on two lines, the
 Gregorian one in grey, and everywhere else the break reads as a space.
 
+## Filters in the page address
+
+`DynamicPage` (so every list report and report page) keeps the filters of its header in the address, as `?list=…`
+(`ui/useListAddress.ts`, `lib/listAddress.ts`), with nothing to do in the page itself. Back, a reload and a copied link bring
+them back. Only what differs from the page's own first values is written, by a filter's place in the filter bar, so a link works
+in both languages; moving filters around in a page makes older links to it point at the wrong filter. A list report adds its
+search, sorting, page and saved view; a `role="tablist"` in the header adds its tab. A page that already keeps its tab in the
+address marks the tab list `data-address="own"`. The choice replaces the current address, so Back still leaves the page.
+
+## Fields to type in, dates, and what a form still needs
+
+- **`SearchSelect`** (`ui/SearchSelect.tsx`) for a list that can be long (customers, items, employees, accounts). It is used exactly
+  like `<select>`, with the same options, and is typed in: every word typed must be in the option, or in its `data-search` (a TIN).
+  Amharic letters of one sound (ሀ ሐ ኀ, ሰ ሠ, አ ዐ, ጸ ፀ) count as the same (`lib/match.ts`). `create` adds a last choice for what is not
+  there yet; `app/NewParty.tsx` is the dialog for a customer or supplier, placed beside the document's form, not in it.
+- **`DateField`** (`app/DateField.tsx`) for every date, in place of `<input type="date">`. People who chose the Ethiopian calendar, or
+  both, type it (9/4/2019, 9/4, Tahsas 9 2019, ታኅሣሥ 9 2019) or pick it in an Ethiopian calendar; the others get the browser's date
+  field. The value is the Gregorian date either way. Months (`type="month"`) are still the browser's.
+- Both keep the real select or date input in the form, out of sight, with the value; the text box over it is marked `data-helper`, and
+  the filters in the address and the unsaved-work question leave it alone.
+- **What is missing** (`app/FormCheck.tsx`): Save is not greyed out because something is missing. Put `required`, `min`, `max` or `pattern`
+  on the fields, and `<FormRule ok message>` in the form for what is not one field (a line with an amount, debit equal to credit).
+  Pressing Save marks each field, names them in one message and goes to the first.
+- **Invoice totals** while typing come from `POST /api/accounting/invoices/totals`, which works them out with the same code as saving and
+  saves nothing. Tax rules are not repeated in the browser.
+
+## Unsaved work
+
+`app/UnsavedGuard.tsx` watches the forms of every page in the shell. Leaving one that was changed and not saved (a link, Back,
+closing the tab) asks first. Use a `<form>`, save with `useMutation`, and put the buttons in the footer, and it works by itself:
+a save that goes through lets the page move on, a failed one still asks. Fields outside a form are not watched. A form whose
+content is nothing to lose takes `data-unsaved="ignore"`.
+
+## When a screen fails
+
+`app/Problem.tsx`: a screen that fails shows a plain message in its place, with the menu still there; an address no screen has
+says so. Both are the router's defaults, in both languages.
+
 ## Dialogs and the sidebar
 
 Every `Dialog` closes the same three ways: the × in its header, Escape, and a click outside it. A click outside first asks
 before throwing away anything typed into it (any input event in the dialog marks it changed). The ⌘K search closes on
 Escape, a click outside, or its own close button (× on a phone, where there is no Escape key).
 
-The sidebar stays where it is while the page scrolls, and never scrolls itself. One group is open at a time (an
-accordion; the group of the page you open becomes the open one, remembered in `gebeta.menu.open`), each group showing its
-icon and, folded, how many screens it holds. When the open group's screens do not fit under the groups (a short screen,
-or Accounting with 13 screens), they open in a panel beside the sidebar instead, which closes on a click outside, Escape,
-or choosing a screen. Settings is the last group of the same list; the ☰ button in the top bar shrinks the sidebar to a
+The sidebar stays where it is while the page scrolls. One group is open at a time (an accordion, remembered). When the
+groups and the open group's screens do not fit, the menu scrolls, with a thin bar that says so, and it keeps the page you are
+on in view. Settings is the last group of the same list; the ☰ button in the top bar shrinks the sidebar to a
 rail of icons. "Find a screen" at the top filters the whole menu; Enter opens the first match and Escape clears it. In the
 phone drawer the menu may scroll, as a drawer does.
 
@@ -257,3 +293,54 @@ A4, one page for a short document, no menus, rows and signatures never split acr
 | Pro-forma invoice | `/print/quotation/$id` | sales quotations | prepared, approved |
 | Customer advance receipt | `/print/customer-advance/$id` | customer advances | prepared, received |
 | Asset handover (loan) form | `/print/asset-loan/$id` | asset loans list | handed over, borrower, approved, returned and checked |
+
+## The file viewer
+
+`web/src/app/FileViewer.tsx` shows PDFs and pictures in a dialog: `<FileViewer path name type onClose />`. PDFs are drawn by **pdf.js** (`pdfjs-dist`, Apache-2.0), because a
+browser's own viewer shows nothing inside a page on Android. It is loaded only when a PDF is opened; its fonts and decoders are served by us from `/pdfjs/` (`vite.config.ts`).
+
+- Files come from strangers. Pages are drawn as pictures: scripts, links and forms in a PDF do nothing. Keep `pdfjs-dist` at **6.2.108 or later**: 5.6 to 6.1 let a malicious
+  PDF run code (GHSA-hq66-cqwq-w95j). Run `npm audit` before every release.
+- The type of the file comes from the record, never from the bytes, so a web page cannot pass for a PDF in the new tab.
+- Pages are drawn when they come near and released when they are far.
+- Its package asks for Node 22; that concerns drawing PDFs on a server, which we do not do. The build works on Node 20, with a warning from npm.
+
+## Wide lists
+
+On a laptop (1024–1500 px) every amount of a list has to be in sight without scrolling. Use `formatAmount` in a list whose heading, total or hint names the currency,
+`.cell-note` for a note under an amount and `.cell-button` for a button under a status. The last column stays at the edge when a list scrolls.
+
+## Home page
+
+`pages/Home.tsx` shows, in this order: what waits for the reader, the company's figures, their favourite screens and the pages they opened last. The menu
+lists every screen, so the home page no longer does; someone with 12 screens or fewer still sees them all as tiles.
+
+- **Waiting for you** (`pages/home/useWaiting.ts`) reads the same lists as the screens, and only those the reader may both read and act on: orders, requests,
+  quotation prices, leave, claims, advances and letters to approve, letters sent to them, overdue letters, customers and suppliers past due, and drafts. A heading
+  opens the screen with its filters set (`?list=`). To add a kind, add a `source` there and its name under `home.groups`.
+- **Favourites and recent pages** (`lib/visits.ts`) are kept in this browser, per user (recent pages also per company). They do not follow the user to another computer.
+
+## Page title, rows and document lines (`app/pageWatch.ts`)
+
+The shell watches the page and does three things for every screen:
+
+- The browser tab takes the page's `h1`. A page can give a shorter or more discreet one with `tab` (a letter uses its number, not its subject).
+- A `tr.navigable` can be reached with Tab and opened with Enter. A row that opens a page of its own has a real link instead (`className="row-link"`, with
+  `stopPropagation` so the row's own click does not open it twice), which also opens in a new tab.
+- The cells of an `.edit-table` get the name of their column, so on a phone each line is a card.
+
+## Buttons of a list and a document
+
+- A list's toolbar has one solid button, named after what it makes ("New sales invoice"). Mark the others `secondary`.
+- "Cancel" alone means leaving a form. Cancelling a document says which ("Cancel invoice", `cancelDoc.*`) and sits in `<More>`, with `data-confirm` for the question.
+  Do not add `window.confirm` to it: that asks twice.
+
+## Phones and long tables
+
+- `FilterBar` keeps the first field and folds the rest behind "Filters", which says how many are set.
+- List rows become short cards; a cell holding only "—" is left out.
+- A long table outside a `ListReport` goes in `ui/Paged.tsx` (25 rows at a time, with a search).
+
+## Messages in both languages
+
+The server writes an inbox title as "English · Amharic: number"; `lib/bilingual.ts` shows the reader's half. Alerts people define themselves keep the name they gave.

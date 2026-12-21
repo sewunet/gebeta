@@ -6,8 +6,10 @@ import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useItems, useParties, useWarehouses } from "../../lib/queries";
-import { can, type RfqDto } from "../../lib/types";
-import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus, type Tone } from "../../ui/fiori";
+import { rightsOn, type RfqDto } from "../../lib/types";
+import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectStatus, type Tone } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 const TONE: Record<string, Tone> = { Draft: "critical", Open: "information", Closed: "critical", Awarded: "positive", Cancelled: "neutral" };
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso) + n * 86_400_000).toISOString().slice(0, 10);
@@ -28,7 +30,7 @@ export function Rfqs() {
   const [awarding, setAwarding] = useState(false);
   const [choices, setChoices] = useState<Record<string, { supplierId: string; reason: string }>>({});
   const [invite, setInvite] = useState("");
-  const manage = can(me, "buying.rfq.manage");
+  const may = rightsOn(me, "buying.rfq");
   const suppliers = (parties.data ?? []).filter((p) => p.type !== "Customer");
   const list = useQuery({ queryKey: ["rfqs", company?.id], queryFn: () => api<RfqDto[]>(`/api/buying/rfqs?companyId=${company!.id}`), enabled: !!company });
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["rfqs"] });
@@ -70,7 +72,7 @@ export function Rfqs() {
         filters={<FilterBar><FilterField label={t("fields.status")}><select value={state} onChange={(e) => setState(e.target.value)}><option value="">{t("ui.all")}</option>
           {Object.keys(TONE).map((s) => <option key={s} value={s}>{t(`rfq.states.${s}`)}</option>)}</select></FilterField></FilterBar>}
         tableTitle={t("nav.rfqs")} count={rows.length}
-        toolbar={manage && <button onClick={() => { create.reset(); setLines([{ itemId: "", qty: "", warehouseId: "" }]); setCreating(true); }}>{t("rfq.new")}</button>}>
+        toolbar={may.create && <button onClick={() => { create.reset(); setLines([{ itemId: "", qty: "", warehouseId: "" }]); setCreating(true); }}>{t("rfq.new")}</button>}>
         {rows.length ? (
           <table className="table responsive">
             <thead><tr><th>{t("fields.number")}</th><th>{t("attendance.date")}</th><th>{t("rfq.items")}</th><th>{t("rfq.closes")}</th><th className="num">{t("rfq.quotations")}</th>
@@ -82,7 +84,7 @@ export function Rfqs() {
                 <td data-label={t("rfq.items")}>{x.lines.map((l) => l.itemCode).join(", ")}{x.materialRequestNumber && <span className="muted small"> · {x.materialRequestNumber}</span>}</td>
                 <td data-label={t("rfq.closes")}>{date(x.closingDate)}</td>
                 <td data-label={t("rfq.quotations")} className={`num ${x.quotations.length < 3 && x.state !== "Draft" ? "neg" : ""}`}>{x.quotations.length} / {x.invited.length}</td>
-                <td data-label={t("rfq.orders")} className="mono small">{x.orders.join(", ") || "—"}</td>
+                <td data-label={t("rfq.orders")} className="mono small">{x.orders.length ? x.orders.map((o) => <div key={o}>{o}</div>) : "—"}</td>
                 <td data-label={t("fields.status")}><ObjectStatus tone={TONE[x.state] ?? "neutral"}>{t(`rfq.states.${x.state}`)}</ObjectStatus></td>
               </tr>
             ))}</tbody>
@@ -94,15 +96,15 @@ export function Rfqs() {
         footer={<><button type="submit" form="rfq-form" disabled={create.isPending}>{t("common.save")}</button><button className="secondary" onClick={() => setCreating(false)}>{t("common.cancel")}</button></>}>
         <form id="rfq-form" className="dialog-form" onSubmit={onCreate}>
           <div className="form-columns">
-            <label>{t("rfq.closes")}<span className="required" aria-hidden>*</span><input type="date" name="closingDate" required defaultValue={addDays(todayIso(), 7)} /></label>
-            <label>{t("buy.requiredBy")}<span className="required" aria-hidden>*</span><input type="date" name="requiredBy" required defaultValue={addDays(todayIso(), 30)} /></label>
+            <label>{t("rfq.closes")}<span className="required" aria-hidden>*</span><DateField name="closingDate" required defaultValue={addDays(todayIso(), 7)} /></label>
+            <label>{t("buy.requiredBy")}<span className="required" aria-hidden>*</span><DateField name="requiredBy" required defaultValue={addDays(todayIso(), 30)} /></label>
             <label>{t("mr.request")}<input name="mr" maxLength={60} placeholder="MRQ-…" /></label>
           </div>
           <h4>{t("rfq.items")}</h4>
           {lines.map((l, i) => (
             <div className="inline-fields" key={i}>
-              <select value={l.itemId} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, itemId: e.target.value } : x)))} aria-label={t("nav.items")} required={i === 0}>
-                <option value="">—</option>{items.data?.filter((it) => it.isActive).map((it) => <option key={it.id} value={it.id}>{it.code} · {it.name}</option>)}</select>
+              <SearchSelect value={l.itemId} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, itemId: e.target.value } : x)))} aria-label={t("nav.items")} required={i === 0}>
+                <option value="">—</option>{items.data?.filter((it) => it.isActive).map((it) => <option key={it.id} value={it.id}>{it.code} · {it.name}</option>)}</SearchSelect>
               <input type="number" min={0} step="any" value={l.qty} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} placeholder={t("stock.qty")} aria-label={t("stock.qty")} style={{ width: 100 }} />
               <select value={l.warehouseId} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, warehouseId: e.target.value } : x)))} aria-label={t("nav.warehouses")}>
                 <option value="">{t("nav.warehouses")}…</option>{warehouses.data?.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
@@ -110,8 +112,8 @@ export function Rfqs() {
             </div>
           ))}
           <div><button type="button" className="secondary" onClick={() => setLines([...lines, { itemId: "", qty: "", warehouseId: "" }])}>{t("ui.add")}</button></div>
-          <label>{t("rfq.invite")} <span className="muted small">({t("rfq.atLeastThree")})</span><select name="supplierIds" multiple size={6}>
-            {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          <label>{t("rfq.invite")} <span className="muted small">({t("rfq.atLeastThree")})</span><SearchSelect name="supplierIds" multiple size={6}>
+            {suppliers.map((s) => <option data-search={s.tin ?? undefined} key={s.id} value={s.id}>{s.name}</option>)}</SearchSelect></label>
           <label>{t("rfq.terms")}<textarea name="terms" rows={2} maxLength={2000} defaultValue={t("rfq.defaultTerms")} /></label>
           {create.isError && <MessageStrip tone="negative">{create.error.message}</MessageStrip>}
         </form>
@@ -119,21 +121,21 @@ export function Rfqs() {
 
       <Dialog open={!!r} wide title={r ? `${r.number} · ${t(`rfq.states.${r.state}`)}` : ""} onClose={() => { setOpenId(null); act.reset(); }}
         footer={r && <>
-          {manage && r.state === "Draft" && <button onClick={() => act.mutate({ path: "open" })}>{t("rfq.send")}</button>}
-          {manage && r.state === "Open" && <button onClick={() => { act.reset(); setQuoting(""); }}>{t("rfq.record")}</button>}
-          {manage && r.state === "Open" && <button className="secondary" onClick={() => act.mutate({ path: "close" })}>{t("rfq.close")}</button>}
-          {manage && r.state === "Closed" && <button onClick={openAward}>{t("rfq.award")}</button>}
+          {may.edit && r.state === "Draft" && <button onClick={() => act.mutate({ path: "open" })}>{t("rfq.send")}</button>}
+          {may.edit && r.state === "Open" && <button onClick={() => { act.reset(); setQuoting(""); }}>{t("rfq.record")}</button>}
+          {may.edit && r.state === "Open" && <button className="secondary" onClick={() => act.mutate({ path: "close" })}>{t("rfq.close")}</button>}
+          {may.edit && r.state === "Closed" && <button onClick={openAward}>{t("rfq.award")}</button>}
           <Link to="/print/rfq/$id" params={{ id: r.id }} className="button secondary">{t(r.state === "Draft" || r.state === "Open" ? "rfq.printRequest" : "rfq.printComparison")}</Link>
-          {manage && (r.state === "Draft" || r.state === "Open" || r.state === "Closed") &&
-            <button className="secondary" data-confirm={t("rfq.confirmCancel")} onClick={() => act.mutate({ path: "cancel" })}>{t("common.cancel")}</button>}
+          <More>{may.cancel && (r.state === "Draft" || r.state === "Open" || r.state === "Closed") &&
+            <button className="secondary" data-confirm={t("rfq.confirmCancel")} onClick={() => act.mutate({ path: "cancel" })}>{t("cancelDoc.rfq")}</button>}</More>
         </>}>
         {r && <>
           <p className="small">{t("rfq.summary", { date: date(r.date), closes: date(r.closingDate), required: date(r.requiredBy) })}{r.materialRequestNumber && ` · ${r.materialRequestNumber}`}</p>
           <p className="small">{t("rfq.invited")}: {r.invited.map((s) => `${s.supplierName}${s.quoted ? " ✓" : ""}`).join(", ") || "—"}</p>
-          {manage && (r.state === "Draft" || r.state === "Open") && (
+          {may.edit && (r.state === "Draft" || r.state === "Open") && (
             <div className="inline-fields">
-              <select value={invite} onChange={(e) => setInvite(e.target.value)} aria-label={t("rfq.invite")}><option value="">{t("rfq.invite")}…</option>
-                {suppliers.filter((s) => !r.invited.some((x) => x.supplierId === s.id)).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+              <SearchSelect value={invite} onChange={(e) => setInvite(e.target.value)} aria-label={t("rfq.invite")}><option value="">{t("rfq.invite")}…</option>
+                {suppliers.filter((s) => !r.invited.some((x) => x.supplierId === s.id)).map((s) => <option data-search={s.tin ?? undefined} key={s.id} value={s.id}>{s.name}</option>)}</SearchSelect>
               <button className="secondary" disabled={!invite} onClick={() => act.mutate({ path: "suppliers", body: { supplierId: invite } })}>{t("ui.add")}</button>
             </div>
           )}
@@ -143,7 +145,7 @@ export function Rfqs() {
             <table className="table">
               <thead><tr><th>{t("nav.items")}</th><th className="num">{t("stock.qty")}</th>
                 {r.quotations.map((q) => <th key={q.supplierId} className="num">{q.supplierName}{q.expired && <div className="neg small">{t("rfq.expired")}</div>}
-                  {manage && r.state === "Open" && <div><button className="link-button" onClick={() => { act.reset(); setQuoting(q.supplierId); }}>{t("ui.edit")}</button></div>}</th>)}</tr></thead>
+                  {may.edit && r.state === "Open" && <div><button className="link-button" onClick={() => { act.reset(); setQuoting(q.supplierId); }}>{t("ui.edit")}</button></div>}</th>)}</tr></thead>
               <tbody>{r.lines.map((l) => (
                 <tr key={l.itemId}>
                   <td><span className="mono">{l.itemCode}</span> · {l.itemName}</td>
@@ -178,11 +180,11 @@ export function Rfqs() {
         {r && <form id="quote-form" className="dialog-form" onSubmit={onQuote} key={quoting ?? ""}>
           <p className="muted small">{t("rfq.quoteHint")}</p>
           <div className="form-columns">
-            {!quote && <label>{t("inv.supplier")}<span className="required" aria-hidden>*</span><select name="supplierId" required defaultValue="">
-              <option value="" disabled>—</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}{r.invited.some((x) => x.supplierId === s.id) ? " ★" : ""}</option>)}</select></label>}
+            {!quote && <label>{t("inv.supplier")}<span className="required" aria-hidden>*</span><SearchSelect name="supplierId" required defaultValue="">
+              <option value="" disabled>—</option>{suppliers.map((s) => <option data-search={s.tin ?? undefined} key={s.id} value={s.id}>{s.name}{r.invited.some((x) => x.supplierId === s.id) ? " ★" : ""}</option>)}</SearchSelect></label>}
             <label>{t("rfq.reference")}<input name="reference" maxLength={60} defaultValue={quote?.reference ?? ""} /></label>
-            <label>{t("rfq.quotedOn")}<input type="date" name="quotedOn" required defaultValue={quote?.quotedOn ?? todayIso()} /></label>
-            <label>{t("rfq.validUntil")}<input type="date" name="validUntil" required defaultValue={quote?.validUntil ?? addDays(todayIso(), 30)} /></label>
+            <label>{t("rfq.quotedOn")}<DateField name="quotedOn" required defaultValue={quote?.quotedOn ?? todayIso()} /></label>
+            <label>{t("rfq.validUntil")}<DateField name="validUntil" required defaultValue={quote?.validUntil ?? addDays(todayIso(), 30)} /></label>
             <label>{t("rfq.delivery")}<input type="number" name="deliveryDays" min={0} defaultValue={quote?.deliveryDays ?? ""} /></label>
             <label>{t("rfq.payment")}<input name="paymentTerms" maxLength={200} defaultValue={quote?.paymentTerms ?? ""} /></label>
           </div>

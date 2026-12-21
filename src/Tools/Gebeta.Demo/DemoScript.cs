@@ -90,6 +90,12 @@ internal static class DemoScript
         var pasta = await Item("PASTA20", "Pasta, carton of 20 × 500 g", "ctn", group: "Finished goods");
         var bran = await Item("BRAN", "Wheat bran", "qt", group: "By-products");
         var ppBag = await Item("PPBAG50", "Woven PP bag, 50 kg, printed", "pcs", group: "Packaging");
+        // Other units: wheat also weighed in tonnes and kilos, flour quoted by the quintal, pasta by the pallet. The script's own documents stay in the stock unit.
+        async Task Units(Guid item, string name, string uom, string group, params (string Name, decimal Size)[] units) =>
+            await api.Put($"/api/core/items/{item}", new { name, uom, isStockItem = true, group, units = units.Select(u => new { name = u.Name, size = u.Size }) });
+        await Units(wheat, "Wheat, milling grade", "qt", "Raw materials", ("ton", 10m), ("kg", 0.01m));
+        await Units(flour, "Wheat flour, 50 kg bag", "bag", "Finished goods", ("quintal", 2m), ("ton", 20m));
+        await Units(pasta, "Pasta, carton of 20 × 500 g", "ctn", "Finished goods", ("pallet", 60m));
         var carton = await Item("CARTON20", "Pasta carton, printed", "pcs", group: "Packaging");
         var bearing = await Item("BRG-6310", "Ball bearing 6310", "pcs", group: "Spare parts");
         var belt = await Item("VBELT-B68", "V-belt B68", "pcs", group: "Spare parts");
@@ -712,6 +718,9 @@ internal static class DemoScript
         // ── Restaurant: the mill's lounge at the gate, open to staff and the public ──
         await DemoRestaurant.LoadAsync(api, log, id, clock);
 
+        // ── Documentation Office: letters in and out ──
+        await DemoLetters.LoadAsync(api, log, id, clock);
+
         // ── Material requests ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
         Step("Material requests: V-belts issued in part, bearings to buy, cartons awaiting approval; mechanical maintenance's supply plan for the year");
         async Task<JsonElement> Requisition(object body, bool approve)
@@ -902,6 +911,9 @@ internal static class DemoScript
                 await api.Post($"/api/accounting/vat-closings/{closing.Id()}/pay", new { postingDate = paid.Date, bankAccountCode = bank, reference = paid.Receipt });
             }
         }
+
+        // ── Batches and expiry dates on pasta and the lounge's milk, turned on last, as a company would once its stock is there ──
+        await DemoBatches.LoadAsync(api, log, id, clock);
 
         var report = more is null ? string.Empty : $"{Environment.NewLine}Volume (at least {DemoVolume.Target} of each):{Environment.NewLine}{more.Report()}{Environment.NewLine}";
         return report + $"Loaded \"Abay Food Complex PLC\" ({Abbreviation}): 12 employees, 14 parties, 9 items, {orderNo} work orders (one in process: {running.Str("number")}, one draft: {planned.Str("number")}), " +

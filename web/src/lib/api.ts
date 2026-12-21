@@ -43,12 +43,21 @@ export const post = <T,>(path: string, body?: unknown) =>
 
 export const put = <T,>(path: string, body: unknown) => api<T>(path, { method: "PUT", body: JSON.stringify(body) });
 
-/** Downloads a file (CSV report) with the access token and saves it. */
-export async function download(path: string, fileName: string) {
+/** A file's bytes, with the access token. */
+export async function fetchFile(path: string): Promise<Blob> {
   const user = await userManager.getUser();
   const response = await fetch(path, { headers: { Authorization: `Bearer ${user?.access_token ?? ""}` } });
   if (!response.ok) throw new ApiError(response.status, response.statusText);
-  const url = URL.createObjectURL(await response.blob());
+  return response.blob();
+}
+
+/** Downloads a file (CSV report) with the access token and saves it. */
+export async function download(path: string, fileName: string) {
+  save(await fetchFile(path), fileName);
+}
+
+export function save(file: Blob, fileName: string) {
+  const url = URL.createObjectURL(file);
   const a = document.createElement("a");
   a.href = url;
   a.download = fileName;

@@ -5,6 +5,7 @@ import { api, put } from "../../lib/api";
 import { useItems } from "../../lib/queries";
 import type { SpecificationTemplateDto } from "../../lib/types";
 import { Dialog, MessageStrip } from "../../ui/fiori";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 type Row = { component: string; recommendedSpec: string; meritPoints: string };
 const blank = (): Row => ({ component: "", recommendedSpec: "", meritPoints: "" });
@@ -35,9 +36,9 @@ export function SpecificationTemplates({ companyId, open, manage, onClose }: { c
   return (
     <Dialog open={open} wide title={t("specs.title")} onClose={close}
       footer={editing ? <>
-        <button type="submit" form="spec-form" disabled={save.isPending || !itemId}>{t("common.save")}</button>
-        {list.data?.some((x) => x.itemId === itemId) && <button className="danger" disabled={save.isPending}
-          onClick={() => window.confirm(t("specs.confirmRemove")) && save.mutate([])}>{t("ui.remove")}</button>}
+        <button type="submit" form="spec-form" disabled={save.isPending}>{t("common.save")}</button>
+        {list.data?.some((x) => x.itemId === itemId) && <button className="danger" disabled={save.isPending} data-confirm={t("specs.confirmRemove")}
+          onClick={() => save.mutate([])}>{t("ui.remove")}</button>}
         <button className="secondary" onClick={() => setItemId(null)}>{t("common.back")}</button>
       </> : <button className="secondary" onClick={close}>{t("common.close")}</button>}>
       {!editing && <>
@@ -64,11 +65,11 @@ export function SpecificationTemplates({ companyId, open, manage, onClose }: { c
             .map((r) => ({ component: r.component, recommendedSpec: r.recommendedSpec || null, meritPoints: Number(r.meritPoints) })));
         }}>
           <label>{t("nav.items")}<span className="required" aria-hidden>*</span>
-            <select value={itemId} required onChange={(e) => edit(e.target.value)}>
+            <SearchSelect value={itemId} required onChange={(e) => edit(e.target.value)}>
               <option value="" disabled>—</option>
               {items.data?.filter((x) => x.isActive || x.id === itemId).map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name}
                 {list.data?.some((s) => s.itemId === x.id) ? ` (${t("specs.hasOne")})` : ""}</option>)}
-            </select></label>
+            </SearchSelect></label>
           <table className="table edit-table">
             <thead><tr><th>{t("specs.component")}</th><th>{t("tenders.recommended")}</th><th className="num">{t("tenders.points")}</th><th /></tr></thead>
             <tbody>{rows.map((r, i) => (

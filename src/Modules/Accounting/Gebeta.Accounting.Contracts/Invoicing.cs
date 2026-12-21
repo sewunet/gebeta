@@ -4,8 +4,11 @@ public static class InvoicingPermissions
 {
     public const string InvoicesRead = "accounting.invoices.read";
     public const string InvoicesCreate = "accounting.invoices.create";
+    public const string InvoicesEdit = "accounting.invoices.edit";
     public const string InvoicesSubmit = "accounting.invoices.submit";
+    public const string InvoicesCancel = "accounting.invoices.cancel";
     public const string PaymentsCreate = "accounting.payments.create";
+    public const string PaymentsCancel = "accounting.payments.cancel";
 
     /// <summary>Submit a purchase invoice that bills more than was received or ordered, or above the order rate, accepting the differences (recorded on it).</summary>
     public const string AcceptMatchDifferences = "accounting.invoices.accept-differences";
@@ -22,14 +25,19 @@ public sealed record InvoiceMatchLineDto(Guid ItemId, string ItemCode, decimal O
 public sealed record InvoiceMatchDto(Guid InvoiceId, string? OrderNumber, string Result, IReadOnlyList<string> Problems, IReadOnlyList<InvoiceMatchLineDto> Lines,
     bool CanAccept, string? AcceptedBy, DateTimeOffset? AcceptedAt);
 
+/// <param name="Unit">The unit the line was written in when not the stock unit, with its size then, the quantity and the price of one.</param>
 public sealed record InvoiceLineDto(string Description, decimal Quantity, decimal Rate, decimal Amount, string AccountCode, bool IsService, bool VatApplicable,
-    Guid? ItemId = null, string? ItemCode = null);
+    Guid? ItemId = null, string? ItemCode = null, string? Unit = null, decimal? UnitSize = null, decimal? UnitQty = null, decimal? UnitRate = null);
 
 public sealed record InvoiceDto(Guid Id, string? Number, string Kind, Guid CompanyId, Guid PartyId, string PartyName, string? PartyTin, string? SupplierInvoiceNumber,
     DateOnly PostingDate, DateOnly DueDate, string Status, IReadOnlyList<InvoiceLineDto> Lines, decimal NetTotal, decimal VatAmount, decimal GrandTotal,
     decimal WithholdingAmount, decimal PayableAmount, decimal Outstanding, bool IsReturn = false, string? ReturnAgainstNumber = null, bool IsOpening = false,
     string? WithholdingReceiptNumber = null, string? OrderReference = null, bool NeedsPurchaseVoucher = false, string? PurchaseVoucherNumber = null,
     string? SellerName = null, string? SellerIdNumber = null, string? SellerAddress = null, string? SellerPhone = null, decimal TotAmount = 0m, decimal PaidAtTill = 0m);
+
+/// <summary>What an invoice comes to, worked out by the rules that apply when it is saved, without saving anything.</summary>
+public sealed record InvoiceTotalsDto(decimal NetTotal, decimal VatAmount, decimal TotAmount, decimal GrandTotal, decimal WithholdingAmount, decimal WithholdingRatePercent,
+    decimal PayableAmount);
 
 public sealed record PaymentDto(Guid Id, string? Number, string Kind, Guid PartyId, string PartyName, Guid InvoiceId, string? InvoiceNumber, decimal Amount,
     string BankAccountCode, DateOnly PostingDate, string? Reference, string Status = "Submitted", IReadOnlyList<PaymentAllocationDto>? Allocations = null,

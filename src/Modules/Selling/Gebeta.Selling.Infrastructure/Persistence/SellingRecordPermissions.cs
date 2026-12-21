@@ -19,12 +19,12 @@ internal sealed class SellingRecordPermissions(SellingDbContext db) : IRecordPer
         // The tender notice, specifications and the signed bid go with the quotation; the scanned CPO or bank guarantee with the guarantee.
         if (await db.Set<SalesQuotation>().AsNoTracking().AnyAsync(e => e.Id == recordId && e.CompanyId == companyId, cancellationToken).ConfigureAwait(false))
         {
-            return new RecordPermissions(SellingPermissions.QuotationsRead, SellingPermissions.QuotationsManage);
+            return new RecordPermissions(SellingPermissions.QuotationsRead, SellingPermissions.QuotationsEdit);
         }
 
         if (await db.Set<SalesGuarantee>().AsNoTracking().AnyAsync(e => e.Id == recordId && e.CompanyId == companyId, cancellationToken).ConfigureAwait(false))
         {
-            return new RecordPermissions(SellingPermissions.GuaranteesRead, SellingPermissions.GuaranteesManage);
+            return new RecordPermissions(SellingPermissions.GuaranteesRead, SellingPermissions.GuaranteesEdit);
         }
 
         return null;

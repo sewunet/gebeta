@@ -6,7 +6,7 @@ desktop and phone widths. ✓ follows Fiori · ✎ fixed in this audit · ⚠ de
 | Area | Fiori asks | Gebeta |
 | --- | --- | --- |
 | Shell bar | Logo and title, breadcrumb, search, notifications, help, user avatar; white in Horizon | ✓ |
-| Side navigation | Top-level items with icons, expandable sub-items, collapsible to icons, selected item marked | ✓ one group open at a time; a group that does not fit opens beside it; ✎ group titles in sentence case |
+| Side navigation | Top-level items with icons, expandable sub-items, collapsible to icons, selected item marked | ✓ one group open at a time; the menu scrolls when it does not fit, keeping the current page in view; ✎ group titles in sentence case |
 | Launchpad | Tiles 176 × 176 (148 × 148 on a phone), title, subtitle, key figure at the bottom | ✎ back to the standard size and layout |
 | List report | Dynamic page title with variant management, filter bar with adapt filters, table toolbar with title and count, search, table settings, row navigation chevron | ✓ views, adapt filters and table settings on every list; plus search, sorting and paging |
 | Tables | Column headers in sentence case; numbers right-aligned; status as object status | ✎ headers no longer in capitals; ✓ the rest |

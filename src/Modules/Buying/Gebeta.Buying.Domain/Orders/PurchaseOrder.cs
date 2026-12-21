@@ -3,9 +3,9 @@ using Gebeta.SharedKernel;
 namespace Gebeta.Buying.Domain.Orders;
 
 /// <summary>A line of a purchase order. <see cref="WarehouseId"/> is where the goods should arrive (a suggestion for the receipt).</summary>
-public sealed record PurchaseOrderLine(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal Rate, Guid? WarehouseId)
+public sealed record PurchaseOrderLine(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal Rate, Guid? WarehouseId, PackedQty? Pack = null)
 {
-    public decimal Amount => Rounding.ToCurrency(Qty * Rate);
+    public decimal Amount => Pack?.Net() ?? Rounding.ToCurrency(Qty * Rate);
 }
 
 public enum ApprovalStatus

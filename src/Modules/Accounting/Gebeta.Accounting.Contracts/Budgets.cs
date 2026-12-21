@@ -4,12 +4,12 @@ namespace Gebeta.Accounting.Contracts;
 public static class BudgetPermissions
 {
     public const string Read = "accounting.budgets.read";
-    public const string Manage = "accounting.budgets.manage";
+    public const string Create = "accounting.budgets.create";
+    public const string Edit = "accounting.budgets.edit";
+    public const string Delete = "accounting.budgets.delete";
 
     /// <summary>Approve a budget, or reopen an approved one to change it.</summary>
     public const string Approve = "accounting.budgets.approve";
-
-    public static IReadOnlyList<string> All { get; } = [Read, Manage, Approve];
 }
 
 /// <summary>One month of the fiscal year: <c>Index</c> 1 is its first (Hamle for an Ethiopian year; Nehase takes the Pagume days).</summary>

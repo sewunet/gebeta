@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- "Gebeta Scan": runs on each PC with a scanner, not on the server. Publish with deploy/scanner/build.sh. -->
+    <OutputType>WinExe</OutputType> <!-- no black window on Windows; an ordinary program elsewhere -->
+    <AssemblyName>GebetaScan</AssemblyName>
+    <RootNamespace>Gebeta.Scanner</RootNamespace>
+    <Version>1.0.0</Version>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Using Include="Microsoft.AspNetCore.Builder" />
+    <Using Include="Microsoft.AspNetCore.Hosting" />
+    <Using Include="Microsoft.AspNetCore.Http" />
+    <Using Include="Microsoft.AspNetCore.Routing" />
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+    <Using Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- LGPL-2.1: used as separate DLLs beside the program, which a user may replace. Do not add NAPS2.Sane.Binaries (GPL): Linux brings its own SANE. -->
+    <PackageReference Include="NAPS2.Sdk" />
+    <PackageReference Include="NAPS2.Images.Gdi" />
+    <PackageReference Include="NAPS2.Images.Gtk" />
+    <PackageReference Include="NAPS2.Sdk.Worker.Win32" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Samples\*.jpg" LogicalName="%(Filename)" />
+  </ItemGroup>
+</Project>

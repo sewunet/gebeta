@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../app/context";
 import { api, post, put } from "../lib/api";
-import { can, type AlertConditionDto, type AlertRuleDto, type AlertRunDto } from "../lib/types";
+import { rightsOn, type AlertConditionDto, type AlertRuleDto, type AlertRunDto } from "../lib/types";
 import { ListReport, MessageStrip, ObjectStatus } from "../ui/fiori";
 import { conditionKey, parseNames } from "./alertModel";
 
@@ -12,7 +12,7 @@ export function Alerts() {
   const { t } = useTranslation();
   const { me, company } = useSession();
   const queryClient = useQueryClient();
-  const manage = can(me, "core.alerts.manage");
+  const may = rightsOn(me, "core.alerts");
   const conditions = useQuery({ queryKey: ["alert-conditions"], queryFn: () => api<AlertConditionDto[]>("/api/core/alerts/conditions") });
   const rules = useQuery({ queryKey: ["alert-rules", company?.id], queryFn: () => api<AlertRuleDto[]>(`/api/core/alerts/rules?companyId=${company!.id}`), enabled: !!company });
   const [conditionId, setConditionId] = useState("");
@@ -59,7 +59,7 @@ export function Alerts() {
       </>}>
       {list.length === 0 && <p className="muted">{t("alerts.noConditions")}</p>}
       <table className="table responsive">
-        <thead><tr><th>{t("fields.name")}</th><th>{t("alerts.condition")}</th><th>{t("alerts.threshold")}</th><th>{t("alerts.recipients")}</th><th>{t("alerts.lastRun")}</th><th>{t("fields.status")}</th>{manage && <th />}</tr></thead>
+        <thead><tr><th>{t("fields.name")}</th><th>{t("alerts.condition")}</th><th>{t("alerts.threshold")}</th><th>{t("alerts.recipients")}</th><th>{t("alerts.lastRun")}</th><th>{t("fields.status")}</th>{(may.edit || may.delete) && <th />}</tr></thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.id}>
@@ -78,22 +78,22 @@ export function Alerts() {
                 ? <>{r.lastRunOn} · {t("alerts.counts", { matched: r.lastMatchCount, notified: r.lastNotifiedCount })}{r.lastError && <div><ObjectStatus tone="negative">{r.lastError}</ObjectStatus></div>}</>
                 : <span className="muted">{t("alerts.never")}</span>}</td>
               <td data-label={t("fields.status")}><ObjectStatus tone={r.isEnabled ? "positive" : "neutral"}>{t(r.isEnabled ? "alerts.on" : "alerts.off")}</ObjectStatus></td>
-              {manage && <td className="num">
+              {(may.edit || may.delete) && <td className="num">
                 {editing === r.id
                   ? <><button type="submit" form={`edit-${r.id}`} disabled={update.isPending}>{t("common.save")}</button>
                       <button type="button" className="secondary" onClick={() => setEditing(null)}>{t("common.cancel")}</button></>
                   : <>
-                      {r.conditionAvailable && <button className="link-button" onClick={() => setEditing(r.id)}>{t("ui.edit")}</button>}
-                      <button className="link-button" disabled={toggle.isPending} onClick={() => toggle.mutate(r)}>{t(r.isEnabled ? "alerts.switchOff" : "alerts.switchOn")}</button>
-                      {r.isEnabled && <button className="link-button" disabled={run.isPending} onClick={() => run.mutate(r)}>{t("alerts.runNow")}</button>}
-                      <button className="link-button" disabled={remove.isPending} onClick={() => { if (window.confirm(t("alerts.confirmDelete", { name: r.name }))) remove.mutate(r); }}>{t("alerts.delete")}</button>
+                      {may.edit && r.conditionAvailable && <button className="link-button" onClick={() => setEditing(r.id)}>{t("ui.edit")}</button>}
+                      {may.edit && <button className="link-button" disabled={toggle.isPending} onClick={() => toggle.mutate(r)}>{t(r.isEnabled ? "alerts.switchOff" : "alerts.switchOn")}</button>}
+                      {may.edit && r.isEnabled && <button className="link-button" disabled={run.isPending} onClick={() => run.mutate(r)}>{t("alerts.runNow")}</button>}
+                      {may.delete && <button className="link-button" disabled={remove.isPending} data-confirm={t("alerts.confirmDelete", { name: r.name })} onClick={() => remove.mutate(r)}>{t("alerts.delete")}</button>}
                     </>}
               </td>}
             </tr>
           ))}
         </tbody>
       </table>
-      {manage && list.length > 0 && (
+      {may.create && list.length > 0 && (
         <form className="inline-form" onSubmit={onCreate}>
           <select value={conditionId} onChange={(e) => setConditionId(e.target.value)} required aria-label={t("alerts.condition")}>
             <option value="">{t("alerts.chooseCondition")}</option>
@@ -103,7 +103,7 @@ export function Alerts() {
           {chosen?.thresholdUnit && <input name="threshold" type="number" min={chosen.minThreshold} max={chosen.maxThreshold} defaultValue={chosen.defaultThreshold} key={chosen.id} aria-label={`${t("alerts.threshold")} (${unit(chosen)})`} title={unit(chosen)} />}
           <input name="users" placeholder={t("alerts.users")} aria-label={t("alerts.users")} />
           <input name="roles" placeholder={t("alerts.roles")} aria-label={t("alerts.roles")} />
-          <button type="submit" disabled={create.isPending || !conditionId}>{t("alerts.add")}</button>
+          <button type="submit" disabled={create.isPending}>{t("alerts.add")}</button>
         </form>
       )}
     </ListReport>

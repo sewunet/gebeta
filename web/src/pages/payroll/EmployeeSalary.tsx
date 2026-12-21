@@ -9,6 +9,7 @@ import { useSalaryStructures } from "../../lib/queries";
 import { can, type SalaryGradeDto, type SalaryStructureAssignmentDto } from "../../lib/types";
 import { Dialog, MessageStrip } from "../../ui/fiori";
 import { formatValues } from "./structureForm";
+import { DateField } from "../../app/DateField";
 
 /**
  * The employee's salary: every assignment (structure, base and pay values from a date; a raise is a new one) and a dialog for
@@ -48,7 +49,7 @@ export function EmployeeSalary({ employeeId, joined }: { employeeId: string; joi
 
   return (
     <>
-      {can(me, "payroll.assignments.manage") && (
+      {can(me, "payroll.assignments.create") && (
         <div className="table-toolbar"><span /><button className="secondary" onClick={() => { assign.reset(); setAdding(true); }}>{t("structures.assign")}</button></div>
       )}
       {rows.length ? (
@@ -69,7 +70,7 @@ export function EmployeeSalary({ employeeId, joined }: { employeeId: string; joi
       ) : <div className="empty">{assignments.isPending ? t("common.loading") : t("structures.noAssignment")}</div>}
 
       <Dialog open={adding} title={t("structures.assign")} onClose={() => setAdding(false)}
-        footer={<><button type="submit" form="assignment-form" disabled={assign.isPending || !structureId}>{t("common.save")}</button>
+        footer={<><button type="submit" form="assignment-form" disabled={assign.isPending}>{t("common.save")}</button>
           <button className="secondary" onClick={() => setAdding(false)}>{t("common.cancel")}</button></>}>
         <form id="assignment-form" className="dialog-form" onSubmit={onSubmit}>
           <p className="muted small">{t("structures.assignHint")}</p>
@@ -79,7 +80,7 @@ export function EmployeeSalary({ employeeId, joined }: { employeeId: string; joi
               {structures.data?.filter((s) => s.isActive).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </label>
-          <label>{t("structures.from")}<span className="required" aria-hidden>*</span><input type="date" name="fromDate" min={joined} defaultValue={todayIso()} required /></label>
+          <label>{t("structures.from")}<span className="required" aria-hidden>*</span><DateField name="fromDate" min={joined} defaultValue={todayIso()} required /></label>
           {!!grades.data?.length && <>
             <label>{t("scale.grade")}
               <select value={gradeId} onChange={(e) => { setGradeId(e.target.value); setStep(1); }}>

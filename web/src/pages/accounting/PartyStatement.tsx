@@ -7,6 +7,7 @@ import { api, download } from "../../lib/api";
 import { formatDate, formatEthiopian, formatMoney, todayIso } from "../../lib/ethiopian";
 import type { PartyDto, PartyStatementDto } from "../../lib/types";
 import { FilterBar, FilterField, MessageStrip } from "../../ui/fiori";
+import { DateField } from "../../app/DateField";
 
 type Words = { english: string; amharic: string };
 
@@ -60,8 +61,8 @@ export function PartyStatement() {
               </select>
             </FilterField>
           )}
-          <FilterField label={t("periods.from")}><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
-          <FilterField label={t("periods.to")}><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
+          <FilterField label={t("periods.from")}><DateField value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
+          <FilterField label={t("periods.to")}><DateField value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
           <FilterField label={t("statement.printAs")}>
             <select value={confirmation ? "confirmation" : "statement"} onChange={(e) => setConfirmation(e.target.value === "confirmation")}>
               <option value="statement">{t("statement.title")}</option><option value="confirmation">{t("statement.confirmationTitle")}</option>

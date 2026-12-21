@@ -6,11 +6,12 @@ import { useSession } from "../../app/context";
 import { api, post } from "../../lib/api";
 import { formatDate, todayIso } from "../../lib/ethiopian";
 import { can, type MaterialRequestDto } from "../../lib/types";
-import { Dialog, DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, type Tone } from "../../ui/fiori";
+import { Dialog, DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, type Tone } from "../../ui/fiori";
 import { currentMonth, monthRange } from "../payroll/month";
 import { useItems, useMaterialRequest, useWarehouses } from "../../lib/queries";
 import { historySection } from "../../app/history";
 import { relatedSection } from "../../app/related";
+import { DateField } from "../../app/DateField";
 
 
 const TONE: Record<MaterialRequestDto["state"], Tone> = {
@@ -50,8 +51,8 @@ export function MaterialRequests() {
               {(Object.keys(TONE) as MaterialRequestDto["state"][]).map((s) => <option key={s} value={s}>{t(`mr.states.${s}`)}</option>)}
             </select>
           </FilterField>
-          <FilterField label={t("periods.from")}><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
-          <FilterField label={t("periods.to")}><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
+          <FilterField label={t("periods.from")}><DateField value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
+          <FilterField label={t("periods.to")}><DateField value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
         </FilterBar>
       }
       tableTitle={t("nav.materialRequests")}
@@ -66,7 +67,7 @@ export function MaterialRequests() {
             <th>{t("buy.requiredBy")}</th><th className="num">{t("mr.fulfilled")}</th><th>{t("fields.status")}</th></tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.id} className="navigable" onClick={() => void navigate({ to: "/stock/material-requests/$id", params: { id: r.id } })}>
-              <td data-label={t("fields.number")}><span className="mono strong-link">{r.number}</span></td>
+              <td data-label={t("fields.number")}><Link to="/stock/material-requests/$id" params={{ id: r.id }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="mono strong-link">{r.number}</span></Link></td>
               <td data-label={t("attendance.date")}>{formatDate(r.date, me.calendar, am)}</td>
               <td data-label={t("mr.type")}>{t(`mr.types.${r.type}`)}</td>
               <td data-label={t("mr.department")}>{r.department}</td>
@@ -148,8 +149,8 @@ export function MaterialRequestCreate() {
           <h2>{t("ui.general")}</h2>
           <div className="form-columns">
             <label>{t("mr.department")}<span className="required" aria-hidden>*</span><input name="department" required placeholder={t("mr.departmentHint")} /></label>
-            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><input type="date" name="date" defaultValue={todayIso()} required /></label>
-            <label>{t("buy.requiredBy")}<input type="date" name="requiredBy" /></label>
+            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><DateField name="date" defaultValue={todayIso()} required /></label>
+            <label>{t("buy.requiredBy")}<DateField name="requiredBy" /></label>
             {type === "Transfer" && <label>{t("stock.from")}<span className="required" aria-hidden>*</span>{whSelect("sourceWarehouseId", warehouses.data?.[1]?.id ?? "")}</label>}
             <label>{t(type === "Issue" ? "mr.store" : "stock.to")}<span className="required" aria-hidden>*</span>{whSelect("warehouseId", defaultWarehouse)}</label>
             <label>{t("mr.purpose")}<input name="remark" /></label>
@@ -235,8 +236,8 @@ export function MaterialRequestDetail() {
           </>}
           {open && canFulfil && <button onClick={fulfil}>{t(`mr.fulfil.${r.type}`)}</button>}
           {open && can(me, "stock.requests.approve") && <button className="secondary" onClick={() => setDialog("stop")}>{t("mr.stop")}</button>}
-          {r.status === "Submitted" && r.fulfilments.length === 0 && can(me, "stock.requests.create") &&
-            <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate({ action: "cancel" })} disabled={act.isPending}>{t("common.cancel")}</button>}
+          <More>{r.status === "Submitted" && r.fulfilments.length === 0 && can(me, "stock.requests.cancel") &&
+            <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate({ action: "cancel" })} disabled={act.isPending}>{t("cancelDoc.request")}</button>}</More>
           {r?.id && <Link to="/print/material-request/$id" params={{ id: r.id }} className="button secondary">{t("print.print")}</Link>}
         </>}
         messages={<>

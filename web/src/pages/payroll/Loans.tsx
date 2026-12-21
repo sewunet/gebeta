@@ -6,11 +6,13 @@ import { useSession } from "../../app/context";
 import { api, post } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useEmployees } from "../../lib/hooks";
-import { can, type EmployeeLoanDto } from "../../lib/types";
-import { DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, statusTone } from "../../ui/fiori";
+import { can, rightsOn, type EmployeeLoanDto } from "../../lib/types";
+import { DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, statusTone } from "../../ui/fiori";
 import { historySection } from "../../app/history";
 import { attachmentsSection } from "../../app/attachments";
 import { relatedSection } from "../../app/related";
+import { DateField } from "../../app/DateField";
+import { SearchSelect } from "../../ui/SearchSelect";
 
 type Kind = "Loan" | "StandingDeduction";
 const loanTone = (status: string) => (status === "Running" ? "positive" : status === "Paused" ? "critical" : statusTone(status));
@@ -43,7 +45,7 @@ export function Loans() {
       </FilterBar>}
       tableTitle={`${t("nav.loans")} · ${t("loans.balance")} ${formatMoney(owed)} · ${t("loans.monthly")} ${formatMoney(monthly)}`}
       count={rows.length}
-      toolbar={can(me, "payroll.loans.manage") && <button onClick={() => void navigate({ to: "/payroll/loans/new" })}>{t("ui.create")}</button>}
+      toolbar={can(me, "payroll.loans.create") && <button onClick={() => void navigate({ to: "/payroll/loans/new" })}>{t("loans.new")}</button>}
     >
       {rows.length ? (
         <table className="table responsive">
@@ -52,7 +54,7 @@ export function Loans() {
           <tbody>
             {rows.map((l) => (
               <tr key={l.id} className="navigable" onClick={() => void navigate({ to: "/payroll/loans/$id", params: { id: l.id } })}>
-                <td data-label={t("fields.number")} className="mono"><span className="strong-link">{l.number}</span></td>
+                <td data-label={t("fields.number")} className="mono"><Link to="/payroll/loans/$id" params={{ id: l.id }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="strong-link">{l.number}</span></Link></td>
                 <td data-label={t("fields.employee")}>{l.employeeName} <span className="muted mono small">{l.employeeNumber}</span></td>
                 <td data-label={t("fields.component")}>{l.component} <span className="muted mono small">{l.abbreviation}</span></td>
                 <td data-label={t("loans.start")}>{formatDate(l.startMonth, "Ethiopian", i18n.language === "am")}</td>
@@ -111,10 +113,10 @@ export function LoanCreate() {
               </select>
             </label>
             <label>{t("fields.employee")}<span className="required" aria-hidden>*</span>
-              <select name="employeeId" required defaultValue="">
+              <SearchSelect name="employeeId" required defaultValue="">
                 <option value="" disabled>—</option>
                 {(employees.data ?? []).filter((e) => e.status !== "Left").map((e) => <option key={e.id} value={e.id}>{e.number} · {e.fullName}</option>)}
-              </select>
+              </SearchSelect>
             </label>
             <label>{t("fields.component")}<span className="required" aria-hidden>*</span>
               <input name="component" required placeholder={kind === "Loan" ? "Salary advance" : "Idir"} /></label>
@@ -124,8 +126,8 @@ export function LoanCreate() {
               <input type="number" min="0.01" step="0.01" required className="num" value={principal} onChange={(e) => setPrincipal(e.target.value)} /></label>}
             <label>{t("loans.instalment")}<span className="required" aria-hidden>*</span>
               <input type="number" min="0.01" step="0.01" required className="num" value={instalment} onChange={(e) => setInstalment(e.target.value)} /></label>
-            <label>{t("loans.start")}<span className="required" aria-hidden>*</span><input type="date" name="startMonth" required defaultValue={todayIso()} /></label>
-            {kind === "StandingDeduction" && <label>{t("loans.end")}<input type="date" name="endMonth" /></label>}
+            <label>{t("loans.start")}<span className="required" aria-hidden>*</span><DateField name="startMonth" required defaultValue={todayIso()} /></label>
+            {kind === "StandingDeduction" && <label>{t("loans.end")}<DateField name="endMonth" /></label>}
             <label>{t("acc.remark")}<input name="remark" /></label>
           </div>
           <p className="muted small">{t(kind === "Loan" ? "loans.loanHint" : "loans.standingHint")}</p>
@@ -154,7 +156,7 @@ export function LoanDetail() {
   const l = loan.data;
   const am = i18n.language === "am";
   const isLoan = l.kind === "Loan";
-  const manage = can(me, "payroll.loans.manage");
+  const may = rightsOn(me, "payroll.loans");
   const running = l.status === "Running" || l.status === "Paused";
   const onSettle = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); settle.mutate(Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>); };
 
@@ -170,12 +172,12 @@ export function LoanDetail() {
         { label: t("loans.recovered"), value: formatMoney(l.recovered) },
         ...(isLoan ? [{ label: t("loans.balance"), value: formatMoney(l.balance ?? 0), tone: (l.balance ?? 0) > 0 ? "critical" as const : "positive" as const }] : []),
       ]}
-      actions={manage && <>
-        {l.status === "Draft" && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
-        {l.status === "Running" && <button className="secondary" onClick={() => act.mutate("pause")} disabled={act.isPending}>{t("loans.pause")}</button>}
-        {l.status === "Paused" && <button onClick={() => act.mutate("resume")} disabled={act.isPending}>{t("loans.resume")}</button>}
-        {running && <button className="secondary" onClick={() => setSettling(true)}>{t(isLoan ? "loans.settle" : "loans.stop")}</button>}
-        {(l.status === "Draft" || running) && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("loans.cancel")}</button>}
+      actions={(may.submit || may.edit || may.cancel) && <>
+        {may.submit && l.status === "Draft" && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
+        {may.edit && l.status === "Running" && <button className="secondary" onClick={() => act.mutate("pause")} disabled={act.isPending}>{t("loans.pause")}</button>}
+        {may.edit && l.status === "Paused" && <button onClick={() => act.mutate("resume")} disabled={act.isPending}>{t("loans.resume")}</button>}
+        {may.edit && running && <button className="secondary" onClick={() => setSettling(true)}>{t(isLoan ? "loans.settle" : "loans.stop")}</button>}
+        <More>{may.cancel && (l.status === "Draft" || running) && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("loans.cancel")}</button>}</More>
       </>}
       messages={<>
         {l.status === "Running" && <MessageStrip tone="information">{t("loans.runningHint", { start: formatDate(l.startMonth, "Ethiopian", am) })}</MessageStrip>}
@@ -183,7 +185,7 @@ export function LoanDetail() {
         {settling && (
           <form className="inline-form" onSubmit={onSettle}>
             <span>{t(isLoan ? "loans.settleHint" : "loans.stopHint", { balance: formatMoney(l.balance ?? 0) })}</span>
-            <input type="date" name="date" required defaultValue={todayIso()} aria-label={t("attendance.date")} />
+            <DateField name="date" required defaultValue={todayIso()} aria-label={t("attendance.date")} />
             <input name="reference" placeholder={t("loans.reference")} aria-label={t("loans.reference")} />
             <button type="submit" disabled={settle.isPending}>{t(isLoan ? "loans.settle" : "loans.stop")}</button>
             <button type="button" className="secondary" onClick={() => setSettling(false)}>{t("common.cancel")}</button>

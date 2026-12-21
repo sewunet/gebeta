@@ -6,8 +6,11 @@ import { useSession } from "../../../app/context";
 import { api, post } from "../../../lib/api";
 import { formatMoney, todayIso } from "../../../lib/ethiopian";
 import { useCostCenters } from "../../../lib/queries";
-import type { AccountDto, JournalEntryDto } from "../../../lib/types";
+import { can, type AccountDto, type JournalEntryDto } from "../../../lib/types";
 import { DynamicPage, MessageStrip } from "../../../ui/fiori";
+import { DateField } from "../../../app/DateField";
+import { SearchSelect } from "../../../ui/SearchSelect";
+import { FormRule } from "../../../app/FormCheck";
 
 type Line = { accountCode: string; debit: string; credit: string; description: string; costCenterId: string };
 const emptyLine = (): Line => ({ accountCode: "", debit: "", credit: "", description: "", costCenterId: "" });
@@ -15,7 +18,7 @@ const emptyLine = (): Line => ({ accountCode: "", debit: "", credit: "", descrip
 /** A new balanced journal entry; saved and posted in one step from the footer bar. */
 export function JournalCreate() {
   const { t } = useTranslation();
-  const { company } = useSession();
+  const { me, company } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [lines, setLines] = useState<Line[]>([emptyLine(), emptyLine()]);
@@ -42,7 +45,7 @@ export function JournalCreate() {
           accountCode: l.accountCode, debit: Number(l.debit || 0), credit: Number(l.credit || 0), description: l.description || null, costCenterId: l.costCenterId || null,
         })),
       });
-      return post<JournalEntryDto>(`/api/accounting/journals/${draft.id}/submit`);
+      return can(me, "accounting.journals.submit") ? post<JournalEntryDto>(`/api/accounting/journals/${draft.id}/submit`) : draft;
     },
     onSuccess: (j) => {
       for (const key of ["journals", "trial-balance", "financial"]) void queryClient.invalidateQueries({ queryKey: [key] });
@@ -67,16 +70,17 @@ export function JournalCreate() {
       footer={<>
         {create.isError && <span className="error">{create.error.message}</span>}
         <span className={balanced ? "ok" : "muted"}>{t("acc.debit")} {formatMoney(debit)} · {t("acc.credit")} {formatMoney(credit)}</span>
-        <button type="submit" form="journal-create" disabled={create.isPending || !balanced}>{t("acc.post")}</button>
+        <button type="submit" form="journal-create" disabled={create.isPending}>{t("acc.post")}</button>
         <button className="secondary" onClick={() => void navigate({ to: "/accounting/journals" })}>{t("common.cancel")}</button>
       </>}
     >
       {source.data && <MessageStrip tone="information">{t("copy.from", { number: source.data.number ?? "" })}</MessageStrip>}
       <form id="journal-create" onSubmit={onSubmit}>
+        <FormRule ok={balanced} message={debit === 0 && credit === 0 ? t("formCheck.lines") : t("formCheck.balance", { debit: formatMoney(debit), credit: formatMoney(credit) })} />
         <section className="object-section">
           <h2>{t("ui.general")}</h2>
           <div className="form-columns">
-            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><input type="date" name="postingDate" defaultValue={todayIso()} required /></label>
+            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><DateField name="postingDate" defaultValue={todayIso()} required /></label>
             <label>{t("acc.remark")}<span className="required" aria-hidden>*</span><input name="remark" required key={source.data?.id ?? "new"} defaultValue={source.data?.remark ?? ""} /></label>
           </div>
         </section>
@@ -88,10 +92,10 @@ export function JournalCreate() {
               {lines.map((l, i) => (
                 <tr key={i}>
                   <td>
-                    <select aria-label={t("acc.code")} value={l.accountCode} onChange={(e) => setLine(i, { accountCode: e.target.value })}>
+                    <SearchSelect aria-label={t("acc.code")} value={l.accountCode} onChange={(e) => setLine(i, { accountCode: e.target.value })}>
                       <option value="">—</option>
                       {accounts.data?.filter((a) => !a.isGroup).map((a) => <option key={a.id} value={a.code}>{a.code} · {a.name}</option>)}
-                    </select>
+                    </SearchSelect>
                   </td>
                   <td><input aria-label={t("acc.debit")} className="num" type="number" step="0.01" min="0" value={l.debit} onChange={(e) => setLine(i, { debit: e.target.value, credit: "" })} /></td>
                   <td><input aria-label={t("acc.credit")} className="num" type="number" step="0.01" min="0" value={l.credit} onChange={(e) => setLine(i, { credit: e.target.value, debit: "" })} /></td>

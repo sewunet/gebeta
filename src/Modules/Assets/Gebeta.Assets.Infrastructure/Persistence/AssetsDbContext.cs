@@ -212,7 +212,7 @@ internal sealed class AssetsRecordPermissions(AssetsDbContext db) : Gebeta.Appli
 {
     public async Task<Gebeta.Application.RecordPermissions?> ForAsync(Guid companyId, Guid recordId, CancellationToken cancellationToken) =>
         await db.Assets.AsNoTracking().AnyAsync(a => a.Id == recordId && a.CompanyId == companyId, cancellationToken).ConfigureAwait(false)
-            ? new Gebeta.Application.RecordPermissions(Gebeta.Assets.Contracts.AssetsPermissions.Read, Gebeta.Assets.Contracts.AssetsPermissions.Manage)
+            ? new Gebeta.Application.RecordPermissions(Gebeta.Assets.Contracts.AssetsPermissions.Read, Gebeta.Assets.Contracts.AssetsPermissions.Edit)
             : null;
 }
 

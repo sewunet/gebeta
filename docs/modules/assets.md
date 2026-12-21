@@ -58,7 +58,7 @@ loan per asset, enforced in the database). `POST /loans/{id}/return` (`date, con
 entered by mistake) close it; only people with access to the owning company do. A loan past its expected return is overdue;
 the Asset loans page lists overdue loans first.
 
-Permissions: `assets.assets.read`, `assets.assets.manage` (categories and register), `assets.depreciation.post` (runs and
+Permissions: `assets.assets.read`, `assets.assets.create`, `.edit`, `.submit`, `.cancel` (categories and register), `assets.depreciation.post` and `.cancel` (runs and
 disposal). Role: Asset Accountant.
 
 ## Not yet

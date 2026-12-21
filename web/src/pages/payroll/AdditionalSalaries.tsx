@@ -6,12 +6,15 @@ import { useSession } from "../../app/context";
 import { api, post } from "../../lib/api";
 import { formatMoney, todayIso } from "../../lib/ethiopian";
 import { useEmployees } from "../../lib/hooks";
-import { can, type AdditionalSalaryDto } from "../../lib/types";
-import { DynamicPage, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, statusTone } from "../../ui/fiori";
+import { can, rightsOn, type AdditionalSalaryDto } from "../../lib/types";
+import { DynamicPage, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, statusTone } from "../../ui/fiori";
 import { parsePastedRows } from "./pasteRows";
 import { historySection } from "../../app/history";
 import { attachmentsSection } from "../../app/attachments";
 import { relatedSection } from "../../app/related";
+import { DateField } from "../../app/DateField";
+import { FormRule } from "../../app/FormCheck";
+import { Paged } from "../../ui/Paged";
 
 const monthStart = (iso: string) => `${iso.slice(0, 7)}-01`;
 
@@ -35,12 +38,12 @@ export function AdditionalSalaries() {
     <ListReport
       title={t("nav.additionalSalary")}
       filters={<FilterBar>
-        <FilterField label={t("leave.from")}><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
-        <FilterField label={t("leave.to")}><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
+        <FilterField label={t("leave.from")}><DateField value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
+        <FilterField label={t("leave.to")}><DateField value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
       </FilterBar>}
       tableTitle={t("nav.additionalSalary")}
       count={rows.length}
-      toolbar={can(me, "payroll.additional-salary.manage") && <button onClick={() => void navigate({ to: "/payroll/additional-salary/new" })}>{t("ui.create")}</button>}
+      toolbar={can(me, "payroll.additional-salary.create") && <button onClick={() => void navigate({ to: "/payroll/additional-salary/new" })}>{t("additional.new")}</button>}
     >
       {rows.length ? (
         <table className="table responsive">
@@ -48,7 +51,7 @@ export function AdditionalSalaries() {
           <tbody>
             {rows.map((a) => (
               <tr key={a.id} className="navigable" onClick={() => void navigate({ to: "/payroll/additional-salary/$id", params: { id: a.id } })}>
-                <td data-label={t("fields.number")} className="mono"><span className="strong-link">{a.number}</span></td>
+                <td data-label={t("fields.number")} className="mono"><Link to="/payroll/additional-salary/$id" params={{ id: a.id }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="strong-link">{a.number}</span></Link></td>
                 <td data-label={t("additional.month")}>{a.payrollDate.slice(0, 7)}</td>
                 <td data-label={t("fields.component")}>{a.component} <span className="muted mono small">{a.abbreviation}</span></td>
                 <td data-label={t("fields.type")}>{t(`slips.lineType.${a.type}`)}</td>
@@ -101,11 +104,12 @@ export function AdditionalSalaryCreate() {
       footer={<>
         {create.isError && <span className="error">{create.error.message}</span>}
         <span className="muted">{t("additional.summary", { count: lines.length, total: formatMoney(total) })}</span>
-        <button type="submit" form="additional-create" disabled={create.isPending || lines.length === 0}>{t("common.save")}</button>
+        <button type="submit" form="additional-create" disabled={create.isPending}>{t("common.save")}</button>
         <button className="secondary" onClick={() => void navigate({ to: "/payroll/additional-salary" })}>{t("common.cancel")}</button>
       </>}
     >
       <form id="additional-create" onSubmit={onSubmit}>
+          <FormRule ok={lines.length > 0} message={t("formCheck.amounts")} />
         <section className="object-section">
           <h2>{t("ui.general")}</h2>
           <div className="form-columns">
@@ -116,7 +120,7 @@ export function AdditionalSalaryCreate() {
                 <option value="Earning">{t("slips.lineType.Earning")}</option><option value="Deduction">{t("slips.lineType.Deduction")}</option>
               </select>
             </label>
-            <label>{t("additional.month")}<span className="required" aria-hidden>*</span><input type="date" name="payrollDate" required defaultValue={monthStart(todayIso())} /></label>
+            <label>{t("additional.month")}<span className="required" aria-hidden>*</span><DateField name="payrollDate" required defaultValue={monthStart(todayIso())} /></label>
             {type === "Earning" && <label className="check"><input type="checkbox" name="isTaxable" defaultChecked /> {t("structures.taxable")}</label>}
             <label>{t("acc.remark")}<input name="remark" /></label>
           </div>
@@ -131,10 +135,11 @@ export function AdditionalSalaryCreate() {
       </section>
       <section className="object-section">
         <h2>{t("nav.employees")}</h2>
-        <table className="table edit-table">
+        <Paged rows={active} text={(e) => `${e.number} ${e.fullName}`}>{(part) => (
+          <table className="table edit-table">
           <thead><tr><th>{t("fields.number")}</th><th>{t("fields.name")}</th><th className="num">{t("fields.amount")}</th></tr></thead>
           <tbody>
-            {active.map((e) => (
+            {part.map((e) => (
               <tr key={e.id}>
                 <td className="mono">{e.number}</td><td>{e.fullName}</td>
                 <td><input aria-label={`${t("fields.amount")} ${e.fullName}`} className="num" type="number" min="0" step="0.01" value={amounts[e.id] ?? ""}
@@ -143,7 +148,7 @@ export function AdditionalSalaryCreate() {
             ))}
           </tbody>
           <tfoot><tr><td colSpan={2}>{t("additional.total")}</td><td className="num">{formatMoney(total)}</td></tr></tfoot>
-        </table>
+        </table>)}</Paged>
       </section>
     </DynamicPage>
   );
@@ -163,7 +168,7 @@ export function AdditionalSalaryDetail() {
   if (doc.isPending) return <p className="muted">{t("common.loading")}</p>;
   if (doc.isError) return <MessageStrip tone="negative">{doc.error.message}</MessageStrip>;
   const a = doc.data;
-  const manage = can(me, "payroll.additional-salary.manage");
+  const may = rightsOn(me, "payroll.additional-salary");
 
   return (
     <ObjectPage
@@ -176,9 +181,9 @@ export function AdditionalSalaryDetail() {
         { label: t("fields.type"), value: `${t(`slips.lineType.${a.type}`)}${a.type === "Earning" ? (a.isTaxable ? ` · ${t("structures.taxable")}` : ` · ${t("additional.notTaxable")}`) : ""}` },
         { label: t("additional.inSlips"), value: `${a.inSlips} / ${a.lines.length}` },
       ]}
-      actions={manage && <>
-        {a.status === "Draft" && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
-        {a.status === "Submitted" && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("additional.cancel")}</button>}
+      actions={(may.submit || may.cancel) && <>
+        {may.submit && a.status === "Draft" && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
+        <More>{may.cancel && a.status === "Submitted" && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("additional.cancel")}</button>}</More>
       </>}
       messages={<>
         {a.status === "Submitted" && <MessageStrip tone="information">{t("additional.submittedHint")}</MessageStrip>}

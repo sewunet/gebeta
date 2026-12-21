@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { Qty, UnitChoice } from "../../app/Units";
+import { BatchEntry, LineBatches } from "../../app/Batches";
+import { toBatchInput, type BatchRow } from "../../lib/batches";
 import { rateFor, rest, sizeOf, written } from "../../lib/units";
 import { useSession } from "../../app/context";
 import { api, post } from "../../lib/api";
@@ -87,7 +89,7 @@ export function StockEntries() {
   );
 }
 
-type Line = { itemId: string; unit: string; qty: string; rate: string; source: string; target: string; final?: string };
+type Line = { itemId: string; unit: string; qty: string; rate: string; source: string; target: string; final?: string; batches?: BatchRow[] };
 
 /** A new stock entry; Save posts it straight away (Save as draft keeps it for later). */
 export function StockEntryCreate() {
@@ -175,10 +177,12 @@ export function StockEntryCreate() {
       body: {
         companyId: company.id, purpose, postingDate: f.get("postingDate"), remark: f.get("remark") || null, counterAccountCode: f.get("counterAccountCode") || null,
         partyId: partyId || null, reference: f.get("reference") || null, materialRequestId: request.data?.type === purpose ? request.data.id : null, isReturn: !!ret,
+        writeOff: canWriteOff && f.get("writeOff") === "on",
         lines: shown.filter((l) => l.itemId && (counting ? l.qty !== "" : Number(l.qty) > 0)).map((l) => ({
           itemId: l.itemId, unit: l.unit || null, qty: Number(l.qty), rate: purpose === "Receipt" ? (ret && l.rate === "" ? null : Number(l.rate || 0)) : counting && l.rate !== "" ? Number(l.rate) : null,
           sourceWarehouseId: hasFrom ? l.source : null, targetWarehouseId: hasTo ? l.target : null,
           finalWarehouseId: purpose === "Transfer" && transit.has(l.target) ? l.final || null : null,
+          batches: itemOf(l.itemId)?.tracksBatches ? toBatchInput(l.batches) : undefined,
         })),
       },
     });
@@ -190,6 +194,8 @@ export function StockEntryCreate() {
     </select>
   );
   const dispatching = purpose === "Transfer" && shown.some((l) => transit.has(l.target));
+  const canWriteOff = purpose === "Issue" && !partyId && !ret && !request.data;
+  const columns = 2 + (hasRate ? 1 : 0) + (hasFrom ? 1 : 0) + (hasTo ? 1 : 0) + (dispatching ? 1 : 0) + 1;
 
   return (
     <DynamicPage
@@ -223,6 +229,7 @@ export function StockEntryCreate() {
             {purpose !== "Transfer" && <label>{t("stock.counterAccount")}<input name="counterAccountCode" key={partyId ? "p" : "n"}
               placeholder={partyId ? (purpose === "Receipt" ? "2150" : "5000") : "5100"} /></label>}
             <label>{t("acc.remark")}<input name="remark" /></label>
+            {canWriteOff && <label className="check"><input type="checkbox" name="writeOff" /> {t("batch.writeOff")}</label>}
           </div>
         </section>
         <section className="object-section">
@@ -231,7 +238,7 @@ export function StockEntryCreate() {
             <thead><tr><th>{t("nav.items")}</th><th className="num">{t(counting ? "stock.countedQty" : "stock.qty")}</th>
               {hasRate && <th className="num">{t(counting ? "stock.countRate" : "inv.rate")}</th>}
               {hasFrom && <th>{t("stock.from")}</th>}{hasTo && <th>{t(counting ? "nav.warehouses" : "stock.to")}</th>}{dispatching && <th>{t("transit.goingTo")}</th>}<th /></tr></thead>
-            <tbody>{shown.map((l, i) => (
+            <tbody>{shown.map((l, i) => { const it = itemOf(l.itemId); return [
               <tr key={i}>
                 <td><select aria-label={t("nav.items")} value={l.itemId} onChange={(e) => setLine(i, { itemId: e.target.value, unit: (purpose === "Receipt" && itemOf(e.target.value)?.buyingUnit) || "" })} required={i === 0}>
                   <option value="">—</option>{stockItems.map((it) => <option key={it.id} value={it.id}>{it.code} · {it.name} ({it.uom})</option>)}
@@ -244,8 +251,12 @@ export function StockEntryCreate() {
                 {hasTo && <td>{whSelect(l.target, (v) => setLine(i, { target: v }), t("stock.to"), purpose === "Transfer")}</td>}
                 {dispatching && <td>{transit.has(l.target) ? whSelect(l.final ?? "", (v) => setLine(i, { final: v }), t("transit.goingTo")) : <span className="muted">—</span>}</td>}
                 <td>{shown.length > 1 && <button type="button" className="link-button" aria-label={t("ui.remove")} onClick={() => setLines(shown.filter((_, j) => j !== i))}>×</button>}</td>
-              </tr>
-            ))}</tbody>
+              </tr>,
+              it?.tracksBatches && <tr key={`${i}-b`} className="batch-line"><td colSpan={columns}>
+                <BatchEntry item={it} purpose={purpose} warehouseId={hasFrom ? l.source : l.target} stockQty={Math.round(Number(l.qty || 0) * sizeOf(it, l.unit) * 1000) / 1000}
+                  rows={l.batches ?? (purpose === "Receipt" || counting ? [] : undefined)} onChange={(batches) => setLine(i, { batches })} />
+              </td></tr>,
+            ]; })}</tbody>
             <tfoot><tr><td colSpan={(purpose === "Transfer" || counting ? 4 : 3) + (dispatching ? 1 : 0)}><button type="button" className="secondary" onClick={() => setLines([...shown, empty()])}>{t("acc.addLine")}</button></td>
               {purpose === "Receipt" ? <td className="num">{formatMoney(total)}</td> : <td />}</tr></tfoot>
           </table>
@@ -285,7 +296,7 @@ export function StockEntryDetail() {
     <ObjectPage
       breadcrumb={<Link to="/stock/entries">{t("nav.stockEntries")}</Link>}
       title={e.number ?? t("status.Draft")}
-      subtitle={<>{t(`stock.purposes.${e.purpose}`)}{e.isReturn && <> · {t("returns.return")}</>}{e.partyName && <> · {e.partyName}</>}{e.remark && <> · {e.remark}</>}</>}
+      subtitle={<>{t(`stock.purposes.${e.purpose}`)}{e.isReturn && <> · {t("returns.return")}</>}{e.isWriteOff && <> · {t("batch.writtenOff")}</>}{e.partyName && <> · {e.partyName}</>}{e.remark && <> · {e.remark}</>}</>}
       status={<ObjectStatus tone={statusTone(e.status)}>{t(`status.${e.status}`)}</ObjectStatus>}
       kpis={[
         { label: t("stock.value"), value: e.status === "Draft" ? "—" : formatMoney(e.totalValue) },
@@ -315,7 +326,7 @@ export function StockEntryDetail() {
               {e.purpose !== "Issue" && <th>{t(e.purpose === "Reconciliation" ? "nav.warehouses" : "stock.to")}</th>}{e.viaTransit && <th>{t("transit.goingTo")}</th>}<th className="num">{t("inv.rate")}</th><th className="num">{t("stock.value")}</th></tr></thead>
             <tbody>{e.lines.map((l, i) => (
               <tr key={i}>
-                <td><span className="mono">{l.itemCode}</span> · {l.itemName}</td><td className="num"><Qty line={l} /></td>
+                <td><span className="mono">{l.itemCode}</span> · {l.itemName}</td><td className="num"><Qty line={l} /><LineBatches batches={l.batches} uom={l.uom} /></td>
                 {(e.purpose === "Issue" || e.purpose === "Transfer") && <td className="mono">{l.sourceWarehouse}</td>}{e.purpose !== "Issue" && <td className="mono">{l.targetWarehouse}</td>}
                 {e.viaTransit && <td className="mono">{l.finalWarehouse}</td>}
                 <td className="num">{l.rate != null ? formatMoney(written(l).rate ?? l.rate) : e.purpose !== "Reconciliation" && l.value ? formatMoney(l.value / (l.unitQty ?? l.qty)) : "—"}</td>

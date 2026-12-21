@@ -6,11 +6,12 @@ using Gebeta.SharedKernel;
 namespace Gebeta.Core.Application.Items;
 
 public sealed record CreateItemCommand(Guid CompanyId, string Code, string Name, string Uom, string? Group, bool IsStockItem,
-    IReadOnlyList<ItemUnitDto>? Units = null, string? BuyingUnit = null, string? SellingUnit = null) : ICommand<ItemDto>;
+    IReadOnlyList<ItemUnitDto>? Units = null, string? BuyingUnit = null, string? SellingUnit = null, bool TracksBatches = false, int? ShelfLifeDays = null) : ICommand<ItemDto>;
 
 /// <param name="Units">All the other units, replacing those there; null leaves the units as they are.</param>
+/// <param name="TracksBatches">Null leaves batches and shelf life as they are.</param>
 public sealed record UpdateItemCommand(Guid Id, string Name, string Uom, string? Group, bool IsStockItem, bool IsActive,
-    IReadOnlyList<ItemUnitDto>? Units = null, string? BuyingUnit = null, string? SellingUnit = null) : ICommand<ItemDto>;
+    IReadOnlyList<ItemUnitDto>? Units = null, string? BuyingUnit = null, string? SellingUnit = null, bool? TracksBatches = null, int? ShelfLifeDays = null) : ICommand<ItemDto>;
 
 public sealed record ListItemsQuery(Guid CompanyId) : IQuery<IReadOnlyList<ItemDto>>;
 
@@ -37,6 +38,11 @@ public sealed class ItemHandler(IItemRepository items, ICompanyAccess access, Co
         if (command.Units is { } units && created.Value.SetUnits(ToUnits(units), command.BuyingUnit, command.SellingUnit) is { IsFailure: true } refused)
         {
             return refused.Error!;
+        }
+
+        if ((command.TracksBatches || command.ShelfLifeDays is not null) && created.Value.SetBatches(command.TracksBatches, command.ShelfLifeDays) is { IsFailure: true } noBatches)
+        {
+            return noBatches.Error!;
         }
 
         if (await items.CodeExistsAsync(command.CompanyId, created.Value.Code, cancellationToken).ConfigureAwait(false))
@@ -76,6 +82,11 @@ public sealed class ItemHandler(IItemRepository items, ICompanyAccess access, Co
             return refused.Error!;
         }
 
+        if (command.TracksBatches is { } tracks && item.SetBatches(tracks, command.ShelfLifeDays) is { IsFailure: true } noBatches)
+        {
+            return noBatches.Error!;
+        }
+
         item.ModifiedAt = clock.GetUtcNow();
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return ToDto(item);
@@ -111,10 +122,10 @@ public sealed class ItemHandler(IItemRepository items, ICompanyAccess access, Co
         return item is not null && await access.CanAccessAsync(item.CompanyId, cancellationToken).ConfigureAwait(false) ? item : null;
     }
 
-    private static ItemInfo ToInfo(Item i) => new(i.Id, i.CompanyId, i.Code, i.Name, i.Uom, i.IsStockItem, i.IsActive, i.Group, i.Units);
+    private static ItemInfo ToInfo(Item i) => new(i.Id, i.CompanyId, i.Code, i.Name, i.Uom, i.IsStockItem, i.IsActive, i.Group, i.Units, i.TracksBatches, i.ShelfLifeDays);
 
     private static List<ItemUnit> ToUnits(IReadOnlyList<ItemUnitDto> units) => units.Select(u => new ItemUnit(u.Name, u.Size)).ToList();
 
     private static ItemDto ToDto(Item i) => new(i.Id, i.CompanyId, i.Code, i.Name, i.Uom, i.Group, i.IsStockItem, i.IsActive,
-        i.Units.Select(u => new ItemUnitDto(u.Name, u.Size)).ToList(), i.BuyingUnit, i.SellingUnit);
+        i.Units.Select(u => new ItemUnitDto(u.Name, u.Size)).ToList(), i.BuyingUnit, i.SellingUnit, i.TracksBatches, i.ShelfLifeDays);
 }

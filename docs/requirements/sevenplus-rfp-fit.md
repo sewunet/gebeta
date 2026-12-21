@@ -68,7 +68,7 @@ Draft for the compliance matrix (proposal section 2). Checked against the code a
 | ID | Pri | Class | Notes |
 |---|---|---|---|
 | IN-01 | M | Partial | Warehouses (and transit warehouses). Bin locations inside a warehouse are Customized. |
-| IN-02 | M | Partial | UoM conversion built (step 135). Batches, serial numbers and expiry are designed, not built. |
+| IN-02 | M | Partial | UoM conversion (step 135), batches and expiry (step 136) built. Serial numbers are designed, not built. |
 | IN-03 | M | Standard | Receive goods from the PO: supplier, order, date, warehouse, their delivery note; who received it in the history. |
 | IN-04 | M | Standard / partial | Quantities and rates fill from the order; put-away bin waits on IN-01. |
 | IN-05 | M | Customized | Receiving more or less than ordered is allowed; the Stores Manager approval is new. |

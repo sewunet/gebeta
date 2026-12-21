@@ -55,7 +55,7 @@ public interface IPartyDirectory
 /// <summary>The item facts every module needs (provided by Core). <paramref name="Group"/> is the item group (Selling's product line).</summary>
 /// <param name="Units">Other units the item is bought or sold in, besides the stock unit <paramref name="Uom"/>.</param>
 public sealed record ItemInfo(Guid Id, Guid CompanyId, string Code, string Name, string Uom, bool IsStockItem, bool IsActive, string? Group = null,
-    IReadOnlyList<ItemUnit>? Units = null)
+    IReadOnlyList<ItemUnit>? Units = null, bool TracksBatches = false, int? ShelfLifeDays = null)
 {
     /// <summary>A line as typed, in the stock unit or in <paramref name="unit"/> (then the rate is for one of that unit), brought to the stock unit.</summary>
     public Result<WrittenQty> Read(string? unit, decimal qty, decimal rate = 0m)

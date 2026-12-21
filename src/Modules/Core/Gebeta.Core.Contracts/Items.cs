@@ -1,7 +1,7 @@
 namespace Gebeta.Core.Contracts;
 
 public sealed record ItemDto(Guid Id, Guid CompanyId, string Code, string Name, string Uom, string? Group, bool IsStockItem, bool IsActive,
-    IReadOnlyList<ItemUnitDto>? Units = null, string? BuyingUnit = null, string? SellingUnit = null);
+    IReadOnlyList<ItemUnitDto>? Units = null, string? BuyingUnit = null, string? SellingUnit = null, bool TracksBatches = false, int? ShelfLifeDays = null);
 
 /// <summary>Another unit of an item; <paramref name="Size"/> is how much of the stock unit one of it holds.</summary>
 public sealed record ItemUnitDto(string Name, decimal Size);

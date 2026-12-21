@@ -9,7 +9,7 @@ namespace Gebeta.Stock.Application;
 /// eaten by now, so nothing is refused: what the store does not show is remembered as a shortage and taken later. The same message twice changes nothing.
 /// </summary>
 public sealed class RestaurantIngredientsUsedConsumer(IStockRepository stock, IRestaurantUseRepository uses, StockHandler entries, IStockNumbers numbers, IStockUnitOfWork unitOfWork,
-    TimeProvider clock) : IIntegrationEventConsumer<RestaurantIngredientsUsed>
+    TimeProvider clock, IItemDirectory items) : IIntegrationEventConsumer<RestaurantIngredientsUsed>
 {
     public async Task HandleAsync(RestaurantIngredientsUsed used, CancellationToken cancellationToken)
     {
@@ -82,6 +82,21 @@ public sealed class RestaurantIngredientsUsedConsumer(IStockRepository stock, IR
             left = Math.Min(left, later.QtyAfter);
         }
 
-        return Math.Max(0m, left);
+        // Expired batches are not food: the kitchen never takes them, and what is missing is recorded as a shortage.
+        var expired = await ExpiredAsync(itemId, warehouseId, date, cancellationToken).ConfigureAwait(false);
+        return Math.Max(0m, left - expired);
+    }
+
+    private async Task<decimal> ExpiredAsync(Guid itemId, Guid warehouseId, DateOnly date, CancellationToken cancellationToken)
+    {
+        var item = await items.GetAsync(itemId, cancellationToken).ConfigureAwait(false);
+        if (item is not { TracksBatches: true })
+        {
+            return 0m;
+        }
+
+        var batches = (await stock.BatchesAsync(item.CompanyId, [itemId], cancellationToken).ConfigureAwait(false)).Where(b => b.IsExpired(date)).Select(b => b.Id).ToHashSet();
+        return batches.Count == 0 ? 0m
+            : (await stock.BatchBalancesAsync(item.CompanyId, [itemId], cancellationToken).ConfigureAwait(false)).Where(b => b.WarehouseId == warehouseId && batches.Contains(b.BatchId)).Sum(b => Math.Max(b.Qty, 0m));
     }
 }

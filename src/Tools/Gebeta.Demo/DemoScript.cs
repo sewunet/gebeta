@@ -912,6 +912,9 @@ internal static class DemoScript
             }
         }
 
+        // ── Batches and expiry dates on pasta and the lounge's milk, turned on last, as a company would once its stock is there ──
+        await DemoBatches.LoadAsync(api, log, id, clock);
+
         var report = more is null ? string.Empty : $"{Environment.NewLine}Volume (at least {DemoVolume.Target} of each):{Environment.NewLine}{more.Report()}{Environment.NewLine}";
         return report + $"Loaded \"Abay Food Complex PLC\" ({Abbreviation}): 12 employees, 14 parties, 9 items, {orderNo} work orders (one in process: {running.Str("number")}, one draft: {planned.Str("number")}), " +
                "6 sales orders, 4 purchase orders, rent and electricity, a budget, two payroll months (Meskerem and Tikimt 2019), maintenance, " +

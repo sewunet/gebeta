@@ -587,6 +587,14 @@ namespace Gebeta.Core.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("selling_unit");
 
+                    b.Property<int?>("ShelfLifeDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("shelf_life_days");
+
+                    b.Property<bool>("TracksBatches")
+                        .HasColumnType("boolean")
+                        .HasColumnName("tracks_batches");
+
                     b.Property<string>("Uom")
                         .IsRequired()
                         .HasMaxLength(20)

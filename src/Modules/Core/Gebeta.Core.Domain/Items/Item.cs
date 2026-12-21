@@ -40,6 +40,29 @@ public sealed class Item : Entity, IAudited
 
     public bool IsActive { get; private set; } = true;
 
+    /// <summary>Stock of the item is kept in batches, each with its number and expiry date: received into one, taken out of the one that expires first.</summary>
+    public bool TracksBatches { get; private set; }
+
+    /// <summary>How many days a batch keeps from the day it was made or received, when no expiry date is given (production batches always take it).</summary>
+    public int? ShelfLifeDays { get; private set; }
+
+    /// <summary>Turns batches on or off. Stock there before is "no batch" until someone assigns it; turning off leaves the batches as they were.</summary>
+    public Result SetBatches(bool tracks, int? shelfLifeDays)
+    {
+        if (shelfLifeDays is <= 0 or > 36_500)
+        {
+            return Result.Failure(Error.Validation("A shelf life is a number of days, from 1 to 36,500."));
+        }
+
+        if (tracks && !IsStockItem)
+        {
+            return Result.Failure(Error.Validation("Only an item kept in stock is kept in batches."));
+        }
+
+        (TracksBatches, ShelfLifeDays) = (tracks, shelfLifeDays);
+        return Result.Success();
+    }
+
     public static Result<Item> Create(Guid companyId, string code, string name, string uom, string? group, bool isStockItem)
     {
         var item = new Item { CompanyId = companyId };
@@ -106,6 +129,7 @@ public sealed class Item : Entity, IAudited
             return Result.Failure(Error.Validation($"The other units say how many {Uom} they hold; remove them before changing the stock unit."));
         }
 
+        TracksBatches &= isStockItem;
         (Code, Name, Uom, Group, IsStockItem, IsActive) = (code, name.Trim(), uom.Trim(), string.IsNullOrWhiteSpace(group) ? null : group.Trim(), isStockItem, isActive);
         return Result.Success();
     }

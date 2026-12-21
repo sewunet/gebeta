@@ -449,7 +449,14 @@ export type CostCenterDto = { id: string; companyId: string; code: string; name:
 export type PayrollProfileDto = { employeeId: string; paymentMethod: "BankTransfer" | "Cash"; bankName?: string; bankAccountNumber?: string; pensionNumber?: string; costCenterId?: string };
 export type ItemDto = { id: string; companyId: string; code: string; name: string; uom: string; group?: string; isStockItem: boolean; isActive: boolean;
   /** Units besides the stock unit `uom`, and how much of it each holds. */
-  units?: { name: string; size: number }[]; buyingUnit?: string | null; sellingUnit?: string | null };
+  units?: { name: string; size: number }[]; buyingUnit?: string | null; sellingUnit?: string | null;
+  /** Stock kept in batches with an expiry date; a batch keeps this many days when no expiry is given. */
+  tracksBatches?: boolean; shelfLifeDays?: number | null };
+export type BatchQtyDto = { number: string; qty: number; expiry?: string | null; madeOn?: string | null };
+export type BatchWarehouseDto = { warehouseId: string; warehouse: string; qty: number };
+export type BatchDto = { id: string; number: string; expiry?: string | null; madeOn?: string | null; receivedOn: string; partyName?: string | null; source?: string | null;
+  isExpired: boolean; qty: number; warehouses: BatchWarehouseDto[] };
+export type ItemBatchesDto = { itemId: string; tracksBatches: boolean; batches: BatchDto[]; noBatch: BatchWarehouseDto[] };
 export type WarehouseDto = { id: string; companyId: string; code: string; name: string; stockAccountCode: string; isTransit: boolean };
 export type ItemStockSettingDto = { itemId: string; method: "MovingAverage" | "Fifo"; hasMovements: boolean };
 /** An item's reorder level in one warehouse: order about reorderQty once the stock there is at or below level. */
@@ -460,13 +467,13 @@ export type ReorderRow = {
 export type ReorderReportDto = { companyId: string; asOf: string; rows: ReorderRow[] };
 export type StockEntryLineDto = Written & {
   itemId: string; itemCode: string; itemName: string; uom: string; qty: number; rate?: number; sourceWarehouseId?: string; sourceWarehouse?: string;
-  targetWarehouseId?: string; targetWarehouse?: string; value: number; finalWarehouseId?: string; finalWarehouse?: string;
+  targetWarehouseId?: string; targetWarehouse?: string; value: number; finalWarehouseId?: string; finalWarehouse?: string; batches?: BatchQtyDto[] | null;
 };
 export type StockEntryDto = {
   id: string; number?: string; companyId: string; purpose: "Receipt" | "Issue" | "Transfer" | "Reconciliation"; postingDate: string; status: string; counterAccountCode: string;
   remark?: string; lines: StockEntryLineDto[]; totalValue: number; partyId?: string; partyName?: string; reference?: string;
   materialRequestId?: string; materialRequestNumber?: string; viaTransit: boolean; transferReceiptId?: string;
- isReturn?: boolean;};
+ isReturn?: boolean; isWriteOff?: boolean;};
 export type RejectionReason = "Damaged" | "Missing" | "WrongItem" | "Other";
 export type TransferReceiptDto = {
   id: string; number?: string; companyId: string; date: string; dispatchId: string; dispatchNumber: string; status: string;

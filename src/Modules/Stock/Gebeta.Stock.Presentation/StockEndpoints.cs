@@ -38,6 +38,17 @@ public static class StockEndpoints
                 (await h.Handle(new SetReorderLevelsCommand(itemId, body.Levels ?? []), ct).ConfigureAwait(false)).ToHttp())
             .WithName("SetReorderLevels").RequirePermission(StockPermissions.WarehousesEdit);
 
+        // Batches of an item: what each holds where, stock in no batch yet, assigning it, correcting dates.
+        st.MapGet("/items/{itemId:guid}/batches", async (Guid itemId, IQueryHandler<ItemBatchesQuery, ItemBatchesDto> h, CancellationToken ct) =>
+                (await h.Handle(new ItemBatchesQuery(itemId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("GetItemBatches").RequirePermission(StockPermissions.EntriesRead);
+        st.MapPost("/items/{itemId:guid}/batches/assign", async (Guid itemId, AssignBatchBody body, ICommandHandler<AssignBatchCommand, ItemBatchesDto> h, CancellationToken ct) =>
+                (await h.Handle(new AssignBatchCommand(itemId, body.WarehouseId, body.Number ?? string.Empty, body.Qty, body.Expiry, body.MadeOn), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("AssignBatch").RequirePermission(StockPermissions.EntriesSubmit);
+        st.MapPut("/batches/{id:guid}", async (Guid id, BatchDatesBody body, ICommandHandler<SetBatchDatesCommand, ItemBatchesDto> h, CancellationToken ct) =>
+                (await h.Handle(new SetBatchDatesCommand(id, body.Expiry, body.MadeOn), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("SetBatchDates").RequirePermission(StockPermissions.EntriesSubmit);
+
         // Transfers through transit: a dispatch puts goods in a transit warehouse; the receiving store's transfer receipt takes them in.
         st.MapGet("/in-transit", async (Guid companyId, IQueryHandler<InTransitQuery, IReadOnlyList<StockEntryDto>> h, CancellationToken ct) =>
                 (await h.Handle(new InTransitQuery(companyId), ct).ConfigureAwait(false)).ToHttp())
@@ -152,3 +163,7 @@ public sealed record ValuationBody(ValuationMethod Method);
 public sealed record ReorderLevelsBody(IReadOnlyList<ReorderLevelInput>? Levels);
 
 public sealed record RequestReasonBody(string? Reason);
+
+public sealed record AssignBatchBody(Guid WarehouseId, string? Number, decimal Qty, DateOnly? Expiry = null, DateOnly? MadeOn = null);
+
+public sealed record BatchDatesBody(DateOnly? Expiry, DateOnly? MadeOn);

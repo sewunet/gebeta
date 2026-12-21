@@ -171,6 +171,160 @@ namespace Gebeta.Stock.Infrastructure.Persistence.Migrations
                     b.ToTable("outbox_message", "stock");
                 });
 
+            modelBuilder.Entity("Gebeta.Stock.Domain.Ledger.Batch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateOnly?>("ExpiryDate")
+                        .HasColumnType("date")
+                        .HasColumnName("expiry_date");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<DateOnly?>("MadeOn")
+                        .HasColumnType("date")
+                        .HasColumnName("made_on");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("modified_by");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("number");
+
+                    b.Property<Guid?>("PartyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("party_id");
+
+                    b.Property<string>("PartyName")
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("party_name");
+
+                    b.Property<DateOnly>("ReceivedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("received_on");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("source");
+
+                    b.HasKey("Id")
+                        .HasName("pk_batch");
+
+                    b.HasIndex("CompanyId", "ExpiryDate")
+                        .HasDatabaseName("ix_batch_company_id_expiry_date");
+
+                    b.HasIndex("CompanyId", "ItemId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_batch_company_id_item_id_number");
+
+                    b.ToTable("batch", "stock");
+                });
+
+            modelBuilder.Entity("Gebeta.Stock.Domain.Ledger.BatchMovement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("batch_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("created_by");
+
+                    b.Property<bool>("IsCancelled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_cancelled");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<int>("LineIndex")
+                        .HasColumnType("integer")
+                        .HasColumnName("line_index");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("modified_by");
+
+                    b.Property<DateOnly>("PostingDate")
+                        .HasColumnType("date")
+                        .HasColumnName("posting_date");
+
+                    b.Property<decimal>("Qty")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("qty");
+
+                    b.Property<Guid?>("VoucherId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("voucher_id");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("warehouse_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_batch_movement");
+
+                    b.HasIndex("BatchId")
+                        .HasDatabaseName("ix_batch_movement_batch_id");
+
+                    b.HasIndex("VoucherId")
+                        .HasDatabaseName("ix_batch_movement_voucher_id")
+                        .HasFilter("voucher_id IS NOT NULL");
+
+                    b.HasIndex("CompanyId", "ItemId", "WarehouseId")
+                        .HasDatabaseName("ix_batch_movement_company_id_item_id_warehouse_id");
+
+                    b.ToTable("batch_movement", "stock");
+                });
+
             modelBuilder.Entity("Gebeta.Stock.Domain.Ledger.LandedCost", b =>
                 {
                     b.Property<Guid>("Id")
@@ -462,6 +616,10 @@ namespace Gebeta.Stock.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("amended_from_id");
 
+                    b.Property<bool>("BatchFromReference")
+                        .HasColumnType("boolean")
+                        .HasColumnName("batch_from_reference");
+
                     b.Property<Guid>("CompanyId")
                         .HasColumnType("uuid")
                         .HasColumnName("company_id");
@@ -490,6 +648,10 @@ namespace Gebeta.Stock.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsReturn")
                         .HasColumnType("boolean")
                         .HasColumnName("is_return");
+
+                    b.Property<bool>("IsWriteOff")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_write_off");
 
                     b.Property<Guid?>("MaterialRequestId")
                         .HasColumnType("uuid")

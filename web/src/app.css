@@ -1040,3 +1040,11 @@ footer .more-menu:not([hidden]) { top: auto; bottom: calc(100% + 4px); }
 .unit-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; } .unit-choice select { width: auto; min-width: 72px; } .unit-name { display: block; margin-top: 2px; text-align: right; }
 .item-units { grid-column: 1 / -1; border: 1px solid var(--line); border-radius: 8px; min-width: 0; max-width: 100%; box-sizing: border-box; padding: 12px; margin: 0; } .item-units .form-columns { margin-top: 12px; } .item-units label, .item-units select { min-width: 0; max-width: 100%; } .item-units legend { font-weight: 600; padding: 0 4px; }
 .unit-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .unit-row input { flex: 0 1 120px; width: 120px; min-width: 0; }
+
+/* Batches: under a line of a stock entry (app/Batches), and on an item. */
+.batch-line > td { padding-top: 0; border-top: 0; } .batch-entry { padding: 8px 12px; border-left: 3px solid var(--line); background: var(--bg); border-radius: 0 6px 6px 0; }
+.batch-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-bottom: 6px; } .warn-text { color: var(--gold-dark); font-weight: 600; }
+.batch-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin-bottom: 8px; } .batch-row label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; }
+.batch-row input { width: 140px; max-width: 100%; } .batch-entry .table.compact input { width: 90px; }
+.line-batches { list-style: none; margin: 4px 0 0; padding: 0; text-align: right; } .line-batches li { white-space: nowrap; }
+.item-units-hint { grid-column: 1 / -1; margin: 0; }

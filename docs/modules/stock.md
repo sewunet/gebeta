@@ -97,7 +97,23 @@
 > Material requests, supplier quotations (RFQ), tenders, agreements, price lists, recipes and BOMs are in the stock unit; a sales
 > line multiplies its list price by the unit's size.
 >
-> Not yet: batches and serial numbers.
+> **Batches and expiry** (step 136): an item may be kept in batches (`tracksBatches`, and `shelfLifeDays` for a batch given no
+> expiry date). A receipt names the batches of each line (`batches`: number, quantity in the stock unit, expiry, made on; one line
+> may be split over several), and must account for the whole quantity; a batch number already known keeps its expiry. Production
+> receipts put what was made into one batch named after the work order, with the shelf life as expiry. Issues and transfers take
+> the batches chosen, and the rest automatically: stock in no batch first (it was there before batches were turned on, so it is the
+> oldest), then the batch that expires first. A sale, production, the kitchen or an issue to a department never takes an expired
+> batch (expired = the expiry date is before the posting date), and there is no override; expired stock leaves only by a
+> **write-off** (an issue with `writeOff`, to no customer and for no request, which takes expired batches first), a return to the
+> supplier, or a transfer (the batch moves with the goods). The kitchen counts expired milk as missing and records a shortage.
+> A stock count of an item with batches counts batch by batch, and leaves nothing without a batch. When batches are turned on,
+> the stock there is "no batch" and still sells; the item's Batches section assigns it to batches (`/api/stock/items/{id}/batches/assign`)
+> and corrects a batch's dates (`PUT /api/stock/batches/{id}`; documents keep the dates they were written with). Cancelling an
+> entry is refused once a batch it brought in has gone out. Batches hold quantities only: valuation stays per item and warehouse
+> (moving average or FIFO). Batch movements are kept per stock entry (`stock.batch_movement`); a backdated issue may take a
+> batch received later, and a receipt out of transit takes the batches by expiry, not the ones the dispatch sent.
+>
+> Not yet: serial numbers; the expiry report and alert, tracing a batch from supplier to customers, and batches on delivery papers (step 137).
 
 ## Scope
 

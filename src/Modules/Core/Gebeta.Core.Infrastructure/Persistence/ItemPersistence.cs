@@ -22,6 +22,8 @@ internal sealed class ItemConfiguration : IEntityTypeConfiguration<Item>
         builder.Property(i => i.BuyingUnit).HasMaxLength(20);
         builder.Property(i => i.SellingUnit).HasMaxLength(20);
         builder.Property(i => i.Group).HasMaxLength(60);
+        builder.Property(i => i.TracksBatches).HasColumnName("tracks_batches");
+        builder.Property(i => i.ShelfLifeDays).HasColumnName("shelf_life_days");
         builder.Property(i => i.CreatedBy).HasMaxLength(140);
         builder.Property(i => i.ModifiedBy).HasMaxLength(140);
         builder.Ignore(i => i.DomainEvents);

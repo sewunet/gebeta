@@ -8,6 +8,7 @@ import { formatMoney } from "../../lib/ethiopian";
 import { useCostCenters, useItems } from "../../lib/queries";
 import { can, rightsOn, type AccountDto, type BomDto, type WorkstationDto } from "../../lib/types";
 import { Dialog, DynamicPage, Fields, ListReport, MessageStrip, ObjectPage, ObjectStatus, PageLoading } from "../../ui/fiori";
+import { ChildTable, movedRow, withoutRows } from "../../ui/DocForm";
 import { historySection } from "../../app/history";
 import { SearchSelect } from "../../ui/SearchSelect";
 
@@ -87,24 +88,21 @@ export function Workstations() {
           {current && <label className="check"><input type="checkbox" name="isActive" defaultChecked={current.isActive} /> {t("recurring.active")}</label>}
           {!current && <input type="hidden" name="isActive" value="on" />}
           <h3>{t("mfg.components")}</h3>
-          <table className="table edit-table">
-            <thead><tr><th>{t("fields.name")}</th><th>{t("fields.type")}</th><th className="num">{t("mfg.perHour")}</th><th>{t("mfg.unit")}</th><th className="num">{t("inv.rate")}</th><th>{t("mfg.creditedTo")}</th><th>{t("mfg.costCentre")}</th><th /></tr></thead>
-            <tbody>{rows.map((r, i) => (
-              <tr key={i}>
-                <td><input value={r.name} onChange={(e) => setRow(i, { name: e.target.value })} aria-label={t("fields.name")} /></td>
-                <td><select value={r.kind} onChange={(e) => setRow(i, { kind: e.target.value })} aria-label={t("fields.type")}>{KINDS.map((k) => <option key={k} value={k}>{t(`mfg.kind.${k}`)}</option>)}</select></td>
-                <td><input className="num" type="number" min={0} step="any" value={r.quantityPerHour} onChange={(e) => setRow(i, { quantityPerHour: e.target.value })} aria-label={t("mfg.perHour")} /></td>
-                <td><input value={r.unit} onChange={(e) => setRow(i, { unit: e.target.value })} aria-label={t("mfg.unit")} /></td>
-                <td><input className="num" type="number" min={0} step="any" value={r.rate} onChange={(e) => setRow(i, { rate: e.target.value })} aria-label={t("inv.rate")} /></td>
-                <td><input list="ws-accounts" className="mono" size={6} maxLength={20} value={r.accountCode} placeholder="5200" onChange={(e) => setRow(i, { accountCode: e.target.value })} aria-label={t("mfg.creditedTo")} /></td>
-                <td><select value={r.costCenterId} onChange={(e) => setRow(i, { costCenterId: e.target.value })} aria-label={t("mfg.costCentre")}><option value="">—</option>
-                  {costCenters.data?.filter((c) => c.isActive || c.id === r.costCenterId).map((c) => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</select></td>
-                <td><button type="button" className="secondary" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}>{t("ui.remove")}</button></td>
-              </tr>
-            ))}</tbody>
-            <tfoot><tr><td colSpan={4}><button type="button" className="secondary" onClick={() => setRows((rs) => [...rs, { name: "", kind: "Other", quantityPerHour: "1", rate: "", unit: "", accountCode: "", costCenterId: "" }])}>{t("ui.add")}</button></td>
-              <td className="num strong">{formatMoney(hourly)}</td><td colSpan={3} /></tr></tfoot>
-          </table>
+          <ChildTable label={t("mfg.components")} rows={rows} footer={{ rate: <strong>{formatMoney(hourly)}</strong> }}
+            onAdd={() => setRows((rs) => [...rs, { name: "", kind: "Other", quantityPerHour: "1", rate: "", unit: "", accountCode: "", costCenterId: "" }])}
+            onRemove={(gone) => setRows((rs) => withoutRows(rs, gone))}
+            onMove={(from, to) => setRows((rs) => movedRow(rs, from, to))}
+            columns={[
+              { key: "name", label: t("fields.name"), cell: (r, i) => <input value={r.name} onChange={(e) => setRow(i, { name: e.target.value })} aria-label={t("fields.name")} /> },
+              { key: "kind", label: t("fields.type"), cell: (r, i) => <select value={r.kind} onChange={(e) => setRow(i, { kind: e.target.value })} aria-label={t("fields.type")}>{KINDS.map((k) => <option key={k} value={k}>{t(`mfg.kind.${k}`)}</option>)}</select> },
+              { key: "perHour", label: t("mfg.perHour"), num: true, cell: (r, i) => <input className="num" type="number" min={0} step="any" value={r.quantityPerHour} onChange={(e) => setRow(i, { quantityPerHour: e.target.value })} aria-label={t("mfg.perHour")} /> },
+              { key: "unit", label: t("mfg.unit"), cell: (r, i) => <input value={r.unit} onChange={(e) => setRow(i, { unit: e.target.value })} aria-label={t("mfg.unit")} /> },
+              { key: "rate", label: t("inv.rate"), num: true, cell: (r, i) => <input className="num" type="number" min={0} step="any" value={r.rate} onChange={(e) => setRow(i, { rate: e.target.value })} aria-label={t("inv.rate")} /> },
+              { key: "account", label: t("mfg.creditedTo"), cell: (r, i) => <input list="ws-accounts" className="mono" size={6} maxLength={20} value={r.accountCode} placeholder="5200" onChange={(e) => setRow(i, { accountCode: e.target.value })} aria-label={t("mfg.creditedTo")} /> },
+              { key: "costCentre", label: t("mfg.costCentre"), cell: (r, i) => (
+                <select value={r.costCenterId} onChange={(e) => setRow(i, { costCenterId: e.target.value })} aria-label={t("mfg.costCentre")}><option value="">—</option>
+                  {costCenters.data?.filter((c) => c.isActive || c.id === r.costCenterId).map((c) => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</select>) },
+            ]} />
           <datalist id="ws-accounts">{accounts.data?.filter((a) => !a.isGroup && a.rootType === "Expense").map((a) => <option key={a.id} value={a.code}>{a.name}</option>)}</datalist>
           <p className="muted small">{t("mfg.creditedToHint")}</p>
           {save.isError && <MessageStrip tone="negative">{save.error.message}</MessageStrip>}
@@ -203,54 +201,45 @@ function BomEditor({ bom, onSaved, onCancel }: { bom?: BomDto; onSaved: (b: BomD
       </section>
       <section className="object-section">
         <h2>{t("mfg.materials")}</h2>
-        <table className="table edit-table">
-          <thead><tr><th>{t("nav.items")}</th><th className="num">{t("stock.qty")}</th><th className="num">{t("mfg.estimate")}</th><th /></tr></thead>
-          <tbody>{materials.map((m, i) => (
-            <tr key={i}>
-              <td>{itemSelect(m.itemId, (v) => set(setMaterials, i, { itemId: v }), t("nav.items"))}</td>
-              <td><input className="num" type="number" min={0} step="any" value={m.qty} onChange={(e) => set(setMaterials, i, { qty: e.target.value })} aria-label={t("stock.qty")} /></td>
-              <td><input className="num" type="number" min={0} step="any" value={m.rate} onChange={(e) => set(setMaterials, i, { rate: e.target.value })} aria-label={t("mfg.estimate")} /></td>
-              <td><button type="button" className="secondary" onClick={() => setMaterials((rs) => rs.filter((_, j) => j !== i))}>{t("ui.remove")}</button></td>
-            </tr>
-          ))}</tbody>
-          <tfoot><tr><td colSpan={4}><button type="button" className="secondary" onClick={() => setMaterials((rs) => [...rs, { itemId: "", qty: "", rate: "" }])}>{t("ui.add")}</button></td></tr></tfoot>
-        </table>
+        <ChildTable label={t("mfg.materials")} rows={materials}
+          onAdd={() => setMaterials((rs) => [...rs, { itemId: "", qty: "", rate: "" }])}
+          onRemove={(gone) => setMaterials((rs) => withoutRows(rs, gone))}
+          onMove={(from, to) => setMaterials((rs) => movedRow(rs, from, to))}
+          columns={[
+            { key: "item", label: t("nav.items"), cell: (m, i) => itemSelect(m.itemId, (v) => set(setMaterials, i, { itemId: v }), t("nav.items")) },
+            { key: "qty", label: t("stock.qty"), num: true, cell: (m, i) => <input className="num" type="number" min={0} step="any" value={m.qty} onChange={(e) => set(setMaterials, i, { qty: e.target.value })} aria-label={t("stock.qty")} /> },
+            { key: "rate", label: t("mfg.estimate"), num: true, cell: (m, i) => <input className="num" type="number" min={0} step="any" value={m.rate} onChange={(e) => set(setMaterials, i, { rate: e.target.value })} aria-label={t("mfg.estimate")} /> },
+          ]} />
         <p className="muted small">{t("mfg.estimateHint")}</p>
       </section>
       <section className="object-section">
         <h2>{t("mfg.operations")}</h2>
-        <table className="table edit-table">
-          <thead><tr><th className="num">#</th><th>{t("fields.name")}</th><th>{t("mfg.workstation")}</th><th className="num">{t("mfg.minutes")}</th><th /></tr></thead>
-          <tbody>{operations.map((o, i) => (
-            <tr key={i}>
-              <td><input className="num" type="number" min={1} value={o.sequence} onChange={(e) => set(setOperations, i, { sequence: e.target.value })} aria-label="#" /></td>
-              <td><input value={o.name} onChange={(e) => set(setOperations, i, { name: e.target.value })} aria-label={t("fields.name")} /></td>
-              <td><select value={o.workstationId} onChange={(e) => set(setOperations, i, { workstationId: e.target.value })} aria-label={t("mfg.workstation")}>
+        <ChildTable label={t("mfg.operations")} rows={operations}
+          onAdd={() => setOperations((rs) => [...rs, { sequence: String((rs.length + 1) * 10), name: "", workstationId: "", minutes: "" }])}
+          onRemove={(gone) => setOperations((rs) => withoutRows(rs, gone))}
+          onMove={(from, to) => setOperations((rs) => movedRow(rs, from, to))}
+          columns={[
+            { key: "sequence", label: "#", num: true, cell: (o, i) => <input className="num" type="number" min={1} value={o.sequence} onChange={(e) => set(setOperations, i, { sequence: e.target.value })} aria-label="#" /> },
+            { key: "name", label: t("fields.name"), cell: (o, i) => <input value={o.name} onChange={(e) => set(setOperations, i, { name: e.target.value })} aria-label={t("fields.name")} /> },
+            { key: "workstation", label: t("mfg.workstation"), cell: (o, i) => (
+              <select value={o.workstationId} onChange={(e) => set(setOperations, i, { workstationId: e.target.value })} aria-label={t("mfg.workstation")}>
                 <option value="">—</option>{stations.data?.filter((w) => w.isActive).map((w) => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}
-              </select></td>
-              <td><input className="num" type="number" min={0} step="any" value={o.minutes} onChange={(e) => set(setOperations, i, { minutes: e.target.value })} aria-label={t("mfg.minutes")} /></td>
-              <td><button type="button" className="secondary" onClick={() => setOperations((rs) => rs.filter((_, j) => j !== i))}>{t("ui.remove")}</button></td>
-            </tr>
-          ))}</tbody>
-          <tfoot><tr><td colSpan={5}><button type="button" className="secondary"
-            onClick={() => setOperations((rs) => [...rs, { sequence: String((rs.length + 1) * 10), name: "", workstationId: "", minutes: "" }])}>{t("ui.add")}</button></td></tr></tfoot>
-        </table>
+              </select>) },
+            { key: "minutes", label: t("mfg.minutes"), num: true, cell: (o, i) => <input className="num" type="number" min={0} step="any" value={o.minutes} onChange={(e) => set(setOperations, i, { minutes: e.target.value })} aria-label={t("mfg.minutes")} /> },
+          ]} />
       </section>
       <section className="object-section">
         <h2>{t("mfg.outputs")}</h2>
-        <table className="table edit-table">
-          <thead><tr><th>{t("nav.items")}</th><th>{t("fields.type")}</th><th className="num">{t("stock.qty")}</th><th className="num">{t("inv.rate")}</th><th /></tr></thead>
-          <tbody>{outputs.map((o, i) => (
-            <tr key={i}>
-              <td>{itemSelect(o.itemId, (v) => set(setOutputs, i, { itemId: v }), t("nav.items"))}</td>
-              <td><select value={o.kind} onChange={(e) => set(setOutputs, i, { kind: e.target.value })} aria-label={t("fields.type")}><option value="ByProduct">{t("mfg.byProduct")}</option><option value="Scrap">{t("mfg.scrap")}</option></select></td>
-              <td><input className="num" type="number" min={0} step="any" value={o.qty} onChange={(e) => set(setOutputs, i, { qty: e.target.value })} aria-label={t("stock.qty")} /></td>
-              <td><input className="num" type="number" min={0} step="any" value={o.rate} onChange={(e) => set(setOutputs, i, { rate: e.target.value })} aria-label={t("inv.rate")} /></td>
-              <td><button type="button" className="secondary" onClick={() => setOutputs((rs) => rs.filter((_, j) => j !== i))}>{t("ui.remove")}</button></td>
-            </tr>
-          ))}</tbody>
-          <tfoot><tr><td colSpan={5}><button type="button" className="secondary" onClick={() => setOutputs((rs) => [...rs, { itemId: "", qty: "", kind: "ByProduct", rate: "" }])}>{t("ui.add")}</button></td></tr></tfoot>
-        </table>
+        <ChildTable label={t("mfg.outputs")} rows={outputs}
+          onAdd={() => setOutputs((rs) => [...rs, { itemId: "", qty: "", kind: "ByProduct", rate: "" }])}
+          onRemove={(gone) => setOutputs((rs) => withoutRows(rs, gone))}
+          onMove={(from, to) => setOutputs((rs) => movedRow(rs, from, to))}
+          columns={[
+            { key: "item", label: t("nav.items"), cell: (o, i) => itemSelect(o.itemId, (v) => set(setOutputs, i, { itemId: v }), t("nav.items")) },
+            { key: "kind", label: t("fields.type"), cell: (o, i) => <select value={o.kind} onChange={(e) => set(setOutputs, i, { kind: e.target.value })} aria-label={t("fields.type")}><option value="ByProduct">{t("mfg.byProduct")}</option><option value="Scrap">{t("mfg.scrap")}</option></select> },
+            { key: "qty", label: t("stock.qty"), num: true, cell: (o, i) => <input className="num" type="number" min={0} step="any" value={o.qty} onChange={(e) => set(setOutputs, i, { qty: e.target.value })} aria-label={t("stock.qty")} /> },
+            { key: "rate", label: t("inv.rate"), num: true, cell: (o, i) => <input className="num" type="number" min={0} step="any" value={o.rate} onChange={(e) => set(setOutputs, i, { rate: e.target.value })} aria-label={t("inv.rate")} /> },
+          ]} />
         <p className="muted small">{t("mfg.outputsHint")}</p>
       </section>
       <div className="form-actions">

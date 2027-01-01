@@ -11,6 +11,7 @@ import { useBankAccounts } from "../../lib/queries";
 import { can, rightsOn, type EmployeeAdvanceDto, type EmployeeGradeDto, type ExpenseCategoryDto, type PerDiemClaimDto, type PerDiemComponentDto, type PerDiemGradeDto,
   type TripRule } from "../../lib/types";
 import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectStatus, type Tone } from "../../ui/fiori";
+import { ChildTable, movedRow, withoutRows } from "../../ui/DocForm";
 import { DateField } from "../../app/DateField";
 import { AmendmentNotes, AmendmentTag, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
 import { SearchSelect } from "../../ui/SearchSelect";
@@ -102,19 +103,19 @@ function GradeForm({ current, categories, onSubmit }: { current: PerDiemGradeDto
       <fieldset className="dialog-form">
         <legend>{t("grades.components")}</legend>
         {components.length > 0 && (
-          <table className="table edit-table">
-            <thead><tr><th>{t("fields.name")}</th><th className="num">{t("grades.share")}</th><th>{t("grades.tripRule")}</th><th /></tr></thead>
-            <tbody>{components.map((x, i) => (
-              <tr key={i}>
-                <td><input value={x.name} onChange={(e) => setComponent(i, { name: e.target.value })} maxLength={60} aria-label={t("fields.name")} required /></td>
-                <td><input className="num" type="number" min={0.01} max={100} step={0.01} value={x.sharePercent} aria-label={t("grades.share")}
-                  onChange={(e) => setComponent(i, { sharePercent: e.target.value as unknown as number })} required /></td>
-                <td><select value={x.tripRule} onChange={(e) => setComponent(i, { tripRule: e.target.value as TripRule })} aria-label={t("grades.tripRule")}>
-                  {TRIP_RULES.map((r) => <option key={r} value={r}>{t(`grades.tripRules.${r}`)}</option>)}</select></td>
-                <td><button type="button" className="secondary" onClick={() => setComponents((cs) => cs.filter((_, j) => j !== i))}>{t("ui.remove")}</button></td>
-              </tr>
-            ))}</tbody>
-          </table>
+          <ChildTable label={t("grades.components")} rows={components}
+            onRemove={(gone) => setComponents((cs) => withoutRows(cs, gone))}
+            onMove={(from, to) => setComponents((cs) => movedRow(cs, from, to))}
+            columns={[
+              { key: "name", label: t("fields.name"), required: true, cell: (x, i) =>
+                <input value={x.name} onChange={(e) => setComponent(i, { name: e.target.value })} maxLength={60} aria-label={t("fields.name")} required /> },
+              { key: "share", label: t("grades.share"), num: true, required: true, cell: (x, i) =>
+                <input className="num" type="number" min={0.01} max={100} step={0.01} value={x.sharePercent} aria-label={t("grades.share")}
+                  onChange={(e) => setComponent(i, { sharePercent: e.target.value as unknown as number })} required /> },
+              { key: "trip", label: t("grades.tripRule"), cell: (x, i) => (
+                <select value={x.tripRule} onChange={(e) => setComponent(i, { tripRule: e.target.value as TripRule })} aria-label={t("grades.tripRule")}>
+                  {TRIP_RULES.map((r) => <option key={r} value={r}>{t(`grades.tripRules.${r}`)}</option>)}</select>) },
+            ]} />
         )}
         <div>
           <button type="button" className="secondary" onClick={() => setComponents((cs) => [...cs, { name: "", sharePercent: 0, tripRule: "None" }])}>{t("ui.add")}</button>

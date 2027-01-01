@@ -11,7 +11,7 @@ import { FormModeNote } from "../../../app/Lifecycle";
 import { formatMoney, todayIso } from "../../../lib/ethiopian";
 import { can, withholdingApplies, type AccountDto, type InvoiceDto, type TransportOrderDto } from "../../../lib/types";
 import { flash, FormStepFooter, MessageStrip, useFormSteps } from "../../../ui/fiori";
-import { ChildTable, DocForm, Field, type GridColumn } from "../../../ui/DocForm";
+import { ChildTable, DocForm, Field, movedRow, withoutRows, type GridColumn } from "../../../ui/DocForm";
 import { useInvoiceRefresh, type Kind } from "./shared";
 import { useItems, useParties, usePurchaseOrder, useSalesOrder } from "../../../lib/queries";
 import { DateField } from "../../../app/DateField";
@@ -225,8 +225,8 @@ export function InvoiceCreate() {
           <FormRule ok={net > 0} message={t("formCheck.lines")} />
           <ChildTable label={t("nav.items")} rows={lines} columns={lineColumns} footer={{ amount: formatMoney(net) }}
             onAdd={() => setLines((ls) => [...ls, emptyLine(kind)])}
-            onRemove={(gone) => setLines((ls) => { const kept = ls.filter((_, j) => !gone.includes(j)); return kept.length ? kept : [emptyLine(kind)]; })}
-            onMove={(from, to) => setLines((ls) => { const next = [...ls]; const [moved] = next.splice(from, 1); next.splice(to, 0, moved!); return next; })} />
+            onRemove={(gone) => setLines((ls) => withoutRows(ls, gone, () => emptyLine(kind)))}
+            onMove={(from, to) => setLines((ls) => movedRow(ls, from, to))} />
           {!sales && party && !party.tin && !noWithholding && <MessageStrip tone="critical">{t("party.noTinRate", { name: party.name })}</MessageStrip>}
           {noWithholding && <MessageStrip tone="information">{t("party.noWithholding", { name: party.name, type: party.transactionType })}</MessageStrip>}
           {!sales && <MessageStrip tone="information">{t("inv.stockItemHint")}</MessageStrip>}

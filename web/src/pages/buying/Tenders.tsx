@@ -9,6 +9,7 @@ import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useBankAccounts, useItems, useParties, useWarehouses } from "../../lib/queries";
 import { can, rightsOn, type TenderBidType, type TenderDto } from "../../lib/types";
 import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus, type Tone } from "../../ui/fiori";
+import { ChildTable, movedRow, withoutRows } from "../../ui/DocForm";
 import { SpecificationTemplates } from "./SpecificationTemplates";
 import { DateField } from "../../app/DateField";
 import { SearchSelect } from "../../ui/SearchSelect";
@@ -158,38 +159,34 @@ export function Tenders() {
             <label>{t("tenders.committee")}<input name="committee" placeholder={t("tenders.committeeHint")} defaultValue={form.source?.committee.join(", ") ?? ""} /></label>
           </>}
           <h3 className="step-title">{t("ui.lines")}</h3>
-          <table className="table edit-table">
-            <thead><tr><th>{t("nav.items")}</th><th className="num">{t("stock.qty")}</th><th /></tr></thead>
-            <tbody>{lines.map((l, i) => (
-              <tr key={i}>
-                <td><SearchSelect aria-label={t("nav.items")} value={l.itemId} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, itemId: e.target.value } : x)))}>
-                  <option value="">—</option>{items.data?.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</SearchSelect></td>
-                <td><input aria-label={t("stock.qty")} className="num" type="number" min="0.001" step="0.001" value={l.qty}
-                  onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} /></td>
-                <td>{lines.length > 1 && <button type="button" className="link-button" aria-label={t("ui.remove")} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>×</button>}</td>
-              </tr>
-            ))}</tbody>
-          </table>
-          <div><button type="button" className="secondary" onClick={() => setLines((ls) => [...ls, { itemId: "", qty: "1" }])}>{t("acc.addLine")}</button></div>
+          <ChildTable label={t("ui.lines")} rows={lines}
+            onAdd={() => setLines((ls) => [...ls, { itemId: "", qty: "1" }])}
+            onRemove={(gone) => setLines((ls) => withoutRows(ls, gone, () => ({ itemId: "", qty: "1" })))}
+            onMove={(from, to) => setLines((ls) => movedRow(ls, from, to))}
+            columns={[
+              { key: "item", label: t("nav.items"), cell: (l, i) => (
+                <SearchSelect aria-label={t("nav.items")} value={l.itemId} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, itemId: e.target.value } : x)))}>
+                  <option value="">—</option>{items.data?.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</SearchSelect>) },
+              { key: "qty", label: t("stock.qty"), num: true, cell: (l, i) =>
+                <input aria-label={t("stock.qty")} className="num" type="number" min="0.001" step="0.001" value={l.qty}
+                  onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} /> },
+            ]} />
           {bidType !== "Commercial" && <>
           <h3 className="step-title">{t("tenders.criteria")}</h3>
-          <table className="table edit-table">
-            <thead><tr><th>{t("tenders.criterion")}</th><th>{t("tenders.recommended")}</th><th className="num">{t("tenders.points")}</th><th /></tr></thead>
-            <tbody>{criteria.map((c, i) => (
-              <tr key={i}>
-                <td><input aria-label={t("tenders.criterion")} value={c.name} maxLength={200}
-                  onChange={(e) => setCriteria((cs) => cs.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} /></td>
-                <td><input aria-label={t("tenders.recommended")} value={c.recommendedSpec} maxLength={500}
-                  onChange={(e) => setCriteria((cs) => cs.map((x, j) => (j === i ? { ...x, recommendedSpec: e.target.value } : x)))} /></td>
-                <td><input aria-label={t("tenders.points")} className="num" type="number" min="0.01" step="0.01" value={c.meritPoints}
-                  onChange={(e) => setCriteria((cs) => cs.map((x, j) => (j === i ? { ...x, meritPoints: e.target.value } : x)))} /></td>
-                <td>{criteria.length > 1 && <button type="button" className="link-button" aria-label={t("ui.remove")} onClick={() => setCriteria((cs) => cs.filter((_, j) => j !== i))}>×</button>}</td>
-              </tr>
-            ))}</tbody>
-            <tfoot><tr><td colSpan={2}>{t("tenders.pointsTotal")}</td><td className="num">{criteria.reduce((a, c) => a + Number(c.meritPoints || 0), 0)}</td><td /></tr></tfoot>
-          </table>
+          <ChildTable label={t("tenders.criteria")} rows={criteria}
+            footer={{ recommended: t("tenders.pointsTotal"), points: criteria.reduce((a, c) => a + Number(c.meritPoints || 0), 0) }}
+            onAdd={() => setCriteria((cs) => [...cs, { name: "", recommendedSpec: "", meritPoints: "" }])}
+            onRemove={(gone) => setCriteria((cs) => withoutRows(cs, gone, () => ({ name: "", recommendedSpec: "", meritPoints: "" })))}
+            onMove={(from, to) => setCriteria((cs) => movedRow(cs, from, to))}
+            columns={[
+              { key: "name", label: t("tenders.criterion"), cell: (c, i) =>
+                <input aria-label={t("tenders.criterion")} value={c.name} maxLength={200} onChange={(e) => setCriteria((cs) => cs.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} /> },
+              { key: "recommended", label: t("tenders.recommended"), cell: (c, i) =>
+                <input aria-label={t("tenders.recommended")} value={c.recommendedSpec} maxLength={500} onChange={(e) => setCriteria((cs) => cs.map((x, j) => (j === i ? { ...x, recommendedSpec: e.target.value } : x)))} /> },
+              { key: "points", label: t("tenders.points"), num: true, cell: (c, i) =>
+                <input aria-label={t("tenders.points")} className="num" type="number" min="0.01" step="0.01" value={c.meritPoints} onChange={(e) => setCriteria((cs) => cs.map((x, j) => (j === i ? { ...x, meritPoints: e.target.value } : x)))} /> },
+            ]} />
           <div className="toolbar-actions">
-            <button type="button" className="secondary" onClick={() => setCriteria((cs) => [...cs, { name: "", recommendedSpec: "", meritPoints: "" }])}>{t("tenders.addCriterion")}</button>
             <button type="button" className="secondary" disabled={fill.isPending || !lines.some((l) => l.itemId)}
               onClick={() => fill.mutate([...new Set(lines.filter((l) => l.itemId).map((l) => l.itemId))])}>{t("specs.fill")}</button>
           </div>

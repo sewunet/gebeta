@@ -9,6 +9,7 @@ import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useEmployees } from "../../lib/hooks";
 import { can, type OvertimeKind, type OvertimeLineDto, type OvertimeSheetDto } from "../../lib/types";
 import { DynamicPage, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, statusTone, PageLoading } from "../../ui/fiori";
+import { ChildTable, movedRow, withoutRows } from "../../ui/DocForm";
 import { historySection } from "../../app/history";
 import { DateField } from "../../app/DateField";
 import { AmendmentNotes, AmendmentTag, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
@@ -127,23 +128,21 @@ function OvertimeEditor({ amend, sheet, fill, onSaved, onCancel }: { amend?: boo
       )}
       <section className="object-section">
         <h2>{t("ui.lines")}</h2>
-        <table className="table edit-table">
-          <thead><tr><th>{t("nav.employees")}</th><th>{t("attendance.date")}</th><th>{t("fields.type")}</th><th className="num">{t("ot.hours")}</th><th>{t("ot.source")}</th><th /></tr></thead>
-          <tbody>{rows.map((r, i) => (
-            <tr key={i}>
-              <td><SearchSelect value={r.employeeId} onChange={(e) => setRow(i, { employeeId: e.target.value })} aria-label={t("nav.employees")}>
-                <option value="">—</option>{employees.data?.map((e) => <option key={e.id} value={e.id}>{e.number} · {e.fullName}</option>)}</SearchSelect></td>
-              <td><DateField value={r.date} onChange={(e) => setRow(i, { date: e.target.value })} aria-label={t("attendance.date")} /></td>
-              <td><select value={r.kind} onChange={(e) => setRow(i, { kind: e.target.value as OvertimeKind })} aria-label={t("fields.type")}>
-                {KINDS.map((k) => <option key={k} value={k}>{t(`ot.kind.${k}`)} × {MULTIPLIER[k]}</option>)}</select></td>
-              <td><input className="num" type="number" min={0.25} max={24} step={0.25} value={r.hours} onChange={(e) => setRow(i, { hours: e.target.value })} aria-label={t("ot.hours")} /></td>
-              <td className="muted small">{r.source}</td>
-              <td><button type="button" className="secondary" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}>{t("ui.remove")}</button></td>
-            </tr>
-          ))}</tbody>
-          <tfoot><tr><td colSpan={6}><button type="button" className="secondary"
-            onClick={() => setRows((rs) => [...rs, { employeeId: "", date: todayIso(), kind: "Day", hours: "", source: "" }])}>{t("ui.add")}</button></td></tr></tfoot>
-        </table>
+        <ChildTable label={t("ot.employees")} rows={rows}
+          onAdd={() => setRows((rs) => [...rs, { employeeId: "", date: todayIso(), kind: "Day", hours: "", source: "" }])}
+          onRemove={(gone) => setRows((rs) => withoutRows(rs, gone))}
+          onMove={(from, to) => setRows((rs) => movedRow(rs, from, to))}
+          columns={[
+            { key: "employee", label: t("nav.employees"), cell: (r, i) => (
+              <SearchSelect value={r.employeeId} onChange={(e) => setRow(i, { employeeId: e.target.value })} aria-label={t("nav.employees")}>
+                <option value="">—</option>{employees.data?.map((e) => <option key={e.id} value={e.id}>{e.number} · {e.fullName}</option>)}</SearchSelect>) },
+            { key: "date", label: t("attendance.date"), cell: (r, i) => <DateField value={r.date} onChange={(e) => setRow(i, { date: e.target.value })} aria-label={t("attendance.date")} /> },
+            { key: "kind", label: t("fields.type"), cell: (r, i) => (
+              <select value={r.kind} onChange={(e) => setRow(i, { kind: e.target.value as OvertimeKind })} aria-label={t("fields.type")}>
+                {KINDS.map((k) => <option key={k} value={k}>{t(`ot.kind.${k}`)} × {MULTIPLIER[k]}</option>)}</select>) },
+            { key: "hours", label: t("ot.hours"), num: true, cell: (r, i) => <input className="num" type="number" min={0.25} max={24} step={0.25} value={r.hours} onChange={(e) => setRow(i, { hours: e.target.value })} aria-label={t("ot.hours")} /> },
+            { key: "source", label: t("ot.source"), cell: (r) => <span className="muted small">{r.source}</span> },
+          ]} />
         <p className="muted small">{t("ot.ratesHint")}</p>
       </section>
       <div className="form-actions">

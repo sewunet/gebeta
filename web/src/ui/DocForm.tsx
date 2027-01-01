@@ -248,3 +248,17 @@ export function ChildTable<T>({ label, rows, columns, rowKey, onAdd, onRemove, o
     </div>
   );
 }
+
+/** The rows left once the ticked ones are deleted; with blank, an empty row stays when none is left (a form needs one line to type in). */
+export function withoutRows<T>(rows: T[], gone: number[], blank?: () => T): T[] {
+  const kept = rows.filter((_, i) => !gone.includes(i));
+  return kept.length || !blank ? kept : [blank()];
+}
+
+/** The rows with one moved from one place to another (the row editor's Move up and Move down). */
+export function movedRow<T>(rows: T[], from: number, to: number): T[] {
+  const next = [...rows];
+  const [row] = next.splice(from, 1);
+  next.splice(to, 0, row!);
+  return next;
+}

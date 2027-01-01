@@ -9,6 +9,7 @@ import { formSource, keepsParticulars, type FormMode, documentSteps } from "../.
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { can, type BlanketAgreementDto } from "../../lib/types";
 import { DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, type Tone, useStepFlow, PageLoading } from "../../ui/fiori";
+import { ChildTable, movedRow, withoutRows } from "../../ui/DocForm";
 import { useBlanketAgreement, useItems, useParties } from "../../lib/queries";
 import { historySection } from "../../app/history";
 import { attachmentsSection } from "../../app/attachments";
@@ -144,20 +145,20 @@ function AgreementForm({ mode, source: s }: { mode: FormMode; source?: BlanketAg
         </section>
         <section className="object-section">
           <h2>{t("ui.lines")}</h2>
-          <table className="table edit-table">
-            <thead><tr><th>{t("nav.items")}</th><th className="num">{t("buy.agr.agreedRate")}</th><th className="num">{t("buy.agr.planned")}</th><th /></tr></thead>
-            <tbody>{lines.map((l, i) => (
-              <tr key={i}>
-                <td><SearchSelect aria-label={t("nav.items")} value={l.itemId} onChange={(e) => setLine(i, { itemId: e.target.value })} required={i === 0}>
+          <ChildTable label={t("ui.lines")} rows={lines}
+            onAdd={() => setLines((ls) => [...ls, { itemId: "", rate: "", plannedQty: "" }])}
+            onRemove={(gone) => setLines((ls) => withoutRows(ls, gone, () => ({ itemId: "", rate: "", plannedQty: "" })))}
+            onMove={(from, to) => setLines((ls) => movedRow(ls, from, to))}
+            columns={[
+              { key: "item", label: t("nav.items"), required: true, cell: (l, i) => (
+                <SearchSelect aria-label={t("nav.items")} value={l.itemId} onChange={(e) => setLine(i, { itemId: e.target.value })} required={i === 0}>
                   <option value="">—</option>{items.data?.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name} ({x.uom})</option>)}
-                </SearchSelect></td>
-                <td><input aria-label={t("buy.agr.agreedRate")} className="num" type="number" step="0.01" min="0" value={l.rate} onChange={(e) => setLine(i, { rate: e.target.value })} /></td>
-                <td><input aria-label={t("buy.agr.planned")} className="num" type="number" step="0.001" min="0" value={l.plannedQty} onChange={(e) => setLine(i, { plannedQty: e.target.value })} /></td>
-                <td>{lines.length > 1 && <button type="button" className="link-button" aria-label={t("ui.remove")} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>×</button>}</td>
-              </tr>
-            ))}</tbody>
-            <tfoot><tr><td colSpan={4}><button type="button" className="secondary" onClick={() => setLines((ls) => [...ls, { itemId: "", rate: "", plannedQty: "" }])}>{t("acc.addLine")}</button></td></tr></tfoot>
-          </table>
+                </SearchSelect>) },
+              { key: "rate", label: t("buy.agr.agreedRate"), num: true, cell: (l, i) =>
+                <input aria-label={t("buy.agr.agreedRate")} className="num" type="number" step="0.01" min="0" value={l.rate} onChange={(e) => setLine(i, { rate: e.target.value })} /> },
+              { key: "planned", label: t("buy.agr.planned"), num: true, cell: (l, i) =>
+                <input aria-label={t("buy.agr.planned")} className="num" type="number" step="0.001" min="0" value={l.plannedQty} onChange={(e) => setLine(i, { plannedQty: e.target.value })} /> },
+            ]} />
         </section>
       </form>
     </DynamicPage>

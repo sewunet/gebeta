@@ -9,6 +9,7 @@ import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useEmployees } from "../../lib/hooks";
 import { can, rightsOn, type PieceRateDto, type PieceworkSheetDto, type PieceworkSuggestionDto } from "../../lib/types";
 import { Dialog, DynamicPage, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, statusTone, PageLoading } from "../../ui/fiori";
+import { ChildTable, movedRow, withoutRows } from "../../ui/DocForm";
 import { historySection } from "../../app/history";
 import { DateField } from "../../app/DateField";
 import { AmendmentNotes, AmendmentTag, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
@@ -173,32 +174,24 @@ function PieceworkEditor({ amend, sheet, onSaved, onCancel }: { amend?: boolean;
       )}
       <section className="object-section">
         <h2>{t("ui.lines")}</h2>
-        <table className="table edit-table">
-          <thead><tr><th>{t("nav.employees")}</th><th>{t("attendance.date")}</th><th>{t("pw.operation")}</th><th className="num">{t("pw.quantity")}</th><th className="num">{t("cash.amount")}</th><th>{t("ot.source")}</th><th /></tr></thead>
-          <tbody>{rows.map((r, i) => {
-            const rate = rateOf(r.operation);
-            return (
-              <tr key={i}>
-                <td><SearchSelect value={r.employeeId} onChange={(e) => setRow(i, { employeeId: e.target.value })} aria-label={t("nav.employees")}>
-                  <option value="">—</option>{employees.data?.map((e) => <option key={e.id} value={e.id}>{e.number} · {e.fullName}</option>)}</SearchSelect></td>
-                <td><DateField value={r.date} onChange={(e) => setRow(i, { date: e.target.value })} aria-label={t("attendance.date")} /></td>
-                <td><select value={rate?.operation ?? r.operation} onChange={(e) => setRow(i, { operation: e.target.value })} aria-label={t("pw.operation")}>
-                  <option value="">—</option>
-                  {!rate && r.operation && <option value={r.operation}>{r.operation} ({t("pw.noRate")})</option>}
-                  {active.map((o) => <option key={o.id} value={o.operation}>{o.operation} · {formatMoney(o.rate)}/{o.uom}</option>)}</select></td>
-                <td><input className="num" type="number" min={0} step="any" value={r.quantity} onChange={(e) => setRow(i, { quantity: e.target.value })} aria-label={t("pw.quantity")} /></td>
-                <td className="num">{rate ? formatMoney(rate.rate * (Number(r.quantity) || 0)) : "—"}</td>
-                <td className="muted small">{r.source}</td>
-                <td><button type="button" className="secondary" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}>{t("ui.remove")}</button></td>
-              </tr>
-            );
-          })}</tbody>
-          <tfoot><tr>
-            <td colSpan={4}><button type="button" className="secondary"
-              onClick={() => setRows((rs) => [...rs, { employeeId: "", date: todayIso(), operation: active[0]?.operation ?? "", quantity: "", source: "" }])}>{t("ui.add")}</button></td>
-            <td className="num">{formatMoney(total)}</td><td colSpan={2} />
-          </tr></tfoot>
-        </table>
+        <ChildTable label={t("ot.employees")} rows={rows} footer={{ amount: formatMoney(total) }}
+          onAdd={() => setRows((rs) => [...rs, { employeeId: "", date: todayIso(), operation: active[0]?.operation ?? "", quantity: "", source: "" }])}
+          onRemove={(gone) => setRows((rs) => withoutRows(rs, gone))}
+          onMove={(from, to) => setRows((rs) => movedRow(rs, from, to))}
+          columns={[
+            { key: "employee", label: t("nav.employees"), cell: (r, i) => (
+              <SearchSelect value={r.employeeId} onChange={(e) => setRow(i, { employeeId: e.target.value })} aria-label={t("nav.employees")}>
+                <option value="">—</option>{employees.data?.map((e) => <option key={e.id} value={e.id}>{e.number} · {e.fullName}</option>)}</SearchSelect>) },
+            { key: "date", label: t("attendance.date"), cell: (r, i) => <DateField value={r.date} onChange={(e) => setRow(i, { date: e.target.value })} aria-label={t("attendance.date")} /> },
+            { key: "operation", label: t("pw.operation"), cell: (r, i) => { const rate = rateOf(r.operation); return (
+              <select value={rate?.operation ?? r.operation} onChange={(e) => setRow(i, { operation: e.target.value })} aria-label={t("pw.operation")}>
+                <option value="">—</option>
+                {!rate && r.operation && <option value={r.operation}>{r.operation} ({t("pw.noRate")})</option>}
+                {active.map((o) => <option key={o.id} value={o.operation}>{o.operation} · {formatMoney(o.rate)}/{o.uom}</option>)}</select>); } },
+            { key: "quantity", label: t("pw.quantity"), num: true, cell: (r, i) => <input className="num" type="number" min={0} step="any" value={r.quantity} onChange={(e) => setRow(i, { quantity: e.target.value })} aria-label={t("pw.quantity")} /> },
+            { key: "amount", label: t("cash.amount"), num: true, cell: (r) => { const rate = rateOf(r.operation); return rate ? formatMoney(rate.rate * (Number(r.quantity) || 0)) : "—"; } },
+            { key: "source", label: t("ot.source"), cell: (r) => <span className="muted small">{r.source}</span> },
+          ]} />
       </section>
       <div className="form-actions">
         {save.isError && <span className="error">{save.error.message}</span>}

@@ -9,6 +9,7 @@ import { useSalaryStructures } from "../../lib/queries";
 import { can, type SalaryCalculationDto, type SalaryStructureDto } from "../../lib/types";
 import { emptyRow, parseVariables, toComponent, TYPES, type Row } from "./structureForm";
 import { DynamicPage, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, useStepFlow, PageLoading } from "../../ui/fiori";
+import { ChildTable, movedRow, withoutRows } from "../../ui/DocForm";
 
 /** List report of the company's salary structures. */
 export function Structures() {
@@ -103,32 +104,26 @@ export function StructureCreate() {
         {!standard && (
           <section className="object-section">
             <h2>{t("structures.components")}</h2>
-            <table className="table edit-table">
-              <thead><tr>
-                <th>{t("fields.name")}</th><th>{t("structures.abbreviation")}</th><th>{t("fields.type")}</th><th>{t("calculator.formula")}</th>
-                <th className="num">{t("fields.amount")}</th><th>{t("structures.condition")}</th><th>{t("structures.taxable")}</th><th>{t("structures.byDays")}</th><th />
-              </tr></thead>
-              <tbody>
-                {rows.map((r, i) => (
-                  <tr key={i}>
-                    <td><input aria-label={t("fields.name")} value={r.name} onChange={(e) => setRow(i, { name: e.target.value })} /></td>
-                    <td><input aria-label={t("structures.abbreviation")} className="mono" size={6} value={r.abbreviation} onChange={(e) => setRow(i, { abbreviation: e.target.value })} /></td>
-                    <td>
-                      <select aria-label={t("fields.type")} value={r.type} onChange={(e) => setRow(i, { type: e.target.value as Row["type"] })}>
-                        {TYPES.map((type) => <option key={type} value={type}>{t(`slips.lineType.${type}`)}</option>)}
-                      </select>
-                    </td>
-                    <td><input aria-label={t("calculator.formula")} className="mono" value={r.formula} onChange={(e) => setRow(i, { formula: e.target.value })} placeholder="base * 0.07" /></td>
-                    <td><input aria-label={t("fields.amount")} className="num" type="number" step="0.01" value={r.amount} disabled={!!r.formula.trim()} onChange={(e) => setRow(i, { amount: e.target.value })} /></td>
-                    <td><input aria-label={t("structures.condition")} className="mono" value={r.condition} onChange={(e) => setRow(i, { condition: e.target.value })} /></td>
-                    <td><input aria-label={t("structures.taxable")} type="checkbox" checked={r.isTaxable} onChange={(e) => setRow(i, { isTaxable: e.target.checked })} /></td>
-                    <td><input aria-label={t("structures.byDays")} type="checkbox" checked={r.dependsOnPaymentDays} onChange={(e) => setRow(i, { dependsOnPaymentDays: e.target.checked })} /></td>
-                    <td>{rows.length > 1 && <button type="button" className="link-button" aria-label={t("ui.remove")} onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}>×</button>}</td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot><tr><td colSpan={9}><button type="button" className="secondary" onClick={() => setRows((rs) => [...rs, emptyRow()])}>{t("structures.addComponent")}</button></td></tr></tfoot>
-            </table>
+            <ChildTable label={t("grades.components")} rows={rows}
+              onAdd={() => setRows((rs) => [...rs, emptyRow()])}
+              onRemove={(gone) => setRows((rs) => withoutRows(rs, gone, emptyRow))}
+              onMove={(from, to) => setRows((rs) => movedRow(rs, from, to))}
+              columns={[
+                { key: "name", label: t("fields.name"), cell: (r, i) => <>
+                  <input aria-label={t("fields.name")} value={r.name} onChange={(e) => setRow(i, { name: e.target.value })} />
+                  {(r.condition.trim() || !r.isTaxable || r.dependsOnPaymentDays) && <div className="muted small">
+                    {[!r.isTaxable && `${t("structures.taxable")}: ${t("ui.no")}`, r.dependsOnPaymentDays && t("structures.byDays"), r.condition.trim() && `${t("structures.condition")}: ${r.condition.trim()}`].filter(Boolean).join(" · ")}</div>}</> },
+                { key: "abbreviation", label: t("structures.abbreviation"), cell: (r, i) => <input aria-label={t("structures.abbreviation")} className="mono" size={6} value={r.abbreviation} onChange={(e) => setRow(i, { abbreviation: e.target.value })} /> },
+                { key: "type", label: t("fields.type"), cell: (r, i) => (
+                  <select aria-label={t("fields.type")} value={r.type} onChange={(e) => setRow(i, { type: e.target.value as Row["type"] })}>
+                    {TYPES.map((type) => <option key={type} value={type}>{t(`slips.lineType.${type}`)}</option>)}
+                  </select>) },
+                { key: "formula", label: t("calculator.formula"), cell: (r, i) => <input aria-label={t("calculator.formula")} className="mono" value={r.formula} onChange={(e) => setRow(i, { formula: e.target.value })} placeholder="base * 0.07" /> },
+                { key: "amount", label: t("fields.amount"), num: true, cell: (r, i) => <input aria-label={t("fields.amount")} className="num" type="number" step="0.01" value={r.amount} disabled={!!r.formula.trim()} onChange={(e) => setRow(i, { amount: e.target.value })} /> },
+                { key: "condition", label: t("structures.condition"), editorOnly: true, cell: (r, i) => <input aria-label={t("structures.condition")} className="mono" value={r.condition} onChange={(e) => setRow(i, { condition: e.target.value })} /> },
+                { key: "taxable", label: t("structures.taxable"), editorOnly: true, cell: (r, i) => <input aria-label={t("structures.taxable")} type="checkbox" checked={r.isTaxable} onChange={(e) => setRow(i, { isTaxable: e.target.checked })} /> },
+                { key: "byDays", label: t("structures.byDays"), editorOnly: true, cell: (r, i) => <input aria-label={t("structures.byDays")} type="checkbox" checked={r.dependsOnPaymentDays} onChange={(e) => setRow(i, { dependsOnPaymentDays: e.target.checked })} /> },
+              ]} />
           </section>
         )}
       </form>

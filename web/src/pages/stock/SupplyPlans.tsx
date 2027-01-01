@@ -9,6 +9,7 @@ import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useItems } from "../../lib/queries";
 import { can, type SupplyPlanDto } from "../../lib/types";
 import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus, statusTone } from "../../ui/fiori";
+import { ChildTable, movedRow, withoutRows } from "../../ui/DocForm";
 import { DateField } from "../../app/DateField";
 import { SearchSelect } from "../../ui/SearchSelect";
 
@@ -111,23 +112,18 @@ export function SupplyPlans() {
               <option value={todayIso()}>{t("supplyPlan.thisYear")}</option><option value={nextYear}>{t("supplyPlan.nextYear")}</option></select></label>}
           <label>{t("supplyPlan.preparedOn")}<DateField name="date" defaultValue={form?.source?.date ?? todayIso()} required /></label>
           <label>{t("acc.remark")}<input name="remark" maxLength={300} defaultValue={form?.source?.remark ?? ""} /></label>
-          <table className="table edit-table">
-            <thead><tr><th>{t("nav.items")}</th><th className="num">{t("supplyPlan.annualQty")}</th><th className="num">{t("supplyPlan.rate")}</th><th className="num">{t("supplyPlan.estimated")}</th><th /></tr></thead>
-            <tbody>{rows.map((r, i) => (
-              <tr key={i}>
-                <td><SearchSelect aria-label={t("nav.items")} value={r.itemId} onChange={(e) => change(i, { itemId: e.target.value })}>
-                  <option value="">—</option>{items.data?.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</SearchSelect></td>
-                <td><input aria-label={t("supplyPlan.annualQty")} className="num" type="number" min="0.001" step="0.001" value={r.qty} required={!!r.itemId}
-                  onChange={(e) => change(i, { qty: e.target.value })} /></td>
-                <td><input aria-label={t("supplyPlan.rate")} className="num" type="number" min="0" step="0.01" value={r.rate} onChange={(e) => change(i, { rate: e.target.value })} /></td>
-                <td className="num nowrap">{formatMoney(Number(r.qty || 0) * Number(r.rate || 0))}</td>
-                <td>{rows.length > 1 && <button type="button" className="link-button" aria-label={t("ui.remove")} onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}>×</button>}</td>
-              </tr>
-            ))}</tbody>
-            <tfoot><tr><td colSpan={3}>{t("common.total")}</td>
-              <td className="num nowrap">{formatMoney(rows.reduce((a, r) => a + Number(r.qty || 0) * Number(r.rate || 0), 0))}</td><td /></tr></tfoot>
-          </table>
-          <div><button type="button" className="secondary" onClick={() => setRows((rs) => [...rs, blank()])}>{t("acc.addLine")}</button></div>
+          <ChildTable label={t("ui.lines")} rows={rows} footer={{ rate: t("common.total"), estimated: formatMoney(rows.reduce((a, r) => a + Number(r.qty || 0) * Number(r.rate || 0), 0)) }}
+            onAdd={() => setRows((rs) => [...rs, blank()])}
+            onRemove={(gone) => setRows((rs) => withoutRows(rs, gone, blank))}
+            onMove={(from, to) => setRows((rs) => movedRow(rs, from, to))}
+            columns={[
+              { key: "item", label: t("nav.items"), cell: (r, i) => (
+                <SearchSelect aria-label={t("nav.items")} value={r.itemId} onChange={(e) => change(i, { itemId: e.target.value })}>
+                  <option value="">—</option>{items.data?.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</SearchSelect>) },
+              { key: "qty", label: t("supplyPlan.annualQty"), num: true, cell: (r, i) => <input aria-label={t("supplyPlan.annualQty")} className="num" type="number" min="0.001" step="0.001" value={r.qty} required={!!r.itemId} onChange={(e) => change(i, { qty: e.target.value })} /> },
+              { key: "rate", label: t("supplyPlan.rate"), num: true, cell: (r, i) => <input aria-label={t("supplyPlan.rate")} className="num" type="number" min="0" step="0.01" value={r.rate} onChange={(e) => change(i, { rate: e.target.value })} /> },
+              { key: "estimated", label: t("supplyPlan.estimated"), num: true, cell: (r) => <span className="nowrap">{formatMoney(Number(r.qty || 0) * Number(r.rate || 0))}</span> },
+            ]} />
           {create.isError && <MessageStrip tone="negative">{create.error.message}</MessageStrip>}
         </form>
       </Dialog>

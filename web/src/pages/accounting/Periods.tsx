@@ -6,6 +6,7 @@ import { api, post } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { can, type AccountDto, type InvoiceDto, type JournalEntryDto, type PeriodClosingDto, type PeriodClosingsDto } from "../../lib/types";
 import { Dialog, MessageStrip, ObjectPage, ObjectStatus } from "../../ui/fiori";
+import { ChildTable, withoutRows } from "../../ui/DocForm";
 import { useParties } from "../../lib/queries";
 import { DateField } from "../../app/DateField";
 import { SearchSelect } from "../../ui/SearchSelect";
@@ -129,21 +130,20 @@ export function Periods() {
                 <form onSubmit={(e) => opening.mutate(field(e, "date"))}>
           <FormRule ok={debit === credit && debit > 0} message={debit === 0 && credit === 0 ? t("formCheck.lines") : t("formCheck.balance", { debit: formatMoney(debit), credit: formatMoney(credit) })} />
                   <div className="form-columns"><label>{t("attendance.date")}<span className="required" aria-hidden>*</span><DateField name="date" required /></label></div>
-                  <table className="table edit-table">
-                    <thead><tr><th>{t("acc.code")}</th><th className="num">{t("acc.debit")}</th><th className="num">{t("acc.credit")}</th></tr></thead>
-                    <tbody>{lines.map((l, i) => (
-                      <tr key={i}>
-                        <td><SearchSelect aria-label={t("acc.code")} value={l.accountCode} onChange={(e) => setLine(i, { accountCode: e.target.value })}>
+                  <ChildTable label={t("ui.lines")} rows={lines} footer={{ debit: formatMoney(debit), credit: formatMoney(credit) }}
+                    onAdd={() => setLines((ls) => [...ls, emptyLine()])}
+                    onRemove={(gone) => setLines((ls) => withoutRows(ls, gone, emptyLine))}
+                    columns={[
+                      { key: "account", label: t("acc.code"), cell: (l, i) => (
+                        <SearchSelect aria-label={t("acc.code")} value={l.accountCode} onChange={(e) => setLine(i, { accountCode: e.target.value })}>
                           <option value="">—</option>
                           {accounts.data?.filter((a) => !a.isGroup).map((a) => <option key={a.id} value={a.code}>{a.code} · {a.name}</option>)}
-                        </SearchSelect></td>
-                        <td><input aria-label={t("acc.debit")} className="num" type="number" step="0.01" min="0" value={l.debit} onChange={(e) => setLine(i, { debit: e.target.value, credit: "" })} /></td>
-                        <td><input aria-label={t("acc.credit")} className="num" type="number" step="0.01" min="0" value={l.credit} onChange={(e) => setLine(i, { credit: e.target.value, debit: "" })} /></td>
-                      </tr>
-                    ))}</tbody>
-                    <tfoot><tr><td><button type="button" className="secondary" onClick={() => setLines((ls) => [...ls, emptyLine()])}>{t("acc.addLine")}</button></td>
-                      <td className="num">{formatMoney(debit)}</td><td className="num">{formatMoney(credit)}</td></tr></tfoot>
-                  </table>
+                        </SearchSelect>) },
+                      { key: "debit", label: t("acc.debit"), num: true, cell: (l, i) =>
+                        <input aria-label={t("acc.debit")} className="num" type="number" step="0.01" min="0" value={l.debit} onChange={(e) => setLine(i, { debit: e.target.value, credit: "" })} /> },
+                      { key: "credit", label: t("acc.credit"), num: true, cell: (l, i) =>
+                        <input aria-label={t("acc.credit")} className="num" type="number" step="0.01" min="0" value={l.credit} onChange={(e) => setLine(i, { credit: e.target.value, debit: "" })} /> },
+                    ]} />
                   <div className="inline-fields toolbar">
                     <button type="submit" disabled={opening.isPending}>{t("periods.postOpening")}</button>
                     <button type="button" className="secondary" onClick={() => setShowOpening(false)}>{t("common.cancel")}</button>

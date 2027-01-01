@@ -5,6 +5,7 @@ import { api, put } from "../../lib/api";
 import { useItems } from "../../lib/queries";
 import type { SpecificationTemplateDto } from "../../lib/types";
 import { Dialog, MessageStrip } from "../../ui/fiori";
+import { ChildTable, movedRow, withoutRows } from "../../ui/DocForm";
 import { SearchSelect } from "../../ui/SearchSelect";
 
 type Row = { component: string; recommendedSpec: string; meritPoints: string };
@@ -70,21 +71,18 @@ export function SpecificationTemplates({ companyId, open, manage, onClose }: { c
               {items.data?.filter((x) => x.isActive || x.id === itemId).map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name}
                 {list.data?.some((s) => s.itemId === x.id) ? ` (${t("specs.hasOne")})` : ""}</option>)}
             </SearchSelect></label>
-          <table className="table edit-table">
-            <thead><tr><th>{t("specs.component")}</th><th>{t("tenders.recommended")}</th><th className="num">{t("tenders.points")}</th><th /></tr></thead>
-            <tbody>{rows.map((r, i) => (
-              <tr key={i}>
-                <td><input aria-label={t("specs.component")} value={r.component} maxLength={150} onChange={(e) => change(i, { component: e.target.value })} /></td>
-                <td><input aria-label={t("tenders.recommended")} value={r.recommendedSpec} maxLength={500} onChange={(e) => change(i, { recommendedSpec: e.target.value })} /></td>
-                <td><input aria-label={t("tenders.points")} className="num" type="number" min="0.01" step="0.01" value={r.meritPoints}
-                  required={!!r.component.trim()} onChange={(e) => change(i, { meritPoints: e.target.value })} /></td>
-                <td>{rows.length > 1 && <button type="button" className="link-button" aria-label={t("ui.remove")}
-                  onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}>×</button>}</td>
-              </tr>
-            ))}</tbody>
-            <tfoot><tr><td colSpan={2}>{t("tenders.pointsTotal")}</td><td className="num">{rows.reduce((a, r) => a + Number(r.meritPoints || 0), 0)}</td><td /></tr></tfoot>
-          </table>
-          <div><button type="button" className="secondary" onClick={() => setRows((rs) => [...rs, blank()])}>{t("specs.addComponent")}</button></div>
+          <ChildTable label={t("specs.component")} rows={rows} footer={{ recommended: t("tenders.pointsTotal"), points: rows.reduce((a, r) => a + Number(r.meritPoints || 0), 0) }}
+            onAdd={() => setRows((rs) => [...rs, blank()])}
+            onRemove={(gone) => setRows((rs) => withoutRows(rs, gone, blank))}
+            onMove={(from, to) => setRows((rs) => movedRow(rs, from, to))}
+            columns={[
+              { key: "component", label: t("specs.component"), cell: (r, i) =>
+                <input aria-label={t("specs.component")} value={r.component} maxLength={150} onChange={(e) => change(i, { component: e.target.value })} /> },
+              { key: "recommended", label: t("tenders.recommended"), cell: (r, i) =>
+                <input aria-label={t("tenders.recommended")} value={r.recommendedSpec} maxLength={500} onChange={(e) => change(i, { recommendedSpec: e.target.value })} /> },
+              { key: "points", label: t("tenders.points"), num: true, required: true, cell: (r, i) =>
+                <input aria-label={t("tenders.points")} className="num" type="number" min="0.01" step="0.01" value={r.meritPoints} required={!!r.component.trim()} onChange={(e) => change(i, { meritPoints: e.target.value })} /> },
+            ]} />
           {save.isError && <MessageStrip tone="negative">{save.error.message}</MessageStrip>}
         </form>
       )}

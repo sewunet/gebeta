@@ -13,6 +13,7 @@ import { can, type CustomerAdvanceDto, type SalesOrderDto } from "../../lib/type
 import { CreditWarning } from "../../app/credit";
 import { usePriceLookup } from "../../lib/prices";
 import { DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, type Tone, useStepFlow, PageLoading } from "../../ui/fiori";
+import { ChildTable, movedRow, withoutRows } from "../../ui/DocForm";
 import { currentMonth, monthRange } from "../payroll/month";
 import { useItems, useParties, useSalesOrder, useWarehouses } from "../../lib/queries";
 import { historySection } from "../../app/history";
@@ -174,28 +175,29 @@ export function SalesOrderCreate() {
         </section>
         <section className="object-section">
           <h2>{t("ui.lines")}</h2>
-          <table className="table edit-table">
-            <thead><tr><th>{t("nav.items")}</th><th className="num">{t("stock.qty")}</th><th className="num">{t("inv.rate")}</th><th className="num">{t("qtn.discount")}</th><th>{t("stock.from")}</th><th className="num">{t("cash.amount")}</th><th /></tr></thead>
-            <tbody>{lines.map((l, i) => (
-              <tr key={i}>
-                <td><SearchSelect aria-label={t("nav.items")} value={l.itemId} onChange={(e) => priceLine(i, { itemId: e.target.value, unit: itemOf(e.target.value)?.sellingUnit ?? "" })} required={i === 0}>
+          <ChildTable label={t("ui.lines")} rows={lines} footer={{ amount: formatMoney(total) }}
+            onAdd={() => setLines((ls) => [...ls, { itemId: "", unit: "", qty: "", rate: "", discount: "", warehouseId: "" }])}
+            onRemove={(gone) => setLines((ls) => withoutRows(ls, gone, () => ({ itemId: "", unit: "", qty: "", rate: "", discount: "", warehouseId: "" })))}
+            onMove={(from, to) => setLines((ls) => movedRow(ls, from, to))}
+            columns={[
+              { key: "item", label: t("nav.items"), required: true, cell: (l, i) => (
+                <SearchSelect aria-label={t("nav.items")} value={l.itemId} onChange={(e) => priceLine(i, { itemId: e.target.value, unit: itemOf(e.target.value)?.sellingUnit ?? "" })} required={i === 0}>
                   <option value="">—</option>{items.data?.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name} ({x.uom})</option>)}
-                </SearchSelect></td>
-                <td><input aria-label={t("stock.qty")} className="num" type="number" step="0.001" min="0" value={l.qty} onChange={(e) => priceLine(i, { qty: e.target.value })} />
-                  <UnitChoice item={itemOf(l.itemId)} value={l.unit} qty={l.qty} onChange={(unit) => priceLine(i, { unit, rate: rateFor(l.rate, sizeOf(itemOf(l.itemId), l.unit), sizeOf(itemOf(l.itemId), unit)) })} /></td>
-                <td><input aria-label={t("inv.rate")} className="num" type="number" step="any" min="0" value={l.rate} onChange={(e) => setLine(i, { rate: e.target.value, auto: undefined })} />
-                  {l.auto && <div className="muted small">{l.auto}</div>}</td>
-                <td><input aria-label={t("qtn.discount")} className="num" type="number" step="0.5" min="0" max="100" value={l.discount} onChange={(e) => setLine(i, { discount: e.target.value })} style={{ width: 70 }} /></td>
-                <td><select aria-label={t("stock.from")} value={l.warehouseId} onChange={(e) => setLine(i, { warehouseId: e.target.value })}>
+                </SearchSelect>) },
+              { key: "qty", label: t("stock.qty"), num: true, cell: (l, i) => <>
+                <input aria-label={t("stock.qty")} className="num" type="number" step="0.001" min="0" value={l.qty} onChange={(e) => priceLine(i, { qty: e.target.value })} />
+                <UnitChoice item={itemOf(l.itemId)} value={l.unit} qty={l.qty} onChange={(unit) => priceLine(i, { unit, rate: rateFor(l.rate, sizeOf(itemOf(l.itemId), l.unit), sizeOf(itemOf(l.itemId), unit)) })} /></> },
+              { key: "rate", label: t("inv.rate"), num: true, cell: (l, i) => <>
+                <input aria-label={t("inv.rate")} className="num" type="number" step="any" min="0" value={l.rate} onChange={(e) => setLine(i, { rate: e.target.value, auto: undefined })} />
+                {l.auto && <div className="muted small">{l.auto}</div>}</> },
+              { key: "discount", label: t("qtn.discount"), num: true, cell: (l, i) =>
+                <input aria-label={t("qtn.discount")} className="num" type="number" step="0.5" min="0" max="100" value={l.discount} onChange={(e) => setLine(i, { discount: e.target.value })} /> },
+              { key: "from", label: t("stock.from"), cell: (l, i) => (
+                <select aria-label={t("stock.from")} value={l.warehouseId} onChange={(e) => setLine(i, { warehouseId: e.target.value })}>
                   <option value="">—</option>{warehouses.data?.map((w) => <option key={w.id} value={w.id}>{w.code}</option>)}
-                </select></td>
-                <td className="num">{formatMoney(net(l))}</td>
-                <td>{lines.length > 1 && <button type="button" className="link-button" aria-label={t("ui.remove")} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>×</button>}</td>
-              </tr>
-            ))}</tbody>
-            <tfoot><tr><td colSpan={5}><button type="button" className="secondary" onClick={() => setLines((ls) => [...ls, { itemId: "", unit: "", qty: "", rate: "", discount: "", warehouseId: "" }])}>{t("acc.addLine")}</button></td>
-              <td className="num">{formatMoney(total)}</td><td /></tr></tfoot>
-          </table>
+                </select>) },
+              { key: "amount", label: t("cash.amount"), num: true, cell: (l) => formatMoney(net(l)) },
+            ]} />
         </section>
       </form>
       <NewParty open={adding !== null} name={adding ?? ""} type="Customer" onClose={() => setAdding(null)} onSaved={(p) => { setAdding(null); setCustomerId(p.id); }} />

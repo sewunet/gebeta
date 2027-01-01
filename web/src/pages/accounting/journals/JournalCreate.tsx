@@ -10,6 +10,7 @@ import { formatMoney, todayIso } from "../../../lib/ethiopian";
 import { useCostCenters } from "../../../lib/queries";
 import { can, type AccountDto, type JournalEntryDto } from "../../../lib/types";
 import { DynamicPage, MessageStrip, useStepFlow } from "../../../ui/fiori";
+import { ChildTable, movedRow, withoutRows } from "../../../ui/DocForm";
 import { DateField } from "../../../app/DateField";
 import { SearchSelect } from "../../../ui/SearchSelect";
 import { FormRule } from "../../../app/FormCheck";
@@ -91,33 +92,28 @@ export function JournalCreate() {
         </section>
         <section className="object-section">
           <h2>{t("ui.lines")}</h2>
-          <table className="table edit-table">
-            <thead><tr><th>{t("acc.code")}</th><th className="num">{t("acc.debit")}</th><th className="num">{t("acc.credit")}</th><th>{t("cash.description")}</th>{choosable.length > 0 && <th>{t("nav.costCenters")}</th>}<th /></tr></thead>
-            <tbody>
-              {lines.map((l, i) => (
-                <tr key={i}>
-                  <td>
-                    <SearchSelect aria-label={t("acc.code")} value={l.accountCode} onChange={(e) => setLine(i, { accountCode: e.target.value })}>
-                      <option value="">—</option>
-                      {accounts.data?.filter((a) => !a.isGroup).map((a) => <option key={a.id} value={a.code}>{a.code} · {a.name}</option>)}
-                    </SearchSelect>
-                  </td>
-                  <td><input aria-label={t("acc.debit")} className="num" type="number" step="0.01" min="0" value={l.debit} onChange={(e) => setLine(i, { debit: e.target.value, credit: "" })} /></td>
-                  <td><input aria-label={t("acc.credit")} className="num" type="number" step="0.01" min="0" value={l.credit} onChange={(e) => setLine(i, { credit: e.target.value, debit: "" })} /></td>
-                  <td><input aria-label={t("cash.description")} value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} /></td>
-                  {choosable.length > 0 && <td>
-                    <select aria-label={t("nav.costCenters")} value={l.costCenterId} onChange={(e) => setLine(i, { costCenterId: e.target.value })}>
-                      <option value="">{t("payment.mainDefault")}</option>
-                      {choosable.map((c) => <option key={c.id} value={c.id}>{c.code}</option>)}
-                    </select>
-                  </td>}
-                  <td>{lines.length > 2 && <button type="button" className="link-button" aria-label={t("ui.remove")} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>×</button>}</td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot><tr><td><button type="button" className="secondary" onClick={() => setLines((ls) => [...ls, emptyLine()])}>{t("acc.addLine")}</button></td>
-              <td className="num">{formatMoney(debit)}</td><td className="num">{formatMoney(credit)}</td><td colSpan={choosable.length > 0 ? 3 : 2} /></tr></tfoot>
-          </table>
+          <ChildTable label={t("ui.lines")} rows={lines} footer={{ debit: formatMoney(debit), credit: formatMoney(credit) }}
+            onAdd={() => setLines((ls) => [...ls, emptyLine()])}
+            onRemove={(gone) => setLines((ls) => { const kept = withoutRows(ls, gone); return kept.length >= 2 ? kept : [...kept, ...Array.from({ length: 2 - kept.length }, emptyLine)]; })}
+            onMove={(from, to) => setLines((ls) => movedRow(ls, from, to))}
+            columns={[
+              { key: "account", label: t("acc.code"), required: true, cell: (l, i) => (
+                <SearchSelect aria-label={t("acc.code")} value={l.accountCode} onChange={(e) => setLine(i, { accountCode: e.target.value })}>
+                  <option value="">—</option>
+                  {accounts.data?.filter((a) => !a.isGroup).map((a) => <option key={a.id} value={a.code}>{a.code} · {a.name}</option>)}
+                </SearchSelect>) },
+              { key: "debit", label: t("acc.debit"), num: true, cell: (l, i) =>
+                <input aria-label={t("acc.debit")} className="num" type="number" step="0.01" min="0" value={l.debit} onChange={(e) => setLine(i, { debit: e.target.value, credit: "" })} /> },
+              { key: "credit", label: t("acc.credit"), num: true, cell: (l, i) =>
+                <input aria-label={t("acc.credit")} className="num" type="number" step="0.01" min="0" value={l.credit} onChange={(e) => setLine(i, { credit: e.target.value, debit: "" })} /> },
+              { key: "description", label: t("cash.description"), cell: (l, i) =>
+                <input aria-label={t("cash.description")} value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} /> },
+              ...(choosable.length > 0 ? [{ key: "costCenter", label: t("nav.costCenters"), cell: (l: Line, i: number) => (
+                <select aria-label={t("nav.costCenters")} value={l.costCenterId} onChange={(e) => setLine(i, { costCenterId: e.target.value })}>
+                  <option value="">{t("payment.mainDefault")}</option>
+                  {choosable.map((c) => <option key={c.id} value={c.id}>{c.code}</option>)}
+                </select>) }] : []),
+            ]} />
           {!balanced && debit + credit > 0 && <MessageStrip tone="critical">{t("acc.notBalanced", { diff: formatMoney(Math.abs(debit - credit)) })}</MessageStrip>}
         </section>
       </form>

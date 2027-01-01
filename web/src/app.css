@@ -1006,12 +1006,12 @@ footer .more-menu:not([hidden]) { top: auto; bottom: calc(100% + 4px); }
   .filter-bar.folded > .filter-field:not(:first-of-type) { display: none; }
 }
 @media screen and (max-width: 760px) {
-  :is(.table-card, .object-section) .table.responsive tbody tr:not(.detail) { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; padding: 10px 16px; }
-  :is(.table-card, .object-section) .table.responsive tbody tr:not(.detail) > td { padding: 0; min-width: 0; width: auto; font-size: 13.5px; overflow-wrap: anywhere; white-space: normal; position: static; background: transparent; }
-  :is(.table-card, .object-section) .table.responsive tbody tr:not(.detail) > td[data-label]::before { display: inline; margin-right: 6px; font-family: "Inter", "Segoe UI", "Noto Sans Ethiopic", "Nyala", system-ui, sans-serif; font-weight: 400; font-size: 12px; }
-  :is(.table-card, .object-section) .table.responsive tbody td:is([data-label=""], [colspan], .actions, :has(input, select, button)) { grid-column: 1 / -1; }
-  :is(.table-card, .object-section) .table.responsive tbody td:is(:empty, [data-none]) { display: none; }
-  :is(.table-card, .object-section) .table.responsive tbody tr:not(.detail) > td.mono:first-child { white-space: nowrap; }
+  :is(.table-card, .object-section) .table.responsive:not(.grid) tbody tr:not(.detail) { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; padding: 10px 16px; }
+  :is(.table-card, .object-section) .table.responsive:not(.grid) tbody tr:not(.detail) > td { padding: 0; min-width: 0; width: auto; font-size: 13.5px; overflow-wrap: anywhere; white-space: normal; position: static; background: transparent; }
+  :is(.table-card, .object-section) .table.responsive:not(.grid) tbody tr:not(.detail) > td[data-label]::before { display: inline; margin-right: 6px; font-family: "Inter", "Segoe UI", "Noto Sans Ethiopic", "Nyala", system-ui, sans-serif; font-weight: 400; font-size: 12px; }
+  :is(.table-card, .object-section) .table.responsive:not(.grid) tbody td:is([data-label=""], [colspan], .actions, :has(input, select, button)) { grid-column: 1 / -1; }
+  :is(.table-card, .object-section) .table.responsive:not(.grid) tbody td:is(:empty, [data-none]) { display: none; }
+  :is(.table-card, .object-section) .table.responsive:not(.grid) tbody tr:not(.detail) > td.mono:first-child { white-space: nowrap; }
   .edit-table, .edit-table tbody, .edit-table tfoot { display: block; overflow: visible; } .edit-table thead { display: none; }
   .edit-table tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 12px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
   .edit-table tbody td { display: block; border: 0; padding: 0; min-width: 0 !important; width: auto; grid-column: 1 / -1; text-align: left; }
@@ -1496,50 +1496,46 @@ button.link-button { min-width: 24px; justify-content: center; }
   box-sizing: border-box; width: 100%; max-width: 1180px; margin: 0 auto; background: var(--surface); border: 1px solid var(--line);
   border-radius: 6px; padding: 28px 36px 32px;
 }
+/* ERPNext's form body (docs/frontend.md, "The ERPNext form body"): sections one under the other, split by a line, each under a plain heading. */
 .form-page .page-body > form > :is(section.object-section, [data-form-step] > section.object-section), .sheet .object-section {
-  background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; margin: 0 0 26px;
+  background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; margin: 0 0 22px;
 }
 .form-page .page-body > form section.object-section:last-child { margin-bottom: 0; }
-.form-page .page-body > form section.object-section > h2 {
-  margin: 0 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); font-size: 12.5px; font-weight: 700; text-transform: uppercase;
-  letter-spacing: .05em; color: var(--muted);
-}
+.form-page .page-body > form section.object-section ~ section.object-section,
+.form-page .page-body > form [data-form-step] ~ [data-form-step] > section.object-section:first-of-type { border-top: 1px solid var(--line); padding-top: 18px; }
+.form-page .page-body > form section.object-section > h2 { margin: 0 0 14px; padding: 0; border: 0; font-size: 15px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--ink); }
 
-/* Labels beside their fields, two columns. */
-:is(.form-page .page-body > form, .sheet) .form-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 56px; }
-:is(.form-page .page-body > form, .sheet) .form-columns label:not(.check, .wide) {
-  flex-wrap: nowrap; align-items: center; gap: 2px; min-height: 38px; font-size: 14px; font-weight: 600; color: var(--ink);
+/* Labels above their fields, in two columns; a red star after the label of a field that must be filled. */
+:is(.form-page .page-body > form, .sheet) .form-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 32px; }
+:is(.form-page .page-body > form, .sheet) .form-columns label:not(.check) {
+  display: grid; grid-template-columns: max-content 1fr; align-items: center; column-gap: 2px; row-gap: 5px; min-height: 0;
+  font-size: 13px; font-weight: 500; color: var(--muted);
 }
-:is(.form-page .page-body > form, .sheet) .form-columns label:not(.check, .wide) > :not(.required) { flex: 0 0 62%; margin-left: auto; font-weight: 400; }
-:is(.form-page .page-body > form, .sheet) .form-columns label .required { align-self: flex-start; margin-top: 9px; }
-:is(.form-page .page-body > form, .sheet) .form-columns label.check { padding-left: calc(38% + 2px); min-height: 38px; align-items: center; color: var(--ink); font-size: 14px; }
-:is(.form-page .page-body > form, .sheet) .form-columns label.wide { font-size: 14px; font-weight: 600; color: var(--ink); }
-:is(.form-page .page-body > form, .sheet) .form-columns label.wide > :not(.required) { font-weight: 400; }
+:is(.form-page .page-body > form, .sheet) .form-columns label:not(.check) > :not(.required) { grid-column: 1 / -1; width: 100%; max-width: 100%; font-weight: 400; color: var(--ink); font-size: 14px; }
+:is(.form-page .page-body > form, .sheet) .form-columns label:not(.check) > .required { justify-self: start; margin: 0; }
+:is(.form-page .page-body > form, .sheet) .form-columns label:not(.check) > :is(.combo, .date-field) { width: 100%; }
+:is(.form-page .page-body > form, .sheet) .form-columns label.check { min-height: 38px; align-items: center; color: var(--ink); font-size: 14px; padding-left: 0; gap: 8px; align-self: end; }
 @media (max-width: 900px) {
   :is(.form-page .page-body > form, .sheet) .form-columns { grid-template-columns: 1fr; }
   .form-page .page-body > form, .sheet { padding: 18px 16px 22px; border-radius: 0; border-left: 0; border-right: 0; }
 }
-@media (max-width: 560px) {
-  :is(.form-page .page-body > form, .sheet) .form-columns label:not(.check, .wide) { flex-wrap: wrap; gap: 4px 0; }
-  :is(.form-page .page-body > form, .sheet) .form-columns label:not(.check, .wide) > :not(.required) { flex: 1 0 100%; }
-  :is(.form-page .page-body > form, .sheet) .form-columns label.check { padding-left: 0; }
-}
 
-/* Fields as an underline, as on a sheet of paper; the line turns blue and thicker on focus. */
-.form-page .page-body > form :is(.form-columns, .edit-table) :is(input:not([type=checkbox], [type=radio], [type=file]), select, textarea) {
-  border: 0; border-bottom: 1px solid var(--field-line, #808a9d); border-radius: 0; background: transparent; padding-left: 2px; padding-right: 2px;
+/* Fields in a box with a visible edge (WCAG 1.4.11), filled a shade lighter than the page; the edge turns blue on focus. */
+.form-page .page-body > form :is(.form-columns, .edit-table, .grid, .grid-editor) :is(input:not([type=checkbox], [type=radio], [type=file]), select, textarea) {
+  background: var(--surface-2); border: 1px solid var(--field-line); border-radius: 6px;
 }
-.form-page .page-body > form :is(.form-columns, .edit-table) :is(input:not([type=checkbox], [type=radio], [type=file]), select, textarea):focus {
-  outline: none; border-bottom-color: var(--accent); box-shadow: 0 1px 0 var(--accent);
+.form-page .page-body > form :is(.form-columns, .edit-table, .grid, .grid-editor) :is(input:not([type=checkbox], [type=radio], [type=file]), select, textarea):focus {
+  outline: none; background: var(--surface); border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft);
 }
-.form-page .page-body > form textarea { border: 1px solid var(--field-line, #808a9d); border-radius: 4px; }
+@media (max-width: 560px) { .form-page .page-body > form :is(.form-columns, .edit-table, .grid, .grid-editor) :is(input:not([type=checkbox], [type=radio], [type=file]), select, textarea) { font-size: 16px; } }
 
-/* Lines: a plain list, with Add a line as a link under it. */
-.form-page .page-body > form .edit-table th { background: none; border-bottom: 2px solid var(--line); color: var(--ink); font-weight: 600; }
+/* Lines as ERPNext's grid: a box with a grey header row; Add a line under it as a small button. */
+.form-page .page-body > form .edit-table { border: 1px solid var(--line); border-radius: 6px; border-collapse: separate; border-spacing: 0; }
+.form-page .page-body > form .edit-table th { background: var(--surface-2); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12.5px; font-weight: 600; }
 .form-page .page-body > form .edit-table td { border-bottom: 1px solid var(--line); }
-.form-page .page-body > form .edit-table tfoot td { background: none; border-bottom: 0; }
-.form-page .page-body > form .edit-table tfoot button.secondary { border: 0; background: none; color: var(--accent); padding: 0 2px; font-weight: 600; min-height: 32px; }
-.form-page .page-body > form .edit-table tfoot button.secondary:hover:not(:disabled) { text-decoration: underline; background: none; }
+.form-page .page-body > form .edit-table tbody tr:last-child td { border-bottom: 0; }
+.form-page .page-body > form .edit-table tfoot td { background: none; border-top: 1px solid var(--line); border-bottom: 0; font-weight: 600; }
+.form-page .page-body > form .edit-table tfoot button.secondary { min-height: 32px; padding: 4px 12px; font-size: 13.5px; font-weight: 600; }
 
 /* Totals at the bottom right. */
 .form-page .page-body > form .sheet-totals { max-width: 420px; margin: 8px 0 0 auto; }
@@ -1576,15 +1572,20 @@ button.link-button { min-width: 24px; justify-content: center; }
 .stat-label { font-size: 12px; color: var(--muted); }
 .stat-box.positive .stat-value { color: var(--ok); } .stat-box.negative .stat-value { color: var(--danger); }
 
-/* Tabs inside the sheet (the notebook), the record's fields with their labels beside them. */
+/* Tabs inside the sheet (the notebook); the record's fields with their labels above them, in two columns; its tables as ERPNext's grid. */
 .sheet .object-tabs { position: static; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 0; margin: 0 0 18px; box-shadow: none; }
 .sheet .object-section.tab-panel { margin-bottom: 0; }
-.sheet .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 56px; }
-.sheet .fields > div { display: flex; align-items: baseline; gap: 8px; min-height: 34px; padding: 4px 0; }
-.sheet .fields dt { flex: 0 0 38%; font-size: 14px; font-weight: 600; color: var(--ink); }
-.sheet .fields dd { flex: 1; margin: 0; font-size: 14px; min-width: 0; overflow-wrap: anywhere; }
+.sheet .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 32px; }
+.sheet .fields > div { display: flex; flex-direction: column; gap: 3px; min-height: 0; padding: 0; }
+.sheet .fields dt { flex: none; font-size: 13px; font-weight: 500; color: var(--muted); }
+.sheet .fields dd { flex: none; margin: 0; font-size: 14px; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 900px) { .sheet .fields { grid-template-columns: 1fr; } }
-@media (max-width: 560px) { .sheet .fields > div { display: block; } .sheet .fields dt { font-weight: 500; color: var(--muted); font-size: 12.5px; } }
+.sheet .object-section > .table:not(.inner), .sheet .object-section > .table-scroll > .table, .sheet .object-section > .table-card .table {
+  border: 1px solid var(--line); border-radius: 6px; border-collapse: separate; border-spacing: 0;
+}
+.sheet .object-section .table:not(.inner) > thead th { background: var(--surface-2); color: var(--muted); font-size: 12.5px; font-weight: 600; border-bottom: 1px solid var(--line); }
+.sheet .object-section .table:not(.inner) > tbody > tr:last-child > td { border-bottom: 0; }
+.sheet .object-section .table:not(.inner) > tfoot td { border-top: 1px solid var(--line); border-bottom: 0; font-weight: 600; }
 .sheet .table-card { border: 0; box-shadow: none; }
 
 /* The side panel. */
@@ -1721,6 +1722,7 @@ button.link-button { min-width: 24px; justify-content: center; }
 .child-table .grid input:not([type=checkbox], [type=radio]) { min-width: 80px; width: 100%; box-sizing: border-box; }
 .child-table .grid td.num input { text-align: right; }
 .child-table .grid .combo { width: 100%; min-width: 150px; }
+.child-table .grid select { width: 100%; }
 .child-table .grid td:has(> .combo) { min-width: 170px; }
 /* On a phone each row is a card: the tick, the row number and the row editor's button share its first line. */
 @media (max-width: 760px) {

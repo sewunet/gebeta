@@ -6,6 +6,7 @@ import { AmendmentNotes, FormModeNote, LifecycleActions } from "../../app/Lifecy
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { can, rightsOn, type LandedCostDto, type StockEntryDto } from "../../lib/types";
 import { MessageStrip, More, ObjectStatus, statusTone, PageLoading } from "../../ui/fiori";
+import { ChildTable, movedRow, withoutRows } from "../../ui/DocForm";
 import { useSession } from "../../app/context";
 import { DateField } from "../../app/DateField";
 
@@ -99,30 +100,26 @@ export function LandedCosts({ receipt }: { receipt: StockEntryDto }) {
             <label>{t("attendance.date")}<DateField value={date} min={receipt.postingDate} max={todayIso()} onChange={(e) => setDate(e.target.value)} required /></label>
             <label>{t("acc.remark")}<input value={remark} onChange={(e) => setRemark(e.target.value)} /></label>
           </div>
-          <table className="table edit-table">
-            <thead><tr><th>{t("landed.description")}</th><th className="num">{t("landed.amount")}</th><th>{t("landed.basis")}</th><th>{t("landed.account")}</th><th /></tr></thead>
-            <tbody>{charges.map((c, i) => (
-              <tr key={i}>
-                <td><input aria-label={t("landed.description")} value={c.description} onChange={(e) => setCharge(i, { description: e.target.value })} required={i === 0} /></td>
-                <td><input aria-label={t("landed.amount")} className="num" type="number" step="0.01" min="0.01" value={c.amount} onChange={(e) => setCharge(i, { amount: e.target.value })} required={i === 0} /></td>
-                <td><select aria-label={t("landed.basis")} value={c.basis} onChange={(e) => setCharge(i, { basis: e.target.value as ChargeRow["basis"] })}>
-                  {BASES.map((b) => <option key={b} value={b}>{t(`landed.bases.${b}`)}</option>)}</select></td>
-                <td><input aria-label={t("landed.account")} value={c.accountCode} placeholder={t("landed.accountHint")} onChange={(e) => setCharge(i, { accountCode: e.target.value })} /></td>
-                <td>{charges.length > 1 && <button type="button" className="link-button" aria-label={t("ui.remove")} onClick={() => setCharges(charges.filter((_, j) => j !== i))}>×</button>}</td>
-              </tr>
-            ))}</tbody>
-            <tfoot><tr><td colSpan={5}><button type="button" className="secondary" onClick={() => setCharges([...charges, emptyCharge()])}>{t("landed.addCharge")}</button></td></tr></tfoot>
-          </table>
+          <ChildTable label={t("landed.charges")} rows={charges}
+            onAdd={() => setCharges([...charges, emptyCharge()])}
+            onRemove={(gone) => setCharges(withoutRows(charges, gone, emptyCharge))}
+            onMove={(from, to) => setCharges(movedRow(charges, from, to))}
+            columns={[
+              { key: "description", label: t("landed.description"), required: true, cell: (c, i) => <input aria-label={t("landed.description")} value={c.description} onChange={(e) => setCharge(i, { description: e.target.value })} required={i === 0} /> },
+              { key: "amount", label: t("landed.amount"), num: true, required: true, cell: (c, i) => <input aria-label={t("landed.amount")} className="num" type="number" step="0.01" min="0.01" value={c.amount} onChange={(e) => setCharge(i, { amount: e.target.value })} required={i === 0} /> },
+              { key: "basis", label: t("landed.basis"), cell: (c, i) => (
+                <select aria-label={t("landed.basis")} value={c.basis} onChange={(e) => setCharge(i, { basis: e.target.value as ChargeRow["basis"] })}>
+                  {BASES.map((b) => <option key={b} value={b}>{t(`landed.bases.${b}`)}</option>)}</select>) },
+              { key: "account", label: t("landed.account"), cell: (c, i) => <input aria-label={t("landed.account")} value={c.accountCode} placeholder={t("landed.accountHint")} onChange={(e) => setCharge(i, { accountCode: e.target.value })} /> },
+            ]} />
           {(needs("Weight") || needs("Volume")) && (
-            <table className="table edit-table">
-              <thead><tr><th>{t("nav.items")}</th>{needs("Weight") && <th className="num">{t("landed.weight")}</th>}{needs("Volume") && <th className="num">{t("landed.volume")}</th>}</tr></thead>
-              <tbody>{receipt.lines.map((l, i) => (
-                <tr key={i}><td><span className="mono">{l.itemCode}</span> · {l.itemName}</td>
-                  {needs("Weight") && <td><input aria-label={t("landed.weight")} className="num" type="number" step="0.001" min="0" value={sizes[i]?.weight ?? ""} onChange={(e) => setSize(i, { weight: e.target.value })} /></td>}
-                  {needs("Volume") && <td><input aria-label={t("landed.volume")} className="num" type="number" step="0.001" min="0" value={sizes[i]?.volume ?? ""} onChange={(e) => setSize(i, { volume: e.target.value })} /></td>}
-                </tr>
-              ))}</tbody>
-            </table>
+            <ChildTable label={t("nav.items")} readOnly rows={receipt.lines} columns={[
+              { key: "item", label: t("nav.items"), cell: (l) => <><span className="mono">{l.itemCode}</span> · {l.itemName}</> },
+              ...(needs("Weight") ? [{ key: "weight", label: t("landed.weight"), num: true, cell: (_: unknown, i: number) =>
+                <input aria-label={t("landed.weight")} className="num" type="number" step="0.001" min="0" value={sizes[i]?.weight ?? ""} onChange={(e) => setSize(i, { weight: e.target.value })} /> }] : []),
+              ...(needs("Volume") ? [{ key: "volume", label: t("landed.volume"), num: true, cell: (_: unknown, i: number) =>
+                <input aria-label={t("landed.volume")} className="num" type="number" step="0.001" min="0" value={sizes[i]?.volume ?? ""} onChange={(e) => setSize(i, { volume: e.target.value })} /> }] : []),
+            ]} />
           )}
           <MessageStrip tone="information">{t("landed.hint")}{(needs("Weight") || needs("Volume")) && <> {t("landed.weightsHint")}</>}</MessageStrip>
           {create.isError && <MessageStrip tone="negative">{create.error.message}</MessageStrip>}

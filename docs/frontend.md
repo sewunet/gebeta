@@ -324,12 +324,21 @@ everywhere. After a page change, focus moves to the page (`main`) unless the pag
 shows `<PageLoading />` (the shape of a page in grey), not a line of text. On a phone, step bars keep the name of the step you are
 on; the others stay readable to screen readers.
 
-## The ERPNext form body (pilot: Sales Invoice)
+## The ERPNext form body
 
-Every module moves to ERPNext's form body (`docs/erpnext-parity.md`), built from `ui/DocForm.tsx`,
-under Gebeta's own header. The Sales Invoice (`pages/accounting/invoices/InvoiceDetail.tsx`,
-`InvoiceCreate.tsx`) is the pilot; the other record pages still use `ObjectPage` until the pilot is
-approved.
+Every module uses ERPNext's form body (`docs/erpnext-parity.md`) under Gebeta's own header. The
+Sales Invoice (`pages/accounting/invoices/InvoiceDetail.tsx`, `InvoiceCreate.tsx`) is built from
+`ui/DocForm.tsx` as a whole. The other modules get the same body in two ways:
+
+- **From the stylesheet.** Every `ObjectPage` sheet and every `.form-page` create or edit form
+  shows labels above bordered fields, sections split by a line, and tables in the grid style. You
+  write the usual `section.object-section` with `.form-columns`; nothing changes in the page.
+- **`ChildTable` for the lines of a form.** Lines to add, remove and reorder use `ChildTable`, with
+  `withoutRows(rows, gone, blank?)` and `movedRow(rows, from, to)` from `ui/DocForm.tsx` for Delete
+  and Move. `blank` keeps one empty line where a form needs one. A fixed list to fill in (the
+  receipt's own lines, or every employee) passes `readOnly` and keeps its inputs in the cells. A
+  `.edit-table` stays only where a line opens a sub-row, such as the batches of a stock entry, or
+  where a long list is paged.
 
 - **Gebeta's own parts**, kept as they were by the user's decision:
   - A record's `actions` go in the bar above the sheet: the next step filled, the rest secondary,

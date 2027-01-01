@@ -9,6 +9,7 @@ import { formSource, keepsParticulars, submitOrKeepDraft, stateSteps } from "../
 import { formatDate, todayIso } from "../../lib/ethiopian";
 import { can, type MaterialRequestDto } from "../../lib/types";
 import { Dialog, DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, type Tone, useStepFlow, PageLoading } from "../../ui/fiori";
+import { ChildTable, movedRow, withoutRows } from "../../ui/DocForm";
 import { currentMonth, monthRange } from "../payroll/month";
 import { useItems, useMaterialRequest, useWarehouses } from "../../lib/queries";
 import { historySection } from "../../app/history";
@@ -172,19 +173,17 @@ export function MaterialRequestCreate() {
         </section>
         <section className="object-section">
           <h2>{t("ui.lines")}</h2>
-          <table className="table edit-table">
-            <thead><tr><th>{t("nav.items")}</th><th className="num">{t("stock.qty")}</th><th /></tr></thead>
-            <tbody>{lines.map((l, i) => (
-              <tr key={i}>
-                <td><select aria-label={t("nav.items")} value={l.itemId} onChange={(e) => setLine(i, { itemId: e.target.value })} required={i === 0}>
+          <ChildTable label={t("ui.lines")} rows={lines}
+            onAdd={() => setLines((ls) => [...ls, { itemId: "", qty: "" }])}
+            onRemove={(gone) => setLines((ls) => withoutRows(ls, gone, () => ({ itemId: "", qty: "" })))}
+            onMove={(from, to) => setLines((ls) => movedRow(ls, from, to))}
+            columns={[
+              { key: "item", label: t("nav.items"), required: true, cell: (l, i) => (
+                <select aria-label={t("nav.items")} value={l.itemId} onChange={(e) => setLine(i, { itemId: e.target.value })} required={i === 0}>
                   <option value="">—</option>{choices.map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name} ({x.uom})</option>)}
-                </select></td>
-                <td><input aria-label={t("stock.qty")} className="num" type="number" step="0.001" min="0" value={l.qty} required={!!l.itemId} onChange={(e) => setLine(i, { qty: e.target.value })} /></td>
-                <td>{lines.length > 1 && <button type="button" className="link-button" aria-label={t("ui.remove")} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>×</button>}</td>
-              </tr>
-            ))}</tbody>
-            <tfoot><tr><td colSpan={3}><button type="button" className="secondary" onClick={() => setLines((ls) => [...ls, { itemId: "", qty: "" }])}>{t("acc.addLine")}</button></td></tr></tfoot>
-          </table>
+                </select>) },
+              { key: "qty", label: t("stock.qty"), num: true, cell: (l, i) => <input aria-label={t("stock.qty")} className="num" type="number" step="0.001" min="0" value={l.qty} required={!!l.itemId} onChange={(e) => setLine(i, { qty: e.target.value })} /> },
+            ]} />
         </section>
       </form>
     </DynamicPage>

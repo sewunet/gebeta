@@ -56,16 +56,16 @@ public class OutgrowerRulesTests
     public void Withholding_is_taken_from_a_business_above_the_threshold_and_at_30_percent_without_a_tin()
     {
         var coop = Cooperative();
-        var withTin = CanePayment.Calculate(coop, null, [Load(10m, null)], [], [], WithholdingTerms.EthiopianDefault);
-        Assert.Equal(12_000m, withTin.Gross);
+        var withTin = CanePayment.Calculate(coop, null, [Load(20m, null)], [], [], WithholdingTerms.EthiopianDefault);
+        Assert.Equal(24_000m, withTin.Gross);
         Assert.Equal(3m, withTin.WithholdingRatePercent);
-        Assert.Equal(360m, withTin.Withholding);
-        Assert.Equal(11_640m, withTin.Net);
+        Assert.Equal(720m, withTin.Withholding);
+        Assert.Equal(23_280m, withTin.Net);
 
         var noTin = Grower.Create(Company, Guid.NewGuid(), "Metehara Farmers Union", null, true, Details("UNION", GrowerKind.Cooperative), null);
-        Assert.Equal(3_600m, CanePayment.Calculate(noTin, null, [Load(10m, null)], [], [], WithholdingTerms.EthiopianDefault).Withholding);
+        Assert.Equal(7_200m, CanePayment.Calculate(noTin, null, [Load(20m, null)], [], [], WithholdingTerms.EthiopianDefault).Withholding);
 
-        Assert.Equal(0m, CanePayment.Calculate(coop, null, [Load(8m, null)], [], [], WithholdingTerms.EthiopianDefault).Withholding); // 9,600: below 10,000
+        Assert.Equal(0m, CanePayment.Calculate(coop, null, [Load(16m, null)], [], [], WithholdingTerms.EthiopianDefault).Withholding); // 19,200: below 20,000
     }
 
     [Fact]

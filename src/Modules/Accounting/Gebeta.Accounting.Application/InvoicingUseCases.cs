@@ -27,8 +27,28 @@ public sealed class AccountingOptions
     /// <summary>Whether this company withholds tax from its suppliers (designated withholding agent).</summary>
     public bool IsWithholdingAgent { get; set; } = true;
 
+    /// <summary>The rules in force now (the properties above).</summary>
     public TaxRules Rules => new(VatRatePercent, WithholdingRatePercent, WithholdingGoodsThreshold, WithholdingServicesThreshold, WithholdingNoTinRatePercent,
         TotGoodsRatePercent, TotServicesRatePercent, TotLowerServicesRatePercent);
+
+    /// <summary>The day the withholding rate and thresholds above took effect; an invoice dated before it is withheld on under the earlier ones.</summary>
+    public DateOnly WithholdingFrom { get; set; } = TaxRules.Proclamation1395From;
+
+    public decimal EarlierWithholdingRatePercent { get; set; } = TaxRules.EthiopianBefore1395.WithholdingRatePercent;
+    public decimal EarlierWithholdingGoodsThreshold { get; set; } = TaxRules.EthiopianBefore1395.WithholdingGoodsThreshold;
+    public decimal EarlierWithholdingServicesThreshold { get; set; } = TaxRules.EthiopianBefore1395.WithholdingServicesThreshold;
+
+    /// <summary>
+    /// The rules for a document dated <paramref name="date"/>: a purchase invoice entered late, or a cancelled one corrected, is withheld on as the
+    /// law stood on its own date, not as it stands today.
+    /// </summary>
+    public TaxRules RulesOn(DateOnly date) => date < WithholdingFrom
+        ? Rules with
+        {
+            WithholdingRatePercent = EarlierWithholdingRatePercent, WithholdingGoodsThreshold = EarlierWithholdingGoodsThreshold,
+            WithholdingServicesThreshold = EarlierWithholdingServicesThreshold,
+        }
+        : Rules;
 }
 
 /// <param name="ItemId">Optional Core item; the line keeps its code. For purchases of stock items the account is usually 2150 (cleared against goods received).</param>
@@ -226,7 +246,7 @@ public sealed class InvoicingHandler(
         var vatCharged = kind == InvoiceKind.Sales ? company.IsVatRegistered : party.IsVatRegistered;
         // Withholding only between businesses and government bodies (B2B, B2G); never in B2C or G2C dealings.
         var withholding = party.IsSubjectToWithholding && (kind == InvoiceKind.Purchase ? options.IsWithholdingAgent : customerWithholds);
-        return Invoice.Create(kind, company.Id, party.Id, party.Name, party.Tin, postingDate, dueDate, lines, options.Rules, vatCharged, withholding, supplierInvoiceNumber,
+        return Invoice.Create(kind, company.Id, party.Id, party.Name, party.Tin, postingDate, dueDate, lines, options.RulesOn(postingDate), vatCharged, withholding, supplierInvoiceNumber,
             kind == InvoiceKind.Sales && !company.IsVatRegistered && company.ChargesTurnoverTax
                 ? new TurnoverTaxRates(options.TotGoodsRatePercent, company.TotServicesAtLowerRate ? options.TotLowerServicesRatePercent : options.TotServicesRatePercent)
                 : null);
@@ -953,7 +973,7 @@ public sealed class InvoicingHandler(
         Invoice note;
         try
         {
-            note = Invoice.CreateReturn(original, command.PostingDate, lines, options.Rules);
+            note = Invoice.CreateReturn(original, command.PostingDate, lines, options.RulesOn(original.PostingDate));
         }
         catch (DomainException ex)
         {

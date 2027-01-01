@@ -48,6 +48,27 @@ public class InvoiceTotalsTests(GebetaApiFactory factory)
         Assert.Equal(1.5m * (decimal)goods + (decimal)service, totals.NetTotal, 2);
     }
 
+    /// <summary>Withholding follows the law on the invoice's own date: Proclamation 1395/2025 (3% above ETB 20,000 for goods) or the rules before it.</summary>
+    [Theory]
+    [InlineData("2025-07-01", 12_000, 240)]    // before the amendment: 2% above ETB 10,000
+    [InlineData("2026-11-21", 12_000, 0)]      // after it: below ETB 20,000, nothing withheld
+    [InlineData("2026-11-21", 30_000, 900)]    // after it: 3% above ETB 20,000
+    public async Task Withholding_uses_the_rules_of_the_invoice_date(string postingDate, double goods, double withheld)
+    {
+        using var admin = factory.ClientFor(GebetaApiFactory.AdminUser);
+        var company = await admin.NewCompanyAsync($"Dated WHT {Guid.NewGuid():N}", Ct);
+        var supplier = await OkAsync<PartyDto>(await admin.PostAsJsonAsync(U("/api/core/parties"),
+            new { companyId = company.Id, name = "Dated supplier", type = "Supplier", tin = "0800000094", transactionType = "B2B" }, Ct));
+        var body = new
+        {
+            kind = "Purchase", companyId = company.Id, partyId = supplier.Id, postingDate,
+            lines = new[] { new { quantity = 1m, rate = (decimal)goods, isService = false, vatApplicable = false } },
+        };
+
+        var totals = await OkAsync<InvoiceTotalsDto>(await admin.PostAsJsonAsync(U("/api/accounting/invoices/totals"), body, Ct));
+        Assert.Equal((decimal)withheld, totals.WithholdingAmount);
+    }
+
     [Fact]
     public async Task Only_for_someone_who_may_enter_invoices_and_for_the_companys_own_customers()
     {

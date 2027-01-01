@@ -8,7 +8,9 @@ public class InvoicingTests
     private static readonly Guid Company = Guid.CreateVersion7();
     private static readonly Guid Party = Guid.CreateVersion7();
     private static readonly DateOnly Date = new(2026, 11, 20);
-    private static readonly TaxRules Rules = TaxRules.EthiopianDefault;
+    // The bookkeeping tests use the 3% rate with the thresholds as they were before Proclamation 1395/2025 (ETB 10,000 goods, 3,000 services), so
+    // their invoices stay small; the thresholds the law sets are tested on their own below.
+    private static readonly TaxRules Rules = TaxRules.EthiopianDefault with { WithholdingGoodsThreshold = 10_000m, WithholdingServicesThreshold = 3_000m };
 
     private static Invoice Make(InvoiceKind kind, bool vat, bool withholding, params InvoiceLine[] lines)
     {
@@ -44,13 +46,28 @@ public class InvoicingTests
     }
 
     [Theory]
-    [InlineData(10_000, false, 0)]      // goods at the threshold: none
-    [InlineData(10_001, false, 300.03)] // goods above ETB 10,000: 3%
-    [InlineData(3_000, true, 0)]        // services at the threshold: none
-    [InlineData(5_000, true, 150)]      // services above ETB 3,000: 3%
-    public void Withholding_applies_above_the_thresholds(decimal amount, bool isService, decimal expected)
+    [InlineData(20_000, false, 0)]      // goods at the threshold: none
+    [InlineData(20_001, false, 600.03)] // goods above ETB 20,000: 3%
+    [InlineData(12_000, false, 0)]      // goods above the old ETB 10,000 but not the new threshold: none
+    [InlineData(10_000, true, 0)]       // services at the threshold: none
+    [InlineData(10_001, true, 300.03)]  // services above ETB 10,000: 3%
+    [InlineData(5_000, true, 0)]        // services above the old ETB 3,000 but not the new threshold: none
+    public void Withholding_applies_above_the_thresholds_of_proclamation_1395(decimal amount, bool isService, decimal expected)
     {
-        var invoice = Make(InvoiceKind.Purchase, false, true, new InvoiceLine("Item", 1m, amount, "6900", isService));
+        var invoice = Invoice.Create(InvoiceKind.Purchase, Company, Party, "Abebe Trading", "0100000001", Date, Date, [new InvoiceLine("Item", 1m, amount, "6900", isService)],
+            TaxRules.EthiopianDefault, false, true);
+        Assert.Equal(expected, invoice.WithholdingAmount);
+    }
+
+    [Theory]
+    [InlineData(10_001, false, 200.02)] // goods above ETB 10,000: 2%
+    [InlineData(10_000, false, 0)]
+    [InlineData(5_000, true, 100)]      // services above ETB 3,000: 2%
+    [InlineData(3_000, true, 0)]
+    public void Before_proclamation_1395_withholding_was_2_percent_above_the_lower_thresholds(decimal amount, bool isService, decimal expected)
+    {
+        var invoice = Invoice.Create(InvoiceKind.Purchase, Company, Party, "Abebe Trading", "0100000001", Date, Date, [new InvoiceLine("Item", 1m, amount, "6900", isService)],
+            TaxRules.EthiopianBefore1395, false, true);
         Assert.Equal(expected, invoice.WithholdingAmount);
     }
 

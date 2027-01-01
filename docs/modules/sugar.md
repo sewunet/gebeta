@@ -282,7 +282,7 @@ A load with no price in force stops the run with an error that names the ticket.
 
 - The run withholds only when the company is a designated withholding agent.
 - It withholds only from a grower whose party is a business (B2B or B2G), such as a cooperative or a commercial
-  farm, and only when the gross is above the goods threshold (10,000 birr).
+  farm, and only when the gross is above the goods threshold (20,000 birr).
 - The rate is 3%, or 30% when the grower has no TIN.
 - A smallholder farmer, recorded as a B2C party, is not withheld from.
 
@@ -448,7 +448,7 @@ A loading order (`LO-.FY.-.#####`) is for one allocation line: the quantity, nev
 (orders still in draft do not hold it), and the truck and driver if known. The form shows what it comes to, from
 `/loading-orders/terms`: the price, VAT at the company's rate (0 when the company is not VAT-registered), and the
 withholding suggested when the buyer is a withholding agent (`IsSubjectToWithholding`) and the price before VAT is above
-the threshold (3% above 10,000 birr by default).
+the threshold (3% above 20,000 birr by default).
 
 The payment is on the order: CPO, bank transfer or cash; its number, the bank, the day paid, the amount, the account it
 was deposited to (1120 by default, 1110 for cash), the amount withheld and the withholding receipt number. **It is

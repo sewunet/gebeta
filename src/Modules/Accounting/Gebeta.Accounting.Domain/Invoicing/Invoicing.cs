@@ -5,10 +5,10 @@ namespace Gebeta.Accounting.Domain.Invoicing;
 
 /// <summary>
 /// Ethiopian VAT and withholding rules as data (docs/ethiopia.md). Defaults: VAT 15% (VAT Proclamation
-/// 1341/2024); withholding 3% on goods above ETB 10,000 and services above ETB 3,000 per transaction
-/// (previously 2% under Proclamation 979/2016, Art. 53), tested on the invoice's whole net total (the services threshold when any line is a service),
+/// 1341/2024); withholding 3% on goods above ETB 20,000 and services above ETB 10,000 per contract (Income Tax (Amendment) Proclamation
+/// 1395/2025; before it 2% above ETB 10,000 and ETB 3,000 under Proclamation 979/2016, Art. 53: see <see cref="EthiopianBefore1395"/>),
+/// tested on the invoice's whole net total (the services threshold when any line is a service),
 /// and only in B2B and B2G dealings. A supplier who gives no TIN is withheld on at 30% instead (Proclamation 979/2016, Art. 92(4)).
-/// VERIFY the thresholds and the date the 3% rate took effect.
 /// </summary>
 /// <param name="TotGoodsRatePercent">Turnover tax (Proclamation 308/2002, as amended) for a seller not registered for VAT: goods 2%.</param>
 /// <param name="TotServicesRatePercent">Services 10%.</param>
@@ -16,7 +16,16 @@ namespace Gebeta.Accounting.Domain.Invoicing;
 public sealed record TaxRules(decimal VatRatePercent, decimal WithholdingRatePercent, decimal WithholdingGoodsThreshold, decimal WithholdingServicesThreshold,
     decimal WithholdingNoTinRatePercent = 30m, decimal TotGoodsRatePercent = 2m, decimal TotServicesRatePercent = 10m, decimal TotLowerServicesRatePercent = 2m)
 {
-    public static TaxRules EthiopianDefault { get; } = new(15m, 3m, 10_000m, 3_000m, 30m, 2m, 10m, 2m);
+    public static TaxRules EthiopianDefault { get; } = new(15m, 3m, 20_000m, 10_000m, 30m, 2m, 10m, 2m);
+
+    /// <summary>Withholding as it was before Proclamation 1395/2025: 2% on goods above ETB 10,000 and services above ETB 3,000.</summary>
+    public static TaxRules EthiopianBefore1395 { get; } = EthiopianDefault with { WithholdingRatePercent = 2m, WithholdingGoodsThreshold = 10_000m, WithholdingServicesThreshold = 3_000m };
+
+    /// <summary>
+    /// The day the 3% rate and the higher thresholds took effect for withholding. VERIFY against the Negarit Gazeta: EY and KPMG give 7 August 2025,
+    /// others 1 August 2025.
+    /// </summary>
+    public static DateOnly Proclamation1395From { get; } = new(2025, 8, 7);
 }
 
 /// <summary>The turnover tax a seller not registered for VAT charges: a rate for goods and one for services.</summary>

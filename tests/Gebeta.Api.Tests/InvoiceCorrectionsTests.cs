@@ -28,18 +28,18 @@ public class InvoiceCorrectionsTests(GebetaApiFactory factory)
         var sale = await (await admin.PostAsJsonAsync(U("/api/accounting/invoices"), new
         {
             kind = "Sales", companyId = id, partyId = customer!.Id, postingDate = "2026-11-20", customerWithholds = true,
-            lines = new object[] { new { description = "Cement", quantity = 2, rate = 10_000, accountCode = "4100", isService = false } },
+            lines = new object[] { new { description = "Cement", quantity = 3, rate = 10_000, accountCode = "4100", isService = false } },
         }, Ct)).Content.ReadFromJsonAsync<InvoiceDto>(Ct);
         sale = await (await admin.PostAsync(U($"/api/accounting/invoices/{sale!.Id}/submit"), null, Ct)).Content.ReadFromJsonAsync<InvoiceDto>(Ct);
 
-        // Partial credit note: one bag back.
+        // Partial credit note: two of the three bags back (the sale, ETB 30,000, is above the ETB 20,000 goods threshold).
         var note = await (await admin.PostAsJsonAsync(U($"/api/accounting/invoices/{sale!.Id}/return"), new
         {
-            postingDate = "2026-11-22", lines = new object[] { new { description = "Cement (returned)", quantity = 1, rate = 10_000, accountCode = "4100", isService = false } },
+            postingDate = "2026-11-22", lines = new object[] { new { description = "Cement (returned)", quantity = 2, rate = 10_000, accountCode = "4100", isService = false } },
         }, Ct)).Content.ReadFromJsonAsync<InvoiceDto>(Ct);
         Assert.True(note!.IsReturn);
         Assert.Equal(sale.Number, note.ReturnAgainstNumber);
-        Assert.Equal(11_200m, note.PayableAmount);
+        Assert.Equal(22_400m, note.PayableAmount);
         note = await (await admin.PostAsync(U($"/api/accounting/invoices/{note.Id}/submit"), null, Ct)).Content.ReadFromJsonAsync<InvoiceDto>(Ct);
         Assert.Equal("CN-2019-00001", note!.Number);
         sale = await admin.GetFromJsonAsync<InvoiceDto>(U($"/api/accounting/invoices/{sale.Id}"), Ct);
@@ -72,7 +72,7 @@ public class InvoiceCorrectionsTests(GebetaApiFactory factory)
         Assert.DoesNotContain(tb!.Rows, r => r.Code == "1120"); // payment and its reversal net to zero
         var vat = await admin.GetFromJsonAsync<VatReportDto>(U($"/api/accounting/reports/vat?companyId={id}&from=2026-11-01&to=2026-11-30"), Ct);
         Assert.Equal(1_500m, vat!.OutputVat);
-        Assert.Contains(vat.Rows, r => r.Number == note.Number && r.Vat == -1_500m);
+        Assert.Contains(vat.Rows, r => r.Number == note.Number && r.Vat == -3_000m);
         var wht = await admin.GetFromJsonAsync<WithholdingReportDto>(U($"/api/accounting/reports/withholding?companyId={id}&from=2026-11-01&to=2026-11-30"), Ct);
         Assert.Equal(300m, wht!.TotalWithheldByCustomers);
 
@@ -98,7 +98,7 @@ public class InvoiceCorrectionsTests(GebetaApiFactory factory)
 
         // Cancelling the credit note puts the amount back; with no payments or returns left, the invoice itself can be cancelled.
         await admin.PostAsync(U($"/api/accounting/invoices/{note.Id}/cancel"), null, Ct);
-        Assert.Equal(22_400m, (await admin.GetFromJsonAsync<InvoiceDto>(U($"/api/accounting/invoices/{sale.Id}"), Ct))!.Outstanding);
+        Assert.Equal(33_600m, (await admin.GetFromJsonAsync<InvoiceDto>(U($"/api/accounting/invoices/{sale.Id}"), Ct))!.Outstanding);
         Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync(U($"/api/accounting/invoices/{sale.Id}/cancel"), null, Ct)).StatusCode);
     }
 }

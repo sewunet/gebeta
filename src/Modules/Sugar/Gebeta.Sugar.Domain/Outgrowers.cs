@@ -319,8 +319,8 @@ public sealed record AdvanceOwed(Guid AdvanceId, decimal Balance);
 /// <summary>The withholding on supplies of goods: the rate above the threshold, and the higher rate for a supplier without a TIN.</summary>
 public sealed record WithholdingTerms(decimal RatePercent, decimal GoodsThreshold, decimal NoTinRatePercent)
 {
-    /// <summary>Income Tax Proclamation 979/2016 as Accounting applies it by default: 3% on goods above 10,000 birr, 30% without a TIN.</summary>
-    public static WithholdingTerms EthiopianDefault { get; } = new(3m, 10_000m, 30m);
+    /// <summary>Income Tax Proclamation 979/2016 as amended by 1395/2025, as Accounting applies it by default: 3% on goods above 20,000 birr, 30% without a TIN.</summary>
+    public static WithholdingTerms EthiopianDefault { get; } = new(3m, 20_000m, 30m);
 }
 
 public sealed record AdvanceRecovery(Guid AdvanceId, decimal Amount);

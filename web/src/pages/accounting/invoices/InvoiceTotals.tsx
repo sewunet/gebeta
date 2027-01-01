@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../../app/context";
 import { post } from "../../../lib/api";
-import { formatMoney, todayIso } from "../../../lib/ethiopian";
+import { formatMoney } from "../../../lib/ethiopian";
 import type { InvoiceTotalsDto } from "../../../lib/types";
 import type { Kind } from "./shared";
 
@@ -17,13 +17,13 @@ function useSettled(value: string, wait = 350) {
 }
 
 /** VAT, withholding and what is to be paid while an invoice is typed. The server works them out with the rules it saves with (POST /invoices/totals). */
-export function InvoiceTotals({ kind, partyId, customerWithholds, lines }: { kind: Kind; partyId: string; customerWithholds: boolean; lines: TotalsLine[] }) {
+export function InvoiceTotals({ kind, partyId, postingDate, customerWithholds, lines }: { kind: Kind; partyId: string; postingDate: string; customerWithholds: boolean; lines: TotalsLine[] }) {
   const { t } = useTranslation();
   const { company } = useSession();
   const counted = lines.filter((l) => Number(l.quantity) > 0 && Number(l.rate) > 0)
     .map((l) => ({ quantity: Number(l.quantity), rate: Number(l.rate), isService: l.isService, vatApplicable: l.vatApplicable }));
   const ready = !!partyId && counted.length > 0;
-  const asked = JSON.stringify({ kind, companyId: company?.id, partyId, postingDate: todayIso(), customerWithholds, lines: counted });
+  const asked = JSON.stringify({ kind, companyId: company?.id, partyId, postingDate, customerWithholds, lines: counted });
   const body = useSettled(asked);
   const totals = useQuery({
     queryKey: ["invoice-totals", body], queryFn: () => post<InvoiceTotalsDto>("/api/accounting/invoices/totals", JSON.parse(body) as object),

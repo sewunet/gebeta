@@ -585,7 +585,7 @@ against the same span of FY 2018 (8 Jul – 9 Dec 2025).
 >   change a limit, since the Sales Officer role may edit customers. A new system role **Credit Controller** holds
 >   it.
 > - **Withholding is not deducted** from orders: a customer who is a withholding agent pays 3% less in cash (goods
->   above 10,000 birr, services above 3,000) but hands over a withholding receipt for it, so the full amount is
+>   above 20,000 birr, services above 10,000) but hands over a withholding receipt for it, so the full amount is
 >   counted. Orders cannot mark VAT-exempt goods, so every line counts with VAT.
 > - **Not built (Ethiopian practice):** credit secured by a **bank guarantee** or **CPO** (common for distributors
 >   of sugar, cement and other allocated goods: the limit should follow the guarantee amount and expire with it); a
@@ -669,7 +669,7 @@ against the same span of FY 2018 (8 Jul – 9 Dec 2025).
 >   or "November 2026" for a Gregorian schedule), so a landlord's or customer's invoice says which month it is for.
 >   Repeat adds it by default.
 > - **Taxes as on any invoice:** the drafts go through the ordinary invoice handler, so 15% VAT (when the seller is
->   VAT-registered) and withholding (3% on goods above 10,000 birr and services above 3,000, e.g. rent) are worked
+>   VAT-registered) and withholding (3% on goods above 20,000 birr and services above 10,000, e.g. rent) are worked
 >   out on each one from the party as it is then.
 > - **The supplier's invoice number comes later:** a recurring purchase invoice is made before the landlord's or
 >   supplier's tax invoice arrives, so a draft purchase invoice now takes its number

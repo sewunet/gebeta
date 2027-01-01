@@ -11,7 +11,8 @@
 > **Invoicing** (step 17): customers and suppliers are Core parties (`/api/core/parties`). Sales and purchase
 > invoices (`SINV-` / `PINV-<FY>-#####`, `/api/accounting/invoices`) compute VAT 15% (sales: when the company
 > is VAT-registered; purchases: when the supplier is; lines can be VAT-exempt) and withholding 3% on goods above
-> ETB 10,000 and services above ETB 3,000 (purchases: when the company is a withholding agent, the default;
+> ETB 20,000 and services above ETB 10,000, or 2% above ETB 10,000 and ETB 3,000 on an invoice dated before
+> Proclamation 1395/2025 took effect (`Accounting:WithholdingFrom`) (purchases: when the company is a withholding agent, the default;
 > sales: when the customer withholds). Submitting posts Dr 1200 (payable amount) + Dr 1260 (withheld) / Cr income
 > + Cr 2300 for sales, and Dr expense + Dr 1250 / Cr 2100 + Cr 2400 for purchases; cancelling reverses it.
 > Payments (`PAY-<FY>-#####`, `/api/accounting/payments`) settle one invoice up to its outstanding amount

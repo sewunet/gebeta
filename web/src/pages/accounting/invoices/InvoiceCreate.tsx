@@ -66,7 +66,7 @@ export function InvoiceCreate() {
     }));
   }, [salesOrder.data, items.data, items.isLoading]);
   useEffect(() => {
-    // The transporter's bill for a transport order: the freight as one service line (3% withheld above ETB 3,000), on 2150 for goods bought
+    // The transporter's bill for a transport order: the freight as one service line (3% withheld above ETB 10,000), on 2150 for goods bought
     // (cleared into their cost by a landed cost) or 6400 Freight and Transport.
     if (!trip.data) return;
     const o = trip.data;
@@ -83,6 +83,7 @@ export function InvoiceCreate() {
     }));
   }, [source.data, items.data, items.isLoading]);
   const [withholds, setWithholds] = useState(false);
+  const [typedDate, setTypedDate] = useState<string | null>(null); // the invoice date once changed: the totals use the tax rules of that day
   useEffect(() => { if (source.data) setWithholds(source.data.withholdingAmount > 0); }, [source.data]);
   useEffect(() => { if (source.data && keeps) setSupplierNumber(source.data.supplierInvoiceNumber ?? ""); }, [source.data, keeps]);
   const [adding, setAdding] = useState<string | null>(null); // the name typed for a customer or supplier not there yet
@@ -175,7 +176,7 @@ export function InvoiceCreate() {
                 {partyList.map((p) => <option data-search={p.tin ?? undefined} key={p.id} value={p.id}>{p.name}{p.tin ? ` · ${p.tin}` : ""}</option>)}
               </SearchSelect>
             </label>
-            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><DateField key={`d${source.data?.id ?? ""}`} name="postingDate" defaultValue={keeps && source.data ? source.data.postingDate : todayIso()} required /></label>
+            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><DateField key={`d${source.data?.id ?? ""}`} name="postingDate" defaultValue={keeps && source.data ? source.data.postingDate : todayIso()} required onChange={(e) => setTypedDate(e.target.value)} /></label>
             <label>{t("inv.dueDate")}<DateField key={`due${source.data?.id ?? ""}`} name="dueDate" defaultValue={keeps && source.data ? source.data.dueDate : undefined} /></label>
             {sales && noWithholding ? null : sales
               ? <label className="check"><input type="checkbox" checked={withholds} onChange={(e) => setWithholds(e.target.checked)} /> {t("inv.customerWithholds")}</label>
@@ -236,7 +237,7 @@ export function InvoiceCreate() {
         <FormStep steps={steps} index={2}>
         <section className="object-section sheet-totals">
           <h2>{t("inv.totals")}</h2>
-          <InvoiceTotals kind={kind} partyId={partyId} customerWithholds={sales && !noWithholding && withholds} lines={lines} />
+          <InvoiceTotals kind={kind} partyId={partyId} postingDate={typedDate || (keeps && source.data ? source.data.postingDate : todayIso())} customerWithholds={sales && !noWithholding && withholds} lines={lines} />
           <p className="review-note">{t("inv.draftHint")}</p>
         </section>
         </FormStep>

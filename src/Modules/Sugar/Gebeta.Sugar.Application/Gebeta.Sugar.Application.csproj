@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Gebeta.Sugar.Application</RootNamespace>
+    <Description>Sugar estate use cases (setup, fields and crops, job cards, weighbridge, reports).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\Gebeta.Application\Gebeta.Application.csproj" />
+    <ProjectReference Include="..\Gebeta.Sugar.Domain\Gebeta.Sugar.Domain.csproj" />
+    <ProjectReference Include="..\Gebeta.Sugar.Contracts\Gebeta.Sugar.Contracts.csproj" />
+  </ItemGroup>
+</Project>

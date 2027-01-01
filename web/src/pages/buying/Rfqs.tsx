@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
+import { stateSteps } from "../../lib/lifecycle";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -10,6 +11,7 @@ import { rightsOn, type RfqDto } from "../../lib/types";
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectStatus, type Tone } from "../../ui/fiori";
 import { DateField } from "../../app/DateField";
 import { SearchSelect } from "../../ui/SearchSelect";
+import { AmendmentNotes, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
 
 const TONE: Record<string, Tone> = { Draft: "critical", Open: "information", Closed: "critical", Awarded: "positive", Cancelled: "neutral" };
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso) + n * 86_400_000).toISOString().slice(0, 10);
@@ -24,6 +26,8 @@ export function Rfqs() {
   const warehouses = useWarehouses();
   const [state, setState] = useState("");
   const [creating, setCreating] = useState(false);
+  // What the form is for: a new request, a draft edited (it keeps its number), or a cancelled one amended under a new number.
+  const [form, setForm] = useState<{ mode: "new" | "edit" | "amend"; source?: RfqDto }>({ mode: "new" });
   const [lines, setLines] = useState([{ itemId: "", qty: "", warehouseId: "" }]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [quoting, setQuoting] = useState<string | null>(null);
@@ -34,7 +38,16 @@ export function Rfqs() {
   const suppliers = (parties.data ?? []).filter((p) => p.type !== "Customer");
   const list = useQuery({ queryKey: ["rfqs", company?.id], queryFn: () => api<RfqDto[]>(`/api/buying/rfqs?companyId=${company!.id}`), enabled: !!company });
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["rfqs"] });
-  const create = useMutation({ mutationFn: (body: object) => post<RfqDto>("/api/buying/rfqs", body), onSuccess: (r) => { setCreating(false); setOpenId(r.id); refresh(); } });
+  const create = useMutation({ mutationFn: (body: object) => (form.mode === "edit" ? put<RfqDto>(`/api/buying/rfqs/${form.source!.id}`, body)
+    : post<RfqDto>("/api/buying/rfqs", form.mode === "amend" ? { ...body, amendedFromId: form.source!.id } : body)),
+    onSuccess: (r) => { setCreating(false); setOpenId(r.id); refresh(); } });
+  const startForm = (mode: "new" | "edit" | "amend", source?: RfqDto) => {
+    create.reset();
+    setForm({ mode, source });
+    setLines(source?.lines.length ? source.lines.map((l) => ({ itemId: l.itemId, qty: String(l.qty), warehouseId: l.warehouseId ?? "" })) : [{ itemId: "", qty: "", warehouseId: "" }]);
+    setOpenId(null);
+    setCreating(true);
+  };
   const act = useMutation({ mutationFn: ({ path, body, method }: { path: string; body?: object; method?: "PUT" }) =>
     method === "PUT" ? put<RfqDto>(`/api/buying/rfqs/${openId}/${path}`, body) : post<RfqDto>(`/api/buying/rfqs/${openId}/${path}`, body),
     onSuccess: () => { setQuoting(null); setAwarding(false); setInvite(""); refresh(); } });
@@ -47,7 +60,7 @@ export function Rfqs() {
   const onCreate = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    create.mutate({ companyId: company.id, closingDate: f.get("closingDate"), requiredBy: f.get("requiredBy"), supplierIds: f.getAll("supplierIds"),
+    create.mutate({ companyId: company.id, date: form.source ? form.source.date : null, closingDate: f.get("closingDate"), requiredBy: f.get("requiredBy"), supplierIds: f.getAll("supplierIds"),
       materialRequestNumber: f.get("mr") || null, terms: f.get("terms") || null,
       lines: lines.filter((l) => l.itemId && Number(l.qty) > 0).map((l) => ({ itemId: l.itemId, qty: Number(l.qty), warehouseId: l.warehouseId || null })) });
   };
@@ -72,7 +85,7 @@ export function Rfqs() {
         filters={<FilterBar><FilterField label={t("fields.status")}><select value={state} onChange={(e) => setState(e.target.value)}><option value="">{t("ui.all")}</option>
           {Object.keys(TONE).map((s) => <option key={s} value={s}>{t(`rfq.states.${s}`)}</option>)}</select></FilterField></FilterBar>}
         tableTitle={t("nav.rfqs")} count={rows.length}
-        toolbar={may.create && <button onClick={() => { create.reset(); setLines([{ itemId: "", qty: "", warehouseId: "" }]); setCreating(true); }}>{t("rfq.new")}</button>}>
+        toolbar={may.create && <button onClick={() => startForm("new")}>{t("rfq.new")}</button>}>
         {rows.length ? (
           <table className="table responsive">
             <thead><tr><th>{t("fields.number")}</th><th>{t("attendance.date")}</th><th>{t("rfq.items")}</th><th>{t("rfq.closes")}</th><th className="num">{t("rfq.quotations")}</th>
@@ -92,15 +105,16 @@ export function Rfqs() {
         ) : <div className="empty">{list.isPending ? t("common.loading") : t("common.empty")}</div>}
       </ListReport>
 
-      <Dialog open={creating} wide title={t("rfq.new")} onClose={() => setCreating(false)}
+      <Dialog open={creating} wide title={form.source ? t(`lifecycle.${form.mode}Title`, { number: form.source.number ?? "" }) : t("rfq.new")} onClose={() => setCreating(false)}
         footer={<><button type="submit" form="rfq-form" disabled={create.isPending}>{t("common.save")}</button><button className="secondary" onClick={() => setCreating(false)}>{t("common.cancel")}</button></>}>
-        <form id="rfq-form" className="dialog-form" onSubmit={onCreate}>
+        <form id="rfq-form" className="dialog-form" onSubmit={onCreate} key={`${form.mode}-${form.source?.id ?? "new"}`}>
+          {form.source && <FormModeNote mode={form.mode} number={form.source.number} status={form.source.status} />}
           <div className="form-columns">
-            <label>{t("rfq.closes")}<span className="required" aria-hidden>*</span><DateField name="closingDate" required defaultValue={addDays(todayIso(), 7)} /></label>
-            <label>{t("buy.requiredBy")}<span className="required" aria-hidden>*</span><DateField name="requiredBy" required defaultValue={addDays(todayIso(), 30)} /></label>
-            <label>{t("mr.request")}<input name="mr" maxLength={60} placeholder="MRQ-…" /></label>
+            <label>{t("rfq.closes")}<span className="required" aria-hidden>*</span><DateField name="closingDate" required defaultValue={form.source?.closingDate ?? addDays(todayIso(), 7)} /></label>
+            <label>{t("buy.requiredBy")}<span className="required" aria-hidden>*</span><DateField name="requiredBy" required defaultValue={form.source?.requiredBy ?? addDays(todayIso(), 30)} /></label>
+            <label>{t("mr.request")}<input name="mr" maxLength={60} placeholder="MRQ-…" defaultValue={form.source?.materialRequestNumber ?? ""} /></label>
           </div>
-          <h4>{t("rfq.items")}</h4>
+          <h3>{t("rfq.items")}</h3>
           {lines.map((l, i) => (
             <div className="inline-fields" key={i}>
               <SearchSelect value={l.itemId} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, itemId: e.target.value } : x)))} aria-label={t("nav.items")} required={i === 0}>
@@ -112,24 +126,27 @@ export function Rfqs() {
             </div>
           ))}
           <div><button type="button" className="secondary" onClick={() => setLines([...lines, { itemId: "", qty: "", warehouseId: "" }])}>{t("ui.add")}</button></div>
-          <label>{t("rfq.invite")} <span className="muted small">({t("rfq.atLeastThree")})</span><SearchSelect name="supplierIds" multiple size={6}>
+          <label>{t("rfq.invite")} <span className="muted small">({t("rfq.atLeastThree")})</span><SearchSelect name="supplierIds" multiple size={6} defaultValue={form.source?.invited.map((s) => s.supplierId) ?? []}>
             {suppliers.map((s) => <option data-search={s.tin ?? undefined} key={s.id} value={s.id}>{s.name}</option>)}</SearchSelect></label>
-          <label>{t("rfq.terms")}<textarea name="terms" rows={2} maxLength={2000} defaultValue={t("rfq.defaultTerms")} /></label>
+          <label>{t("rfq.terms")}<textarea name="terms" rows={2} maxLength={2000} defaultValue={form.source ? form.source.terms ?? "" : t("rfq.defaultTerms")} /></label>
           {create.isError && <MessageStrip tone="negative">{create.error.message}</MessageStrip>}
         </form>
       </Dialog>
 
-      <Dialog open={!!r} wide title={r ? `${r.number} · ${t(`rfq.states.${r.state}`)}` : ""} onClose={() => { setOpenId(null); act.reset(); }}
+      <Dialog steps={r ? stateSteps(t, [t("status.Draft"), t("steps.open"), t("steps.evaluated"), t("steps.awarded")], r.state, { Draft: 0, Open: 1, Closed: 2, Awarded: 3, Cancelled: 1 }, { Cancelled: "status.Cancelled" }) : undefined} open={!!r} wide title={r ? `${r.number} · ${t(`rfq.states.${r.state}`)}` : ""} onClose={() => { setOpenId(null); act.reset(); }}
         footer={r && <>
+          <LifecycleActions doc={r} canWrite={may.create} open={(mode) => startForm(mode, r)}
+            deletePath={`/api/buying/rfqs/${r.id}`} onDeleted={() => { setOpenId(null); refresh(); }} />
           {may.edit && r.state === "Draft" && <button onClick={() => act.mutate({ path: "open" })}>{t("rfq.send")}</button>}
           {may.edit && r.state === "Open" && <button onClick={() => { act.reset(); setQuoting(""); }}>{t("rfq.record")}</button>}
           {may.edit && r.state === "Open" && <button className="secondary" onClick={() => act.mutate({ path: "close" })}>{t("rfq.close")}</button>}
           {may.edit && r.state === "Closed" && <button onClick={openAward}>{t("rfq.award")}</button>}
           <Link to="/print/rfq/$id" params={{ id: r.id }} className="button secondary">{t(r.state === "Draft" || r.state === "Open" ? "rfq.printRequest" : "rfq.printComparison")}</Link>
-          <More>{may.cancel && (r.state === "Draft" || r.state === "Open" || r.state === "Closed") &&
+          <More>{may.cancel && (r.state === "Open" || r.state === "Closed") &&
             <button className="secondary" data-confirm={t("rfq.confirmCancel")} onClick={() => act.mutate({ path: "cancel" })}>{t("cancelDoc.rfq")}</button>}</More>
         </>}>
         {r && <>
+          <AmendmentNotes doc={r} link={(to, number) => <button type="button" className="link-button" onClick={() => setOpenId(to)}>{number}</button>} />
           <p className="small">{t("rfq.summary", { date: date(r.date), closes: date(r.closingDate), required: date(r.requiredBy) })}{r.materialRequestNumber && ` · ${r.materialRequestNumber}`}</p>
           <p className="small">{t("rfq.invited")}: {r.invited.map((s) => `${s.supplierName}${s.quoted ? " ✓" : ""}`).join(", ") || "—"}</p>
           {may.edit && (r.state === "Draft" || r.state === "Open") && (
@@ -140,7 +157,7 @@ export function Rfqs() {
             </div>
           )}
           {r.quotations.length > 0 && r.quotations.length < 3 && r.state !== "Awarded" && <MessageStrip tone="critical">{t("rfq.fewer", { count: r.quotations.length })}</MessageStrip>}
-          <h4>{t("rfq.comparison")}</h4>
+          <h3>{t("rfq.comparison")}</h3>
           <div className="table-scroll">
             <table className="table">
               <thead><tr><th>{t("nav.items")}</th><th className="num">{t("stock.qty")}</th>
@@ -167,7 +184,7 @@ export function Rfqs() {
             </table>
           </div>
           {r.awards.length > 0 && <>
-            <h4>{t("rfq.award")}</h4>
+            <h3>{t("rfq.award")}</h3>
             <ul className="small">{r.awards.map((a) => <li key={a.itemId}>{r.lines.find((l) => l.itemId === a.itemId)?.itemCode} → {a.supplierName} · {formatMoney(a.amount)}{a.reason && <span className="muted"> · {a.reason}</span>}</li>)}</ul>
             {r.orders.length > 0 && <MessageStrip tone="positive">{t("rfq.ordersMade", { orders: r.orders.join(", ") })} <Link to="/buying/orders">{t("nav.purchaseOrders")}</Link></MessageStrip>}
           </>}

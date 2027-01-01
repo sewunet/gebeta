@@ -8,7 +8,12 @@ namespace Gebeta.Buying.Application;
 public sealed record RfqLineInput(Guid ItemId, decimal Qty, Guid? WarehouseId);
 
 public sealed record CreateRfqCommand(Guid CompanyId, DateOnly? Date, DateOnly ClosingDate, DateOnly RequiredBy, IReadOnlyList<RfqLineInput> Lines, IReadOnlyList<Guid>? SupplierIds,
-    string? MaterialRequestNumber, string? Terms) : ICommand<RfqDto>;
+    string? MaterialRequestNumber, string? Terms, Guid? AmendedFromId = null) : ICommand<RfqDto>;
+
+/// <summary>A draft changed: the form again, checked as a new one; it keeps its number.</summary>
+public sealed record UpdateRfqCommand(Guid Id, CreateRfqCommand Body) : ICommand<RfqDto>;
+
+public sealed record DeleteRfqCommand(Guid Id) : ICommand<RfqDto>;
 
 /// <param name="Action">open, close or cancel.</param>
 public sealed record RfqActionCommand(Guid Id, string Action) : ICommand<RfqDto>;
@@ -41,6 +46,8 @@ public sealed class RfqHandler(
     TimeProvider clock)
     : ICommandHandler<CreateRfqCommand, RfqDto>,
       ICommandHandler<RfqActionCommand, RfqDto>,
+      ICommandHandler<UpdateRfqCommand, RfqDto>,
+      ICommandHandler<DeleteRfqCommand, RfqDto>,
       ICommandHandler<InviteSupplierCommand, RfqDto>,
       ICommandHandler<RecordQuotationCommand, RfqDto>,
       ICommandHandler<AwardRfqCommand, RfqDto>,
@@ -52,6 +59,77 @@ public sealed class RfqHandler(
     public async Task<Result<RfqDto>> Handle(CreateRfqCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildAsync(command, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var rfq = built.Value;
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, rfq, command.AmendedFromId, AccessibleAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        rfq.AssignName(await numbers.NextAsync(rfq.CompanyId, rfq.DocumentType, Pattern, rfq.PostingDate, cancellationToken).ConfigureAwait(false));
+        rfq.CreatedAt = clock.GetUtcNow();
+        rfq.CreatedBy = currentUser.Username;
+        rfqs.Add(rfq);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await ToDtoAsync(rfq, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<RfqDto>> Handle(UpdateRfqCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Request for quotation", command.Id);
+        }
+
+        if (DocumentLifecycle.EditRefusal(draft, command.Body.CompanyId) is { } refused)
+        {
+            return refused;
+        }
+
+        if (draft.State != RfqState.Draft)
+        {
+            return Error.Validation($"{draft.Name} is {draft.State.ToString().ToLowerInvariant()}: only a draft is edited.");
+        }
+
+        var built = await BuildAsync(command.Body with { AmendedFromId = null }, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        if (await DocumentLifecycle.ReplaceAsync(unitOfWork, draft, built.Value, clock.GetUtcNow(), currentUser.Username, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        return await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<RfqDto>> Handle(DeleteRfqCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Request for quotation", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
+    }
+
+    /// <summary>A request from the fields of the form, checked, not yet numbered or saved.</summary>
+    private async Task<Result<RequestForQuotation>> BuildAsync(CreateRfqCommand command, CancellationToken cancellationToken)
+    {
         if (!await access.CanAccessAsync(command.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return Error.NotFound("Company", command.CompanyId);
@@ -87,25 +165,15 @@ public sealed class RfqHandler(
         }
 
         var date = command.Date ?? Today();
-        RequestForQuotation rfq;
         try
         {
-            rfq = RequestForQuotation.Create(command.CompanyId, date, command.ClosingDate, command.RequiredBy, lines, command.SupplierIds ?? [], command.MaterialRequestNumber,
+            return RequestForQuotation.Create(command.CompanyId, date, command.ClosingDate, command.RequiredBy, lines, command.SupplierIds ?? [], command.MaterialRequestNumber,
                 command.Terms);
         }
         catch (DomainException ex)
         {
             return Error.Validation(ex.Message);
         }
-
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        rfq.AssignName(await numbers.NextAsync(rfq.CompanyId, rfq.DocumentType, Pattern, date, cancellationToken).ConfigureAwait(false));
-        rfq.CreatedAt = clock.GetUtcNow();
-        rfq.CreatedBy = currentUser.Username;
-        rfqs.Add(rfq);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return await ToDtoAsync(rfq, cancellationToken).ConfigureAwait(false);
     }
 
     public Task<Result<RfqDto>> Handle(RfqActionCommand command, CancellationToken cancellationToken)
@@ -203,7 +271,8 @@ public sealed class RfqHandler(
 
         var all = await rfqs.ListAsync(query.CompanyId, cancellationToken).ConfigureAwait(false);
         var names = await SupplierNamesAsync(all.SelectMany(r => r.Invited).Distinct().ToList(), cancellationToken).ConfigureAwait(false);
-        return all.Select(r => ToDto(r, names)).ToList();
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, all, cancellationToken).ConfigureAwait(false);
+        return all.Select(r => ToDto(r, names, links.GetValueOrDefault(r.Id))).ToList();
     }
 
     public async Task<Result<RfqDto>> Handle(GetRfqQuery query, CancellationToken cancellationToken)
@@ -263,10 +332,12 @@ public sealed class RfqHandler(
     }
 
     private async Task<RfqDto> ToDtoAsync(RequestForQuotation rfq, CancellationToken cancellationToken) =>
-        ToDto(rfq, await SupplierNamesAsync(rfq.Invited, cancellationToken).ConfigureAwait(false));
+        ToDto(rfq, await SupplierNamesAsync(rfq.Invited, cancellationToken).ConfigureAwait(false),
+            await DocumentLifecycle.LinksAsync(unitOfWork, rfq, cancellationToken).ConfigureAwait(false));
 
-    private RfqDto ToDto(RequestForQuotation r, IReadOnlyDictionary<Guid, string> names)
+    private RfqDto ToDto(RequestForQuotation r, IReadOnlyDictionary<Guid, string> names, (DocumentLink? From, DocumentLink? By) links = default)
     {
+        var (from, by) = links;
         var today = Today();
         var quotations = r.Quotations.Select(q =>
         {
@@ -282,7 +353,8 @@ public sealed class RfqHandler(
             r.Invited.Select(s => new InvitedSupplierDto(s, names.GetValueOrDefault(s, "?"), r.Quotations.Any(q => q.SupplierId == s))).ToList(),
             quotations, lowest,
             r.Awards.Select(a => new LineAwardDto(a.ItemId, a.SupplierId, names.GetValueOrDefault(a.SupplierId, "?"), a.Rate,
-                Rounding.ToCurrency(a.Rate * r.Lines.First(l => l.ItemId == a.ItemId).Qty), a.Reason)).ToList(), r.Orders);
+                Rounding.ToCurrency(a.Rate * r.Lines.First(l => l.ItemId == a.ItemId).Qty), a.Reason)).ToList(), r.Orders, r.DocStatus.ToString(),
+            r.AmendedFromId, from?.Number, by?.Id, by?.Number);
     }
 
     private DateOnly Today() =>

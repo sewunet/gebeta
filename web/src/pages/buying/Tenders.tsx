@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
+import { stateSteps } from "../../lib/lifecycle";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -11,6 +12,7 @@ import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip, Objec
 import { SpecificationTemplates } from "./SpecificationTemplates";
 import { DateField } from "../../app/DateField";
 import { SearchSelect } from "../../ui/SearchSelect";
+import { AmendmentNotes, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
 
 const TONE: Record<string, Tone> = { Draft: "critical", Open: "information", Evaluation: "information", Awarded: "positive", Cancelled: "neutral" };
 const BID_TYPES: TenderBidType[] = ["TechnicalAndCommercial", "Technical", "Commercial"];
@@ -26,6 +28,8 @@ export function Tenders() {
   const bankAccounts = useBankAccounts();
   const [stage, setStage] = useState("");
   const [creating, setCreating] = useState(false);
+  // A new tender, a draft edited (it keeps its number), or a cancelled one amended under a new number.
+  const [form, setForm] = useState<{ mode: "new" | "edit" | "amend"; source?: TenderDto }>({ mode: "new" });
   const [lines, setLines] = useState([{ itemId: "", qty: "1" }]);
   const [criteria, setCriteria] = useState([{ name: "", recommendedSpec: "", meritPoints: "" }]);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -63,7 +67,19 @@ export function Tenders() {
       });
     },
   });
-  const create = useMutation({ mutationFn: (body: object) => post<TenderDto>("/api/buying/tenders", body), onSuccess: (x) => { setCreating(false); done(x); setOpenId(x.id); } });
+  const create = useMutation({ mutationFn: (body: object) => (form.mode === "edit" ? put<TenderDto>(`/api/buying/tenders/${form.source!.id}`, body)
+    : post<TenderDto>("/api/buying/tenders", form.mode === "amend" ? { ...body, amendedFromId: form.source!.id } : body)),
+    onSuccess: (x) => { setCreating(false); done(x); setOpenId(x.id); } });
+  const startForm = (mode: "new" | "edit" | "amend", source?: TenderDto) => {
+    create.reset(); fill.reset(); setFillNote(null);
+    setForm({ mode, source });
+    setLines(source?.lines.length ? source.lines.map((l) => ({ itemId: l.itemId, qty: String(l.qty) })) : [{ itemId: "", qty: "1" }]);
+    setCriteria(source?.criteria.length ? source.criteria.map((c) => ({ name: c.name, recommendedSpec: c.recommendedSpec ?? "", meritPoints: String(c.meritPoints) }))
+      : [{ name: "", recommendedSpec: "", meritPoints: "" }]);
+    setBidType(source?.bidType ?? "TechnicalAndCommercial");
+    setOpenId(null);
+    setCreating(true);
+  };
   const act = useMutation({ mutationFn: ({ path, body, method }: { path: string; body?: object; method?: "PUT" }) =>
     method === "PUT" ? put<TenderDto>(`/api/buying/tenders/${openId}/${path}`, body) : post<TenderDto>(`/api/buying/tenders/${openId}/${path}`, body),
     onSuccess: (x, v) => done(x, v.path) });
@@ -77,7 +93,7 @@ export function Tenders() {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     create.mutate({
-      companyId: company.id, title: f.get("title"), closingDate: f.get("closingDate"), bidType, bidDocumentPrice: Number(f.get("bidDocumentPrice") || 0),
+      companyId: company.id, date: form.source ? form.source.date : null, title: f.get("title"), closingDate: f.get("closingDate"), bidType, bidDocumentPrice: Number(f.get("bidDocumentPrice") || 0),
       technicalWeight: Number(f.get("technicalWeight") ?? 0), priceWeight: 100 - Number(f.get("technicalWeight") ?? 0),
       minimumTechnicalScore: Number(f.get("minimum") ?? 0), twoEnvelope: f.get("twoEnvelope") === "on",
       committee: String(f.get("committee") ?? "").split(",").map((x) => x.trim()).filter(Boolean),
@@ -100,10 +116,7 @@ export function Tenders() {
         count={rows.length}
         toolbar={<>
           <button className="secondary" onClick={() => setSpecsOpen(true)}>{t("specs.title")}</button>
-          {may.create && <button onClick={() => {
-            setLines([{ itemId: "", qty: "1" }]); setCriteria([{ name: "", recommendedSpec: "", meritPoints: "" }]); setBidType("TechnicalAndCommercial");
-            setFillNote(null); fill.reset(); setCreating(true);
-          }}>{t("tenders.new")}</button>}
+          {may.create && <button onClick={() => startForm("new")}>{t("tenders.new")}</button>}
         </>}
       >
         {rows.length ? (
@@ -124,24 +137,25 @@ export function Tenders() {
         ) : <div className="empty">{list.isPending ? t("common.loading") : t("common.empty")}</div>}
       </ListReport>
 
-      <Dialog open={creating} wide title={t("tenders.new")} onClose={() => setCreating(false)}
+      <Dialog open={creating} wide title={form.source ? t(`lifecycle.${form.mode}Title`, { number: form.source.number ?? "" }) : t("tenders.new")} onClose={() => setCreating(false)}
         footer={<><button type="submit" form="tender-new" disabled={create.isPending}>{t("common.save")}</button><button className="secondary" onClick={() => setCreating(false)}>{t("common.cancel")}</button></>}>
-        <form id="tender-new" className="dialog-form" onSubmit={onCreate}>
-          <label>{t("tenders.title")}<span className="required" aria-hidden>*</span><input name="title" maxLength={200} required /></label>
-          <label>{t("tenders.closing")}<span className="required" aria-hidden>*</span><DateField name="closingDate" defaultValue={todayIso()} required /></label>
+        <form id="tender-new" className="dialog-form" onSubmit={onCreate} key={`${form.mode}-${form.source?.id ?? "new"}`}>
+          {form.source && <FormModeNote mode={form.mode} number={form.source.number} status={form.source.status} />}
+          <label>{t("tenders.title")}<span className="required" aria-hidden>*</span><input name="title" maxLength={200} required defaultValue={form.source?.title ?? ""} /></label>
+          <label>{t("tenders.closing")}<span className="required" aria-hidden>*</span><DateField name="closingDate" defaultValue={form.source?.closingDate ?? todayIso()} required /></label>
           <label>{t("tenders.bidType")}
             <select value={bidType} onChange={(e) => setBidType(e.target.value as TenderBidType)}>
               {BID_TYPES.map((b) => <option key={b} value={b}>{t(`tenders.bidTypes.${b}`)}</option>)}</select>
           </label>
           <p className="muted small">{t(`tenders.bidTypeHints.${bidType}`)}</p>
-          <label>{t("tenders.documentPrice")}<input type="number" name="bidDocumentPrice" min={0} step="0.01" defaultValue={0} required /></label>
+          <label>{t("tenders.documentPrice")}<input type="number" name="bidDocumentPrice" min={0} step="0.01" defaultValue={form.source?.bidDocumentPrice ?? 0} required /></label>
           {bidType === "TechnicalAndCommercial" && <>
-            <label>{t("tenders.technicalWeight")}<input type="number" name="technicalWeight" min={1} max={99} defaultValue={70} required /></label>
-            <label className="check"><input type="checkbox" name="twoEnvelope" defaultChecked /> {t("tenders.twoEnvelope")}</label>
+            <label>{t("tenders.technicalWeight")}<input type="number" name="technicalWeight" min={1} max={99} defaultValue={form.source?.technicalWeight ?? 70} required /></label>
+            <label className="check"><input type="checkbox" name="twoEnvelope" defaultChecked={form.source?.twoEnvelope ?? true} /> {t("tenders.twoEnvelope")}</label>
           </>}
           {bidType !== "Commercial" && <>
-            <label>{t("tenders.minimum")}<input type="number" name="minimum" min={0} max={100} defaultValue={60} required /></label>
-            <label>{t("tenders.committee")}<input name="committee" placeholder={t("tenders.committeeHint")} /></label>
+            <label>{t("tenders.minimum")}<input type="number" name="minimum" min={0} max={100} defaultValue={form.source?.minimumTechnicalScore ?? 60} required /></label>
+            <label>{t("tenders.committee")}<input name="committee" placeholder={t("tenders.committeeHint")} defaultValue={form.source?.committee.join(", ") ?? ""} /></label>
           </>}
           <h3 className="step-title">{t("ui.lines")}</h3>
           <table className="table edit-table">
@@ -186,8 +200,10 @@ export function Tenders() {
         </form>
       </Dialog>
 
-      <Dialog open={!!tender} wide title={tender ? `${tender.number} · ${tender.title}` : ""} onClose={() => { setOpenId(null); setStep(null); }}
+      <Dialog steps={tender ? stateSteps(t, [t("status.Draft"), t("steps.open"), t("steps.evaluated"), t("steps.awarded")], tender.stage, { Draft: 0, Open: 1, Evaluation: 2, Awarded: 3, Cancelled: 1 }, { Cancelled: "status.Cancelled" }) : undefined} open={!!tender} wide title={tender ? `${tender.number} · ${tender.title}` : ""} onClose={() => { setOpenId(null); setStep(null); }}
         footer={tender && <>
+          {!step && <LifecycleActions doc={tender} canWrite={may.create} open={(mode) => startForm(mode, tender)}
+            deletePath={`/api/buying/tenders/${tender.id}`} onDeleted={() => { setOpenId(null); void queryClient.invalidateQueries({ queryKey: ["tenders"] }); }} />}
           {tender.stage === "Draft" && may.edit && <button onClick={() => act.mutate({ path: "publish" })} disabled={act.isPending}>{t("tenders.publish")}</button>}
           {tender.stage === "Open" && may.edit && !step && <>
             <button className="secondary" onClick={() => setStep("document")}>{t("tenders.sellDocument")}</button>
@@ -204,6 +220,7 @@ export function Tenders() {
           {!step && <button className="secondary" onClick={() => setOpenId(null)}>{t("common.close")}</button>}
         </>}>
         {tender && <>
+          {!step && <AmendmentNotes doc={tender} link={(to, number) => <button type="button" className="link-button" onClick={() => setOpenId(to)}>{number}</button>} />}
           {!step && <Fields items={[
             { label: t("fields.status"), value: <ObjectStatus tone={TONE[tender.stage] ?? "neutral"}>{t(`tenders.stages.${tender.stage}`)}</ObjectStatus> },
             { label: t("tenders.closing"), value: date(tender.closingDate) },

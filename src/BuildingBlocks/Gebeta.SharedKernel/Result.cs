@@ -6,6 +6,9 @@ public sealed record Error(string Code, string Message)
     public static Error NotFound(string what, object id) => new("not_found", $"{what} '{id}' was not found.");
     public static Error Validation(string message) => new("validation", message);
     public static Error Conflict(string message) => new("conflict", message);
+
+    /// <summary>A service Gebeta depends on (such as a GPS server) cannot be reached just now; trying again later may work.</summary>
+    public static Error Unavailable(string message) => new("unavailable", message);
 }
 
 /// <summary>The outcome of an operation that can fail in an expected way.</summary>

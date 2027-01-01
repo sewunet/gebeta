@@ -1,12 +1,14 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
-import { api, post } from "../../lib/api";
+import { api, post, put } from "../../lib/api";
+import { AmendmentNotes, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
+import { formSource, keepsParticulars, submitOrKeepDraft, stateSteps } from "../../lib/lifecycle";
 import { formatDate, todayIso } from "../../lib/ethiopian";
 import { can, type MaterialRequestDto } from "../../lib/types";
-import { Dialog, DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, type Tone } from "../../ui/fiori";
+import { Dialog, DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, type Tone, useStepFlow, PageLoading } from "../../ui/fiori";
 import { currentMonth, monthRange } from "../payroll/month";
 import { useItems, useMaterialRequest, useWarehouses } from "../../lib/queries";
 import { historySection } from "../../app/history";
@@ -88,10 +90,18 @@ type Line = { itemId: string; qty: string };
 /** A new material request; from the reorder list it comes filled with the items below their level. */
 export function MaterialRequestCreate() {
   const { t } = useTranslation();
+  const flow = useStepFlow("mr-create");
   const { company } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { type, reorder } = useSearch({ from: "/stock/material-requests/new" });
+  const search = useSearch({ from: "/stock/material-requests/new" });
+  const { type, reorder } = search;
+  // Editing a draft or amending a cancelled (or rejected, then cancelled) request: its department, dates, warehouses and lines.
+  const { mode, sourceId } = formSource(search);
+  const keeps = keepsParticulars(mode);
+  const source = useMaterialRequest(sourceId);
+  const s = source.data;
+  const kept = keeps ? s : undefined;
   const items = useItems();
   const warehouses = useWarehouses();
   // From the reorder list: "itemId~qty~warehouseId" per line; one request per warehouse, so the first warehouse is taken and quantities of one item add up.
@@ -101,17 +111,23 @@ export function MaterialRequestCreate() {
     for (const [itemId, qty] of fromReorder) byItem.set(itemId!, (byItem.get(itemId!) ?? 0) + Number(qty));
     return byItem.size ? [...byItem].map(([itemId, qty]) => ({ itemId, qty: String(qty) })) : [{ itemId: "", qty: "" }];
   });
+  useEffect(() => {
+    if (s) setLines(s.lines.map((l) => ({ itemId: l.itemId, qty: String(l.qty) })));
+  }, [s]);
   const create = useMutation({
     mutationFn: async ({ body, submit }: { body: object; submit: boolean }) => {
-      const draft = await post<MaterialRequestDto>("/api/stock/material-requests", body);
-      return submit ? post<MaterialRequestDto>(`/api/stock/material-requests/${draft.id}/submit`) : draft;
+      const draft = mode === "edit" ? await put<MaterialRequestDto>(`/api/stock/material-requests/${sourceId}`, body)
+        : await post<MaterialRequestDto>("/api/stock/material-requests", mode === "amend" ? { ...body, amendedFromId: sourceId } : body);
+      return submit ? submitOrKeepDraft(mode, () => post<MaterialRequestDto>(`/api/stock/material-requests/${draft.id}/submit`),
+        () => { void queryClient.invalidateQueries({ queryKey: ["material-requests"] }); void navigate({ to: "/stock/material-requests/new", search: { type, edit: draft.id }, replace: true }); }) : draft;
     },
     onSuccess: (r) => { void queryClient.invalidateQueries({ queryKey: ["material-requests"] }); void navigate({ to: "/stock/material-requests/$id", params: { id: r.id } }); },
   });
   if (!company) return <p>{t("common.noCompany")}</p>;
+  if (sourceId && !s) return source.isError ? <MessageStrip tone="negative">{source.error.message}</MessageStrip> : <p className="muted">{t("common.loading")}</p>;
   const setLine = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   const choices = items.data?.filter((x) => x.isActive && (type === "Purchase" || x.isStockItem)) ?? [];
-  const defaultWarehouse = fromReorder[0]?.[2] ?? warehouses.data?.[0]?.id ?? "";
+  const defaultWarehouse = kept?.warehouseId ?? fromReorder[0]?.[2] ?? warehouses.data?.[0]?.id ?? "";
   const save = (submit: boolean) => (e?: FormEvent<HTMLFormElement>) => {
     e?.preventDefault();
     const form = document.getElementById("mr-create") as HTMLFormElement;
@@ -134,26 +150,24 @@ export function MaterialRequestCreate() {
 
   return (
     <DynamicPage
-      title={t(`mr.new.${type}`)}
+      title={keeps ? t(`lifecycle.${mode}Title`, { number: s?.number ?? "" }) : t(`mr.new.${type}`)}
       breadcrumb={<Link to="/stock/material-requests">{t("nav.materialRequests")}</Link>}
-      footer={<>
-        {create.isError && <span className="error">{create.error.message}</span>}
-        <button onClick={() => save(true)()} disabled={create.isPending}>{t("mr.sendForApproval")}</button>
-        <button className="secondary" onClick={() => save(false)()} disabled={create.isPending}>{t("inv.saveDraft")}</button>
-        <button className="secondary" onClick={() => void navigate({ to: "/stock/material-requests" })}>{t("common.cancel")}</button>
-      </>}
+      footer={flow.footer({ onCancel: () => void (keeps && sourceId ? navigate({ to: "/stock/material-requests/$id", params: { id: sourceId } }) : navigate({ to: "/stock/material-requests" })), before: <>{create.isError && <span className="error">{create.error.message}</span>}</>, finish: <><button onClick={() => save(true)()} disabled={create.isPending}>{t("mr.sendForApproval")}</button>
+        <button className="secondary" onClick={() => save(false)()} disabled={create.isPending}>{t("inv.saveDraft")}</button></> })}
     >
+      {s && <FormModeNote mode={mode} number={s.number} status={s.status} />}
       {reorder && <MessageStrip tone="information">{t("mr.fromReorder")}</MessageStrip>}
-      <form id="mr-create" onSubmit={save(true)}>
+      {flow.stepper}
+      <form id="mr-create" onSubmit={save(true)} key={kept?.id ?? "new"}>
         <section className="object-section">
           <h2>{t("ui.general")}</h2>
           <div className="form-columns">
-            <label>{t("mr.department")}<span className="required" aria-hidden>*</span><input name="department" required placeholder={t("mr.departmentHint")} /></label>
-            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><DateField name="date" defaultValue={todayIso()} required /></label>
-            <label>{t("buy.requiredBy")}<DateField name="requiredBy" /></label>
-            {type === "Transfer" && <label>{t("stock.from")}<span className="required" aria-hidden>*</span>{whSelect("sourceWarehouseId", warehouses.data?.[1]?.id ?? "")}</label>}
+            <label>{t("mr.department")}<span className="required" aria-hidden>*</span><input name="department" required placeholder={t("mr.departmentHint")} defaultValue={s?.department ?? ""} /></label>
+            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><DateField name="date" defaultValue={kept?.date ?? todayIso()} required /></label>
+            <label>{t("buy.requiredBy")}<DateField name="requiredBy" defaultValue={kept?.requiredBy} /></label>
+            {type === "Transfer" && <label>{t("stock.from")}<span className="required" aria-hidden>*</span>{whSelect("sourceWarehouseId", kept?.sourceWarehouseId ?? warehouses.data?.[1]?.id ?? "")}</label>}
             <label>{t(type === "Issue" ? "mr.store" : "stock.to")}<span className="required" aria-hidden>*</span>{whSelect("warehouseId", defaultWarehouse)}</label>
-            <label>{t("mr.purpose")}<input name="remark" /></label>
+            <label>{t("mr.purpose")}<input name="remark" defaultValue={kept?.remark ?? ""} /></label>
           </div>
         </section>
         <section className="object-section">
@@ -197,7 +211,7 @@ export function MaterialRequestDetail() {
       setNotice(t(`mr.states.${r.state}`));
     },
   });
-  if (request.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (request.isPending) return <PageLoading />;
   if (request.isError) return <MessageStrip tone="negative">{request.error.message}</MessageStrip>;
   const r = request.data;
   const am = i18n.language === "am";
@@ -217,6 +231,7 @@ export function MaterialRequestDetail() {
   return (
     <>
       <ObjectPage
+        steps={stateSteps(t, [t("status.Draft"), t("status.Submitted"), t("steps.approved"), t("steps.fulfilled")], r.state, { Draft: 0, AwaitingApproval: 1, ToFulfil: 2, PartlyFulfilled: 2, Fulfilled: 3, Rejected: 1, Stopped: 2, Cancelled: 1 }, { Rejected: "status.Rejected", Stopped: "mr.states.Stopped", Cancelled: "status.Cancelled" })}
         breadcrumb={<Link to="/stock/material-requests">{t("nav.materialRequests")}</Link>}
         title={r.number ?? t("status.Draft")}
         subtitle={`${t(`mr.types.${r.type}`)} · ${r.department}`}
@@ -228,6 +243,9 @@ export function MaterialRequestDetail() {
           { label: t("mr.approvedBy"), value: r.approval === "Approved" ? r.approvedBy ?? "—" : "—" },
         ]}
         actions={<>
+          <LifecycleActions doc={r} canWrite={can(me, "stock.requests.create")}
+            open={(mode) => void navigate({ to: "/stock/material-requests/new", search: { type: r.type as "Issue" | "Purchase" | "Transfer", [mode]: r.id } })}
+            deletePath={`/api/stock/material-requests/${r.id}`} onDeleted={() => { void queryClient.invalidateQueries({ queryKey: ["material-requests"] }); void navigate({ to: "/stock/material-requests" }); }} />
           {r.status === "Draft" && can(me, "stock.requests.create") &&
             <button onClick={() => act.mutate({ action: "submit" })} disabled={act.isPending}>{t("mr.sendForApproval")}</button>}
           {r.state === "AwaitingApproval" && can(me, "stock.requests.approve") && <>
@@ -243,6 +261,7 @@ export function MaterialRequestDetail() {
         messages={<>
           {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
           {act.isError && !dialog && <MessageStrip tone="negative">{act.error.message}</MessageStrip>}
+          <AmendmentNotes doc={r} link={(to, number) => <Link to="/stock/material-requests/$id" params={{ id: to }}>{number}</Link>} />
           {r.state === "AwaitingApproval" && <MessageStrip tone="critical">{t("mr.awaitingHint")}</MessageStrip>}
           {r.state === "Rejected" && <MessageStrip tone="negative">{t("mr.rejectedBy", { by: r.approvedBy, reason: r.rejectReason })}</MessageStrip>}
           {r.isStopped && <MessageStrip tone="information">{t("mr.stoppedHint", { reason: r.stopReason ?? "—" })}</MessageStrip>}

@@ -5,9 +5,12 @@ import { Link, useParams } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api } from "../../lib/api";
-import { formatDate, formatMoney } from "../../lib/ethiopian";
+import { formatMoney } from "../../lib/ethiopian";
 import type { CashierDto, CashLedgerEntryDto, InvoiceDto, JournalEntryDto, PartyDto, PaymentDto } from "../../lib/types";
 import { MessageStrip } from "../../ui/fiori";
+import { datePrinted, PrintBar, PrintSheet, useCompanyValues, usePrintDesign } from "../../app/print";
+import { fill } from "../../lib/printDesign";
+import type { PrintDesignSettings, PrintPart, PrintValues } from "../../lib/printDesign";
 
 type Words = { english: string; amharic: string };
 
@@ -46,91 +49,128 @@ export type VoucherModel = {
 };
 
 /**
- * A payment, receipt or journal voucher laid out to print and sign: company, Ethiopian date (with the Gregorian date in brackets),
- * party, lines, the total in figures and in words in Amharic and English (both, whatever the screen language), and four signature
- * boxes. Drafts and cancelled documents print with a watermark. The menu and top bar are hidden when printing.
+ * A payment, receipt or journal voucher, an order or any document laid out to print and sign, in the company's print design (app/print.tsx): the
+ * letterhead, the title with the date in the calendars the design asks for, the party, the details, the lines, the total in figures and in words
+ * in Amharic and English (both, whatever the screen language), notes, the designer's own text, and signature boxes, in the design's order.
+ * Drafts and cancelled documents print with a watermark. The menu and top bar are hidden when printing.
  */
-export function Voucher({ model, back }: { model: VoucherModel; back: ReactNode }) {
-  const { t, i18n } = useTranslation();
-  const { me, company } = useSession();
-  const total = Math.abs(model.total ?? 0); // a reversal says so in its title; the words never say "minus"
-  const words = useQuery({ queryKey: ["amount-in-words", total], queryFn: () => api<Words>(`/api/core/amount-in-words?amount=${total}`), enabled: !model.noWords && !model.body });
-  const signatures = model.signatures ?? (["prepared", "checked", "approved", "received"] as const).map((s) => t(`voucher.${s}`));
-  const watermark = model.status === "Draft" ? t("voucher.draft") : model.status === "Cancelled" ? t("voucher.cancelled") : null;
-
+export function Voucher({ model, back, kind }: { model: VoucherModel; back: ReactNode; kind?: string }) {
+  const design = usePrintDesign(kind);
   return (
     <>
-      <div className="no-print inline-fields">
-        {back}
-        <button onClick={() => window.print()}>{t("me.print")}</button>
-      </div>
-      <article className="receipt voucher">
-        {watermark && <div className="watermark" aria-hidden>{watermark}</div>}
-        <header>
-          <div><strong>{company?.name}</strong></div>
-          <div className="muted small">{t("fields.tin")} <span className="mono">{company?.tin}</span>
-            {company?.vatRegistrationNumber && <> · {t("print.vatNo")} <span className="mono">{company.vatRegistrationNumber}</span></>}</div>
-          <h2>{model.title}</h2>
-          {model.subtitle && <div className="muted">{model.subtitle}</div>}
-          <div className="mono">{model.number ?? "—"}</div>
-          <div>{formatDate(model.date, "Both", i18n.language === "am")}</div>
-        </header>
-        {(model.party || model.via) && (
-          <section className="parties">
-            {model.party && <div><div className="card-label">{model.party.label}</div><strong>{model.party.name}</strong>
-              {model.party.tin && <div>{t("fields.tin")} <span className="mono">{model.party.tin}</span></div>}</div>}
-            {model.via && <div><div className="card-label">{model.via.label}</div><strong className="mono">{model.via.value}</strong></div>}
-          </section>
-        )}
-        {!!model.fields?.length && (
-          <dl className="voucher-fields">
-            {model.fields.map((f) => <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}
-          </dl>
-        )}
-        {model.body ? <div className="letter-body">{model.body}</div> : model.items ? (
-          <table className="table">
-            <thead><tr><th>#</th><th>{t("acc.code")}</th><th>{t("nav.items")}</th><th>{t("voucher.unit")}</th><th className="num">{t("stock.qty")}</th>
-              {model.priced && <><th className="num">{t("inv.rate")}</th><th className="num">{t("cash.amount")}</th></>}</tr></thead>
-            <tbody>{model.items.map((l, i) => (
-              <tr key={i}><td>{i + 1}</td><td className="mono">{l.code}</td><td>{l.description}</td><td>{l.uom}</td><td className="num">{l.qty}{l.stock && <div className="small">{l.stock}</div>}</td>
-                {model.priced && <><td className="num">{l.rate != null ? formatMoney(l.rate) : ""}</td><td className="num">{l.amount != null ? formatMoney(l.amount) : ""}</td></>}</tr>
-            ))}</tbody>
-            {model.priced && <tfoot><tr className="report-total"><td colSpan={6}>{t("voucher.total")}</td><td className="num">{formatMoney(total)}</td></tr></tfoot>}
-            {!model.priced && !model.noWords && total > 0 && <tfoot><tr className="report-total"><td colSpan={4}>{t("voucher.total")}</td><td className="num">{formatMoney(total)}</td></tr></tfoot>}
-          </table>
-        ) : (
-        <table className="table">
-          <thead>
-            {model.journal
-              ? <tr><th>{t("acc.code")}</th><th>{t("cash.description")}</th><th className="num">{t("acc.debit")}</th><th className="num">{t("acc.credit")}</th></tr>
-              : <tr><th>{t("cash.description")}</th><th className="num">{t("cash.amount")}</th></tr>}
-          </thead>
-          <tbody>
-            {model.lines.map((l, i) => model.journal
-              ? <tr key={i}><td className="mono">{l.account}</td><td>{l.label}</td><td className="num">{l.debit ? formatMoney(l.debit) : ""}</td><td className="num">{l.credit ? formatMoney(l.credit) : ""}</td></tr>
-              : <tr key={i}><td>{l.label}</td><td className="num">{formatMoney(l.amount ?? 0)}</td></tr>)}
-          </tbody>
-          <tfoot>
-            {model.journal
-              ? <tr className="report-total"><td colSpan={2}>{t("voucher.total")}</td><td className="num">{formatMoney(total)}</td><td className="num">{formatMoney(total)}</td></tr>
-              : <tr className="report-total"><td>{t("voucher.total")}</td><td className="num">{formatMoney(total)}</td></tr>}
-          </tfoot>
-        </table>
-        )}
-        {!model.noWords && !model.body && (
-          <div className="in-words">
-            <div><span className="card-label">{t("voucher.inWords")}</span> {words.data?.amharic ?? "…"}</div>
-            <div>{words.data?.english ?? "…"}</div>
-          </div>
-        )}
-        {model.remark && <p className="small">{t("acc.remark")}: {model.remark}</p>}
-        {model.note && <p className="small">{model.note}</p>}
-        <footer className={`signatures ${signatures.length === 4 ? "four" : signatures.length === 3 ? "three" : ""}`}>
-          {signatures.map((s) => <div key={s}>{s}<span /></div>)}
-        </footer>
-      </article>
-      <p className="no-print muted small">{t("receipt.printedFor", { user: me.fullName ?? me.username })}</p>
+      <PrintBar back={back} design={design} />
+      <VoucherSheet model={model} settings={design.settings} />
+      <PrintedFor />
     </>
+  );
+}
+
+export function PrintedFor() {
+  const { t } = useTranslation();
+  const { me } = useSession();
+  return <p className="no-print muted small">{t("receipt.printedFor", { user: me.fullName ?? me.username })}</p>;
+}
+
+/** One document on paper in a design; the designer's preview draws the same. */
+export function VoucherSheet({ model, settings: s }: { model: VoucherModel; settings: PrintDesignSettings }) {
+  const { t, i18n } = useTranslation();
+  const amharic = i18n.language === "am";
+  const total = Math.abs(model.total ?? 0); // a reversal says so in its title; the words never say "minus"
+  const words = useQuery({ queryKey: ["amount-in-words", total], queryFn: () => api<Words>(`/api/core/amount-in-words?amount=${total}`), enabled: !model.noWords && !model.body });
+  const own = model.signatures ?? (["prepared", "checked", "approved", "received"] as const).map((x) => t(`voucher.${x}`));
+  const chosen = s.signatures.split("\n").map((x) => x.trim()).filter(Boolean);
+  const signatures = chosen.length ? chosen : own;
+  const watermark = model.status === "Draft" ? t("voucher.draft") : model.status === "Cancelled" ? t("voucher.cancelled") : null;
+  const company = useCompanyValues();
+  const values: PrintValues = {
+    ...company, "doc.title": model.title, "doc.number": model.number, "doc.date": datePrinted(model.date, s, amharic), "doc.status": t(`status.${model.status}`, model.status),
+    "doc.total": formatMoney(total), "party.name": model.party?.name, "party.tin": model.party?.tin,
+    ...Object.fromEntries((model.fields ?? []).map((f) => [f.label, f.value])),
+  };
+
+  const part = (p: PrintPart): ReactNode => {
+    switch (p.kind) {
+      case "letterhead": return null;
+      case "title": return (
+        <div className={`print-title align-${s.titleAlign}`} key={p.id}>
+          <h2>{model.title}{model.number && <span className="print-number"> {model.number}</span>}</h2>
+          {s.amharicTitle && model.subtitle && <div className="print-subtitle">{model.subtitle}</div>}
+          {!model.number && <div className="mono">—</div>}
+        </div>
+      );
+      case "party": return (model.party || model.via) ? (
+        <section className="parties" key={p.id}>
+          {model.party && <div className="print-address"><div className="card-label">{p.heading || model.party.label}</div><strong>{model.party.name}</strong>
+            {model.party.tin && <div>{t("fields.tin")} <span className="mono">{model.party.tin}</span></div>}</div>}
+          {model.via && <div><div className="card-label">{model.via.label}</div><strong className="mono">{model.via.value}</strong></div>}
+        </section>
+      ) : null;
+      case "fields": return (
+        <dl className="voucher-fields print-info" key={p.id}>
+          <div><dt>{t("print.date")}</dt><dd>{datePrinted(model.date, s, amharic)}</dd></div>
+          {(model.fields ?? []).map((f) => <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}
+        </dl>
+      );
+      case "lines": return <div key={p.id}>{p.heading && <h3 className="print-heading">{p.heading}</h3>}{lines()}</div>;
+      case "words": return !model.noWords && !model.body ? (
+        <div className="in-words" key={p.id}>
+          <div><span className="card-label">{p.heading || t("voucher.inWords")}</span> {words.data?.amharic ?? "…"}</div>
+          <div>{words.data?.english ?? "…"}</div>
+        </div>
+      ) : null;
+      case "notes": return model.remark || model.note ? (
+        <div key={p.id} className="print-notes">
+          {model.remark && <p className="small">{t("acc.remark")}: {model.remark}</p>}
+          {model.note && <p className="small">{model.note}</p>}
+        </div>
+      ) : null;
+      case "text": {
+        const body = fill(p.text ?? "", values);
+        return body || p.heading ? <div key={p.id} className="print-text">{p.heading && <h3 className="print-heading">{fill(p.heading, values)}</h3>}{body}</div> : null;
+      }
+      case "signatures": return (
+        <footer key={p.id} className={`signatures ${signatures.length === 4 ? "four" : signatures.length === 3 ? "three" : ""}`}>
+          {signatures.map((x) => <div key={x}>{x}<span /></div>)}
+        </footer>
+      );
+    }
+  };
+
+  const lines = () => model.body ? <div className="letter-body">{model.body}</div> : model.items ? (
+    <table className="table">
+      <thead><tr><th>#</th><th>{t("acc.code")}</th><th>{t("nav.items")}</th><th>{t("voucher.unit")}</th><th className="num">{t("stock.qty")}</th>
+        {model.priced && <><th className="num">{t("inv.rate")}</th><th className="num">{t("cash.amount")}</th></>}</tr></thead>
+      <tbody>{model.items.map((l, i) => (
+        <tr key={i}><td>{i + 1}</td><td className="mono">{l.code}</td><td>{l.description}</td><td>{l.uom}</td><td className="num">{l.qty}{l.stock && <div className="small">{l.stock}</div>}</td>
+          {model.priced && <><td className="num">{l.rate != null ? formatMoney(l.rate) : ""}</td><td className="num">{l.amount != null ? formatMoney(l.amount) : ""}</td></>}</tr>
+      ))}</tbody>
+      {model.priced && <tfoot><tr className="report-total"><td colSpan={6}>{t("voucher.total")}</td><td className="num">{formatMoney(total)}</td></tr></tfoot>}
+      {!model.priced && !model.noWords && total > 0 && <tfoot><tr className="report-total"><td colSpan={4}>{t("voucher.total")}</td><td className="num">{formatMoney(total)}</td></tr></tfoot>}
+    </table>
+  ) : (
+    <table className="table">
+      <thead>
+        {model.journal
+          ? <tr><th>{t("acc.code")}</th><th>{t("cash.description")}</th><th className="num">{t("acc.debit")}</th><th className="num">{t("acc.credit")}</th></tr>
+          : <tr><th>{t("cash.description")}</th><th className="num">{t("cash.amount")}</th></tr>}
+      </thead>
+      <tbody>
+        {model.lines.map((l, i) => model.journal
+          ? <tr key={i}><td className="mono">{l.account}</td><td>{l.label}</td><td className="num">{l.debit ? formatMoney(l.debit) : ""}</td><td className="num">{l.credit ? formatMoney(l.credit) : ""}</td></tr>
+          : <tr key={i}><td>{l.label}</td><td className="num">{formatMoney(l.amount ?? 0)}</td></tr>)}
+      </tbody>
+      <tfoot>
+        {model.journal
+          ? <tr className="report-total"><td colSpan={2}>{t("voucher.total")}</td><td className="num">{formatMoney(total)}</td><td className="num">{formatMoney(total)}</td></tr>
+          : <tr className="report-total"><td>{t("voucher.total")}</td><td className="num">{formatMoney(total)}</td></tr>}
+      </tfoot>
+    </table>
+  );
+
+  return (
+    <PrintSheet settings={s} values={values} watermark={watermark}>
+      {s.parts.filter((p) => p.show).map(part)}
+    </PrintSheet>
   );
 }
 

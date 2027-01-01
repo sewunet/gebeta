@@ -62,6 +62,10 @@ public static class CashEndpoints
         cash.MapPost("/petty-cash-requests/{id:guid}/reject", async (Guid id, RejectBody b, ICommandHandler<RejectPettyCashCommand, PettyCashRequestDto> h, CancellationToken ct) =>
                 (await h.Handle(new RejectPettyCashCommand(id, b.Reason), ct).ConfigureAwait(false)).ToHttp())
             .WithName("RejectPettyCash").RequirePermission(CashPermissions.PettyCashApprove);
+
+        cash.MapPost("/petty-cash-requests/{id:guid}/cancel", async (Guid id, ICommandHandler<CancelPettyCashCommand, PettyCashRequestDto> h, CancellationToken ct) =>
+                (await h.Handle(new CancelPettyCashCommand(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("CancelPettyCash").RequirePermission(CashPermissions.PettyCashRequest);
     }
 }
 

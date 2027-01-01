@@ -30,6 +30,27 @@
     <Project Path="src/Modules/Buying/Gebeta.Buying.Infrastructure/Gebeta.Buying.Infrastructure.csproj" />
     <Project Path="src/Modules/Buying/Gebeta.Buying.Presentation/Gebeta.Buying.Presentation.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Sugar/">
+    <Project Path="src/Modules/Sugar/Gebeta.Sugar.Application/Gebeta.Sugar.Application.csproj" />
+    <Project Path="src/Modules/Sugar/Gebeta.Sugar.Contracts/Gebeta.Sugar.Contracts.csproj" />
+    <Project Path="src/Modules/Sugar/Gebeta.Sugar.Domain/Gebeta.Sugar.Domain.csproj" />
+    <Project Path="src/Modules/Sugar/Gebeta.Sugar.Infrastructure/Gebeta.Sugar.Infrastructure.csproj" />
+    <Project Path="src/Modules/Sugar/Gebeta.Sugar.Presentation/Gebeta.Sugar.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Fleet/">
+    <Project Path="src/Modules/Fleet/Gebeta.Fleet.Application/Gebeta.Fleet.Application.csproj" />
+    <Project Path="src/Modules/Fleet/Gebeta.Fleet.Contracts/Gebeta.Fleet.Contracts.csproj" />
+    <Project Path="src/Modules/Fleet/Gebeta.Fleet.Domain/Gebeta.Fleet.Domain.csproj" />
+    <Project Path="src/Modules/Fleet/Gebeta.Fleet.Infrastructure/Gebeta.Fleet.Infrastructure.csproj" />
+    <Project Path="src/Modules/Fleet/Gebeta.Fleet.Presentation/Gebeta.Fleet.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Microfinance/">
+    <Project Path="src/Modules/Microfinance/Gebeta.Microfinance.Application/Gebeta.Microfinance.Application.csproj" />
+    <Project Path="src/Modules/Microfinance/Gebeta.Microfinance.Contracts/Gebeta.Microfinance.Contracts.csproj" />
+    <Project Path="src/Modules/Microfinance/Gebeta.Microfinance.Domain/Gebeta.Microfinance.Domain.csproj" />
+    <Project Path="src/Modules/Microfinance/Gebeta.Microfinance.Infrastructure/Gebeta.Microfinance.Infrastructure.csproj" />
+    <Project Path="src/Modules/Microfinance/Gebeta.Microfinance.Presentation/Gebeta.Microfinance.Presentation.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Assets/">
     <Project Path="src/Modules/Assets/Gebeta.Assets.Application/Gebeta.Assets.Application.csproj" />
     <Project Path="src/Modules/Assets/Gebeta.Assets.Contracts/Gebeta.Assets.Contracts.csproj" />
@@ -108,6 +129,9 @@
     <Project Path="tests/Gebeta.Stock.Tests/Gebeta.Stock.Tests.csproj" />
     <Project Path="tests/Gebeta.Buying.Tests/Gebeta.Buying.Tests.csproj" />
     <Project Path="tests/Gebeta.Assets.Tests/Gebeta.Assets.Tests.csproj" />
+    <Project Path="tests/Gebeta.Fleet.Tests/Gebeta.Fleet.Tests.csproj" />
+    <Project Path="tests/Gebeta.Sugar.Tests/Gebeta.Sugar.Tests.csproj" />
+    <Project Path="tests/Gebeta.Microfinance.Tests/Gebeta.Microfinance.Tests.csproj" />
     <Project Path="tests/Gebeta.Documents.Tests/Gebeta.Documents.Tests.csproj" />
     <Project Path="tests/Gebeta.Restaurant.Tests/Gebeta.Restaurant.Tests.csproj" />
     <Project Path="tests/Gebeta.Scanner.Tests/Gebeta.Scanner.Tests.csproj" />

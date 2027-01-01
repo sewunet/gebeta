@@ -41,7 +41,7 @@ public sealed record SalesOrderLineDto(Guid ItemId, string ItemCode, string Item
 
 /// <param name="State">Draft, ToDeliverAndBill, ToDeliver, ToBill, Completed, Closed or Cancelled.</param>
 public sealed record SalesOrderDto(Guid Id, string? Number, Guid CompanyId, Guid CustomerId, string CustomerName, DateOnly OrderDate, DateOnly DeliveryDate, string Status,
-    string State, IReadOnlyList<SalesOrderLineDto> Lines, decimal NetTotal, decimal PercentDelivered, decimal PercentBilled, string? Remark);
+    string State, IReadOnlyList<SalesOrderLineDto> Lines, decimal NetTotal, decimal PercentDelivered, decimal PercentBilled, string? Remark, Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
 
 /// <summary>A quantity of an item fulfilled against an order (delivered, delivered or invoiced).</summary>
 public sealed record OrderedItemQty(Guid ItemId, decimal Qty);
@@ -91,7 +91,8 @@ public sealed record SalesQuotationDto(Guid Id, string? Number, Guid CompanyId, 
     string? DeliveryTerms, string? PaymentTerms, string? Remark, string? LostReason, Guid? OrderId, string? OrderNumber, string? CreatedBy,
     string? TenderReference = null, DateOnly? TenderClosingDate = null, string? ProductLine = null, decimal? BidBondRequired = null, string? SalesOwner = null,
     int Revision = 0, decimal? CostTotal = null, decimal? MarginPercent = null, bool NeedsApproval = false, string Approval = "NotRequired", string? ApprovedBy = null,
-    IReadOnlyList<QuotationApprovalEventDto>? Approvals = null, decimal BidBondHeld = 0m, IReadOnlyList<SalesGuaranteeDto>? Guarantees = null);
+    IReadOnlyList<QuotationApprovalEventDto>? Approvals = null, decimal BidBondHeld = 0m, IReadOnlyList<SalesGuaranteeDto>? Guarantees = null, string Status = "Draft",
+    Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
 
 public sealed record MarginRuleDto(string ItemGroup, decimal MinMarginPercent);
 
@@ -103,7 +104,8 @@ public sealed record MarginPolicyDto(Guid CompanyId, decimal? DefaultMinPercent,
 /// <param name="Form">Cpo, BankGuarantee, InsuranceBond or Cash.</param>
 /// <param name="State">Active, Expired (active and past its expiry date), Returned or Forfeited.</param>
 public sealed record SalesGuaranteeDto(Guid Id, string? Number, Guid CompanyId, string Kind, string Form, Guid? QuotationId, string? QuotationNumber, string Beneficiary,
-    decimal Amount, string Issuer, string? Reference, DateOnly IssueDate, DateOnly ExpiryDate, int DaysToExpiry, string State, DateOnly? SettledOn, string? Remark);
+    decimal Amount, string Issuer, string? Reference, DateOnly IssueDate, DateOnly ExpiryDate, int DaysToExpiry, string State, DateOnly? SettledOn, string? Remark,
+    string Status = "Submitted", Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
 
 /// <summary>
 /// An item in a store as a salesperson sees it while pricing: on hand, held for open orders, and what is left to promise. The item's own row (no

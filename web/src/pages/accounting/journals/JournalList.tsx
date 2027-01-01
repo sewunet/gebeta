@@ -10,7 +10,7 @@ import { FilterBar, FilterField, ListReport, ObjectStatus, statusTone } from "..
 import { currentMonth, monthRange } from "../../payroll/month";
 import { DateField } from "../../../app/DateField";
 
-const SOURCES = ["Manual", "Payroll", "Cash", "SalesInvoice", "PurchaseInvoice", "Payment", "Opening", "YearEnd", "Bank", "Stock", "Manufacturing", "Hr", "Assets", "Buying", "Restaurant", "VatClosing"];
+const SOURCES = ["Manual", "Payroll", "Cash", "SalesInvoice", "PurchaseInvoice", "Payment", "Opening", "YearEnd", "Bank", "Stock", "Manufacturing", "Hr", "Assets", "Buying", "Restaurant", "Fleet", "Microfinance", "VatClosing"];
 
 /** List report of journal entries; a row opens the journal's object page. */
 export function JournalList() {

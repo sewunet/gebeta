@@ -12,7 +12,12 @@ public sealed record TransportLineInput(Guid ItemId, decimal Qty);
 /// <param name="Quintals">The weight loaded, if known; otherwise given on delivery.</param>
 public sealed record CreateTransportOrderCommand(Guid CompanyId, DateOnly Date, Guid TransporterId, Guid? FromWarehouseId, string? FromPlace, Guid ToWarehouseId,
     decimal? DistanceKm, decimal RatePerQuintalKm, decimal? Quintals, IReadOnlyList<TransportLineInput>? Lines, Guid? PurchaseOrderId, string? DispatchReference,
-    string? PlateNumber, string? DriverName, string? DriverPhone, string? Remark) : ICommand<TransportOrderDto>;
+    string? PlateNumber, string? DriverName, string? DriverPhone, string? Remark, Guid? AmendedFromId = null) : ICommand<TransportOrderDto>;
+
+/// <summary>A draft changed: the form again, checked as a new one; it keeps its number.</summary>
+public sealed record UpdateTransportOrderCommand(Guid Id, CreateTransportOrderCommand Body) : ICommand<TransportOrderDto>;
+
+public sealed record DeleteTransportOrderCommand(Guid Id) : ICommand<TransportOrderDto>;
 
 public enum TransportAction
 {
@@ -57,6 +62,8 @@ public sealed class TransportHandler(
     IBuyingUnitOfWork unitOfWork,
     TimeProvider clock)
     : ICommandHandler<CreateTransportOrderCommand, TransportOrderDto>,
+      ICommandHandler<UpdateTransportOrderCommand, TransportOrderDto>,
+      ICommandHandler<DeleteTransportOrderCommand, TransportOrderDto>,
       ICommandHandler<TransportActionCommand, TransportOrderDto>,
       ICommandHandler<ChangeDestinationCommand, TransportOrderDto>,
       ICommandHandler<DeliverTransportCommand, TransportOrderDto>,
@@ -77,6 +84,72 @@ public sealed class TransportHandler(
     public async Task<Result<TransportOrderDto>> Handle(CreateTransportOrderCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildAsync(command, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var created = built.Value;
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, created, command.AmendedFromId, AccessibleAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        created.AssignName(await numbers.NextAsync(command.CompanyId, created.DocumentType, Pattern, command.Date, cancellationToken).ConfigureAwait(false));
+        created.CreatedAt = clock.GetUtcNow();
+        created.CreatedBy = currentUser.Username;
+        transport.Add(created);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await ToDtoAsync(created, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<TransportOrderDto>> Handle(UpdateTransportOrderCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Transport order", command.Id);
+        }
+
+        if (DocumentLifecycle.EditRefusal(draft, command.Body.CompanyId) is { } refused)
+        {
+            return refused;
+        }
+
+        var built = await BuildAsync(command.Body with { AmendedFromId = null }, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        if (await DocumentLifecycle.ReplaceAsync(unitOfWork, draft, built.Value, clock.GetUtcNow(), currentUser.Username, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        return await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<TransportOrderDto>> Handle(DeleteTransportOrderCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Transport order", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
+    }
+
+    /// <summary>A transport order from the fields of the form, checked, not yet numbered or saved.</summary>
+    private async Task<Result<TransportOrder>> BuildAsync(CreateTransportOrderCommand command, CancellationToken cancellationToken)
+    {
         if (!await access.CanAccessAsync(command.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return Error.NotFound("Company", command.CompanyId);
@@ -118,10 +191,9 @@ public sealed class TransportHandler(
             return Error.Validation("Give the distance in kilometres (no route distance is kept between these places).");
         }
 
-        TransportOrder created;
         try
         {
-            created = TransportOrder.Create(command.CompanyId, command.Date, (transporter.Id, transporter.Name), command.FromWarehouseId, command.FromPlace, command.ToWarehouseId,
+            return TransportOrder.Create(command.CompanyId, command.Date, (transporter.Id, transporter.Name), command.FromWarehouseId, command.FromPlace, command.ToWarehouseId,
                 distance.Value, command.RatePerQuintalKm, command.Quintals, lines, order, command.DispatchReference, command.PlateNumber, command.DriverName, command.DriverPhone,
                 command.Remark);
         }
@@ -129,15 +201,6 @@ public sealed class TransportHandler(
         {
             return Error.Validation(ex.Message);
         }
-
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        created.AssignName(await numbers.NextAsync(command.CompanyId, created.DocumentType, Pattern, command.Date, cancellationToken).ConfigureAwait(false));
-        created.CreatedAt = clock.GetUtcNow();
-        created.CreatedBy = currentUser.Username;
-        transport.Add(created);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return await ToDtoAsync(created, cancellationToken).ConfigureAwait(false);
     }
 
     public Task<Result<TransportOrderDto>> Handle(TransportActionCommand command, CancellationToken cancellationToken)
@@ -235,7 +298,8 @@ public sealed class TransportHandler(
 
         var list = await transport.ListAsync(query.CompanyId, cancellationToken).ConfigureAwait(false);
         var found = await bills.FindAsync(list.Where(o => o.InvoiceId is not null).Select(o => o.InvoiceId!.Value).ToList(), cancellationToken).ConfigureAwait(false);
-        return list.Select(o => ToDto(o, found)).ToList();
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, list, cancellationToken).ConfigureAwait(false);
+        return list.Select(o => ToDto(o, found, links.GetValueOrDefault(o.Id))).ToList();
     }
 
     public async Task<Result<IReadOnlyList<RouteDistanceDto>>> Handle(ListRoutesQuery query, CancellationToken cancellationToken)
@@ -328,14 +392,16 @@ public sealed class TransportHandler(
     }
 
     private async Task<TransportOrderDto> ToDtoAsync(TransportOrder o, CancellationToken cancellationToken) =>
-        ToDto(o, o.InvoiceId is { } id ? await bills.FindAsync([id], cancellationToken).ConfigureAwait(false) : new Dictionary<Guid, PurchaseBillInfo>());
+        ToDto(o, o.InvoiceId is { } id ? await bills.FindAsync([id], cancellationToken).ConfigureAwait(false) : new Dictionary<Guid, PurchaseBillInfo>(),
+            await DocumentLifecycle.LinksAsync(unitOfWork, o, cancellationToken).ConfigureAwait(false));
 
-    private static TransportOrderDto ToDto(TransportOrder o, IReadOnlyDictionary<Guid, PurchaseBillInfo> found) =>
+    private static TransportOrderDto ToDto(TransportOrder o, IReadOnlyDictionary<Guid, PurchaseBillInfo> found, (DocumentLink? From, DocumentLink? By) links = default) =>
         new(o.Id, o.Name, o.CompanyId, o.PostingDate, o.TransporterId, o.TransporterName, o.PlateNumber, o.DriverName, o.DriverPhone, o.PurchaseOrderId, o.PurchaseOrderNumber,
             o.DispatchReference, o.FromWarehouseId, o.FromPlace, o.ToWarehouseId, o.DistanceKm, o.RatePerQuintalKm, o.Quintals, o.Amount, o.DeliveredOn, o.InvoiceId,
             o.InvoiceId is { } n ? found.GetValueOrDefault(n)?.Number ?? o.InvoiceNumber : null, o.InvoiceId is { } i ? found.GetValueOrDefault(i)?.Status : null, o.PurchaseOrderId is null ? FreightExpenseAccount : InboundFreightAccount,
             o.Remark, o.Stage.ToString(),
             o.Lines.Select(l => new TransportLineDto(l.ItemId, l.ItemCode, l.ItemName, l.Uom, l.Qty, l.DeliveredQty)).ToList(),
             o.Changes.Select(c => new DestinationChangeDto(c.OldWarehouseId, c.NewWarehouseId, c.OldDistanceKm, c.NewDistanceKm, c.OldAmount, c.NewAmount, c.Reason,
-                c.ChangedBy, c.ChangedAt)).ToList());
+                c.ChangedBy, c.ChangedAt)).ToList(),
+            o.DocStatus.ToString(), o.AmendedFromId, links.From?.Number, links.By?.Id, links.By?.Number);
 }

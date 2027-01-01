@@ -11,6 +11,10 @@ export const modules = [
   ["restaurant", "#3d6f99", ["Restaurant", "ምግብ ቤት"], ["A touch till, a kitchen display, QR ordering at the table, cashier shifts and food cost.", "በንክኪ የሚሠራ የሽያጭ ስክሪን፣ የኩሽና ስክሪን፣ ከጠረጴዛ ላይ በQR ማዘዝ፣ የካሸር ፈረቃ እና የምግብ ወጪ ስሌት።"]],
   ["cash", "#d9a441", ["Cash", "ጥሬ ገንዘብ"], ["Cashiers with limits and their own ledger, receipts, payments, petty cash requests and top-ups.", "እያንዳንዱ ካሸር የራሱ መዝገብና የገንዘብ ገደብ አለው። ገቢ፣ ወጪ፣ የአነስተኛ ወጪ (ፔቲ ካሽ) ጥያቄ እና መተኪያ ይመዘገባሉ።"]],
   ["assets", "#3d6f99", ["Assets", "ቋሚ ንብረት"], ["A register of what the company owns, monthly depreciation, loans of equipment and disposal.", "የድርጅቱ ንብረት መዝገብ፣ ወርኃዊ የእርጅና ተቀናሽ፣ በውሰት የተሰጡ ዕቃዎች እና ንብረት ማስወገድ።"]],
+  ["documents", "#0f3b5f", ["Letters", "መዝገብ ቤት"], ["Incoming letters registered, dispatched and followed to whoever has them; outgoing letters and memos approved, signed, stamped and numbered, with a QR code to check them.", "የሚመጡ ደብዳቤዎች ይመዘገባሉ፣ ይመራሉ፣ ማን ጋር እንዳሉም ይታወቃል። የሚወጡ ደብዳቤዎችና ማስታወሻዎች ይጸድቃሉ፣ ይፈረማሉ፣ ማህተም ይደረግባቸዋል፣ ቁጥር ይሰጣቸዋል፤ ትክክለኛነታቸውም በQR ኮድ ይረጋገጣል።"]],
+  ["fleet", "#a8741f", ["Fleet", "ተሽከርካሪ"], ["Vehicles and their papers, drivers, fuel, services, trips with approval, GPS tracking and what each vehicle costs a kilometre.", "ተሽከርካሪዎችና ሰነዶቻቸው (ቦሎ፣ ኢንሹራንስ)፣ አሽከርካሪዎች፣ ነዳጅ፣ ጥገና፣ በኃላፊ የሚጸድቅ ጉዞ፣ የጂፒኤስ ክትትል እና የእያንዳንዱ ተሽከርካሪ የኪሎሜትር ወጪ።"]],
+  ["sugar", "#3d6f99", ["Sugar estate", "ስኳር"], ["Cane fields and their crops, job cards, irrigation, the weighbridge, outgrowers and their payment, the daily mill report and sugar sold under allocation.", "የአገዳ ማሳዎችና ሰብሎቻቸው፣ የማሳ ሥራ ካርድ፣ መስኖ፣ ሚዛን፣ የአገዳ አምራቾችና ክፍያቸው፣ የፋብሪካው ዕለታዊ ሪፖርት እና በድልድል የሚሸጥ ስኳር።"]],
+  ["savings", "#d9a441", ["Savings and loans", "ቁጠባና ብድር"], ["Members, savings, loans with guarantors, the collection sheet, portfolio at risk with the National Bank's provisioning, shares and dividends.", "አባላት፣ ቁጠባ፣ በዋስ የሚሰጥ ብድር፣ የክፍያ መሰብሰቢያ ዝርዝር፣ በብሔራዊ ባንክ መመሪያ መሠረት የብድር ስጋትና መጠባበቂያ፣ አክሲዮንና የትርፍ ክፍፍል።"]],
 ];
 export const rules = [
   [["Ethiopian dates and fiscal year", "የኢትዮጵያ ዘመን አቆጣጠርና የበጀት ዓመት"], ["Hamle 1 to Sene 30, with Pagume handled. Show Ethiopian dates, Gregorian dates or both.", "የበጀት ዓመቱ ከሐምሌ 1 እስከ ሰኔ 30 ነው፤ ጳጉሜንም በትክክል ይቆጠራል። ቀኖችን በኢትዮጵያ፣ በአውሮፓ ወይም በሁለቱም አቆጣጠር ማየት ይቻላል።"]],
@@ -37,13 +41,17 @@ export const questions = [
   [["We use ERPNext. Can we move?", "አሁን ERPNext እንጠቀማለን። ወደ ገበታ መዛወር እንችላለን?"], ["Yes, module by module. A migration tool brings data over from ERPNext, and both systems can run side by side until you trust the figures.", "አዎ፣ አንድ በአንድ ሞጁል። የማዛወሪያው መሣሪያ መረጃዎን ከERPNext ያመጣል፤ ቁጥሮቹ ትክክል መሆናቸውን እስኪያረጋግጡ ድረስ ሁለቱን ሥርዓቶች ጎን ለጎን መጠቀም ይችላሉ።"]],
   [["Who can see salaries?", "የሠራተኞችን ደመወዝ ማን ማየት ይችላል?"], ["Only people whose role allows it. Each user has roles, and changes to documents are kept in a history.", "ፈቃድ የተሰጠው ሰው ብቻ። እያንዳንዱ ተጠቃሚ የሥራ ድርሻው የሚፈቅድለትን ብቻ ያያል፤ በሰነዶች ላይ የተደረገ ለውጥም በታሪክ መዝገብ ይቀመጣል።"]],
 ];
-// Counted in the project, never estimated. Screens, documents and tests: counted on 18 December 2026. Texts and modules: counted by the build.
+// Counted in the project, never estimated; texts and modules are counted by the build. Counted on 29 December 2026:
+// - screens: the page components web/src/app/router.tsx loads (distinct file and export), less the 21 print layouts;
+// - documents: the 21 print layouts (/print/…) and the 7 screens that print themselves (payslip, withholding receipt,
+//   vouchers, party statement, passbook, restaurant receipt, table cards);
+// - tests: every test of tests/ (dotnet test, 989) and of web/ (vitest, 136).
 export const stats = [
   ["modules", ["modules that work alone or together", "ለብቻቸውም ሆነ ተቀናጅተው የሚሠሩ ሞጁሎች"]],
-  [148, ["screens for computer, tablet and phone", "በኮምፒውተር፣ በታብሌትና በስልክ የሚሠሩ ገጾች"]],
+  [258, ["screens for computer, tablet and phone", "በኮምፒውተር፣ በታብሌትና በስልክ የሚሠሩ ገጾች"]],
   ["texts", ["screen texts, each in Amharic and English", "በአማርኛና በእንግሊዝኛ የተዘጋጁ የገጽ ጽሑፎች"]],
-  [25, ["documents ready to print, from payslip to waybill", "ለማተም ዝግጁ የሆኑ የሰነድ ዓይነቶች፣ ከደመወዝ መግለጫ እስከ የጭነት ሰነድ"]],
-  [842, ["automatic tests that run on every change", "ሶፍትዌሩ በተለወጠ ቁጥር በራሳቸው የሚሠሩ ፍተሻዎች"]],
+  [28, ["documents ready to print, from payslip to waybill", "ለማተም ዝግጁ የሆኑ የሰነድ ዓይነቶች፣ ከደመወዝ መግለጫ እስከ የጭነት ሰነድ"]],
+  [1125, ["automatic tests that run on every change", "ሶፍትዌሩ በተለወጠ ቁጥር በራሳቸው የሚሠሩ ፍተሻዎች"]],
 ];
 // Screens of the tour: picture, module name, what to look at.
 export const tour = [
@@ -67,11 +75,12 @@ export const t = {
   title: ["Gebeta ERP", "ገበታ ኢአርፒ"],
   description: ["Business software for Ethiopian companies: accounting, payroll, HR, stock, sales, purchasing, manufacturing, restaurant, cash and assets, in Amharic and English.", "ለኢትዮጵያ ድርጅቶች የተዘጋጀ የንግድ ሥራ ሶፍትዌር፦ ሂሳብ፣ ደመወዝ፣ የሰው ኃይል፣ ክምችት፣ ሽያጭ፣ ግዢ፣ ማምረቻ፣ ምግብ ቤት፣ ጥሬ ገንዘብ እና ቋሚ ንብረት፤ በአማርኛና በእንግሊዝኛ።"],
   brand: ["Gebeta", "ገበታ"], menu: ["Main", "ዋና"],
+  navDocs: ["Manuals", "መመሪያዎች"], userManual: ["User manual", "የተጠቃሚ መመሪያ"], devManual: ["Developer manual", "የገንቢ መመሪያ"],
   navModules: ["Modules", "ሞጁሎች"], navRules: ["Ethiopian rules", "የኢትዮጵያ ሕግ"], navRest: ["Restaurant", "ምግብ ቤት"], navAsk: ["Questions", "ጥያቄዎች"], navContact: ["Contact", "ያግኙን"], other: ["አማርኛ", "English"],
   h1: ["Business software made for Ethiopia", "ለኢትዮጵያ ድርጅቶች የተሠራ ሶፍትዌር"],
   lead: ["Gebeta is the shared table. Accounting, payroll, stock, people and your restaurant sit around one set of records, in Amharic and English.", "ገበታ ሁሉም በአንድነት የሚቀርብበት ማዕድ ነው። ሂሳብ፣ ደመወዝ፣ ክምችት፣ የሰው ኃይል እና ምግብ ቤት አንድ የጋራ መረጃ ይጠቀማሉ፤ በአማርኛና በእንግሊዝኛ።"],
-  demo: ["Ask for a demonstration", "በተግባር እንዲታይዎ ይጠይቁ"], see: ["See the modules", "ሞጁሎቹን ይመልከቱ"], today: ["Today is", "ዛሬ"], tray: ["A shared tray with the ten modules of Gebeta as dishes", "አሥሩ የገበታ ሞጁሎች እንደ ወጥ የቀረቡበት ማዕድ"],
-  modulesH: ["Ten modules. Take the ones you need.", "አሥር ሞጁሎች፤ የሚፈልጉትን ብቻ ይምረጡ"], modulesP: ["Each one works alone. Together they pass work to each other, so nothing is typed twice.", "እያንዳንዱ ለብቻው ይሠራል። ሲቀናጁ ደግሞ መረጃ ይለዋወጣሉ፤ አንድን ነገር ሁለት ጊዜ መመዝገብ አያስፈልግም።"],
+  demo: ["Ask for a demonstration", "በተግባር እንዲታይዎ ይጠይቁ"], see: ["See the modules", "ሞጁሎቹን ይመልከቱ"], today: ["Today is", "ዛሬ"], tray: ["A shared tray with the fourteen modules of Gebeta as dishes", "አሥራ አራቱ የገበታ ሞጁሎች እንደ ወጥ የቀረቡበት ማዕድ"],
+  modulesH: ["Fourteen modules. Take the ones you need.", "አሥራ አራት ሞጁሎች፤ የሚፈልጉትን ብቻ ይምረጡ"], modulesP: ["Each one works alone. Together they pass work to each other, so nothing is typed twice.", "እያንዳንዱ ለብቻው ይሠራል። ሲቀናጁ ደግሞ መረጃ ይለዋወጣሉ፤ አንድን ነገር ሁለት ጊዜ መመዝገብ አያስፈልግም።"],
   rulesH: ["The tax table is already inside", "የግብር ስሌቱ አብሮት ተሠርቷል"], rulesP: ["Type a monthly basic salary and see what Gebeta would put on the slip.", "ወርኃዊ መሠረታዊ ደመወዝ ያስገቡ፤ ገበታ በደመወዝ መግለጫው ላይ የሚያሰላውን ይመልከቱ።"],
   basic: ["Basic salary in birr", "መሠረታዊ ደመወዝ በብር"], tax: ["Income tax", "የገቢ ግብር"], pension: ["Employee pension, 7%", "የሠራተኛው የጡረታ መዋጮ፣ 7%"], net: ["Net pay", "የተጣራ ክፍያ"], employer: ["The employer also pays 11% pension:", "አሠሪው የሚከፍለው ተጨማሪ የጡረታ መዋጮ (11%)፦"], birr: ["birr", "ብር"],
   calcNote: ["An estimate for a basic salary with no allowances, on the income tax table in Gebeta (first 2,000 birr exempt). Confirm the rates with your tax adviser.", "ይህ አበል የሌለው መሠረታዊ ደመወዝ ግምታዊ ስሌት ነው፤ በገበታ ውስጥ ባለው የገቢ ግብር ተመን (የመጀመሪያው 2,000 ብር ከግብር ነፃ) የተሠራ። ተመኖቹን ከግብር አማካሪዎ ጋር ያረጋግጡ።"],

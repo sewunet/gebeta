@@ -83,10 +83,16 @@ public abstract class DocumentBase : Entity, IAudited
         DocStatus = DocStatus.Cancelled;
     }
 
-    /// <summary>Marks this new draft as the amendment of a cancelled document.</summary>
-    protected void MarkAsAmendmentOf(DocumentBase cancelled)
+    /// <summary>Marks this new draft as the amendment of a cancelled document: it replaces it, with a number of its own.</summary>
+    public void MarkAsAmendmentOf(DocumentBase cancelled)
     {
         ArgumentNullException.ThrowIfNull(cancelled);
+        EnsureDraft();
+        if (cancelled.GetType() != GetType())
+        {
+            throw new DomainException("document.amend_type", $"A {DocumentType} amends only a {DocumentType}.");
+        }
+
         if (cancelled.DocStatus != DocStatus.Cancelled)
         {
             throw new DomainException("document.not_cancelled", $"Only a cancelled {DocumentType} can be amended.");

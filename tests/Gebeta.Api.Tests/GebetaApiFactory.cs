@@ -66,6 +66,7 @@ public sealed class GebetaApiFactory : WebApplicationFactory<Program>, IAsyncLif
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<Gebeta.Application.IAlertCondition>(ControllableAlertCondition.Instance); // a condition the tests steer
+            services.AddSingleton<Gebeta.Fleet.Application.IVehicleTracking>(FakeVehicleTracking.Instance); // a GPS server the tests steer, for Traccar
             services.AddAuthentication(TestAuthHandler.SchemeName)
                 .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
             services.PostConfigure<AuthenticationOptions>(o =>

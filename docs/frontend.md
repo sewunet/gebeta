@@ -21,7 +21,8 @@
 > - **Shell bar** (52 px, white): menu, Gebeta, a breadcrumb (home › group › screen), the **search** pill (⌘K /
 >   Ctrl+K, `src/app/CommandPalette.tsx`: screens by name, a document by its number through `GET /api/documents/find`
 >   for a user who may read it, items, customers and suppliers), the **company** pill, notifications (a dot when
->   unread), help (shortcuts) and the user menu (language, calendar, sign-out).
+>   unread), help (shortcuts, and the user manual at the page of the screen's menu group: `src/app/help.ts`) and the
+>   user menu (language, calendar, sign-out).
 > - **Sidebar** (`<aside>` + `<nav aria-label="Main navigation">`, `src/app/Layout.tsx`): from 1024 px always
 >   beside the page, 240 px or a 64 px rail of group icons with tooltips (200 ms), remembered in the browser; below
 >   1024 px an off-canvas drawer over a 40% backdrop, with focus kept inside, Escape to close and the rest inert.
@@ -35,8 +36,9 @@
 >   month, lock date, bank accounts, employees).
 > - **List report**: filter bar in the page header, a table card with its own toolbar (title with count,
 >   actions), rows that open the object page; tables collapse to label/value cards on phones.
-> - **Object page**: header with title, status and key figures, actions top right, an anchor bar jumping to
->   sections; the header shrinks on scroll. Create and edit pages put Save and Cancel in a **footer bar**.
+> - **Object page**: header with title and status, the record's **life as steps** and its key figures, actions top right,
+>   then its sections as **real tabs** (one shown at a time); the header shrinks on scroll. Create pages are **forms in
+>   steps** with Cancel, Back and Next, and Save in a **footer bar**.
 > - **Dialogs** for short tasks (pay, credit note), **message strips** for results, **object status** colors
 >   (positive, critical, negative, information).
 >
@@ -251,85 +253,76 @@ on in view. Settings is the last group of the same list; the ☰ button in the t
 rail of icons. "Find a screen" at the top filters the whole menu; Enter opens the first match and Escape clears it. In the
 phone drawer the menu may scroll, as a drawer does.
 
-## Density
+## Look
 
-Type is 14 px throughout, as in Fiori. From 1024 px wide the app uses Fiori's compact density: 32 px table rows, fields and
-buttons, tighter form, page and dialog spacing, and pages that use the whole width. Below 1024 px (tablets and phones) the
-roomier touch sizes stay. All of it is in the "Density" block at the end of `web/src/app.css`.
+The frame (the block "The frame" at the end of `web/src/app.css`, which overrides the Horizon tokens above it): a **navy
+sidebar** (`#0D2847`) the full height of the screen, with Gebeta's mark, name and the current company at its top, the groups
+under headings (Overview, Operations, Finance, People, System; `SECTIONS` in `src/app/Layout.tsx`), and the page you are on
+as a filled blue pill. Beside it a 56 px white **top bar**: menu, the search on the left, then the company, notifications with
+the number unread, help, and who is signed in (initials, name and first role). Pages sit on a cool grey canvas (`#F2F4F8`)
+in white cards; the **page title** has where it is under it (home › group › screen and the favourite star, given by the shell
+through `ShellTrailContext` in `src/ui/fiori.tsx`; a page's own breadcrumb takes the screen's place). An object page's
+sections are tabs in a white strip, underlined in blue (`#1A6FE0`). Secondary buttons are white with a grey edge; status pills
+are a soft tint without an edge.
 
-**Nothing distorted at 1280, 820 and 390 px** (last block of `app.css`). `formatDate` joins a date with no-break spaces, so it
-stays on one line. A list wider than its card scrolls sideways with its last column (status, buttons) in sight. Lines of a document
-being written keep readable field widths on a tablet and phone. `.receipt` is every document printed on A4; the till's 80 mm receipt
-is `.till-receipt`, and the two must not share a name. `texts.test.ts` fails when a screen asks for a text that does not exist.
+**Calm** (the last block of `web/src/app.css`, chosen with the ui-ux-pro-max skill in `.claude/skills/`): a quieter palette (blue
+`#2456C8`, sidebar `#111C2E`), borders rather than shadows, empty parts of a record as one quiet line, no counts in the sidebar.
 
-## Full-screen pages
+**One action bar.** A record's actions are its header buttons and `<More>`; there is no panel of tiles beside the sections.
+The first filled button in the bar is the next step and the only one drawn filled (any later filled button looks secondary);
+deleting is red text, never a red block. Extra actions a page passes as `quickActions` on `ObjectPage` (weigh cane from a field,
+print a gate pass, a season report) show as plain buttons after the page's own; those that only jumped to a section are left out,
+since the tabs do that.
 
-The restaurant's till (`/pos`) and kitchen display (`/kds`) are shown without the shell bar and the menu: the root route leaves the layout out for these two paths. They share
-`pages/pos/screen.css` (the bar on top, a page as high as the screen), have targets of at least 44 px, switches for language and full screen, and a way back to Gebeta. The till keeps what it
-shows in the address (`?table=`, `?order=`, `?tab=`), so the back button and a reload work. Signing in again after a reload replaces the page in the browser's history.
+**Life steps.** `ObjectPage` and `Dialog` take `steps` (`LifeStep[]`, drawn by `LifeSteps` under the title): every step reached
+ticked, the next one outlined to match the filled button, a stop (cancelled, rejected, lost, written off) crossed in red. A
+submittable document uses `documentSteps(t, status, { end })` from `src/lib/lifecycle.ts` (Draft › Submitted › and the end in
+view, such as Paid); one with a longer path describes it with `stateSteps(t, labels, state, at, stops)`, mapping each state to the
+milestone it has reached (a purchase order: Draft › Submitted › Received › Billed; a work order: … › Started › Completed). The
+words for milestones are under `steps.*`.
 
-## Print designs
+**Tabs.** An object page with more than one section shows them as tabs (`role="tablist"`, arrow keys, Home and End), one panel
+at a time; the tabs wrap onto a second line rather than scroll. The open tab is the address's `#fragment`, set through the router
+with a replace, so a link, a reload or Back opens the same tab; signing in keeps it (`returnPath` in `lib/institution.ts`). A
+section's own heading is hidden on screen (the tab names it) and every section prints, one after the other.
 
-Every document people sign on paper prints from the shared voucher (`web/src/pages/vouchers/Vouchers.tsx`): the company
-with its TIN and VAT number, the title in English and Amharic, the number, the date in both calendars, the lines, the
-amount in words in Amharic and English when there is a money total, signature boxes, and a DRAFT or CANCELLED watermark.
-A4, one page for a short document, no menus, rows and signatures never split across pages.
+**Forms as one sheet** (like an Odoo form; the "Sheet" block at the end of `web/src/app.css`). A page whose body is a `<form>` is
+a form page (`DynamicPage` finds it): the form is one white sheet, and the page's footer buttons ride in the page header above it
+(`.control-bar`, sticky with the header): the form's own buttons first, the filled one leftmost, then Cancel. Inside the sheet each
+`section.object-section` is a group under a quiet heading, `.form-columns` lays fields out in two columns with the label beside its
+field, fields are an underline, an edit table is a plain list with *Add a line* as a link, and a section with `sheet-totals` sits at
+the bottom right. Nothing in a form needs to change for this. `useStepFlow`, `useFormSteps`, `FormStepper`, `FormStep` and
+`FormStepFooter` once drew forms in steps; they keep their names and now draw the whole form at once.
 
-| Document | Route | Opened from | Signatures |
-| --- | --- | --- | --- |
-| Journal, payment, cash and purchase vouchers; withholding receipt; payslip; party statement | existing | their pages | — |
-| Goods receiving note / store issue voucher / delivery note / stock transfer voucher / count adjustment | `/print/stock-entry/$id` (by the entry's purpose and party) | stock entry | delivered by, store keeper, inspected by, approved … |
-| Purchase order | `/print/purchase-order/$id` | purchase order | prepared, approved, supplier's acceptance |
-| Sales order | `/print/sales-order/$id` | sales order | prepared, approved, customer's acceptance |
-| Store or purchase requisition | `/print/material-request/$id` | material request | requested by, head of department, approved, store keeper or purchaser |
-| Transport order and waybill | `/print/transport-order/$id` | transport order dialog | dispatched by, driver, received at destination, approved |
-| Per diem or expense claim | `/print/claim/$id` | claim | claimant, head of department, approved, cashier |
-| Advance request (with the undertaking to account for it) | `/print/advance/$id` | advance | requested by, head of department, approved, cashier |
-| Clearance certificate with the final settlement | `/print/separation/$id` | separation | HR, finance, employee |
-| Disciplinary action letter | `/print/discipline/$id` | disciplinary actions list ("Letter") | HR manager, employee's receipt |
-| Guarantor's undertaking / guarantee confirmation letter | `/print/guarantee/$id` | guarantees list | guarantor, witnesses, HR / HR and general manager |
-| Promotion or transfer letter, one page per employee | `/print/job-change/$id` | promotions and transfers | HR manager, general manager, employee |
-| Internal vacancy notice / competition ranking sheet | `/print/vacancy/$id` | internal vacancies | HR manager / committee and HR manager |
-| Education commitment agreement | `/print/training-commitment/$id` | training commitments | employee, guarantor, witnesses, HR manager, general manager |
-| Request for quotation / quotation comparison | `/print/rfq/$id` | requests for quotation | purchaser / committee and purchaser |
-| Pro-forma invoice | `/print/quotation/$id` | sales quotations | prepared, approved |
-| Customer advance receipt | `/print/customer-advance/$id` | customer advances | prepared, received |
-| Asset handover (loan) form | `/print/asset-loan/$id` | asset loans list | handed over, borrower, approved, returned and checked |
+**Records as a sheet**, in every module: `ObjectPage` draws the actions on the left of a bar above the sheet and the life steps as
+a status bar on its right (the state the record is in, highlighted); in the sheet the record's name large, its key figures as boxes
+at the top right, its other sections as tabs; and beside the sheet (from 1440 px, below it on a narrower screen) the side panel
+(`app/chatter.tsx`): a box to log a note, the Attachments section, and one feed of notes and changes, newest first. Sections marked
+`aside` (History and Attachments, from `historySection` and `attachmentsSection`) go to the panel; their `recordId` names the record
+for its notes. Notes are Core's (`/api/notes`): whoever may read the record (its module's `IRecordPermissions`) reads and writes
+them; a note is a log, never changed. A table wider than the sheet scrolls sideways inside it.
 
-## The file viewer
+**Dialog forms** (`.dialog-form`) are small sheets: a label holding one field shows beside it, the field is an underline, and the
+dialog's buttons are on the left with the main one first. A label with more in it (a hint, two fields) keeps its own layout.
 
-`web/src/app/FileViewer.tsx` shows PDFs and pictures in a dialog: `<FileViewer path name type onClose />`. PDFs are drawn by **pdf.js** (`pdfjs-dist`, Apache-2.0), because a
-browser's own viewer shows nothing inside a page on Android. It is loaded only when a PDF is opened; its fonts and decoders are served by us from `/pdfjs/` (`vite.config.ts`).
+**Dark** (the "Dark" block at the end of `web/src/app.css`): the user menu's *Appearance* is Light, Dark or As device
+(`src/lib/theme.ts`; kept in the browser under `gebeta.theme`, per device; "as device" follows `prefers-color-scheme` and its
+changes). An inline script in `index.html` applies it before the page draws, so it never flashes white. It sets
+`data-theme` and `color-scheme` on `<html>`; the dark layer redefines the tokens (`--bg`, `--surface`, `--surface-2`, `--ink`,
+`--muted`, `--line`, `--field-line`, `--accent`, `--on-accent`, and the status pairs `--pos-*`, `--crit-*`, `--neg-*`, `--info-*`)
+and the few rules that had a raw light colour. Desaturated slate, not inverted: text pairs at least 4.5:1, field borders 3:1. A
+filled button is light blue with dark text (`--on-accent`), since white on a dark-mode blue fails. It is screen only: printing is
+always light, and paper previews (receipts, vouchers, letters, payslips, PDF pages, the QR code) keep light tokens. The till and
+the kitchen display keep their own colours. **Write new styles with the tokens**, never a raw hex: a raw light colour shows as a
+white patch in dark mode. The pro-max audit has a dark run (`THEME=dark`) that measures every pair.
 
-- Files come from strangers. Pages are drawn as pictures: scripts, links and forms in a PDF do nothing. Keep `pdfjs-dist` at **6.2.108 or later**: 5.6 to 6.1 let a malicious
-  PDF run code (GHSA-hq66-cqwq-w95j). Run `npm audit` before every release.
-- The type of the file comes from the record, never from the bytes, so a web page cannot pass for a PDF in the new tab.
-- Pages are drawn when they come near and released when they are far.
-- Its package asks for Node 22; that concerns drawing PDFs on a server, which we do not do. The build works on Node 20, with a warning from npm.
-
-## Wide lists
-
-On a laptop (1024–1500 px) every amount of a list has to be in sight without scrolling. Use `formatAmount` in a list whose heading, total or hint names the currency,
-`.cell-note` for a note under an amount and `.cell-button` for a button under a status. The last column stays at the edge when a list scrolls.
-
-## Home page
-
-`pages/Home.tsx` shows, in this order: what waits for the reader, the company's figures, their favourite screens and the pages they opened last. The menu
-lists every screen, so the home page no longer does; someone with 12 screens or fewer still sees them all as tiles.
-
-- **Waiting for you** (`pages/home/useWaiting.ts`) reads the same lists as the screens, and only those the reader may both read and act on: orders, requests,
-  quotation prices, leave, claims, advances and letters to approve, letters sent to them, overdue letters, customers and suppliers past due, and drafts. A heading
-  opens the screen with its filters set (`?list=`). To add a kind, add a `source` there and its name under `home.groups`.
-- **Favourites and recent pages** (`lib/visits.ts`) are kept in this browser, per user (recent pages also per company). They do not follow the user to another computer.
-
-## Page title, rows and document lines (`app/pageWatch.ts`)
-
-The shell watches the page and does three things for every screen:
-
-- The browser tab takes the page's `h1`. A page can give a shorter or more discreet one with `tab` (a letter uses its number, not its subject).
-- A `tr.navigable` can be reached with Tab and opened with Enter. A row that opens a page of its own has a real link instead (`className="row-link"`, with
-  `stopPropagation` so the row's own click does not open it twice), which also opens in a new tab.
-- The cells of an `.edit-table` get the name of their column, so on a phone each line is a card.
+**Checked against the ui-ux-pro-max rules** (its `references/quick-reference.md`, measured on every screen at 1366 px and 390 px):
+no text under 12 px; every pointer target at least 24 × 24 px, and 44 px to tap with text in fields at 16 px on a phone or touch
+screen (smaller makes iPhones zoom in); one filled button per bar; headings without a skipped level; every field labelled
+(a field in a table row takes `aria-label` with its column's name); `prefers-reduced-motion` stops animation and smooth scrolling
+everywhere. After a page change, focus moves to the page (`main`) unless the page put it in a field. A record that is loading
+shows `<PageLoading />` (the shape of a page in grey), not a line of text. On a phone, step bars keep the name of the step you are
+on; the others stay readable to screen readers.
 
 ## Buttons of a list and a document
 

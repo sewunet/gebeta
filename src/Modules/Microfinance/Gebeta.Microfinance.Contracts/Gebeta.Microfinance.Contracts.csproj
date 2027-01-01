@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Gebeta.Microfinance.Contracts</RootNamespace>
+    <Description>Savings and Loans public contract: DTOs, events, permission names, the ledger capability. No dependencies.</Description>
+  </PropertyGroup>
+</Project>

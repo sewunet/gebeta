@@ -7,10 +7,12 @@ import { BatchEntry, LineBatches } from "../../app/Batches";
 import { toBatchInput, type BatchRow } from "../../lib/batches";
 import { rateFor, rest, sizeOf, written } from "../../lib/units";
 import { useSession } from "../../app/context";
-import { api, post } from "../../lib/api";
+import { api, post, put } from "../../lib/api";
+import { AmendmentNotes, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
+import { formSource, keepsParticulars, submitOrKeepDraft, documentSteps } from "../../lib/lifecycle";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { can, type StockEntryDto } from "../../lib/types";
-import { DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, statusTone } from "../../ui/fiori";
+import { DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, statusTone, useStepFlow, PageLoading } from "../../ui/fiori";
 import { currentMonth, monthRange } from "../payroll/month";
 import { useItems, useMaterialRequest, useParties, usePurchaseOrder, useSalesOrder, useWarehouses } from "../../lib/queries";
 import { historySection } from "../../app/history";
@@ -94,10 +96,18 @@ type Line = { itemId: string; unit: string; qty: string; rate: string; source: s
 /** A new stock entry; Save posts it straight away (Save as draft keeps it for later). */
 export function StockEntryCreate() {
   const { t } = useTranslation();
+  const flow = useStepFlow("stock-entry");
   const { company } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { purpose, po, so, mr, ret } = useSearch({ from: "/stock/entries/new" });
+  const search = useSearch({ from: "/stock/entries/new" });
+  const { purpose, po, so, mr, ret } = search;
+  // Editing a draft or amending a cancelled entry: its date, party, reference, account and lines (the page is opened with its purpose and return flag).
+  const { mode, sourceId } = formSource(search);
+  const keeps = keepsParticulars(mode);
+  const source = useQuery({ queryKey: ["stock-entry", sourceId], queryFn: () => api<StockEntryDto>(`/api/stock/entries/${sourceId}`), enabled: !!sourceId });
+  const s = source.data;
+  const kept = keeps ? s : undefined;
   const request = useMaterialRequest(mr);
   const order = usePurchaseOrder(po);
   const salesOrder = useSalesOrder(so);
@@ -118,8 +128,16 @@ export function StockEntryCreate() {
   const itemOf = (id: string) => items.data?.find((x) => x.id === id);
   const shown = lines.length ? lines : [empty()];
   useEffect(() => {
+    if (!s || items.isLoading) return;
+    setPartyId(s.partyId ?? "");
+    setLines(s.lines.map((l) => ({
+      itemId: l.itemId, ...rest(l, l.qty, itemOf(l.itemId)), source: l.sourceWarehouseId ?? "", target: l.targetWarehouseId ?? "", final: l.finalWarehouseId ?? undefined,
+      batches: l.batches?.map((b) => ({ number: b.number, qty: String(b.qty), expiry: b.expiry ?? "", madeOn: b.madeOn ?? "" })),
+    })));
+  }, [s, items.data, items.isLoading]);
+  useEffect(() => {
     // Receiving against a purchase order: its supplier, its number as the reference, and what is still to come.
-    if (!order.data || items.isLoading) return;
+    if (!order.data || items.isLoading || sourceId) return;
     if (ret && purpose === "Issue") {
       // Returning to the supplier: what was received, back out of the store it went into.
       setPartyId(order.data.supplierId);
@@ -134,7 +152,7 @@ export function StockEntryCreate() {
   }, [order.data, items.data, items.isLoading, purpose, first]);
   useEffect(() => {
     // Delivering against a sales order: its customer, its number as the reference, and what is still to deliver.
-    if (!salesOrder.data || items.isLoading) return;
+    if (!salesOrder.data || items.isLoading || sourceId) return;
     if (ret && purpose === "Receipt") {
       // A customer's return: what was delivered, back into the store it came from, at the cost it went out at (worked out on saving).
       setPartyId(salesOrder.data.customerId);
@@ -149,21 +167,24 @@ export function StockEntryCreate() {
   }, [salesOrder.data, items.data, items.isLoading, purpose, first]);
   useEffect(() => {
     // Issuing or moving against an approved material request: what is still left of it, from and to its warehouses.
-    if (!request.data || request.data.type !== purpose) return;
+    if (!request.data || request.data.type !== purpose || sourceId) return;
     const r = request.data;
     setLines(r.lines.filter((l) => l.remainingQty > 0).map((l) => ({
       itemId: l.itemId, unit: "", qty: String(l.remainingQty), rate: "", source: purpose === "Transfer" ? r.sourceWarehouseId ?? first : r.warehouseId, target: purpose === "Transfer" ? r.warehouseId : "",
     })));
   }, [request.data, purpose, first]);
-  const reference = order.data?.number ?? salesOrder.data?.number;
+  const reference = order.data?.number ?? salesOrder.data?.number ?? kept?.reference;
   const create = useMutation({
     mutationFn: async ({ body, submit }: { body: object; submit: boolean }) => {
-      const draft = await post<StockEntryDto>("/api/stock/entries", body);
-      return submit ? post<StockEntryDto>(`/api/stock/entries/${draft.id}/submit`) : draft;
+      const draft = mode === "edit" ? await put<StockEntryDto>(`/api/stock/entries/${sourceId}`, body)
+        : await post<StockEntryDto>("/api/stock/entries", mode === "amend" ? { ...body, amendedFromId: sourceId } : body);
+      return submit ? submitOrKeepDraft(mode, () => post<StockEntryDto>(`/api/stock/entries/${draft.id}/submit`),
+        () => { for (const k of refreshKeys) void queryClient.invalidateQueries({ queryKey: [k] }); void navigate({ to: "/stock/entries/new", search: { purpose, ret, edit: draft.id }, replace: true }); }) : draft;
     },
     onSuccess: (e) => { for (const k of refreshKeys) void queryClient.invalidateQueries({ queryKey: [k] }); void navigate({ to: "/stock/entries/$id", params: { id: e.id } }); },
   });
   if (!company) return <p>{t("common.noCompany")}</p>;
+  if (sourceId && !s) return source.isError ? <MessageStrip tone="negative">{source.error.message}</MessageStrip> : <p className="muted">{t("common.loading")}</p>;
   const stockItems = items.data?.filter((i) => i.isStockItem && i.isActive) ?? [];
   const setLine = (i: number, patch: Partial<Line>) => setLines(shown.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   const total = shown.reduce((a, l) => a + Number(l.qty || 0) * Number(l.rate || 0), 0);
@@ -176,7 +197,7 @@ export function StockEntryCreate() {
       submit,
       body: {
         companyId: company.id, purpose, postingDate: f.get("postingDate"), remark: f.get("remark") || null, counterAccountCode: f.get("counterAccountCode") || null,
-        partyId: partyId || null, reference: f.get("reference") || null, materialRequestId: request.data?.type === purpose ? request.data.id : null, isReturn: !!ret,
+        partyId: partyId || null, reference: f.get("reference") || null, materialRequestId: request.data?.type === purpose ? request.data.id : kept?.materialRequestId ?? null, isReturn: !!ret,
         writeOff: canWriteOff && f.get("writeOff") === "on",
         lines: shown.filter((l) => l.itemId && (counting ? l.qty !== "" : Number(l.qty) > 0)).map((l) => ({
           itemId: l.itemId, unit: l.unit || null, qty: Number(l.qty), rate: purpose === "Receipt" ? (ret && l.rate === "" ? null : Number(l.rate || 0)) : counting && l.rate !== "" ? Number(l.rate) : null,
@@ -199,24 +220,22 @@ export function StockEntryCreate() {
 
   return (
     <DynamicPage
-      title={ret ? t(purpose === "Receipt" ? "returns.fromCustomer" : "returns.toSupplier") : t(`stock.new.${purpose}`)}
+      title={keeps ? t(`lifecycle.${mode}Title`, { number: s?.number ?? "" }) : ret ? t(purpose === "Receipt" ? "returns.fromCustomer" : "returns.toSupplier") : t(`stock.new.${purpose}`)}
       breadcrumb={<Link to="/stock/entries">{t("nav.stockEntries")}</Link>}
-      footer={<>
-        {create.isError && <span className="error">{create.error.message}</span>}
-        <button onClick={() => save(true)()} disabled={create.isPending}>{t("stock.saveAndPost")}</button>
-        <button className="secondary" onClick={() => save(false)()} disabled={create.isPending}>{t("inv.saveDraft")}</button>
-        <button className="secondary" onClick={() => void navigate({ to: "/stock/entries" })}>{t("common.cancel")}</button>
-      </>}
+      footer={flow.footer({ onCancel: () => void (keeps && sourceId ? navigate({ to: "/stock/entries/$id", params: { id: sourceId } }) : navigate({ to: "/stock/entries" })), before: <>{create.isError && <span className="error">{create.error.message}</span>}</>, finish: <><button onClick={() => save(true)()} disabled={create.isPending}>{t("stock.saveAndPost")}</button>
+        <button className="secondary" onClick={() => save(false)()} disabled={create.isPending}>{t("inv.saveDraft")}</button></> })}
     >
       {!warehouses.data?.length && !warehouses.isPending && <MessageStrip tone="critical">{t("stock.noWarehouses")}</MessageStrip>}
       {order.data && <MessageStrip tone="information">{t("buy.receivingAgainst", { number: order.data.number, supplier: order.data.supplierName })}</MessageStrip>}
       {request.data && <MessageStrip tone="information">{t("mr.fulfilling", { number: request.data.number, department: request.data.department })}</MessageStrip>}
       {salesOrder.data && <MessageStrip tone="information">{t("sell.deliveringAgainst", { number: salesOrder.data.number, customer: salesOrder.data.customerName })}</MessageStrip>}
-      <form id="stock-entry" onSubmit={save(true)}>
+      {s && <FormModeNote mode={mode} number={s.number} status={s.status} />}
+      {flow.stepper}
+      <form id="stock-entry" onSubmit={save(true)} key={kept?.id ?? "new"}>
         <section className="object-section">
           <h2>{t("ui.general")}</h2>
           <div className="form-columns">
-            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><DateField name="postingDate" defaultValue={todayIso()} max={todayIso()} required /></label>
+            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><DateField name="postingDate" defaultValue={kept?.postingDate ?? todayIso()} max={todayIso()} required /></label>
             {(purpose === "Receipt" || purpose === "Issue") && <>
               <label>{t((purpose === "Receipt") !== !!ret ? "inv.supplier" : "inv.customer")}
                 <SearchSelect value={partyId} onChange={(e) => setPartyId(e.target.value)}>
@@ -226,10 +245,10 @@ export function StockEntryCreate() {
               </label>
               <label>{t("inv.reference")}<input name="reference" key={reference ?? "none"} defaultValue={reference ?? ""} placeholder={purpose === "Receipt" ? "DN / GRN" : "SINV"} /></label>
             </>}
-            {purpose !== "Transfer" && <label>{t("stock.counterAccount")}<input name="counterAccountCode" key={partyId ? "p" : "n"}
+            {purpose !== "Transfer" && <label>{t("stock.counterAccount")}<input name="counterAccountCode" key={partyId ? "p" : "n"} defaultValue={kept?.counterAccountCode ?? ""}
               placeholder={partyId ? (purpose === "Receipt" ? "2150" : "5000") : "5100"} /></label>}
-            <label>{t("acc.remark")}<input name="remark" /></label>
-            {canWriteOff && <label className="check"><input type="checkbox" name="writeOff" /> {t("batch.writeOff")}</label>}
+            <label>{t("acc.remark")}<input name="remark" defaultValue={kept?.remark ?? ""} /></label>
+            {canWriteOff && <label className="check"><input type="checkbox" name="writeOff" defaultChecked={!!kept?.isWriteOff} /> {t("batch.writeOff")}</label>}
           </div>
         </section>
         <section className="object-section">
@@ -287,13 +306,14 @@ export function StockEntryDetail() {
       setNotice(t(e.status === "Cancelled" ? "stock.cancelled" : "stock.posted", { number: e.number }));
     },
   });
-  if (entry.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (entry.isPending) return <PageLoading />;
   if (entry.isError) return <MessageStrip tone="negative">{entry.error.message}</MessageStrip>;
   const e = entry.data;
   const am = i18n.language === "am";
 
   return (
     <ObjectPage
+      steps={documentSteps(t, e.status)}
       breadcrumb={<Link to="/stock/entries">{t("nav.stockEntries")}</Link>}
       title={e.number ?? t("status.Draft")}
       subtitle={<>{t(`stock.purposes.${e.purpose}`)}{e.isReturn && <> · {t("returns.return")}</>}{e.isWriteOff && <> · {t("batch.writtenOff")}</>}{e.partyName && <> · {e.partyName}</>}{e.remark && <> · {e.remark}</>}</>}
@@ -304,6 +324,9 @@ export function StockEntryDetail() {
         { label: t("ui.lines"), value: String(e.lines.length) },
       ]}
       actions={<>
+        <LifecycleActions doc={e} canWrite={can(me, "stock.entries.create")}
+          open={(mode) => void navigate({ to: "/stock/entries/new", search: { purpose: e.purpose, [mode]: e.id, ret: e.isReturn || undefined } })}
+          deletePath={`/api/stock/entries/${e.id}`} onDeleted={() => { for (const k of refreshKeys) void queryClient.invalidateQueries({ queryKey: [k] }); void navigate({ to: "/stock/entries" }); }} />
         {e.status === "Draft" && can(me, "stock.entries.submit") && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("acc.post")}</button>}
         {e.viaTransit && e.status === "Submitted" && can(me, "stock.entries.create") &&
           <button onClick={() => void navigate({ to: "/stock/transit", search: { receive: e.id } })}>{t("transit.receive")}</button>}
@@ -314,6 +337,7 @@ export function StockEntryDetail() {
       messages={<>
         {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
         {act.isError && <MessageStrip tone="negative">{act.error.message}</MessageStrip>}
+        <AmendmentNotes doc={e} link={(to, number) => <Link to="/stock/entries/$id" params={{ id: to }}>{number}</Link>} />
         {e.status === "Draft" && <MessageStrip tone="critical">{t("stock.draftHint")}</MessageStrip>}
         {e.viaTransit && e.status === "Submitted" && <MessageStrip tone="information">{t("transit.dispatchedHint")}</MessageStrip>}
         {e.transferReceiptId && <MessageStrip tone="information">{t("transit.madeByReceipt", { reference: e.reference })}</MessageStrip>}

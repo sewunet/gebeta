@@ -1,13 +1,15 @@
 import { useState } from "react";
+import { documentSteps } from "../../lib/lifecycle";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post } from "../../lib/api";
 import { formatDate, formatMoney } from "../../lib/ethiopian";
 import { can, type SalarySlipDto } from "../../lib/types";
-import { Fields, MessageStrip, More, ObjectPage, ObjectStatus, statusTone } from "../../ui/fiori";
+import { Fields, MessageStrip, More, ObjectPage, ObjectStatus, statusTone, PageLoading } from "../../ui/fiori";
 import { historySection } from "../../app/history";
+import { AmendmentNotes, LifecycleActions } from "../../app/Lifecycle";
 import { attachmentsSection } from "../../app/attachments";
 import { relatedSection } from "../../app/related";
 
@@ -18,6 +20,7 @@ export function SlipDetail() {
   const { id } = useParams({ from: "/payroll/slips/$id" });
   const queryClient = useQueryClient();
   const [notice, setNotice] = useState<string | null>(null);
+  const navigate = useNavigate();
   const slip = useQuery({ queryKey: ["slip", id], queryFn: () => api<SalarySlipDto>(`/api/payroll/salary-slips/${id}`) });
   const act = useMutation({
     mutationFn: (action: "submit" | "cancel") => post<SalarySlipDto>(`/api/payroll/salary-slips/${id}/${action}`),
@@ -28,7 +31,14 @@ export function SlipDetail() {
     },
   });
 
-  if (slip.isPending) return <p className="muted">{t("common.loading")}</p>;
+  // A slip is worked out, not typed: the corrected slip is made again from the salary and the month's pay, with the cancelled one's days.
+  const remake = useMutation({
+    mutationFn: (was: SalarySlipDto) => post<SalarySlipDto>("/api/payroll/salary-slips", { employeeId: was.employeeId, periodStart: was.periodStart, periodEnd: was.periodEnd,
+      paymentDays: was.paymentDays, totalWorkingDays: was.totalWorkingDays, amendedFromId: was.id }),
+    onSuccess: (made) => { void queryClient.invalidateQueries({ queryKey: ["slips"] }); void navigate({ to: "/payroll/slips/$id", params: { id: made.id } }); },
+  });
+
+  if (slip.isPending) return <PageLoading />;
   if (slip.isError) return <MessageStrip tone="negative">{slip.error.message}</MessageStrip>;
   const s = slip.data;
   const am = i18n.language === "am";
@@ -47,6 +57,7 @@ export function SlipDetail() {
 
   return (
     <ObjectPage
+      steps={documentSteps(t, s.status)}
       breadcrumb={<Link to="/payroll/slips">{t("nav.salarySlips")}</Link>}
       title={s.employeeName}
       subtitle={<><span className="mono">{s.number}</span> · {s.ethiopianPeriod}</>}
@@ -58,11 +69,16 @@ export function SlipDetail() {
         { label: t("fields.employer"), value: formatMoney(s.employerContributions) },
       ]}
       actions={<>
+        {!s.isHistory && <LifecycleActions doc={s} canWrite={can(me, "payroll.salary-slips.create")} canEdit={s.status !== "Draft"} open={() => remake.mutate(s)}
+          deletePath={`/api/payroll/salary-slips/${s.id}`} onDeleted={() => { void queryClient.invalidateQueries({ queryKey: ["slips"] }); void navigate({ to: "/payroll/slips" }); }} />}
         {s.status === "Draft" && can(me, "payroll.salary-slips.submit") && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
         <More>{s.status === "Submitted" && !s.isHistory && can(me, "payroll.salary-slips.cancel") && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("slips.cancelSlip")}</button>}</More>
       </>}
       messages={<>
         {s.isHistory && <MessageStrip tone="information">{t("slips.history")}</MessageStrip>}
+        <AmendmentNotes doc={s} link={(to, number) => <Link to="/payroll/slips/$id" params={{ id: to }}>{number}</Link>} />
+        {s.status === "Draft" && !s.isHistory && <MessageStrip tone="information">{t("slips.draftHint")}</MessageStrip>}
+        {remake.isError && <MessageStrip tone="negative">{remake.error.message}</MessageStrip>}
         {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
         {act.isError && <MessageStrip tone="negative">{act.error.message}</MessageStrip>}
       </>}

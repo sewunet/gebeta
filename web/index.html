@@ -5,6 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/gebeta-mark.svg" />
     <title>Gebeta ERP</title>
+    <script>
+      // Light or dark before the page draws (the same rule as src/lib/theme.ts).
+      try {
+        var c = localStorage.getItem("gebeta.theme");
+        var t = c === "light" || c === "dark" ? c : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.dataset.theme = t; document.documentElement.style.colorScheme = t;
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

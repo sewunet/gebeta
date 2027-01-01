@@ -50,7 +50,8 @@ public sealed record PurchaseOrderDto(Guid Id, string? Number, Guid CompanyId, G
     string State, IReadOnlyList<PurchaseOrderLineDto> Lines, decimal NetTotal, decimal PercentReceived, decimal PercentBilled, string? Remark,
     Guid? AgreementId = null, string? AgreementNumber = null, bool BilledBeyondReceived = false, string? MaterialRequestNumber = null,
     string Approval = "NotRequired", string? ApprovalRequestedBy = null, string? ApprovedBy = null, DateTimeOffset? ApprovedAt = null, string? RejectReason = null,
-    string? RfqNumber = null, string? CreatedBy = null);
+    string? RfqNumber = null, string? CreatedBy = null, Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null,
+    string? AmendedByNumber = null);
 
 /// <param name="Threshold">Orders of this net amount or more need approval; null for none.</param>
 public sealed record ApprovalPolicyDto(decimal? Threshold);
@@ -70,7 +71,7 @@ public sealed record InvitedSupplierDto(Guid SupplierId, string SupplierName, bo
 /// <param name="Lowest">Per line, the supplier with the lowest valid price (for the comparison).</param>
 public sealed record RfqDto(Guid Id, string? Number, Guid CompanyId, DateOnly Date, DateOnly ClosingDate, DateOnly RequiredBy, string? MaterialRequestNumber, string? Terms,
     string State, IReadOnlyList<RfqLineDto> Lines, IReadOnlyList<InvitedSupplierDto> Invited, IReadOnlyList<SupplierQuotationDto> Quotations,
-    IReadOnlyDictionary<Guid, Guid> Lowest, IReadOnlyList<LineAwardDto> Awards, IReadOnlyList<string> Orders);
+    IReadOnlyDictionary<Guid, Guid> Lowest, IReadOnlyList<LineAwardDto> Awards, IReadOnlyList<string> Orders, string Status = "Draft", Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
 
 public sealed record AgreementLineDto(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Rate, decimal? PlannedQty, decimal CalledQty, decimal CalledAmount,
     decimal? RemainingQty);
@@ -83,7 +84,7 @@ public sealed record AgreementCallOffDto(Guid OrderId, string? Number, DateOnly 
 /// <param name="RemainingAmount">What is left of <paramref name="AmountLimit"/>; null without a limit.</param>
 public sealed record BlanketAgreementDto(Guid Id, string? Number, Guid CompanyId, Guid SupplierId, string SupplierName, DateOnly AgreementDate, DateOnly ValidFrom, DateOnly ValidTo,
     string Status, string State, decimal? AmountLimit, decimal CalledAmount, decimal? RemainingAmount, IReadOnlyList<AgreementLineDto> Lines,
-    IReadOnlyList<AgreementCallOffDto> CallOffs, string? Remark);
+    IReadOnlyList<AgreementCallOffDto> CallOffs, string? Remark, Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
 
 /// <summary>A quantity of an item fulfilled against an order (received, delivered or invoiced).</summary>
 public sealed record OrderedItemQty(Guid ItemId, decimal Qty);
@@ -146,7 +147,8 @@ public sealed record DestinationChangeDto(Guid? OldWarehouseId, Guid NewWarehous
 public sealed record TransportOrderDto(Guid Id, string? Number, Guid CompanyId, DateOnly Date, Guid TransporterId, string TransporterName, string? PlateNumber,
     string? DriverName, string? DriverPhone, Guid? PurchaseOrderId, string? PurchaseOrderNumber, string? DispatchReference, Guid? FromWarehouseId, string? FromPlace,
     Guid ToWarehouseId, decimal DistanceKm, decimal RatePerQuintalKm, decimal? Quintals, decimal Amount, DateOnly? DeliveredOn, Guid? InvoiceId, string? InvoiceNumber,
-    string? BillStatus, string BillAccountCode, string? Remark, string Stage, IReadOnlyList<TransportLineDto> Lines, IReadOnlyList<DestinationChangeDto> Changes);
+    string? BillStatus, string BillAccountCode, string? Remark, string Stage, IReadOnlyList<TransportLineDto> Lines, IReadOnlyList<DestinationChangeDto> Changes,
+    string Status = "Draft", Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
 
 /// <summary>A line of an approved purchase request (material request of type Purchase).</summary>
 public sealed record MaterialRequestLine(Guid ItemId, string ItemCode, decimal Qty);
@@ -225,7 +227,7 @@ public sealed record BidDocumentSaleDto(Guid Id, Guid SupplierId, string Supplie
 public sealed record TenderDto(Guid Id, string? Number, Guid CompanyId, string Title, DateOnly Date, DateOnly ClosingDate, decimal TechnicalWeight, decimal PriceWeight,
     decimal MinimumTechnicalScore, bool TwoEnvelope, IReadOnlyList<string> Committee, IReadOnlyList<TenderLineDto> Lines, IReadOnlyList<TenderCriterionDto> Criteria,
     IReadOnlyList<BidDto> Bids, string Stage, Guid? AwardedBidId, Guid? OrderId, string? OrderNumber, string BidType = "TechnicalAndCommercial",
-    decimal BidDocumentPrice = 0m, IReadOnlyList<BidDocumentSaleDto>? DocumentSales = null);
+    decimal BidDocumentPrice = 0m, IReadOnlyList<BidDocumentSaleDto>? DocumentSales = null, string Status = "Draft", Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
 
 /// <param name="LateOrders">Open orders past their required date with goods still to come.</param>
 public sealed record SupplierRowDto(Guid SupplierId, string SupplierName, int Orders, decimal Amount, int LateOrders);

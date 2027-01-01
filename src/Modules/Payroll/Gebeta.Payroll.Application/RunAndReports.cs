@@ -74,6 +74,15 @@ public sealed class PayrollProfileHandler(IPayrollProfileRepository profiles, IE
 
 public sealed record CreatePayrollRunCommand(Guid CompanyId, DateOnly PeriodStart, DateOnly PeriodEnd) : ICommand<PayrollRunDto>;
 
+/// <summary>Moves a draft run to another month, before its slips are made.</summary>
+public sealed record UpdatePayrollRunCommand(Guid RunId, DateOnly PeriodStart, DateOnly PeriodEnd) : ICommand<PayrollRunDto>;
+
+/// <summary>
+/// Deletes a draft run and the draft slips it made. A submitted run is not cancelled as a whole: each slip is cancelled on its own
+/// (its journal reversed) and amended into a corrected slip, so the employees paid right keep their slips.
+/// </summary>
+public sealed record DeletePayrollRunCommand(Guid RunId) : ICommand<PayrollRunDto>;
+
 public sealed record GeneratePayrollRunCommand(Guid RunId) : ICommand<PayrollRunDto>;
 
 public sealed record SubmitPayrollRunCommand(Guid RunId) : ICommand<PayrollRunDto>;
@@ -96,6 +105,8 @@ public sealed class PayrollRunHandler(
     : ICommandHandler<CreatePayrollRunCommand, PayrollRunDto>,
       ICommandHandler<GeneratePayrollRunCommand, PayrollRunDto>,
       ICommandHandler<SubmitPayrollRunCommand, PayrollRunDto>,
+      ICommandHandler<UpdatePayrollRunCommand, PayrollRunDto>,
+      ICommandHandler<DeletePayrollRunCommand, PayrollRunDto>,
       IQueryHandler<GetPayrollRunQuery, PayrollRunDto>,
       IQueryHandler<ListPayrollRunsQuery, IReadOnlyList<PayrollRunDto>>
 {
@@ -219,6 +230,89 @@ public sealed class PayrollRunHandler(
         run.ModifiedAt = clock.GetUtcNow();
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return await ToDtoAsync(run, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<PayrollRunDto>> Handle(UpdatePayrollRunCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var run = await AccessibleRunAsync(command.RunId, cancellationToken).ConfigureAwait(false);
+        if (run is null)
+        {
+            return Error.NotFound("Payroll run", command.RunId);
+        }
+
+        if (DocumentLifecycle.EditRefusal(run, run.CompanyId) is { } refused)
+        {
+            return refused;
+        }
+
+        if (run.SlipsGenerated)
+        {
+            return Error.Validation($"The slips of {run.Name} are made for {run.PeriodStart:yyyy-MM-dd} to {run.PeriodEnd:yyyy-MM-dd}; delete the run (its draft slips go with it) and make one for the other month.");
+        }
+
+        PayrollRun rebuilt;
+        try
+        {
+            rebuilt = PayrollRun.Create(run.CompanyId, command.PeriodStart, command.PeriodEnd);
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        if ((await runs.ListAsync(run.CompanyId, cancellationToken).ConfigureAwait(false))
+            .FirstOrDefault(r => r.Id != run.Id && r.DocStatus != DocStatus.Cancelled && r.PeriodStart <= command.PeriodEnd && r.PeriodEnd >= command.PeriodStart) is { } existing)
+        {
+            return Error.Conflict($"{existing.Name} already covers {existing.PeriodStart:yyyy-MM-dd} to {existing.PeriodEnd:yyyy-MM-dd}; continue with it.");
+        }
+
+        if (await DocumentLifecycle.ReplaceAsync(unitOfWork, run, rebuilt, clock.GetUtcNow(), null, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        return await ToDtoAsync(run, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<PayrollRunDto>> Handle(DeletePayrollRunCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var run = await AccessibleRunAsync(command.RunId, cancellationToken).ConfigureAwait(false);
+        if (run is null)
+        {
+            return Error.NotFound("Payroll run", command.RunId);
+        }
+
+        var shown = await ToDtoAsync(run, cancellationToken).ConfigureAwait(false);
+        if (run.DocStatus != DocStatus.Draft)
+        {
+            return Error.Validation($"Only a draft payroll run can be deleted; {run.Name} is {run.DocStatus}. A submitted run is not cancelled as a whole: cancel the slips that are wrong and amend them.");
+        }
+
+        var made = await slips.GetManyAsync(run.SlipIds.ToList(), cancellationToken).ConfigureAwait(false);
+        if (made.FirstOrDefault(s => s.DocStatus != DocStatus.Draft) is { } kept)
+        {
+            return Error.Validation($"{kept.EmployeeName}'s slip {kept.Name} is already {kept.DocStatus}: the run stays with it. Delete the other draft slips one by one, or submit the run.");
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var slip in made)
+        {
+            var deleted = await slipHandler.Handle(new DeleteSalarySlipCommand(slip.Id), cancellationToken).ConfigureAwait(false);
+            if (deleted.IsFailure)
+            {
+                return deleted.Error!;
+            }
+        }
+
+        if (await DocumentLifecycle.DeleteAsync(unitOfWork, run, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return shown;
     }
 
     public async Task<Result<PayrollRunDto>> Handle(GetPayrollRunQuery query, CancellationToken cancellationToken)

@@ -38,6 +38,16 @@ public static class RunAndReportEndpoints
             .WithName("CreatePayrollRun")
             .RequirePermission(PayrollPermissions.RunsCreate);
 
+        runs.MapPut("/{id:guid}", async (Guid id, RunPeriodBody body, ICommandHandler<UpdatePayrollRunCommand, PayrollRunDto> handler, CancellationToken ct) =>
+                (await handler.Handle(new UpdatePayrollRunCommand(id, body.PeriodStart, body.PeriodEnd), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdatePayrollRun")
+            .RequirePermission(PayrollPermissions.RunsCreate);
+
+        runs.MapDelete("/{id:guid}", async (Guid id, ICommandHandler<DeletePayrollRunCommand, PayrollRunDto> handler, CancellationToken ct) =>
+                (await handler.Handle(new DeletePayrollRunCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeletePayrollRun")
+            .RequirePermission(PayrollPermissions.RunsCreate);
+
         runs.MapGet("/{id:guid}/comparison", async (Guid id, string? format, IQueryHandler<PayrollComparisonQuery, PayrollComparisonDto> handler, CancellationToken ct) =>
             {
                 var result = await handler.Handle(new PayrollComparisonQuery(id), ct).ConfigureAwait(false);
@@ -131,3 +141,6 @@ public static class RunAndReportEndpoints
 
 public sealed record ProfileBody(Gebeta.Payroll.Domain.Salary.PaymentMethod PaymentMethod, string? BankName, string? BankAccountNumber, string? PensionNumber,
     Guid? CostCenterId = null);
+
+/// <summary>The month a draft payroll run is moved to.</summary>
+public sealed record RunPeriodBody(DateOnly PeriodStart, DateOnly PeriodEnd);

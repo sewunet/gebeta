@@ -32,7 +32,8 @@ public enum OutgoingStep
 /// <param name="StampId">For the final PDF: the stamp to put on it, or none.</param>
 /// <param name="OnPaper">For dispatching: signed and stamped on paper.</param>
 /// <param name="Site">The address of this Gebeta, for the QR code of the final PDF.</param>
-public sealed record OutgoingStepCommand(Guid Id, OutgoingStep Step, string? Note, LetterChannel? Channel = null, DateOnly? On = null, Guid? StampId = null, bool OnPaper = false, string? Site = null) : ICommand<OutgoingLetterDto>;
+/// <param name="InstitutionPart">What names the institution in that address, before the code: empty with one institution, <c>alpha/</c> with several.</param>
+public sealed record OutgoingStepCommand(Guid Id, OutgoingStep Step, string? Note, LetterChannel? Channel = null, DateOnly? On = null, Guid? StampId = null, bool OnPaper = false, string? Site = null, string InstitutionPart = "") : ICommand<OutgoingLetterDto>;
 
 public sealed record GetOutgoingQuery(Guid Id) : IQuery<OutgoingLetterDto>;
 
@@ -166,7 +167,7 @@ public sealed class OutgoingHandler(IOutgoingRepository letters, ILetterReposito
             OutgoingStep.Sign => await SignAsync(letter, note, actor, now, cancellationToken).ConfigureAwait(false),
             OutgoingStep.SendBack => letter.SendBack(note, actor, now),
             OutgoingStep.Number => await NumberAsync(letter, actor, now, cancellationToken).ConfigureAwait(false),
-            OutgoingStep.Finalise => await FinaliseAsync(letter, command.StampId, command.Site, actor, now, cancellationToken).ConfigureAwait(false),
+            OutgoingStep.Finalise => await FinaliseAsync(letter, command.StampId, command.Site, command.InstitutionPart, actor, now, cancellationToken).ConfigureAwait(false),
             OutgoingStep.Dispatch => letter.Dispatch(command.Channel, command.OnPaper, note, Today, actor, now),
             OutgoingStep.Deliver => letter.RecordDelivery(note, command.On ?? Today, Today, actor, now),
             OutgoingStep.Cancel => letter.Cancel(note, actor, now),
@@ -286,7 +287,7 @@ public sealed class OutgoingHandler(IOutgoingRepository letters, ILetterReposito
             : Result.Failure(Error.Conflict("Put your signature in Gebeta first, under For me, My signature; or approve the letter and sign it on paper."));
     }
 
-    private async Task<Result> FinaliseAsync(OutgoingLetter letter, Guid? stampId, string? site, Actor actor, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task<Result> FinaliseAsync(OutgoingLetter letter, Guid? stampId, string? site, string institutionPart, Actor actor, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (!letter.CanFinalise(actor))
         {
@@ -318,7 +319,7 @@ public sealed class OutgoingHandler(IOutgoingRepository letters, ILetterReposito
             letter.Kind == OutgoingKind.Letter ? letter.ToName ?? string.Empty : string.Join(", ", letter.To.Select(t => Named(t.DepartmentId, t.DepartmentName ?? t.UserName))),
             Named(letter.FromDepartmentId, letter.FromDepartmentName),
             [.. letter.OutsideCopies?.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) ?? [], .. letter.Copies.Select(c => Named(c.DepartmentId, c.DepartmentName ?? c.UserName))],
-            signature, stampPicture, string.IsNullOrWhiteSpace(site) ? null : $"{site.TrimEnd('/')}/v/{letter.CheckCode}"));
+            signature, stampPicture, string.IsNullOrWhiteSpace(site) ? null : $"{site.TrimEnd('/')}/v/{institutionPart}{letter.CheckCode}"));
 
         // Before the letter that names it. Should the letter then not be saved, the file belongs to nothing and harms nothing.
         return letter.Finalise(await vault.SaveAsync(bytes, cancellationToken).ConfigureAwait(false), Convert.ToHexStringLower(SHA256.HashData(bytes)), stamp, actor, now);

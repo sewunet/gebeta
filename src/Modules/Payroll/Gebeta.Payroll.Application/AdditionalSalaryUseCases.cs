@@ -11,7 +11,12 @@ public sealed record AdditionalSalaryLineInput(Guid EmployeeId, decimal Amount, 
 /// <param name="PayrollDate">A day in the payroll month the amounts belong to (the month's slip takes them).</param>
 /// <param name="Type">Earning or Deduction.</param>
 public sealed record CreateAdditionalSalaryCommand(Guid CompanyId, DateOnly PayrollDate, string Component, string Abbreviation, string Type, bool IsTaxable,
-    IReadOnlyList<AdditionalSalaryLineInput> Lines, string? Remark) : ICommand<AdditionalSalaryDto>;
+    IReadOnlyList<AdditionalSalaryLineInput> Lines, string? Remark, Guid? AmendedFromId = null) : ICommand<AdditionalSalaryDto>;
+
+/// <summary>A draft changed: the form again, checked as a new one; it keeps its number.</summary>
+public sealed record UpdateAdditionalSalaryCommand(Guid Id, CreateAdditionalSalaryCommand Body) : ICommand<AdditionalSalaryDto>;
+
+public sealed record DeleteAdditionalSalaryCommand(Guid Id) : ICommand<AdditionalSalaryDto>;
 
 public sealed record SubmitAdditionalSalaryCommand(Guid Id) : ICommand<AdditionalSalaryDto>;
 
@@ -33,6 +38,8 @@ public sealed class AdditionalSalaryHandler(
     : ICommandHandler<CreateAdditionalSalaryCommand, AdditionalSalaryDto>,
       ICommandHandler<SubmitAdditionalSalaryCommand, AdditionalSalaryDto>,
       ICommandHandler<CancelAdditionalSalaryCommand, AdditionalSalaryDto>,
+      ICommandHandler<UpdateAdditionalSalaryCommand, AdditionalSalaryDto>,
+      ICommandHandler<DeleteAdditionalSalaryCommand, AdditionalSalaryDto>,
       IQueryHandler<GetAdditionalSalaryQuery, AdditionalSalaryDto>,
       IQueryHandler<ListAdditionalSalariesQuery, IReadOnlyList<AdditionalSalaryDto>>
 {
@@ -41,6 +48,76 @@ public sealed class AdditionalSalaryHandler(
     public async Task<Result<AdditionalSalaryDto>> Handle(CreateAdditionalSalaryCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildAsync(command, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var document = built.Value;
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, document, command.AmendedFromId, AccessibleAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        document.AssignName(await numbers.NextAsync(command.CompanyId, AdditionalSalary.Source, DefaultPattern, command.PayrollDate, cancellationToken).ConfigureAwait(false));
+        document.CreatedAt = clock.GetUtcNow();
+        documents.Add(document);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await ToDtoAsync(document, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<AdditionalSalaryDto>> Handle(UpdateAdditionalSalaryCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Additional salary", command.Id);
+        }
+
+        if (DocumentLifecycle.EditRefusal(draft, draft.CompanyId) is { } refused)
+        {
+            return refused;
+        }
+
+        var built = await BuildAsync(command.Body with { AmendedFromId = null }, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        if (built.Value.CompanyId != draft.CompanyId)
+        {
+            return Error.Validation($"A {draft.DocumentType} stays with its company.");
+        }
+
+        if (await DocumentLifecycle.ReplaceAsync(unitOfWork, draft, built.Value, clock.GetUtcNow(), null, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        return await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<AdditionalSalaryDto>> Handle(DeleteAdditionalSalaryCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Additional salary", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
+    }
+
+    /// <summary>The document the form describes, checked, not yet numbered or saved.</summary>
+    private async Task<Result<AdditionalSalary>> BuildAsync(CreateAdditionalSalaryCommand command, CancellationToken cancellationToken)
+    {
         if (!await access.CanAccessAsync(command.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return Error.NotFound("Company", command.CompanyId);
@@ -73,14 +150,7 @@ public sealed class AdditionalSalaryHandler(
         {
             return Error.Validation(ex.Message);
         }
-
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        document.AssignName(await numbers.NextAsync(command.CompanyId, AdditionalSalary.Source, DefaultPattern, command.PayrollDate, cancellationToken).ConfigureAwait(false));
-        document.CreatedAt = clock.GetUtcNow();
-        documents.Add(document);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(document, []);
+        return document;
     }
 
     public async Task<Result<AdditionalSalaryDto>> Handle(SubmitAdditionalSalaryCommand command, CancellationToken cancellationToken)
@@ -134,7 +204,7 @@ public sealed class AdditionalSalaryHandler(
     {
         ArgumentNullException.ThrowIfNull(query);
         return await AccessibleAsync(query.Id, cancellationToken).ConfigureAwait(false) is { } document
-            ? ToDto(document, await entries.FromSourceAsync(document.Id, cancellationToken).ConfigureAwait(false))
+            ? await ToDtoAsync(document, cancellationToken).ConfigureAwait(false)
             : Error.NotFound("Additional salary", query.Id);
     }
 
@@ -147,7 +217,8 @@ public sealed class AdditionalSalaryHandler(
         }
 
         var list = await documents.ListAsync(query.CompanyId, query.From, query.To, cancellationToken).ConfigureAwait(false);
-        return Result.Success<IReadOnlyList<AdditionalSalaryDto>>(list.Select(d => ToDto(d, null)).ToList());
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, list, cancellationToken).ConfigureAwait(false);
+        return Result.Success<IReadOnlyList<AdditionalSalaryDto>>(list.Select(d => ToDto(d, null, links.GetValueOrDefault(d.Id))).ToList());
     }
 
     private async Task<AdditionalSalary?> AccessibleAsync(Guid id, CancellationToken cancellationToken)
@@ -156,11 +227,14 @@ public sealed class AdditionalSalaryHandler(
         return document is not null && await access.CanAccessAsync(document.CompanyId, cancellationToken).ConfigureAwait(false) ? document : null;
     }
 
+    private async Task<AdditionalSalaryDto> ToDtoAsync(AdditionalSalary d, CancellationToken cancellationToken) =>
+        ToDto(d, await entries.FromSourceAsync(d.Id, cancellationToken).ConfigureAwait(false), await DocumentLifecycle.LinksAsync(unitOfWork, d, cancellationToken).ConfigureAwait(false));
+
     /// <param name="given">The document's entries, to count those already in slips (not loaded for lists).</param>
-    private static AdditionalSalaryDto ToDto(AdditionalSalary d, IReadOnlyList<AdditionalPayEntry>? given) =>
+    private static AdditionalSalaryDto ToDto(AdditionalSalary d, IReadOnlyList<AdditionalPayEntry>? given, (DocumentLink? AmendedFrom, DocumentLink? AmendedBy) links = default) =>
         new(d.Id, d.Name, d.CompanyId, d.PayrollDate, d.Component, d.Abbreviation, d.Type.ToString(), d.IsTaxable, d.DocStatus.ToString(), d.Remark,
             d.Lines.Select(l => new AdditionalSalaryLineDto(l.EmployeeId, l.EmployeeNumber, l.EmployeeName, l.Amount, l.Note)).ToList(), d.Total,
-            given?.Count(e => e.SalarySlipId is not null) ?? 0);
+            given?.Count(e => e.SalarySlipId is not null) ?? 0, d.AmendedFromId, links.AmendedFrom?.Number, links.AmendedBy?.Id, links.AmendedBy?.Number);
 }
 
 /// <summary>

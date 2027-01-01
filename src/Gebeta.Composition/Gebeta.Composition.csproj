@@ -16,5 +16,8 @@
     <ProjectReference Include="..\Modules\Assets\Gebeta.Assets.Infrastructure\Gebeta.Assets.Infrastructure.csproj" />
     <ProjectReference Include="..\Modules\Restaurant\Gebeta.Restaurant.Infrastructure\Gebeta.Restaurant.Infrastructure.csproj" />
     <ProjectReference Include="..\Modules\Documents\Gebeta.Documents.Infrastructure\Gebeta.Documents.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Fleet\Gebeta.Fleet.Infrastructure\Gebeta.Fleet.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Sugar\Gebeta.Sugar.Infrastructure\Gebeta.Sugar.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Microfinance\Gebeta.Microfinance.Infrastructure\Gebeta.Microfinance.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

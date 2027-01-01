@@ -721,6 +721,9 @@ internal static class DemoScript
         // ── Documentation Office: letters in and out ──
         await DemoLetters.LoadAsync(api, log, id, clock);
 
+        // ── Fleet: the truck of the asset register and the other vehicles, their papers, drivers, fuel, services and trips ──
+        await DemoFleet.LoadAsync(api, log, id, clock);
+
         // ── Material requests ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
         Step("Material requests: V-belts issued in part, bearings to buy, cartons awaiting approval; mechanical maintenance's supply plan for the year");
         async Task<JsonElement> Requisition(object body, bool approve)
@@ -918,6 +921,6 @@ internal static class DemoScript
         var report = more is null ? string.Empty : $"{Environment.NewLine}Volume (at least {DemoVolume.Target} of each):{Environment.NewLine}{more.Report()}{Environment.NewLine}";
         return report + $"Loaded \"Abay Food Complex PLC\" ({Abbreviation}): 12 employees, 14 parties, 9 items, {orderNo} work orders (one in process: {running.Str("number")}, one draft: {planned.Str("number")}), " +
                "6 sales orders, 4 purchase orders, rent and electricity, a budget, two payroll months (Meskerem and Tikimt 2019), maintenance, " +
-               "a fixed asset register depreciated to Tikimt, 3 material requests, 2 tenders (one awarded), loads to the Addis depot through transit with their transport orders, and VAT closed to Tikimt.";
+               "a fixed asset register depreciated to Tikimt, a fleet of 4 vehicles with fuel, services and trips, 3 material requests, 2 tenders (one awarded), loads to the Addis depot through transit with their transport orders, and VAT closed to Tikimt.";
     }
 }

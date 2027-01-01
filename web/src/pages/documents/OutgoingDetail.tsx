@@ -9,7 +9,7 @@ import { FileViewer } from "../../app/FileViewer";
 import { api, post } from "../../lib/api";
 import { formatDate, todayIso } from "../../lib/ethiopian";
 import { can } from "../../lib/types";
-import { Dialog, Fields, MessageStrip, ObjectPage, ObjectStatus } from "../../ui/fiori";
+import { Dialog, Fields, MessageStrip, ObjectPage, ObjectStatus, PageLoading } from "../../ui/fiori";
 import { addressee, CHANNELS, OUTGOING_TONE, paragraphs, recipientName, stepsOf, type Outgoing, type OutgoingStep, type Signature, type Stamp } from "./model";
 import { Movements } from "./parts";
 import { passwordFresh } from "./seal";
@@ -49,7 +49,7 @@ export function OutgoingDetail() {
       for (const key of [["outgoing"], ["my-outgoing"], ["letter-answers"], ["history", id], ["stamps"]]) void queryClient.invalidateQueries({ queryKey: key });
     },
   });
-  if (letter.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (letter.isPending) return <PageLoading />;
   if (letter.isError) return <MessageStrip tone="negative">{letter.error.message}</MessageStrip>;
   const l = letter.data;
   const date = (iso: string) => formatDate(iso, me.calendar, i18n.language === "am");

@@ -9,6 +9,7 @@ import { useEmployees } from "../../lib/hooks";
 import { rightsOn, type DisciplinaryActionDto, type DisciplinaryActionTypeDto } from "../../lib/types";
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus, type Tone } from "../../ui/fiori";
 import { DateField } from "../../app/DateField";
+import { AmendmentTag, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
 import { SearchSelect } from "../../ui/SearchSelect";
 
 const KINDS = ["OralWarning", "WrittenWarning", "FinalWarning", "SuspensionWithoutPay", "Dismissal", "Other"] as const;
@@ -23,6 +24,10 @@ export function Discipline() {
   const [employeeId, setEmployeeId] = useState("");
   const [state, setState] = useState("");
   const [taking, setTaking] = useState(false);
+  // Taking a measure anew, finishing a draft (same number), or taking a cancelled one again (a new number that shows what it replaces).
+  const [basis, setBasis] = useState<{ mode: "edit" | "amend"; a: DisciplinaryActionDto } | null>(null);
+  const was = basis?.a;
+  const startTaking = (from?: { mode: "edit" | "amend"; a: DisciplinaryActionDto }) => { take.reset(); setBasis(from ?? null); setTypeId(from?.a.typeId ?? ""); setTaking(true); };
   const [typeId, setTypeId] = useState("");
   const [measures, setMeasures] = useState(false);
   const [editing, setEditing] = useState<DisciplinaryActionTypeDto | "new" | null>(null);
@@ -35,7 +40,8 @@ export function Discipline() {
   const refresh = (message: string) => { setNotice(message); void queryClient.invalidateQueries({ queryKey: ["disciplinary-actions"] }); };
   const take = useMutation({
     mutationFn: async (body: object) => {
-      const draft = await post<DisciplinaryActionDto>("/api/hr/disciplinary-actions", body);
+      const draft = basis?.mode === "edit" ? await put<DisciplinaryActionDto>(`/api/hr/disciplinary-actions/${basis.a.id}`, body)
+        : await post<DisciplinaryActionDto>("/api/hr/disciplinary-actions", basis?.mode === "amend" ? { ...body, amendedFromId: basis.a.id } : body);
       return post<DisciplinaryActionDto>(`/api/hr/disciplinary-actions/${draft.id}/submit`);
     },
     onSuccess: (a) => { setTaking(false); refresh(t("discipline.taken", { number: a.number, employee: a.employeeName })); },
@@ -95,7 +101,7 @@ export function Discipline() {
         tableTitle={t("nav.discipline")}
         count={rows.length}
         toolbar={<>
-          {may.create && <button onClick={() => { setTypeId(""); setTaking(true); }} disabled={!types.data?.length}>{t("discipline.take")}</button>}
+          {may.create && <button onClick={() => startTaking()} disabled={!types.data?.length}>{t("discipline.take")}</button>}
           <button className="secondary" onClick={() => setMeasures(true)}>{t("discipline.measures")}</button>
         </>}
       >
@@ -106,7 +112,7 @@ export function Discipline() {
               <th>{t("discipline.what")}</th><th>{t("discipline.onRecordUntil")}</th><th>{t("fields.status")}</th><th /></tr></thead>
             <tbody>{rows.map((a) => (
               <tr key={a.id}>
-                <td data-label={t("fields.number")} className="mono">{a.number}</td>
+                <td data-label={t("fields.number")} className="mono">{a.number}<AmendmentTag doc={a} /></td>
                 <td data-label={t("fields.employee")}>{a.employeeName}</td>
                 <td data-label={t("discipline.measure")}>{a.typeName}
                   {a.suspensionFrom && <div className="muted small">{date(a.suspensionFrom)} – {date(a.suspensionTo!)}</div>}</td>
@@ -114,7 +120,10 @@ export function Discipline() {
                 <td data-label={t("discipline.what")}>{a.description}<div className="muted small">{t("discipline.incident", { on: date(a.incidentDate), known: date(a.knownOn) })}</div></td>
                 <td data-label={t("discipline.onRecordUntil")}>{a.expiresOn ? date(a.expiresOn) : t("discipline.noExpiry")}</td>
                 <td data-label={t("fields.status")}><ObjectStatus tone={TONE[a.state]}>{t(`discipline.states.${a.state}`)}</ObjectStatus></td>
-                <td className="actions">{a.status !== "Draft" && <Link to="/print/discipline/$id" params={{ id: a.id }} className="link-button">{t("print.letter")}</Link>}
+                <td className="actions">
+                  <LifecycleActions doc={a} canWrite={may.create} open={(mode) => startTaking({ mode, a })} deletePath={`/api/hr/disciplinary-actions/${a.id}`}
+                    onDeleted={() => void queryClient.invalidateQueries({ queryKey: ["disciplinary-actions"] })} />
+                  {a.status !== "Draft" && <Link to="/print/discipline/$id" params={{ id: a.id }} className="link-button">{t("print.letter")}</Link>}
                   {may.cancel && a.status === "Submitted" &&
                   <button data-confirm={t("ui.confirmCancel")} className="link-button" onClick={() => cancel.mutate(a.id)} disabled={cancel.isPending}>{t("cancelDoc.measure")}</button>}</td>
               </tr>
@@ -123,26 +132,27 @@ export function Discipline() {
         ) : <div className="empty">{actions.isPending ? t("common.loading") : t("common.empty")}</div>}
       </ListReport>
 
-      <Dialog open={taking} title={t("discipline.take")} onClose={() => setTaking(false)}
+      <Dialog open={taking} title={was && basis ? t(`lifecycle.${basis.mode}Title`, { number: was.number ?? "" }) : t("discipline.take")} onClose={() => setTaking(false)}
         footer={<><button type="submit" form="discipline-take" disabled={take.isPending}>{t("common.save")}</button>
           <button className="secondary" onClick={() => setTaking(false)}>{t("common.cancel")}</button></>}>
-        <form id="discipline-take" className="dialog-form" onSubmit={onTake}>
+        <form id="discipline-take" className="dialog-form" onSubmit={onTake} key={was ? `${basis?.mode}-${was.id}` : "new"}>
+          {was && basis && <FormModeNote mode={basis.mode} number={was.number} />}
           <label>{t("fields.employee")}<span className="required" aria-hidden>*</span>
-            <SearchSelect name="employeeId" required defaultValue=""><option value="" disabled>—</option>
-              {employees.data?.filter((x) => x.status === "Active").map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}</SearchSelect>
+            <SearchSelect name="employeeId" required defaultValue={was?.employeeId ?? ""}><option value="" disabled>—</option>
+              {employees.data?.filter((x) => x.status === "Active" || x.id === was?.employeeId).map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}</SearchSelect>
           </label>
           <label>{t("discipline.measure")}<span className="required" aria-hidden>*</span>
             <select value={typeId} onChange={(e) => setTypeId(e.target.value)} required><option value="" disabled>—</option>
               {types.data?.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
           </label>
-          <label>{t("discipline.incidentDate")}<span className="required" aria-hidden>*</span><DateField name="incidentDate" required /></label>
-          <label>{t("discipline.knownOn")}<span className="required" aria-hidden>*</span><DateField name="knownOn" required /></label>
-          <label>{t("discipline.decidedOn")}<DateField name="date" defaultValue={todayIso()} /></label>
+          <label>{t("discipline.incidentDate")}<span className="required" aria-hidden>*</span><DateField name="incidentDate" required defaultValue={was?.incidentDate} /></label>
+          <label>{t("discipline.knownOn")}<span className="required" aria-hidden>*</span><DateField name="knownOn" required defaultValue={was?.knownOn} /></label>
+          <label>{t("discipline.decidedOn")}<DateField name="date" defaultValue={was?.date ?? todayIso()} /></label>
           {chosen?.kind === "SuspensionWithoutPay" && <>
-            <label>{t("discipline.suspendedFrom")}<span className="required" aria-hidden>*</span><DateField name="suspensionFrom" required /></label>
-            <label>{t("discipline.suspendedTo")}<span className="required" aria-hidden>*</span><DateField name="suspensionTo" required /></label>
+            <label>{t("discipline.suspendedFrom")}<span className="required" aria-hidden>*</span><DateField name="suspensionFrom" required defaultValue={was?.suspensionFrom} /></label>
+            <label>{t("discipline.suspendedTo")}<span className="required" aria-hidden>*</span><DateField name="suspensionTo" required defaultValue={was?.suspensionTo} /></label>
           </>}
-          <label>{t("discipline.what")}<span className="required" aria-hidden>*</span><textarea name="description" rows={3} maxLength={1000} required /></label>
+          <label>{t("discipline.what")}<span className="required" aria-hidden>*</span><textarea name="description" rows={3} maxLength={1000} required defaultValue={was?.description ?? ""} /></label>
           {chosen?.kind === "Dismissal" && <MessageStrip tone="critical">{t("discipline.dismissalHint")}</MessageStrip>}
           {chosen?.kind === "SuspensionWithoutPay" && <p className="muted small">{t("discipline.suspensionHint")}</p>}
           {take.isError && <MessageStrip tone="negative">{take.error.message}</MessageStrip>}

@@ -52,4 +52,27 @@ public static class TestData
 
         return (client, me, role);
     }
+
+    /// <summary>
+    /// The rules of a SACCO's loan decisions (docs/modules/savings-and-loans.md): by default here the old way, approved straight away by whoever applied,
+    /// with no agreement asked for and no check on who may borrow, for tests about something else.
+    /// </summary>
+    public static async Task LoanRulesAsync(this HttpClient admin, Guid companyId, bool requireAppraisal = false, bool allowSelfApproval = true,
+        decimal? committeeThreshold = null, bool requireSignedAgreement = false, bool requireKyc = false, bool requireMinimumShares = false, int? maxDaysInArrears = null,
+        int? maxOpenLoans = null)
+    {
+        ArgumentNullException.ThrowIfNull(admin);
+        var ct = TestContext.Current.CancellationToken;
+        var settings = (await admin.GetFromJsonAsync<System.Text.Json.Nodes.JsonObject>(new Uri($"/api/microfinance/settings?companyId={companyId}", UriKind.Relative), ct))!;
+        settings["approval"] = new System.Text.Json.Nodes.JsonObject
+        {
+            ["requireAppraisal"] = requireAppraisal, ["allowSelfApproval"] = allowSelfApproval, ["committeeThreshold"] = committeeThreshold,
+            ["requireSignedAgreement"] = requireSignedAgreement,
+        };
+        settings["eligibility"] = new System.Text.Json.Nodes.JsonObject
+        {
+            ["requireKyc"] = requireKyc, ["requireMinimumShares"] = requireMinimumShares, ["maxDaysInArrears"] = maxDaysInArrears, ["maxOpenLoans"] = maxOpenLoans,
+        };
+        (await admin.PutAsJsonAsync(new Uri("/api/microfinance/settings", UriKind.Relative), settings, ct)).EnsureSuccessStatusCode();
+    }
 }

@@ -122,6 +122,7 @@ public static class EthiopianChartOfAccounts
         new("6200", "Rent", RootType.Expense, false, "6000"),
         new("6300", "Utilities", RootType.Expense, false, "6000"),
         new("6450", "Freight and Transport", RootType.Expense, false, "6000"),
+        new("6460", "Vehicle Fuel and Lubricants", RootType.Expense, false, "6000"),
         new("6500", "Repairs and Maintenance", RootType.Expense, false, "6000"),
         new(BankCharges, "Bank Charges", RootType.Expense, false, "6000"),
         new("6600", "Depreciation", RootType.Expense, false, "6000"),
@@ -175,6 +176,15 @@ public enum JournalSource
 
     /// <summary>Cash missing from or left over in a cashier's drawer, from Restaurant.</summary>
     Restaurant,
+
+    /// <summary>A fuel fill or a vehicle service paid in cash, requested by Fleet.</summary>
+    Fleet,
+
+    /// <summary>A savings deposit or withdrawal, a loan paid out, repaid or written off, savings interest or the loan loss provision, from Savings and Loans.</summary>
+    Microfinance,
+
+    /// <summary>An advance to an outgrower, a cane payment run or its payment from the bank, from Sugar.</summary>
+    Sugar,
 }
 
 /// <summary>

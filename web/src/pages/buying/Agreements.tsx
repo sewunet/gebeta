@@ -1,12 +1,14 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
-import { api, post } from "../../lib/api";
+import { api, post, put } from "../../lib/api";
+import { AmendmentNotes, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
+import { formSource, keepsParticulars, type FormMode, documentSteps } from "../../lib/lifecycle";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { can, type BlanketAgreementDto } from "../../lib/types";
-import { DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, type Tone } from "../../ui/fiori";
+import { DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, type Tone, useStepFlow, PageLoading } from "../../ui/fiori";
 import { useBlanketAgreement, useItems, useParties } from "../../lib/queries";
 import { historySection } from "../../app/history";
 import { attachmentsSection } from "../../app/attachments";
@@ -75,16 +77,31 @@ export function Agreements() {
 type Line = { itemId: string; rate: string; plannedQty: string };
 
 /** A new framework agreement. */
+/** A new agreement, a draft edited (it keeps its number), or a cancelled one amended under a new number. */
 export function AgreementCreate() {
   const { t } = useTranslation();
+  const { mode, sourceId } = formSource(useSearch({ from: "/buying/agreements/new" }));
+  const source = useBlanketAgreement(sourceId);
+  if (sourceId && !source.data) return source.isError ? <MessageStrip tone="negative">{source.error.message}</MessageStrip> : <p className="muted">{t("common.loading")}</p>;
+  return <AgreementForm mode={mode} source={source.data} key={source.data?.id ?? "new"} />;
+}
+
+function AgreementForm({ mode, source: s }: { mode: FormMode; source?: BlanketAgreementDto }) {
+  const { t } = useTranslation();
+  const flow = useStepFlow("agr-create");
   const { company } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const parties = useParties();
   const items = useItems();
-  const [lines, setLines] = useState<Line[]>([{ itemId: "", rate: "", plannedQty: "" }]);
+  const keeps = keepsParticulars(mode);
+  const kept = keeps ? s : undefined;
+  const [lines, setLines] = useState<Line[]>(() => s?.lines.length
+    ? s.lines.map((l) => ({ itemId: l.itemId, rate: String(l.rate), plannedQty: l.plannedQty != null ? String(l.plannedQty) : "" }))
+    : [{ itemId: "", rate: "", plannedQty: "" }]);
   const create = useMutation({
-    mutationFn: (body: object) => post<BlanketAgreementDto>("/api/buying/agreements", body),
+    mutationFn: (body: object) => (mode === "edit" ? put<BlanketAgreementDto>(`/api/buying/agreements/${s!.id}`, body)
+      : post<BlanketAgreementDto>("/api/buying/agreements", mode === "amend" ? { ...body, amendedFromId: s!.id } : body)),
     onSuccess: (a) => { void queryClient.invalidateQueries({ queryKey: ["agreements"] }); void navigate({ to: "/buying/agreements/$id", params: { id: a.id } }); },
   });
   if (!company) return <p>{t("common.noCompany")}</p>;
@@ -101,29 +118,27 @@ export function AgreementCreate() {
 
   return (
     <DynamicPage
-      title={t("buy.agr.new")}
+      title={keeps ? t(`lifecycle.${mode}Title`, { number: s?.number ?? "" }) : t("buy.agr.new")}
       breadcrumb={<Link to="/buying/agreements">{t("nav.agreements")}</Link>}
-      footer={<>
-        {create.isError && <span className="error">{create.error.message}</span>}
-        <button type="submit" form="agr-create" disabled={create.isPending}>{t("inv.saveDraft")}</button>
-        <button className="secondary" onClick={() => void navigate({ to: "/buying/agreements" })}>{t("common.cancel")}</button>
-      </>}
+      footer={flow.footer({ onCancel: () => void (keeps && s ? navigate({ to: "/buying/agreements/$id", params: { id: s.id } }) : navigate({ to: "/buying/agreements" })), before: <>{create.isError && <span className="error">{create.error.message}</span>}</>, finish: <><button type="submit" form="agr-create" disabled={create.isPending || (mode === "edit" && s?.status !== "Draft")}>{t("inv.saveDraft")}</button></> })}
     >
+      {s && <FormModeNote mode={mode} number={s.number} status={s.status} />}
+      {flow.stepper}
       <form id="agr-create" onSubmit={onSubmit}>
         <section className="object-section">
           <h2>{t("ui.general")}</h2>
           <div className="form-columns">
             <label>{t("inv.supplier")}<span className="required" aria-hidden>*</span>
-              <SearchSelect name="supplierId" required defaultValue="">
+              <SearchSelect name="supplierId" required defaultValue={s?.supplierId ?? ""}>
                 <option value="" disabled>—</option>
                 {parties.data?.filter((p) => p.type !== "Customer").map((p) => <option data-search={p.tin ?? undefined} key={p.id} value={p.id}>{p.name}</option>)}
               </SearchSelect>
             </label>
-            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><DateField name="agreementDate" defaultValue={todayIso()} required /></label>
-            <label>{t("buy.agr.validFrom")}<span className="required" aria-hidden>*</span><DateField name="validFrom" defaultValue={todayIso()} required /></label>
-            <label>{t("buy.agr.validTo")}<span className="required" aria-hidden>*</span><DateField name="validTo" required /></label>
-            <label>{t("buy.agr.amountLimit")}<input type="number" name="amountLimit" step="0.01" min="0" /></label>
-            <label>{t("acc.remark")}<input name="remark" /></label>
+            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><DateField name="agreementDate" defaultValue={kept?.agreementDate ?? todayIso()} required /></label>
+            <label>{t("buy.agr.validFrom")}<span className="required" aria-hidden>*</span><DateField name="validFrom" defaultValue={kept?.validFrom ?? todayIso()} required /></label>
+            <label>{t("buy.agr.validTo")}<span className="required" aria-hidden>*</span><DateField name="validTo" defaultValue={kept?.validTo} required /></label>
+            <label>{t("buy.agr.amountLimit")}<input type="number" name="amountLimit" step="0.01" min="0" defaultValue={s?.amountLimit ?? ""} /></label>
+            <label>{t("acc.remark")}<input name="remark" defaultValue={kept?.remark ?? ""} /></label>
           </div>
           <p className="muted">{t("buy.agr.capHint")}</p>
         </section>
@@ -162,13 +177,14 @@ export function AgreementDetail() {
     mutationFn: (action: "submit" | "cancel") => post<BlanketAgreementDto>(`/api/buying/agreements/${id}/${action}`),
     onSuccess: (a) => { queryClient.setQueryData(["agreement", id], a); void queryClient.invalidateQueries({ queryKey: ["agreements"] }); setNotice(t(`buy.agr.states.${a.state}`)); },
   });
-  if (agreement.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (agreement.isPending) return <PageLoading />;
   if (agreement.isError) return <MessageStrip tone="negative">{agreement.error.message}</MessageStrip>;
   const a = agreement.data;
   const am = i18n.language === "am";
 
   return (
     <ObjectPage
+      steps={documentSteps(t, a.status)}
       breadcrumb={<Link to="/buying/agreements">{t("nav.agreements")}</Link>}
       title={a.number ?? t("status.Draft")}
       subtitle={a.supplierName}
@@ -180,6 +196,8 @@ export function AgreementDetail() {
         { label: t("buy.agr.validTo"), value: formatDate(a.validTo, me.calendar, am), tone: a.state === "Expired" ? "negative" as const : undefined },
       ]}
       actions={<>
+        <LifecycleActions doc={a} canWrite={can(me, "buying.agreements.create")} open={(mode) => void navigate({ to: "/buying/agreements/new", search: { [mode]: a.id } })}
+          deletePath={`/api/buying/agreements/${a.id}`} onDeleted={() => { void queryClient.invalidateQueries({ queryKey: ["agreements"] }); void navigate({ to: "/buying/agreements" }); }} />
         {a.state === "Active" && can(me, "buying.orders.create") &&
           <button onClick={() => void navigate({ to: "/buying/orders/new", search: { agreement: a.id } })}>{t("buy.agr.callOff")}</button>}
         {a.status === "Draft" && can(me, "buying.agreements.submit") && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
@@ -189,6 +207,7 @@ export function AgreementDetail() {
       messages={<>
         {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
         {act.isError && <MessageStrip tone="negative">{act.error.message}</MessageStrip>}
+        <AmendmentNotes doc={a} link={(to, number) => <Link to="/buying/agreements/$id" params={{ id: to }}>{number}</Link>} />
         {a.status === "Draft" && <MessageStrip tone="critical">{t("buy.agr.draftHint")}</MessageStrip>}
       </>}
       sections={[

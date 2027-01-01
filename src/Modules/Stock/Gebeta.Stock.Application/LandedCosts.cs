@@ -8,8 +8,14 @@ namespace Gebeta.Stock.Application;
 public sealed record LandedChargeInput(string Description, decimal Amount, AllocationBasis Basis, string? AccountCode);
 
 /// <param name="Lines">Weight and volume per receipt line, needed only when a charge is shared by them.</param>
-public sealed record CreateLandedCostCommand(Guid ReceiptId, DateOnly PostingDate, IReadOnlyList<LandedChargeInput> Charges, IReadOnlyList<LandedCostLineInput>? Lines, string? Remark)
+public sealed record CreateLandedCostCommand(Guid ReceiptId, DateOnly PostingDate, IReadOnlyList<LandedChargeInput> Charges, IReadOnlyList<LandedCostLineInput>? Lines, string? Remark,
+    Guid? AmendedFromId = null)
     : ICommand<LandedCostDto>;
+
+/// <summary>A draft changed: the form again, checked as a new one; it keeps its number.</summary>
+public sealed record UpdateLandedCostCommand(Guid Id, CreateLandedCostCommand Body) : ICommand<LandedCostDto>;
+
+public sealed record DeleteLandedCostCommand(Guid Id) : ICommand<LandedCostDto>;
 
 public sealed record SubmitLandedCostCommand(Guid Id) : ICommand<LandedCostDto>;
 
@@ -34,6 +40,8 @@ public sealed class LandedCostHandler(
     StockReposter reposter,
     TimeProvider clock)
     : ICommandHandler<CreateLandedCostCommand, LandedCostDto>,
+      ICommandHandler<UpdateLandedCostCommand, LandedCostDto>,
+      ICommandHandler<DeleteLandedCostCommand, LandedCostDto>,
       ICommandHandler<SubmitLandedCostCommand, LandedCostDto>,
       ICommandHandler<CancelLandedCostCommand, LandedCostDto>,
       IQueryHandler<GetLandedCostQuery, LandedCostDto>,
@@ -44,6 +52,77 @@ public sealed class LandedCostHandler(
     public async Task<Result<LandedCostDto>> Handle(CreateLandedCostCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildAsync(command, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var cost = built.Value;
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, cost, command.AmendedFromId, AccessibleAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        cost.AssignName(await numbers.NextAsync(cost.CompanyId, cost.DocumentType, DefaultPattern, cost.PostingDate, cancellationToken).ConfigureAwait(false));
+        cost.CreatedAt = clock.GetUtcNow();
+        cost.CreatedBy = currentUser.Username;
+        stock.Add(cost);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await ToDtoAsync(cost, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<LandedCostDto>> Handle(UpdateLandedCostCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Landed cost", command.Id);
+        }
+
+        if (DocumentLifecycle.EditRefusal(draft, draft.CompanyId) is { } refused)
+        {
+            return refused;
+        }
+
+        var built = await BuildAsync(command.Body with { AmendedFromId = null }, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        if (built.Value.CompanyId != draft.CompanyId)
+        {
+            return Error.Validation($"A {draft.DocumentType} stays with its company.");
+        }
+
+        if (await DocumentLifecycle.ReplaceAsync(unitOfWork, draft, built.Value, clock.GetUtcNow(), currentUser.Username, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        return await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<LandedCostDto>> Handle(DeleteLandedCostCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Landed cost", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
+    }
+
+    /// <summary>The voucher the form describes against its receipt, checked, not yet numbered or saved.</summary>
+    private async Task<Result<LandedCost>> BuildAsync(CreateLandedCostCommand command, CancellationToken cancellationToken)
+    {
         var receipt = await stock.GetEntryAsync(command.ReceiptId, cancellationToken).ConfigureAwait(false);
         if (receipt is null || !await access.CanAccessAsync(receipt.CompanyId, cancellationToken).ConfigureAwait(false))
         {
@@ -61,14 +140,7 @@ public sealed class LandedCostHandler(
             return Error.Validation(ex.Message);
         }
 
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        cost.AssignName(await numbers.NextAsync(cost.CompanyId, cost.DocumentType, DefaultPattern, cost.PostingDate, cancellationToken).ConfigureAwait(false));
-        cost.CreatedAt = clock.GetUtcNow();
-        cost.CreatedBy = currentUser.Username;
-        stock.Add(cost);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(cost);
+        return cost;
     }
 
     public Task<Result<LandedCostDto>> Handle(SubmitLandedCostCommand command, CancellationToken cancellationToken)
@@ -176,14 +248,14 @@ public sealed class LandedCostHandler(
         }
 
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(cost);
+        return await ToDtoAsync(cost, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<LandedCostDto>> Handle(GetLandedCostQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
         var cost = await AccessibleAsync(query.Id, cancellationToken).ConfigureAwait(false);
-        return cost is null ? Error.NotFound("Landed cost", query.Id) : ToDto(cost);
+        return cost is null ? Error.NotFound("Landed cost", query.Id) : await ToDtoAsync(cost, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<IReadOnlyList<LandedCostDto>>> Handle(ListLandedCostsQuery query, CancellationToken cancellationToken)
@@ -195,7 +267,9 @@ public sealed class LandedCostHandler(
             return Error.NotFound("Stock entry", query.ReceiptId);
         }
 
-        return Result.Success<IReadOnlyList<LandedCostDto>>((await stock.ListLandedCostsAsync(query.ReceiptId, cancellationToken).ConfigureAwait(false)).Select(ToDto).ToList());
+        var costs = await stock.ListLandedCostsAsync(query.ReceiptId, cancellationToken).ConfigureAwait(false);
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, costs, cancellationToken).ConfigureAwait(false);
+        return Result.Success<IReadOnlyList<LandedCostDto>>(costs.Select(c => ToDto(c, links.GetValueOrDefault(c.Id))).ToList());
     }
 
     private async Task<LandedCost?> AccessibleAsync(Guid id, CancellationToken cancellationToken)
@@ -204,7 +278,11 @@ public sealed class LandedCostHandler(
         return cost is not null && await access.CanAccessAsync(cost.CompanyId, cancellationToken).ConfigureAwait(false) ? cost : null;
     }
 
-    private static LandedCostDto ToDto(LandedCost c) => new(c.Id, c.Name, c.CompanyId, c.ReceiptId, c.ReceiptNumber, c.PostingDate, c.DocStatus.ToString(), c.Remark,
+    private async Task<LandedCostDto> ToDtoAsync(LandedCost cost, CancellationToken cancellationToken) =>
+        ToDto(cost, await DocumentLifecycle.LinksAsync(unitOfWork, cost, cancellationToken).ConfigureAwait(false));
+
+    private static LandedCostDto ToDto(LandedCost c, (DocumentLink? AmendedFrom, DocumentLink? AmendedBy) links = default) => new(c.Id, c.Name, c.CompanyId, c.ReceiptId, c.ReceiptNumber, c.PostingDate, c.DocStatus.ToString(), c.Remark,
         c.Charges.Select(x => new LandedChargeDto(x.Description, x.Amount, x.Basis.ToString(), x.AccountCode)).ToList(),
-        c.Lines.Select(l => new LandedCostLineDto(l.ReceiptLineIndex, l.ItemId, l.ItemCode, l.ItemName, l.Qty, l.ReceivedValue, l.Weight, l.Volume, l.Allocated)).ToList(), c.TotalCharges);
+        c.Lines.Select(l => new LandedCostLineDto(l.ReceiptLineIndex, l.ItemId, l.ItemCode, l.ItemName, l.Qty, l.ReceivedValue, l.Weight, l.Volume, l.Allocated)).ToList(), c.TotalCharges,
+        c.AmendedFromId, links.AmendedFrom?.Number, links.AmendedBy?.Id, links.AmendedBy?.Number);
 }

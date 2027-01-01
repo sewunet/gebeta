@@ -1,12 +1,14 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
+import { formSource, submitOrKeepDraft, type FormMode, documentSteps } from "../../lib/lifecycle";
+import { AmendmentNotes, AmendmentTag, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
 import { formatAmount, formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { can, rightsOn, type AssetCategoryDto, type AssetDto, type AssetLoanDto, type AssetMovementsDto, type AssetRegisterDto, type CompanyDto, type DepreciationRunDto } from "../../lib/types";
-import { Dialog, DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, type Tone } from "../../ui/fiori";
+import { Dialog, DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, type Tone, useStepFlow, PageLoading } from "../../ui/fiori";
 import { historySection } from "../../app/history";
 import { attachmentsSection } from "../../app/attachments";
 import { DateField } from "../../app/DateField";
@@ -81,7 +83,7 @@ export function AssetList() {
             <th className="num">{t("assets.cost")}</th><th className="num">{t("assets.accumulated")}</th><th className="num">{t("assets.bookValue")}</th><th>{t("fields.status")}</th></tr></thead>
           <tbody>{rows.map((a) => (
             <tr key={a.id} className="navigable" onClick={() => void navigate({ to: "/assets/$id", params: { id: a.id } })}>
-              <td data-label={t("fields.number")}><Link to="/assets/$id" params={{ id: a.id }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="mono strong-link">{a.number}</span>{a.tagNumber && <div className="muted small">{a.tagNumber}</div>}</Link></td>
+              <td data-label={t("fields.number")}><Link to="/assets/$id" params={{ id: a.id }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="mono strong-link">{a.number}</span>{a.tagNumber && <div className="muted small">{a.tagNumber}</div>}</Link><AmendmentTag doc={a} /></td>
               <td data-label={t("assets.description")}>{a.description}{a.location && <div className="muted small">{a.location}</div>}</td>
               <td data-label={t("assets.category")}>{a.categoryName}</td>
               <td data-label={t("assets.availableForUse")}>{formatDate(a.availableForUse, me.calendar, am)}</td>
@@ -100,20 +102,42 @@ export function AssetList() {
 
 /** A new asset; at cut-over, enter the depreciation already charged in the old system. */
 export function AssetCreate() {
+  const { mode, sourceId } = formSource(useSearch({ from: "/assets/new" }));
+  const source = useQuery({ queryKey: ["asset", sourceId], queryFn: () => api<AssetDto>(`/api/assets/assets/${sourceId}`), enabled: !!sourceId });
+  // Why putting a new asset in use was refused: kept here, as the form opens again on the draft it saved.
+  const [refused, setRefused] = useState<string | null>(null);
+  if (sourceId && source.isPending) return <PageLoading />;
+  if (source.isError) return <MessageStrip tone="negative">{source.error.message}</MessageStrip>;
+  return <AssetForm key={source.data?.id ?? "new"} mode={mode} was={source.data} refused={refused} onRefused={setRefused} />;
+}
+
+/** The asset form: new, a draft being corrected (it keeps its number) or a cancelled asset registered again (the next number). */
+function AssetForm({ mode, was, refused, onRefused }: { mode: FormMode; was?: AssetDto; refused: string | null; onRefused: (message: string | null) => void }) {
   const { t } = useTranslation();
+  const flow = useStepFlow("asset-create");
   const { company } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const categories = useCategories();
   const assets = useAssets();
-  const [categoryId, setCategoryId] = useState("");
+  const editing = mode === "edit" && !!was;
+  const [categoryId, setCategoryId] = useState(was?.categoryId ?? "");
   const category = categories.data?.find((c) => c.id === categoryId);
+  const own = was && categoryId === was.categoryId; // the source's own depreciation terms, not the category's defaults
   const create = useMutation({
     mutationFn: async ({ body, submit }: { body: object; submit: boolean }) => {
-      const draft = await post<AssetDto>("/api/assets/assets", body);
-      return submit ? post<AssetDto>(`/api/assets/assets/${draft.id}/submit`) : draft;
+      const draft = editing ? await put<AssetDto>(`/api/assets/assets/${was.id}`, body) : await post<AssetDto>("/api/assets/assets", body);
+      if (!submit) return draft;
+      return submitOrKeepDraft(mode, () => post<AssetDto>(`/api/assets/assets/${draft.id}/submit`), () => {
+        void queryClient.invalidateQueries({ queryKey: ["assets"] });
+        void navigate({ to: "/assets/new", search: { edit: draft.id }, replace: true });
+      }).catch((e: unknown) => { if (!editing) onRefused(e instanceof Error ? e.message : String(e)); throw e; });
     },
-    onSuccess: (a) => { void queryClient.invalidateQueries({ queryKey: ["assets"] }); void navigate({ to: "/assets/$id", params: { id: a.id } }); },
+    onMutate: () => onRefused(null),
+    onSuccess: (a) => {
+      void queryClient.invalidateQueries({ queryKey: ["assets"] }); void queryClient.invalidateQueries({ queryKey: ["asset"] });
+      void navigate({ to: "/assets/$id", params: { id: a.id } });
+    },
   });
   if (!company) return <p>{t("common.noCompany")}</p>;
   const save = (submit: boolean) => (e?: FormEvent<HTMLFormElement>) => {
@@ -129,60 +153,59 @@ export function AssetCreate() {
         method: f.method || null, usefulLifeMonths: n(f.usefulLifeMonths), decliningRatePercent: n(f.decliningRatePercent), depreciationStart: f.depreciationStart || null,
         openingAccumulatedDepreciation: Number(f.openingAccumulatedDepreciation || 0), tagNumber: f.tagNumber || null, location: f.location || null,
         custodian: f.custodian || null, parentAssetId: f.parentAssetId || null, purchaseReference: f.purchaseReference || null,
+        amendedFromId: mode === "amend" ? was?.id : undefined,
       },
     });
   };
 
   return (
     <DynamicPage
-      title={t("assets.new")}
+      title={editing ? was.number ?? t("assets.new") : t("assets.new")}
       breadcrumb={<Link to="/assets">{t("nav.assets")}</Link>}
-      footer={<>
-        {create.isError && <span className="error">{create.error.message}</span>}
-        <button onClick={() => save(true)()} disabled={create.isPending}>{t("assets.putInUse")}</button>
-        <button className="secondary" onClick={() => save(false)()} disabled={create.isPending}>{t("inv.saveDraft")}</button>
-        <button className="secondary" onClick={() => void navigate({ to: "/assets" })}>{t("common.cancel")}</button>
-      </>}
+      footer={flow.footer({ onCancel: () => void navigate({ to: "/assets" }), before: <>{create.isError ? <span className="error">{create.error.message}</span> : refused && <span className="error">{refused}</span>}</>, finish: <><button onClick={() => save(true)()} disabled={create.isPending}>{t("assets.putInUse")}</button>
+        <button className="secondary" onClick={() => save(false)()} disabled={create.isPending}>{t("inv.saveDraft")}</button></> })}
     >
       {categories.data?.length === 0 && <MessageStrip tone="critical">{t("assets.noCategories")} <Link to="/assets/categories">{t("nav.assetCategories")}</Link></MessageStrip>}
+      <FormModeNote mode={mode} number={was?.number} status={was?.status} />
       <MessageStrip tone="information">{t("assets.purchaseHint")}</MessageStrip>
+      {flow.stepper}
       <form id="asset-create" onSubmit={save(true)}>
         <section className="object-section">
           <h2>{t("ui.general")}</h2>
           <div className="form-columns">
-            <label>{t("assets.description")}<span className="required" aria-hidden>*</span><input name="description" required /></label>
+            <label>{t("assets.description")}<span className="required" aria-hidden>*</span><input name="description" required defaultValue={was?.description} /></label>
             <label>{t("assets.category")}<span className="required" aria-hidden>*</span>
               <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} required>
                 <option value="">—</option>{categories.data?.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}
               </select>
             </label>
-            <label>{t("assets.tagNumber")}<input name="tagNumber" /></label>
-            <label>{t("assets.location")}<input name="location" /></label>
-            <label>{t("assets.custodian")}<input name="custodian" /></label>
+            <label>{t("assets.tagNumber")}<input name="tagNumber" defaultValue={was?.tagNumber} /></label>
+            <label>{t("assets.location")}<input name="location" defaultValue={was?.location} /></label>
+            <label>{t("assets.custodian")}<input name="custodian" defaultValue={was?.custodian} /></label>
             <label>{t("assets.parent")}
-              <select name="parentAssetId" defaultValue="">
+              <select name="parentAssetId" defaultValue={was?.parentAssetId ?? ""} key={`p${assets.data?.length ?? 0}`}>
                 <option value="">—</option>
-                {assets.data?.filter((a) => a.state !== "Cancelled" && a.state !== "Disposed").map((a) => <option key={a.id} value={a.id}>{a.number} · {a.description}</option>)}
+                {assets.data?.filter((a) => a.state !== "Cancelled" && a.state !== "Disposed" && a.id !== was?.id).map((a) => <option key={a.id} value={a.id}>{a.number} · {a.description}</option>)}
               </select>
             </label>
-            <label>{t("assets.purchaseReference")}<input name="purchaseReference" placeholder="PINV / GRN" /></label>
+            <label>{t("assets.purchaseReference")}<input name="purchaseReference" placeholder="PINV / GRN" defaultValue={was?.purchaseReference} /></label>
           </div>
         </section>
         <section className="object-section">
           <h2>{t("assets.depreciation")}</h2>
           <div className="form-columns">
-            <label>{t("assets.availableForUse")}<span className="required" aria-hidden>*</span><DateField name="availableForUse" defaultValue={todayIso()} required /></label>
-            <label>{t("assets.cost")}<span className="required" aria-hidden>*</span><input type="number" name="cost" step="0.01" min="0.01" required /></label>
-            <label>{t("assets.residualValue")}<input type="number" name="residualValue" step="0.01" min="0" defaultValue="0" /></label>
+            <label>{t("assets.availableForUse")}<span className="required" aria-hidden>*</span><DateField name="availableForUse" defaultValue={was?.availableForUse ?? todayIso()} required /></label>
+            <label>{t("assets.cost")}<span className="required" aria-hidden>*</span><input type="number" name="cost" step="0.01" min="0.01" required defaultValue={was?.cost} /></label>
+            <label>{t("assets.residualValue")}<input type="number" name="residualValue" step="0.01" min="0" defaultValue={was?.residualValue ?? 0} /></label>
             <label>{t("assets.method")}
-              <select name="method" key={category?.id ?? "none"} defaultValue={category?.method ?? ""}>
+              <select name="method" key={category?.id ?? "none"} defaultValue={own ? was.method : category?.method ?? ""}>
                 {METHODS.map((m) => <option key={m} value={m}>{t(`assets.methods.${m}`)}</option>)}
               </select>
             </label>
-            <label>{t("assets.lifeMonths")}<input type="number" name="usefulLifeMonths" min="1" key={`l${category?.id}`} defaultValue={category?.usefulLifeMonths ?? ""} /></label>
-            <label>{t("assets.ratePercent")}<input type="number" name="decliningRatePercent" step="0.01" min="0" key={`r${category?.id}`} defaultValue={category?.decliningRatePercent ?? ""} /></label>
-            <label>{t("assets.depreciationStart")}<DateField name="depreciationStart" /></label>
-            <label>{t("assets.openingAccumulated")}<input type="number" name="openingAccumulatedDepreciation" step="0.01" min="0" defaultValue="0" /></label>
+            <label>{t("assets.lifeMonths")}<input type="number" name="usefulLifeMonths" min="1" key={`l${category?.id}`} defaultValue={own ? was.usefulLifeMonths : category?.usefulLifeMonths ?? ""} /></label>
+            <label>{t("assets.ratePercent")}<input type="number" name="decliningRatePercent" step="0.01" min="0" key={`r${category?.id}`} defaultValue={own ? was.decliningRatePercent ?? "" : category?.decliningRatePercent ?? ""} /></label>
+            <label>{t("assets.depreciationStart")}<DateField name="depreciationStart" defaultValue={was?.depreciationStart} /></label>
+            <label>{t("assets.openingAccumulated")}<input type="number" name="openingAccumulatedDepreciation" step="0.01" min="0" defaultValue={was?.openingAccumulatedDepreciation ?? 0} /></label>
           </div>
           <p className="muted small">{t("assets.openingHint")}</p>
         </section>
@@ -197,6 +220,7 @@ export function AssetDetail() {
   const { me } = useSession();
   const queryClient = useQueryClient();
   const { id } = useParams({ from: "/assets/$id" });
+  const navigate = useNavigate();
   const [disposing, setDisposing] = useState(false);
   const [dialog, setDialog] = useState<"transfer" | "lend" | "return" | null>(null);
   const [borrower, setBorrower] = useState("");
@@ -219,7 +243,7 @@ export function AssetDetail() {
   const lend = useMutation({ mutationFn: (body: object) => post<AssetLoanDto>("/api/assets/loans", body), onSuccess: (l) => moved(t("assetLoan.lent", { number: l.number, to: l.borrowerName })) });
   const giveBack = useMutation({ mutationFn: ({ loanId, ...body }: { loanId: string; date: string; condition: string | null }) => post<AssetLoanDto>(`/api/assets/loans/${loanId}/return`, body),
     onSuccess: (l) => moved(t("assetLoan.returned", { number: l.number })) });
-  if (asset.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (asset.isPending) return <PageLoading />;
   if (asset.isError) return <MessageStrip tone="negative">{asset.error.message}</MessageStrip>;
   const a = asset.data;
   const am = i18n.language === "am";
@@ -248,6 +272,7 @@ export function AssetDetail() {
   return (
     <>
       <ObjectPage
+        steps={documentSteps(t, a.status)}
         breadcrumb={<Link to="/assets">{t("nav.assets")}</Link>}
         title={a.number ?? t("status.Draft")}
         subtitle={`${a.description} · ${a.categoryName}`}
@@ -260,6 +285,8 @@ export function AssetDetail() {
         ]}
         actions={<>
           {a.status === "Draft" && may.submit && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("assets.putInUse")}</button>}
+          <LifecycleActions doc={a} canWrite={may.create} open={(mode) => void navigate({ to: "/assets/new", search: { [mode]: a.id } })}
+            deletePath={`/api/assets/assets/${a.id}`} onDeleted={() => { void queryClient.invalidateQueries({ queryKey: ["assets"] }); void navigate({ to: "/assets" }); }} />
           {held && may.edit && !a.onLoanId && <button className="secondary" onClick={() => setDialog("transfer")}>{t("assetLoan.transfer")}</button>}
           {held && may.create && !a.onLoanId && <button className="secondary" onClick={() => { setBorrower(""); setDialog("lend"); }}>{t("assetLoan.lend")}</button>}
           {a.onLoanId && openLoan && may.edit && <button onClick={() => setDialog("return")}>{t("assetLoan.return")}</button>}
@@ -271,6 +298,7 @@ export function AssetDetail() {
         messages={<>
           {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
           {act.isError && <MessageStrip tone="negative">{act.error.message}</MessageStrip>}
+          <AmendmentNotes doc={a} link={(to, number) => <Link to="/assets/$id" params={{ id: to }} className="mono">{number}</Link>} />
           {openLoan && <MessageStrip tone={openLoan.overdue ? "negative" : "critical"}>
             {t("assetLoan.outOn", { number: openLoan.number, to: openLoan.borrowerName, since: date(openLoan.startDate) })}
             {openLoan.expectedReturnDate && <> {t(openLoan.overdue ? "assetLoan.wasDue" : "assetLoan.due", { date: date(openLoan.expectedReturnDate) })}</>}

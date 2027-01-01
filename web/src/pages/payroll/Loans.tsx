@@ -1,13 +1,15 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
-import { api, post } from "../../lib/api";
+import { api, post, put } from "../../lib/api";
+import { AmendmentNotes, AmendmentTag, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
+import { formSource, type FormMode, stateSteps } from "../../lib/lifecycle";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useEmployees } from "../../lib/hooks";
 import { can, rightsOn, type EmployeeLoanDto } from "../../lib/types";
-import { DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, statusTone } from "../../ui/fiori";
+import { DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, statusTone, PageLoading } from "../../ui/fiori";
 import { historySection } from "../../app/history";
 import { attachmentsSection } from "../../app/attachments";
 import { relatedSection } from "../../app/related";
@@ -54,7 +56,7 @@ export function Loans() {
           <tbody>
             {rows.map((l) => (
               <tr key={l.id} className="navigable" onClick={() => void navigate({ to: "/payroll/loans/$id", params: { id: l.id } })}>
-                <td data-label={t("fields.number")} className="mono"><Link to="/payroll/loans/$id" params={{ id: l.id }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="strong-link">{l.number}</span></Link></td>
+                <td data-label={t("fields.number")} className="mono"><Link to="/payroll/loans/$id" params={{ id: l.id }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="strong-link">{l.number}</span></Link><AmendmentTag doc={l} /></td>
                 <td data-label={t("fields.employee")}>{l.employeeName} <span className="muted mono small">{l.employeeNumber}</span></td>
                 <td data-label={t("fields.component")}>{l.component} <span className="muted mono small">{l.abbreviation}</span></td>
                 <td data-label={t("loans.start")}>{formatDate(l.startMonth, "Ethiopian", i18n.language === "am")}</td>
@@ -70,22 +72,35 @@ export function Loans() {
   );
 }
 
-/** A new loan (amount and instalment) or standing deduction (instalment until stopped or an end month). */
+/** The form for a new loan, a draft being edited, or the correction of a cancelled one (from ?edit= or ?amend=). */
 export function LoanCreate() {
+  const { t } = useTranslation();
+  const { mode, sourceId } = formSource(useSearch({ from: "/payroll/loans/new" }));
+  const source = useQuery({ queryKey: ["loan", sourceId], queryFn: () => api<EmployeeLoanDto>(`/api/payroll/loans/${sourceId}`), enabled: !!sourceId });
+  if (sourceId && !source.data) return source.isError ? <MessageStrip tone="negative">{source.error.message}</MessageStrip> : <p className="muted">{t("common.loading")}</p>;
+  return <LoanForm mode={mode} source={source.data} key={source.data?.id ?? "new"} />;
+}
+
+/** A loan (amount and instalment) or standing deduction (instalment until stopped or an end month). */
+function LoanForm({ mode, source: s }: { mode: FormMode; source?: EmployeeLoanDto }) {
   const { t } = useTranslation();
   const { company } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const employees = useEmployees();
-  const [kind, setKind] = useState<Kind>("Loan");
-  const [principal, setPrincipal] = useState("");
-  const [instalment, setInstalment] = useState("");
+  const [kind, setKind] = useState<Kind>(s?.kind === "StandingDeduction" ? "StandingDeduction" : "Loan");
+  const [principal, setPrincipal] = useState(s?.principal != null ? String(s.principal) : "");
+  const [instalment, setInstalment] = useState(s ? String(s.instalment) : "");
   const create = useMutation({
-    mutationFn: (b: Record<string, string>) => post<EmployeeLoanDto>("/api/payroll/loans", {
-      companyId: company!.id, employeeId: b.employeeId, kind, component: b.component, abbreviation: kind === "Loan" ? null : b.abbreviation,
-      principal: kind === "Loan" ? Number(principal) : null, instalment: Number(instalment), startMonth: b.startMonth,
-      endMonth: kind === "Loan" || !b.endMonth ? null : b.endMonth, remark: b.remark || null,
-    }),
+    mutationFn: (b: Record<string, string>) => {
+      const sent = {
+        companyId: s?.companyId ?? company!.id, employeeId: b.employeeId, kind, component: b.component, abbreviation: kind === "Loan" ? null : b.abbreviation,
+        principal: kind === "Loan" ? Number(principal) : null, instalment: Number(instalment), startMonth: b.startMonth,
+        endMonth: kind === "Loan" || !b.endMonth ? null : b.endMonth, remark: b.remark || null,
+      };
+      return mode === "edit" ? put<EmployeeLoanDto>(`/api/payroll/loans/${s!.id}`, sent)
+        : post<EmployeeLoanDto>("/api/payroll/loans", mode === "amend" ? { ...sent, amendedFromId: s!.id } : sent);
+    },
     onSuccess: (l) => { void queryClient.invalidateQueries({ queryKey: ["loans"] }); void navigate({ to: "/payroll/loans/$id", params: { id: l.id } }); },
   });
   if (!company) return <p>{t("common.noCompany")}</p>;
@@ -94,15 +109,16 @@ export function LoanCreate() {
 
   return (
     <DynamicPage
-      title={t("loans.new")}
+      title={s && (mode === "edit" || mode === "amend") ? t(`lifecycle.${mode}Title`, { number: s.number ?? "" }) : t("loans.new")}
       breadcrumb={<Link to="/payroll/loans">{t("nav.loans")}</Link>}
       footer={<>
         {create.isError && <span className="error">{create.error.message}</span>}
         {months && <span className="muted">{t("loans.months", { count: months })}</span>}
-        <button type="submit" form="loan-create" disabled={create.isPending}>{t("common.save")}</button>
+        <button type="submit" form="loan-create" disabled={create.isPending || (mode === "edit" && s?.status !== "Draft")}>{t("common.save")}</button>
         <button className="secondary" onClick={() => void navigate({ to: "/payroll/loans" })}>{t("common.cancel")}</button>
       </>}
     >
+      {s && <FormModeNote mode={mode} number={s.number} status={s.status} />}
       <form id="loan-create" onSubmit={onSubmit}>
         <section className="object-section">
           <h2>{t("ui.general")}</h2>
@@ -113,22 +129,22 @@ export function LoanCreate() {
               </select>
             </label>
             <label>{t("fields.employee")}<span className="required" aria-hidden>*</span>
-              <SearchSelect name="employeeId" required defaultValue="">
+              <SearchSelect name="employeeId" required defaultValue={s?.employeeId ?? ""}>
                 <option value="" disabled>—</option>
                 {(employees.data ?? []).filter((e) => e.status !== "Left").map((e) => <option key={e.id} value={e.id}>{e.number} · {e.fullName}</option>)}
               </SearchSelect>
             </label>
             <label>{t("fields.component")}<span className="required" aria-hidden>*</span>
-              <input name="component" required placeholder={kind === "Loan" ? "Salary advance" : "Idir"} /></label>
+              <input name="component" required placeholder={kind === "Loan" ? "Salary advance" : "Idir"} defaultValue={s?.component} /></label>
             {kind === "StandingDeduction" && <label>{t("structures.abbreviation")}<span className="required" aria-hidden>*</span>
-              <input name="abbreviation" required className="mono" placeholder="IDIR" maxLength={20} /></label>}
+              <input name="abbreviation" required className="mono" placeholder="IDIR" maxLength={20} defaultValue={s?.abbreviation} /></label>}
             {kind === "Loan" && <label>{t("loans.principal")}<span className="required" aria-hidden>*</span>
               <input type="number" min="0.01" step="0.01" required className="num" value={principal} onChange={(e) => setPrincipal(e.target.value)} /></label>}
             <label>{t("loans.instalment")}<span className="required" aria-hidden>*</span>
               <input type="number" min="0.01" step="0.01" required className="num" value={instalment} onChange={(e) => setInstalment(e.target.value)} /></label>
-            <label>{t("loans.start")}<span className="required" aria-hidden>*</span><DateField name="startMonth" required defaultValue={todayIso()} /></label>
-            {kind === "StandingDeduction" && <label>{t("loans.end")}<DateField name="endMonth" /></label>}
-            <label>{t("acc.remark")}<input name="remark" /></label>
+            <label>{t("loans.start")}<span className="required" aria-hidden>*</span><DateField name="startMonth" required defaultValue={s?.startMonth ?? todayIso()} /></label>
+            {kind === "StandingDeduction" && <label>{t("loans.end")}<DateField name="endMonth" defaultValue={s?.endMonth ?? undefined} /></label>}
+            <label>{t("acc.remark")}<input name="remark" defaultValue={s?.remark ?? ""} /></label>
           </div>
           <p className="muted small">{t(kind === "Loan" ? "loans.loanHint" : "loans.standingHint")}</p>
         </section>
@@ -144,6 +160,7 @@ export function LoanDetail() {
   const queryClient = useQueryClient();
   const { id } = useParams({ from: "/payroll/loans/$id" });
   const [settling, setSettling] = useState(false);
+  const navigate = useNavigate();
   const loan = useQuery({ queryKey: ["loan", id], queryFn: () => api<EmployeeLoanDto>(`/api/payroll/loans/${id}`) });
   const done = (l: EmployeeLoanDto) => { queryClient.setQueryData(["loan", id], l); void queryClient.invalidateQueries({ queryKey: ["loans"] }); setSettling(false); };
   const act = useMutation({ mutationFn: (action: "submit" | "pause" | "resume" | "cancel") => post<EmployeeLoanDto>(`/api/payroll/loans/${id}/${action}`), onSuccess: done });
@@ -151,7 +168,7 @@ export function LoanDetail() {
     mutationFn: (b: Record<string, string>) => post<EmployeeLoanDto>(`/api/payroll/loans/${id}/settle`, { date: b.date, reference: b.reference || null }),
     onSuccess: done,
   });
-  if (loan.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (loan.isPending) return <PageLoading />;
   if (loan.isError) return <MessageStrip tone="negative">{loan.error.message}</MessageStrip>;
   const l = loan.data;
   const am = i18n.language === "am";
@@ -162,6 +179,7 @@ export function LoanDetail() {
 
   return (
     <ObjectPage
+      steps={stateSteps(t, [t("status.Draft"), t("steps.running"), t("steps.repaid")], l.status, { Draft: 0, Running: 1, Paused: 1, Completed: 2, Cancelled: 1 }, { Cancelled: "status.Cancelled" })}
       breadcrumb={<Link to="/payroll/loans">{t("nav.loans")}</Link>}
       title={`${l.component} · ${l.employeeName}`}
       subtitle={<><span className="mono">{l.number}</span> · {t(`loans.kind.${l.kind}`)} · <span className="mono">{l.employeeNumber}</span></>}
@@ -172,14 +190,17 @@ export function LoanDetail() {
         { label: t("loans.recovered"), value: formatMoney(l.recovered) },
         ...(isLoan ? [{ label: t("loans.balance"), value: formatMoney(l.balance ?? 0), tone: (l.balance ?? 0) > 0 ? "critical" as const : "positive" as const }] : []),
       ]}
-      actions={(may.submit || may.edit || may.cancel) && <>
+      actions={<>
+        <LifecycleActions doc={l} canWrite={may.create} open={(m) => void navigate({ to: "/payroll/loans/new", search: { [m]: l.id } })} deletePath={`/api/payroll/loans/${l.id}`}
+          onDeleted={() => { void queryClient.invalidateQueries({ queryKey: ["loans"] }); void navigate({ to: "/payroll/loans" }); }} />
         {may.submit && l.status === "Draft" && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
         {may.edit && l.status === "Running" && <button className="secondary" onClick={() => act.mutate("pause")} disabled={act.isPending}>{t("loans.pause")}</button>}
         {may.edit && l.status === "Paused" && <button onClick={() => act.mutate("resume")} disabled={act.isPending}>{t("loans.resume")}</button>}
         {may.edit && running && <button className="secondary" onClick={() => setSettling(true)}>{t(isLoan ? "loans.settle" : "loans.stop")}</button>}
-        <More>{may.cancel && (l.status === "Draft" || running) && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("loans.cancel")}</button>}</More>
+        <More>{may.cancel && running && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("loans.cancel")}</button>}</More>
       </>}
       messages={<>
+        <AmendmentNotes doc={l} link={(to, number) => <Link to="/payroll/loans/$id" params={{ id: to }}>{number}</Link>} />
         {l.status === "Running" && <MessageStrip tone="information">{t("loans.runningHint", { start: formatDate(l.startMonth, "Ethiopian", am) })}</MessageStrip>}
         {(act.isError || settle.isError) && <MessageStrip tone="negative">{(act.error ?? settle.error)?.message}</MessageStrip>}
         {settling && (

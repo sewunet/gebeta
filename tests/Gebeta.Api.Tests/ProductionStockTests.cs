@@ -150,9 +150,10 @@ public class ProductionStockTests(GebetaApiFactory factory)
         small = await OkAsync<WorkOrderDto>(await admin.PostAsync(U($"/api/manufacturing/work-orders/{small.Id}/close"), null, Ct));
         Assert.Equal((3_600m, 0m), (small.VarianceValue, small.WipBalance));
 
-        // The general ledger: work in progress back to zero; operating cost absorbed and the variance where they belong.
+        // The general ledger: work in progress back to zero; operating cost absorbed and the variance where they belong. Read as of a
+        // far date: closing the order posts on the day the test runs.
         await DeliverJournalsAsync(id);
-        var tb = await admin.GetFromJsonAsync<TrialBalanceDto>(U($"/api/accounting/reports/trial-balance?companyId={id}&asOf=2026-12-31"), Ct);
+        var tb = await admin.GetFromJsonAsync<TrialBalanceDto>(U($"/api/accounting/reports/trial-balance?companyId={id}&asOf=2099-12-31"), Ct);
         decimal Balance(string code) => tb!.Rows.SingleOrDefault(r => r.Code == code)?.Balance ?? 0m;
         Assert.Equal(0m, Balance(ProductionAccounts.WorkInProgress));
         Assert.Equal((-3_000m, -6_000m), (Balance(ProductionAccounts.OverheadAbsorbed), Balance("6300"))); // 10 h × 300 operators, 10 h × 600 electricity

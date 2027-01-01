@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Gebeta.Microfinance.Application</RootNamespace>
+    <Description>Savings and Loans use cases.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\Gebeta.Application\Gebeta.Application.csproj" />
+    <ProjectReference Include="..\Gebeta.Microfinance.Domain\Gebeta.Microfinance.Domain.csproj" />
+    <ProjectReference Include="..\Gebeta.Microfinance.Contracts\Gebeta.Microfinance.Contracts.csproj" />
+  </ItemGroup>
+</Project>

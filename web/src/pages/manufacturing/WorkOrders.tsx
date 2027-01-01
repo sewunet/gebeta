@@ -1,13 +1,15 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
+import { formSource, stateSteps } from "../../lib/lifecycle";
+import { AmendmentNotes, AmendmentTag, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useWarehouses } from "../../lib/queries";
 import { can, rightsOn, type BomDto, type EmployeeDto, type JobCardDto, type WorkOrderDto } from "../../lib/types";
-import { Dialog, DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, type Tone } from "../../ui/fiori";
+import { Dialog, DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, type Tone, PageLoading } from "../../ui/fiori";
 import { historySection } from "../../app/history";
 import { DateField } from "../../app/DateField";
 import { SearchSelect } from "../../ui/SearchSelect";
@@ -42,7 +44,7 @@ export function WorkOrderList() {
           <thead><tr><th>{t("fields.number")}</th><th>{t("nav.items")}</th><th>{t("wo.plannedStart")}</th><th className="num">{t("wo.made")}</th><th>{t("fields.status")}</th></tr></thead>
           <tbody>{list.data.map((o) => (
             <tr key={o.id} className="navigable" onClick={() => void navigate({ to: "/manufacturing/work-orders/$id", params: { id: o.id } })}>
-              <td data-label={t("fields.number")} className="mono strong-link"><Link to="/manufacturing/work-orders/$id" params={{ id: o.id }} className="row-link" onClick={(e) => e.stopPropagation()}>{o.number}</Link></td>
+              <td data-label={t("fields.number")} className="mono strong-link"><Link to="/manufacturing/work-orders/$id" params={{ id: o.id }} className="row-link" onClick={(e) => e.stopPropagation()}>{o.number}</Link><AmendmentTag doc={o} /></td>
               <td data-label={t("nav.items")}>{o.itemName}</td>
               <td data-label={t("wo.plannedStart")}>{formatDate(o.plannedStart, me.calendar, am)}</td>
               <td data-label={t("wo.made")} className="num">{o.producedQty} / {o.quantity} {o.uom}</td>
@@ -55,41 +57,53 @@ export function WorkOrderList() {
   );
 }
 
-/** A new work order: a submitted BOM, the quantity and the planned start. */
+/** A new work order: a submitted BOM, the quantity and the planned start. With ?edit= a draft changes (the BOM stays); with ?amend= a cancelled one is ordered again. */
 export function WorkOrderCreate() {
   const { t } = useTranslation();
   const { company } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { mode, sourceId } = formSource(useSearch({ from: "/manufacturing/work-orders/new" }));
+  const source = useQuery({ queryKey: ["work-order", sourceId], queryFn: () => api<WorkOrderDto>(`/api/manufacturing/work-orders/${sourceId}`), enabled: !!sourceId });
   const boms = useQuery({ queryKey: ["boms", company?.id], queryFn: () => api<BomDto[]>(`/api/manufacturing/boms?companyId=${company!.id}`), enabled: !!company });
+  const editing = mode === "edit" && !!source.data;
   const create = useMutation({
-    mutationFn: (body: object) => post<WorkOrderDto>("/api/manufacturing/work-orders", body),
-    onSuccess: (o) => { void queryClient.invalidateQueries({ queryKey: ["work-orders"] }); void navigate({ to: "/manufacturing/work-orders/$id", params: { id: o.id } }); },
+    mutationFn: (body: object) => editing ? put<WorkOrderDto>(`/api/manufacturing/work-orders/${sourceId}`, body) : post<WorkOrderDto>("/api/manufacturing/work-orders", body),
+    onSuccess: (o) => {
+      void queryClient.invalidateQueries({ queryKey: ["work-orders"] }); void queryClient.invalidateQueries({ queryKey: ["work-order"] });
+      void navigate({ to: "/manufacturing/work-orders/$id", params: { id: o.id } });
+    },
   });
   if (!company) return <p>{t("common.noCompany")}</p>;
+  if (sourceId && source.isPending) return <PageLoading />;
+  const was = source.data;
   const usable = (boms.data ?? []).filter((b) => b.status === "Submitted");
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    create.mutate({ companyId: company.id, bomId: f.get("bomId"), quantity: Number(f.get("quantity")), plannedStart: f.get("plannedStart"), remark: f.get("remark") || null });
+    create.mutate({ companyId: company.id, bomId: editing ? was!.bomId : f.get("bomId"), quantity: Number(f.get("quantity")), plannedStart: f.get("plannedStart"),
+      remark: f.get("remark") || null, amendedFromId: mode === "amend" ? sourceId : undefined });
   };
   return (
-    <DynamicPage title={t("wo.new")} breadcrumb={<Link to="/manufacturing/work-orders">{t("nav.workOrders")}</Link>}
+    <DynamicPage title={editing ? was!.number ?? t("wo.new") : t("wo.new")} breadcrumb={<Link to="/manufacturing/work-orders">{t("nav.workOrders")}</Link>}
       footer={<>
         {create.isError && <span className="error">{create.error.message}</span>}
         <button type="submit" form="wo-form" disabled={create.isPending}>{t("inv.saveDraft")}</button>
         <button className="secondary" onClick={() => void navigate({ to: "/manufacturing/work-orders" })}>{t("common.cancel")}</button>
       </>}>
-      <form id="wo-form" className="form-columns" onSubmit={onSubmit}>
+      <FormModeNote mode={mode} number={was?.number} status={was?.status} />
+      {source.isError && <MessageStrip tone="negative">{source.error.message}</MessageStrip>}
+      <form id="wo-form" className="form-columns" onSubmit={onSubmit} key={`${was?.id ?? "new"}-${usable.length}`}>
         <label>{t("wo.bom")}<span className="required" aria-hidden>*</span>
-          <select name="bomId" required defaultValue={usable.find((b) => b.isDefault)?.id ?? ""}>
+          <select name="bomId" required disabled={editing}
+            defaultValue={was && usable.some((b) => b.id === was.bomId) ? was.bomId : usable.find((b) => b.isDefault)?.id ?? ""}>
             <option value="" disabled>—</option>
             {usable.map((b) => <option key={b.id} value={b.id}>{b.name} · {b.itemName}{b.isDefault ? ` (${t("mfg.default")})` : ""}</option>)}
           </select>
         </label>
-        <label>{t("mfg.quantity")}<span className="required" aria-hidden>*</span><input name="quantity" type="number" min={0.001} step="any" required /></label>
-        <label>{t("wo.plannedStart")}<DateField name="plannedStart" required defaultValue={todayIso()} /></label>
-        <label>{t("acc.remark")}<input name="remark" maxLength={500} /></label>
+        <label>{t("mfg.quantity")}<span className="required" aria-hidden>*</span><input name="quantity" type="number" min={0.001} step="any" required defaultValue={was?.quantity} /></label>
+        <label>{t("wo.plannedStart")}<DateField name="plannedStart" required defaultValue={was?.plannedStart ?? todayIso()} /></label>
+        <label>{t("acc.remark")}<input name="remark" maxLength={500} defaultValue={was?.remark ?? ""} /></label>
       </form>
     </DynamicPage>
   );
@@ -193,6 +207,7 @@ export function WorkOrderDetail() {
   const { me } = useSession();
   const queryClient = useQueryClient();
   const { id } = useParams({ from: "/manufacturing/work-orders/$id" });
+  const navigate = useNavigate();
   const [logging, setLogging] = useState<JobCardDto | null>(null);
   const [dialog, setDialog] = useState<"production" | "materials" | "issue" | "receive" | null>(null);
   const warehouses = useWarehouses();
@@ -204,7 +219,7 @@ export function WorkOrderDetail() {
   const refreshStock = () => { for (const key of ["stock-balance", "stock-entries", "stock-ledger"]) void queryClient.invalidateQueries({ queryKey: [key] }); };
   const issue = useMutation({ mutationFn: (body: object) => post<WorkOrderDto>(`/api/manufacturing/work-orders/${id}/issue`, body), onSuccess: (o) => { done(o); refreshStock(); } });
   const receive = useMutation({ mutationFn: (body: object) => post<WorkOrderDto>(`/api/manufacturing/work-orders/${id}/receive`, body), onSuccess: (o) => { done(o); refreshStock(); } });
-  if (order.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (order.isPending) return <PageLoading />;
   if (order.isError) return <MessageStrip tone="negative">{order.error.message}</MessageStrip>;
   const o = order.data;
   const am = i18n.language === "am";
@@ -272,6 +287,7 @@ export function WorkOrderDetail() {
       </Dialog>
       <LogTimeDialog card={logging} onClose={() => setLogging(null)} />
       <ObjectPage
+        steps={stateSteps(t, [t("status.Draft"), t("status.Submitted"), t("steps.started"), t("steps.completed")], o.state, { Draft: 0, NotStarted: 1, InProcess: 2, Completed: 3, Stopped: 2, Cancelled: 1 }, { Stopped: "wo.state.Stopped", Cancelled: "status.Cancelled" })}
         breadcrumb={<Link to="/manufacturing/work-orders">{t("nav.workOrders")}</Link>}
         title={o.number ?? t("status.Draft")}
         subtitle={<>{o.itemCode} · {o.itemName} · <Link to="/manufacturing/boms/$id" params={{ id: o.bomId }} className="mono">{o.bomName}</Link></>}
@@ -284,6 +300,10 @@ export function WorkOrderDetail() {
         ]}
         actions={<>
           {o.state === "Draft" && submit && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
+          <LifecycleActions doc={o} canWrite={o.status === "Draft" ? may.edit || may.create : may.create}
+            open={(mode) => void navigate({ to: "/manufacturing/work-orders/new", search: { [mode]: o.id } })}
+            deletePath={`/api/manufacturing/work-orders/${o.id}`}
+            onDeleted={() => { void queryClient.invalidateQueries({ queryKey: ["work-orders"] }); void navigate({ to: "/manufacturing/work-orders" }); }} />
           {running && may.edit && stocked && <button onClick={() => setDialog("issue")}>{t("wo.issue")}</button>}
           {running && may.edit && stocked && <button onClick={() => setDialog("receive")}>{t("wo.receive")}</button>}
           {running && may.edit && !stocked && <button onClick={() => setDialog("production")}>{t("wo.recordProduction")}</button>}
@@ -296,6 +316,7 @@ export function WorkOrderDetail() {
         messages={<>
           {error && <MessageStrip tone="negative">{error.message}</MessageStrip>}
           {o.state === "Draft" && <MessageStrip tone="critical">{t("wo.draftHint")}</MessageStrip>}
+          <AmendmentNotes doc={o} link={(to, number) => <Link to="/manufacturing/work-orders/$id" params={{ id: to }} className="mono">{number}</Link>} />
         </>}
         sections={[
           { id: "wip", title: t("wo.wip"), hidden: !stocked || (o.movements?.length ?? 0) === 0, content: (
@@ -368,7 +389,7 @@ export function JobCardDetail() {
     mutationFn: () => post<JobCardDto>(`/api/manufacturing/job-cards/${id}/complete`),
     onSuccess: (c) => { queryClient.setQueryData(["job-card", id], c); for (const key of ["work-order", "job-cards"]) void queryClient.invalidateQueries({ queryKey: [key] }); },
   });
-  if (card.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (card.isPending) return <PageLoading />;
   if (card.isError) return <MessageStrip tone="negative">{card.error.message}</MessageStrip>;
   const c = card.data;
   const am = i18n.language === "am";

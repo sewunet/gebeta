@@ -10,7 +10,12 @@ namespace Gebeta.Payroll.Application;
 /// <param name="StartMonth">A day in the first payroll period to deduct.</param>
 /// <param name="EndMonth">A standing deduction's last period (optional).</param>
 public sealed record CreateEmployeeLoanCommand(Guid CompanyId, Guid EmployeeId, string Kind, string Component, string? Abbreviation, decimal? Principal,
-    decimal Instalment, DateOnly StartMonth, DateOnly? EndMonth, string? Remark) : ICommand<EmployeeLoanDto>;
+    decimal Instalment, DateOnly StartMonth, DateOnly? EndMonth, string? Remark, Guid? AmendedFromId = null) : ICommand<EmployeeLoanDto>;
+
+/// <summary>A draft changed: the form again, checked as a new one; it keeps its number.</summary>
+public sealed record UpdateEmployeeLoanCommand(Guid Id, CreateEmployeeLoanCommand Body) : ICommand<EmployeeLoanDto>;
+
+public sealed record DeleteEmployeeLoanCommand(Guid Id) : ICommand<EmployeeLoanDto>;
 
 public enum LoanAction
 {
@@ -41,6 +46,8 @@ public sealed class EmployeeLoanHandler(
     : ICommandHandler<CreateEmployeeLoanCommand, EmployeeLoanDto>,
       ICommandHandler<EmployeeLoanActionCommand, EmployeeLoanDto>,
       ICommandHandler<SettleEmployeeLoanCommand, EmployeeLoanDto>,
+      ICommandHandler<UpdateEmployeeLoanCommand, EmployeeLoanDto>,
+      ICommandHandler<DeleteEmployeeLoanCommand, EmployeeLoanDto>,
       IQueryHandler<GetEmployeeLoanQuery, EmployeeLoanDto>,
       IQueryHandler<ListEmployeeLoansQuery, IReadOnlyList<EmployeeLoanDto>>
 {
@@ -49,6 +56,76 @@ public sealed class EmployeeLoanHandler(
     public async Task<Result<EmployeeLoanDto>> Handle(CreateEmployeeLoanCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildAsync(command, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var loan = built.Value;
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, loan, command.AmendedFromId, AccessibleAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        loan.AssignName(await numbers.NextAsync(command.CompanyId, EmployeeLoan.Source, DefaultPattern, command.StartMonth, cancellationToken).ConfigureAwait(false));
+        loan.CreatedAt = clock.GetUtcNow();
+        loans.Add(loan);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await ToDtoAsync(loan, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<EmployeeLoanDto>> Handle(UpdateEmployeeLoanCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Employee loan", command.Id);
+        }
+
+        if (DocumentLifecycle.EditRefusal(draft, draft.CompanyId) is { } refused)
+        {
+            return refused;
+        }
+
+        var built = await BuildAsync(command.Body with { AmendedFromId = null }, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        if (built.Value.CompanyId != draft.CompanyId)
+        {
+            return Error.Validation($"A {draft.DocumentType} stays with its company.");
+        }
+
+        if (await DocumentLifecycle.ReplaceAsync(unitOfWork, draft, built.Value, clock.GetUtcNow(), null, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        return await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<EmployeeLoanDto>> Handle(DeleteEmployeeLoanCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Employee loan", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
+    }
+
+    /// <summary>The document the form describes, checked, not yet numbered or saved.</summary>
+    private async Task<Result<EmployeeLoan>> BuildAsync(CreateEmployeeLoanCommand command, CancellationToken cancellationToken)
+    {
         if (!await access.CanAccessAsync(command.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return Error.NotFound("Company", command.CompanyId);
@@ -75,14 +152,7 @@ public sealed class EmployeeLoanHandler(
         {
             return Error.Validation(ex.Message);
         }
-
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        loan.AssignName(await numbers.NextAsync(command.CompanyId, EmployeeLoan.Source, DefaultPattern, command.StartMonth, cancellationToken).ConfigureAwait(false));
-        loan.CreatedAt = clock.GetUtcNow();
-        loans.Add(loan);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(loan, []);
+        return loan;
     }
 
     public async Task<Result<EmployeeLoanDto>> Handle(EmployeeLoanActionCommand command, CancellationToken cancellationToken)
@@ -140,7 +210,7 @@ public sealed class EmployeeLoanHandler(
     {
         ArgumentNullException.ThrowIfNull(query);
         return await AccessibleAsync(query.Id, cancellationToken).ConfigureAwait(false) is { } loan
-            ? ToDto(loan, await entries.FromSourceAsync(loan.Id, cancellationToken).ConfigureAwait(false))
+            ? await ToDtoAsync(loan, cancellationToken).ConfigureAwait(false)
             : Error.NotFound("Employee loan", query.Id);
     }
 
@@ -153,7 +223,8 @@ public sealed class EmployeeLoanHandler(
         }
 
         var list = await loans.ListAsync(query.CompanyId, query.EmployeeId, cancellationToken).ConfigureAwait(false);
-        return Result.Success<IReadOnlyList<EmployeeLoanDto>>(list.Select(l => ToDto(l, null)).ToList());
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, list, cancellationToken).ConfigureAwait(false);
+        return Result.Success<IReadOnlyList<EmployeeLoanDto>>(list.Select(l => ToDto(l, null, links.GetValueOrDefault(l.Id))).ToList());
     }
 
     private async Task<EmployeeLoan?> AccessibleAsync(Guid id, CancellationToken cancellationToken)
@@ -171,13 +242,17 @@ public sealed class EmployeeLoanHandler(
         _ => "Running",
     };
 
+    private async Task<EmployeeLoanDto> ToDtoAsync(EmployeeLoan l, CancellationToken cancellationToken) =>
+        ToDto(l, await entries.FromSourceAsync(l.Id, cancellationToken).ConfigureAwait(false), await DocumentLifecycle.LinksAsync(unitOfWork, l, cancellationToken).ConfigureAwait(false));
+
     /// <param name="given">The loan's slip entries, to mark which instalments a slip holds (not loaded for lists).</param>
-    private static EmployeeLoanDto ToDto(EmployeeLoan l, IReadOnlyList<AdditionalPayEntry>? given)
+    private static EmployeeLoanDto ToDto(EmployeeLoan l, IReadOnlyList<AdditionalPayEntry>? given, (DocumentLink? AmendedFrom, DocumentLink? AmendedBy) links = default)
     {
         var inSlip = given?.Where(e => e.SalarySlipId is not null).Select(e => e.Id).ToHashSet() ?? [];
         return new(l.Id, l.Name, l.CompanyId, l.EmployeeId, l.EmployeeNumber, l.EmployeeName, l.Kind.ToString(), l.Component, l.Abbreviation, l.Principal,
             l.Instalment, l.StartMonth, l.EndMonth, StatusOf(l), l.Recovered, l.Balance, l.Remark,
-            l.Repayments.Select(r => new LoanRepaymentDto(r.Date, r.Amount, r.Source, r.Reference, r.EntryId is { } id && inSlip.Contains(id))).ToList());
+            l.Repayments.Select(r => new LoanRepaymentDto(r.Date, r.Amount, r.Source, r.Reference, r.EntryId is { } id && inSlip.Contains(id))).ToList(),
+            l.AmendedFromId, links.AmendedFrom?.Number, links.AmendedBy?.Id, links.AmendedBy?.Number);
     }
 }
 

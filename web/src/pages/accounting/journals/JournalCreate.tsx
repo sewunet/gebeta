@@ -3,11 +3,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../../app/context";
-import { api, post } from "../../../lib/api";
+import { api, post, put } from "../../../lib/api";
+import { formSource, keepsParticulars } from "../../../lib/lifecycle";
+import { FormModeNote } from "../../../app/Lifecycle";
 import { formatMoney, todayIso } from "../../../lib/ethiopian";
 import { useCostCenters } from "../../../lib/queries";
 import { can, type AccountDto, type JournalEntryDto } from "../../../lib/types";
-import { DynamicPage, MessageStrip } from "../../../ui/fiori";
+import { DynamicPage, MessageStrip, useStepFlow } from "../../../ui/fiori";
 import { DateField } from "../../../app/DateField";
 import { SearchSelect } from "../../../ui/SearchSelect";
 import { FormRule } from "../../../app/FormCheck";
@@ -18,13 +20,16 @@ const emptyLine = (): Line => ({ accountCode: "", debit: "", credit: "", descrip
 /** A new balanced journal entry; saved and posted in one step from the footer bar. */
 export function JournalCreate() {
   const { t } = useTranslation();
+  const flow = useStepFlow("journal-create");
   const { me, company } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [lines, setLines] = useState<Line[]>([emptyLine(), emptyLine()]);
   // Copying a manual journal (a monthly accrual or reclassification): same accounts, amounts, descriptions and cost centres, dated today.
-  const { copy } = useSearch({ from: "/accounting/journals/new" });
-  const source = useQuery({ queryKey: ["journal", copy], queryFn: () => api<JournalEntryDto>(`/api/accounting/journals/${copy}`), enabled: !!copy });
+  // Editing a draft or correcting a cancelled journal also keeps its date and remark.
+  const { mode, sourceId } = formSource(useSearch({ from: "/accounting/journals/new" }));
+  const keeps = keepsParticulars(mode);
+  const source = useQuery({ queryKey: ["journal", sourceId], queryFn: () => api<JournalEntryDto>(`/api/accounting/journals/${sourceId}`), enabled: !!sourceId });
   useEffect(() => {
     if (source.data) setLines(source.data.lines.map((l) => ({ accountCode: l.accountCode, debit: l.debit ? String(l.debit) : "", credit: l.credit ? String(l.credit) : "",
       description: l.description ?? "", costCenterId: l.costCenterId ?? "" })));
@@ -39,12 +44,14 @@ export function JournalCreate() {
   });
   const create = useMutation({
     mutationFn: async (body: { postingDate: string; remark: string }) => {
-      const draft = await post<JournalEntryDto>("/api/accounting/journals", {
+      const fields = {
         companyId: company!.id, ...body,
         lines: lines.filter((l) => l.accountCode).map((l) => ({
           accountCode: l.accountCode, debit: Number(l.debit || 0), credit: Number(l.credit || 0), description: l.description || null, costCenterId: l.costCenterId || null,
         })),
-      });
+      };
+      const draft = mode === "edit" ? await put<JournalEntryDto>(`/api/accounting/journals/${sourceId}`, fields)
+        : await post<JournalEntryDto>("/api/accounting/journals", mode === "amend" ? { ...fields, amendedFromId: sourceId } : fields);
       return can(me, "accounting.journals.submit") ? post<JournalEntryDto>(`/api/accounting/journals/${draft.id}/submit`) : draft;
     },
     onSuccess: (j) => {
@@ -65,23 +72,21 @@ export function JournalCreate() {
 
   return (
     <DynamicPage
-      title={t("acc.newJournal")}
+      title={keeps ? t(`lifecycle.${mode}Title`, { number: source.data?.number ?? "" }) : t("acc.newJournal")}
       breadcrumb={<Link to="/accounting/journals">{t("nav.journals")}</Link>}
-      footer={<>
-        {create.isError && <span className="error">{create.error.message}</span>}
-        <span className={balanced ? "ok" : "muted"}>{t("acc.debit")} {formatMoney(debit)} · {t("acc.credit")} {formatMoney(credit)}</span>
-        <button type="submit" form="journal-create" disabled={create.isPending}>{t("acc.post")}</button>
-        <button className="secondary" onClick={() => void navigate({ to: "/accounting/journals" })}>{t("common.cancel")}</button>
-      </>}
+      footer={flow.footer({ onCancel: () => void (keeps && sourceId ? navigate({ to: "/accounting/journals/$id", params: { id: sourceId } }) : navigate({ to: "/accounting/journals" })), before: <>{create.isError && <span className="error">{create.error.message}</span>}<span className={balanced ? "ok" : "muted"}>{t("acc.debit")} {formatMoney(debit)} · {t("acc.credit")} {formatMoney(credit)}</span></>, finish: <><button type="submit" form="journal-create" disabled={create.isPending || (keeps && !source.data) || (mode === "edit" && source.data?.status !== "Draft")}>{t("acc.post")}</button></> })}
     >
-      {source.data && <MessageStrip tone="information">{t("copy.from", { number: source.data.number ?? "" })}</MessageStrip>}
+      {source.data && mode === "copy" && <MessageStrip tone="information">{t("copy.from", { number: source.data.number ?? "" })}</MessageStrip>}
+      {source.data && <FormModeNote mode={mode} number={source.data.number} status={source.data.status} />}
+      {source.isError && <MessageStrip tone="negative">{source.error.message}</MessageStrip>}
+      {flow.stepper}
       <form id="journal-create" onSubmit={onSubmit}>
         <FormRule ok={balanced} message={debit === 0 && credit === 0 ? t("formCheck.lines") : t("formCheck.balance", { debit: formatMoney(debit), credit: formatMoney(credit) })} />
         <section className="object-section">
           <h2>{t("ui.general")}</h2>
           <div className="form-columns">
-            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><DateField name="postingDate" defaultValue={todayIso()} required /></label>
-            <label>{t("acc.remark")}<span className="required" aria-hidden>*</span><input name="remark" required key={source.data?.id ?? "new"} defaultValue={source.data?.remark ?? ""} /></label>
+            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><DateField key={`d${source.data?.id ?? ""}`} name="postingDate" defaultValue={keeps && source.data ? source.data.postingDate : todayIso()} required /></label>
+            <label>{t("acc.remark")}<span className="required" aria-hidden>*</span><input name="remark" required key={source.data?.id ?? "new"} defaultValue={source.data?.remark ?? ""} maxLength={500} /></label>
           </div>
         </section>
         <section className="object-section">

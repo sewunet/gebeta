@@ -6,7 +6,7 @@ import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { formatDate } from "../../lib/ethiopian";
 import { can, rightsOn, type AddressDto, type EmployeeRecordDto, type EmployeeRecordSummaryDto } from "../../lib/types";
-import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip } from "../../ui/fiori";
+import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip, PageLoading } from "../../ui/fiori";
 import { DateField } from "../../app/DateField";
 
 const LEVELS = ["Below grade 10", "Grade 10", "Grade 12", "TVET Level I", "TVET Level II", "TVET Level III", "TVET Level IV", "TVET Level V", "Diploma", "Degree", "Masters", "PhD"];
@@ -96,9 +96,9 @@ function ContactFields({ r }: { r?: EmployeeRecordDto }) {
       <label>{t("records.phone")}<input name="phone" maxLength={20} placeholder="09…" defaultValue={r?.phone ?? ""} /></label>
       <label>{t("records.email")}<input type="email" name="personalEmail" maxLength={140} defaultValue={r?.personalEmail ?? ""} /></label>
     </div>
-    <h4>{t("records.address")}</h4>
+    <h3>{t("records.address")}</h3>
     <AddressFields prefix="a" value={r?.address} />
-    <h4>{t("records.emergency")}</h4>
+    <h3>{t("records.emergency")}</h3>
     <div className="form-columns">
       <label>{t("training.fullName")}<input name="eName" maxLength={140} defaultValue={r?.emergency?.name ?? ""} /></label>
       <label>{t("records.relationship")}<input name="eRelationship" maxLength={60} defaultValue={r?.emergency?.relationship ?? ""} /></label>
@@ -118,7 +118,7 @@ function RecordView({ r, onEdit, onVerify }: { r: EmployeeRecordDto; onEdit?: (p
   const date = (iso?: string | null) => (iso ? formatDate(iso, me.calendar, i18n.language === "am") : "—");
   const edit = (p: Panel) => onEdit && <button className="link-button" onClick={() => onEdit(p)}>{t("ui.edit")}</button>;
   return <>
-    <h4>{t("records.personal")} {edit("personal")}</h4>
+    <h3>{t("records.personal")} {edit("personal")}</h3>
     <Fields items={[
       { label: t("records.dateOfBirth"), value: r.dateOfBirth && <>{date(r.dateOfBirth)} <span className="muted small">· {t("records.ageYears", { age: r.age })}</span></> },
       { label: t("records.retires"), value: date(r.retiresOn) },
@@ -130,16 +130,16 @@ function RecordView({ r, onEdit, onVerify }: { r: EmployeeRecordDto; onEdit?: (p
       { label: t("records.fayda"), value: r.faydaNumber && <span className="mono">{r.faydaNumber}</span> },
       { label: t("records.pension"), value: r.pensionNumber && <span className="mono">{r.pensionNumber}</span> },
     ]} />
-    <h4>{t("records.contact")} {edit("contact")}</h4>
+    <h3>{t("records.contact")} {edit("contact")}</h3>
     <Fields items={[
       { label: t("records.phone"), value: r.phone && <span className="mono">{r.phone}</span> },
       { label: t("records.email"), value: r.personalEmail },
       { label: t("records.address"), value: addressText(r.address, t) },
       { label: t("records.emergency"), value: r.emergency && `${r.emergency.name} (${r.emergency.relationship}) · ${r.emergency.phone}` },
     ]} />
-    <h4>{t("records.children")} {edit("children")}</h4>
+    <h3>{t("records.children")} {edit("children")}</h3>
     {r.children.length ? <p>{r.children.map((c) => `${c.name} (${t(`records.sex.${c.sex}`)}, ${t("records.ageYears", { age: c.age })})`).join(" · ")}</p> : <p className="muted">—</p>}
-    <h4>{t("records.education")} {edit("education")}</h4>
+    <h3>{t("records.education")} {edit("education")}</h3>
     {r.education.length ? (
       <table className="table responsive">
         <thead><tr><th>{t("records.level")}</th><th>{t("records.field")}</th><th>{t("training.institution")}</th><th className="num">{t("records.year")}</th><th className="num">CGPA</th><th>{t("records.verified")}</th></tr></thead>
@@ -153,7 +153,7 @@ function RecordView({ r, onEdit, onVerify }: { r: EmployeeRecordDto; onEdit?: (p
         ))}</tbody>
       </table>
     ) : <p className="muted">—</p>}
-    <h4>{t("records.experienceBefore")} {edit("experience")} <span className="muted small">{t("records.totals", { prior: r.priorYears, service: r.serviceYears })}</span></h4>
+    <h3>{t("records.experienceBefore")} {edit("experience")} <span className="muted small">{t("records.totals", { prior: r.priorYears, service: r.serviceYears })}</span></h3>
     {r.experience.length ? (
       <table className="table responsive">
         <thead><tr><th>{t("records.employer")}</th><th>{t("records.position")}</th><th>{t("leave.from")}</th><th>{t("leave.to")}</th></tr></thead>
@@ -184,7 +184,7 @@ export function EmployeeRecord({ employeeId }: { employeeId: string }) {
   const education = useRows<{ level: string; field: string; institution: string; yearCompleted: string; cgpa: string }>([]);
   const experience = useRows<{ employer: string; position: string; from: string; to: string }>([]);
   if (record.isError) return <MessageStrip tone="negative">{record.error.message}</MessageStrip>;
-  if (!record.data) return <p className="muted">{t("common.loading")}</p>;
+  if (!record.data) return <PageLoading />;
   const r = record.data;
   const may = rightsOn(me, "hr.records");
   const open = (p: Panel) => {
@@ -214,7 +214,7 @@ export function EmployeeRecord({ employeeId }: { employeeId: string }) {
             <label>{t("records.fayda")}<input name="faydaNumber" maxLength={24} inputMode="numeric" defaultValue={r.faydaNumber ?? ""} /></label>
             <label>{t("records.pension")}<input name="pensionNumber" maxLength={30} defaultValue={r.pensionNumber ?? ""} /></label>
           </div>
-          <h4>{t("records.birthPlace")}</h4>
+          <h3>{t("records.birthPlace")}</h3>
           <AddressFields prefix="b" value={r.birthPlace} />
           <p className="muted small">{t("records.privacy")}</p>
           {error}

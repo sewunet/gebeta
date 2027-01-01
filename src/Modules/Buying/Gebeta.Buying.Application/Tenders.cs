@@ -9,8 +9,13 @@ public sealed record TenderLineInput(Guid ItemId, decimal Qty);
 
 public sealed record CreateTenderCommand(Guid CompanyId, string Title, DateOnly? Date, DateOnly ClosingDate, decimal TechnicalWeight, decimal PriceWeight,
     decimal MinimumTechnicalScore, bool TwoEnvelope, IReadOnlyList<string>? Committee, IReadOnlyList<TenderLineInput> Lines, IReadOnlyList<TenderCriterionDto>? Criteria,
-    TenderBidType BidType = TenderBidType.TechnicalAndCommercial, decimal BidDocumentPrice = 0m)
+    TenderBidType BidType = TenderBidType.TechnicalAndCommercial, decimal BidDocumentPrice = 0m, Guid? AmendedFromId = null)
     : ICommand<TenderDto>;
+
+/// <summary>A draft changed: the form again, checked as a new one; it keeps its number.</summary>
+public sealed record UpdateTenderCommand(Guid Id, CreateTenderCommand Body) : ICommand<TenderDto>;
+
+public sealed record DeleteTenderCommand(Guid Id) : ICommand<TenderDto>;
 
 /// <param name="AccountCode">The cash or bank account the price was paid into (none for a free document).</param>
 public sealed record SellBidDocumentCommand(Guid Id, Guid SupplierId, DateOnly Date, string? ReceiptNumber, string? AccountCode) : ICommand<TenderDto>;
@@ -45,6 +50,8 @@ public sealed class TenderHandler(
     IBuyingUnitOfWork unitOfWork,
     TimeProvider clock)
     : ICommandHandler<CreateTenderCommand, TenderDto>,
+      ICommandHandler<UpdateTenderCommand, TenderDto>,
+      ICommandHandler<DeleteTenderCommand, TenderDto>,
       IQueryHandler<ListTendersQuery, IReadOnlyList<TenderDto>>,
       IQueryHandler<GetTenderQuery, TenderDto>,
       ICommandHandler<TenderActionCommand, TenderDto>,
@@ -61,6 +68,75 @@ public sealed class TenderHandler(
     public async Task<Result<TenderDto>> Handle(CreateTenderCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildAsync(command, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var tender = built.Value;
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, tender, command.AmendedFromId, AccessibleAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        tender.AssignName(await numbers.NextAsync(tender.CompanyId, tender.DocumentType, Pattern, tender.PostingDate, cancellationToken).ConfigureAwait(false));
+        tender.CreatedAt = clock.GetUtcNow();
+        tender.CreatedBy = currentUser.Username;
+        tenders.Add(tender);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await ToDtoAsync(tender, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<TenderDto>> Handle(UpdateTenderCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Tender", command.Id);
+        }
+
+        if (DocumentLifecycle.EditRefusal(draft, command.Body.CompanyId) is { } refused)
+        {
+            return refused;
+        }
+
+        var built = await BuildAsync(command.Body with { AmendedFromId = null }, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        if (await DocumentLifecycle.ReplaceAsync(unitOfWork, draft, built.Value, clock.GetUtcNow(), currentUser.Username, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        return await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<TenderDto>> Handle(DeleteTenderCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Tender", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
+    }
+
+    private async Task<TenderDto> ToDtoAsync(Tender tender, CancellationToken cancellationToken) =>
+        ToDto(tender, await DocumentLifecycle.LinksAsync(unitOfWork, tender, cancellationToken).ConfigureAwait(false));
+
+    /// <summary>A tender from the fields of the form, checked, not yet numbered or saved.</summary>
+    private async Task<Result<Tender>> BuildAsync(CreateTenderCommand command, CancellationToken cancellationToken)
+    {
         if (!await access.CanAccessAsync(command.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return Error.NotFound("Company", command.CompanyId);
@@ -79,10 +155,9 @@ public sealed class TenderHandler(
         }
 
         var date = command.Date ?? Today();
-        Tender tender;
         try
         {
-            tender = Tender.Create(command.CompanyId, date, command.Title, command.ClosingDate, command.TechnicalWeight, command.PriceWeight, command.MinimumTechnicalScore,
+            return Tender.Create(command.CompanyId, date, command.Title, command.ClosingDate, command.TechnicalWeight, command.PriceWeight, command.MinimumTechnicalScore,
                 command.TwoEnvelope, command.Committee ?? [], lines,
                 (command.Criteria ?? []).Select(c => new TenderCriterion(c.Name, c.RecommendedSpec, c.MeritPoints)).ToList(), command.BidType, command.BidDocumentPrice);
         }
@@ -90,29 +165,25 @@ public sealed class TenderHandler(
         {
             return Error.Validation(ex.Message);
         }
-
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        tender.AssignName(await numbers.NextAsync(tender.CompanyId, tender.DocumentType, Pattern, date, cancellationToken).ConfigureAwait(false));
-        tender.CreatedAt = clock.GetUtcNow();
-        tender.CreatedBy = currentUser.Username;
-        tenders.Add(tender);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(tender);
     }
 
     public async Task<Result<IReadOnlyList<TenderDto>>> Handle(ListTendersQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
-        return await access.CanAccessAsync(query.CompanyId, cancellationToken).ConfigureAwait(false)
-            ? (await tenders.ListAsync(query.CompanyId, cancellationToken).ConfigureAwait(false)).Select(ToDto).ToList()
-            : Error.NotFound("Company", query.CompanyId);
+        if (!await access.CanAccessAsync(query.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Company", query.CompanyId);
+        }
+
+        var list = await tenders.ListAsync(query.CompanyId, cancellationToken).ConfigureAwait(false);
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, list, cancellationToken).ConfigureAwait(false);
+        return list.Select(t => ToDto(t, links.GetValueOrDefault(t.Id))).ToList();
     }
 
     public async Task<Result<TenderDto>> Handle(GetTenderQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
-        return await AccessibleAsync(query.Id, cancellationToken).ConfigureAwait(false) is { } tender ? ToDto(tender) : Error.NotFound("Tender", query.Id);
+        return await AccessibleAsync(query.Id, cancellationToken).ConfigureAwait(false) is { } tender ? await ToDtoAsync(tender, cancellationToken).ConfigureAwait(false) : Error.NotFound("Tender", query.Id);
     }
 
     public async Task<Result<TenderDto>> Handle(TenderActionCommand command, CancellationToken cancellationToken)
@@ -264,8 +335,11 @@ public sealed class TenderHandler(
     private DateOnly Today() =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("Africa/Addis_Ababa")).DateTime);
 
-    private static TenderDto ToDto(Tender t)
+    private static TenderDto ToDto(Tender t) => ToDto(t, default);
+
+    private static TenderDto ToDto(Tender t, (DocumentLink? From, DocumentLink? By) links)
     {
+        var (from, by) = links;
         var results = t.Results().ToDictionary(r => r.BidId);
         return new TenderDto(t.Id, t.Name, t.CompanyId, t.Title, t.PostingDate, t.ClosingDate, t.TechnicalWeight, t.PriceWeight, t.MinimumTechnicalScore, t.TwoEnvelope,
             t.Committee, t.Lines.Select(l => new TenderLineDto(l.ItemId, l.ItemCode, l.ItemName, l.Uom, l.Qty)).ToList(),
@@ -278,6 +352,7 @@ public sealed class TenderHandler(
                     r.Combined, r.Rank);
             }).OrderBy(b => b.Rank ?? int.MaxValue).ThenBy(b => b.Total).ToList(),
             t.Stage.ToString(), t.AwardedBidId, t.OrderId, t.OrderNumber, t.BidType.ToString(), t.BidDocumentPrice,
-            t.DocumentSales.Select(d => new BidDocumentSaleDto(d.Id, d.SupplierId, d.SupplierName, d.Date, d.Amount, d.ReceiptNumber, d.AccountCode)).ToList());
+            t.DocumentSales.Select(d => new BidDocumentSaleDto(d.Id, d.SupplierId, d.SupplierName, d.Date, d.Amount, d.ReceiptNumber, d.AccountCode)).ToList(),
+            t.DocStatus.ToString(), t.AmendedFromId, from?.Number, by?.Id, by?.Number);
     }
 }

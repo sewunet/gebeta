@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Gebeta.Microfinance.Infrastructure</RootNamespace>
+    <Description>Savings and Loans persistence (EF Core, PostgreSQL schema "microfinance") and the module composition root (MicrofinanceModule).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="EFCore.NamingConventions" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\Gebeta.Messaging\Gebeta.Messaging.csproj" />
+    <ProjectReference Include="..\Gebeta.Microfinance.Application\Gebeta.Microfinance.Application.csproj" />
+    <ProjectReference Include="..\Gebeta.Microfinance.Presentation\Gebeta.Microfinance.Presentation.csproj" />
+  </ItemGroup>
+</Project>

@@ -78,8 +78,27 @@ Most business records are **documents** with the same lifecycle that ERPNext use
 ```
  Draft ──submit──► Submitted ──cancel──► Cancelled
    │                                         │
-   └──delete (draft only)                    └──amend──► new Draft (name-1)
+   ├──edit (draft only, keeps its number)    └──amend──► new Draft with the NEXT number,
+   └──delete (draft only)                                 "replaces X"; X shows "replaced by Y"
 ```
+
+The life cycle on every submittable document (in place step by step; see the roadmap):
+
+- **Edit a draft**: `PUT /…/{id}` takes the same body as creating one. The handler builds the
+  document again through the same checks as a new one, and `IUnitOfWork.ReplaceDraft` copies its
+  values onto the saved draft, keeping its id (attachments, links), number, author and what it
+  amends. The change history then shows each field that changed.
+- **Delete a draft**: `DELETE /…/{id}` (`IUnitOfWork.DeleteDraft`). A draft posted nothing; its
+  number is not given again, so a gap in a series is a deleted draft (its history says so).
+- **Cancel** a submitted document where the business allows it; where it does not (a payroll run
+  already paid, a batch already sold), the refusal says why.
+- **Amend** a cancelled document: the create command takes `amendedFromId`. The corrected one gets
+  the next number in its series, never a suffix such as ERPNext's `-1`, because Ethiopian tax
+  invoices and vouchers must run in one unbroken series. A cancelled document is amended once;
+  `AmendmentOfAsync` finds its replacement, and the DTOs carry `amendedFrom…` and `amendedBy…`.
+- Editing, deleting and amending need the document's **create** right: whoever may write it.
+- On the web, `app/Lifecycle.tsx` draws the buttons and links, and the form takes `?edit=` and
+  `?amend=` besides `?copy=` (`lib/lifecycle.ts`).
 
 `DocumentBase` (SharedKernel) gives every document:
 

@@ -91,7 +91,7 @@ internal sealed partial class EventConsumerService(
             return;
         }
 
-        if (await handling.HandleWithRetriesAsync(matching, delivery.RoutingKey, messageId, delivery.Body.ToArray(), messaging.Value.MaxAttempts, cancellationToken).ConfigureAwait(false))
+        if (await handling.HandleWithRetriesAsync(matching, delivery.RoutingKey, messageId, delivery.Body.ToArray(), InstitutionOf(delivery.BasicProperties), messaging.Value.MaxAttempts, cancellationToken).ConfigureAwait(false))
         {
             await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, cancellationToken).ConfigureAwait(false);
         }
@@ -100,6 +100,12 @@ internal sealed partial class EventConsumerService(
             await channel.BasicRejectAsync(delivery.DeliveryTag, requeue: false, cancellationToken).ConfigureAwait(false); // to the dead-letter queue
         }
     }
+
+    /// <summary>RabbitMQ hands text headers over as bytes.</summary>
+    private static string? InstitutionOf(IReadOnlyBasicProperties properties) =>
+        properties.Headers is { } headers && headers.TryGetValue(EventHandling.InstitutionHeader, out var value)
+            ? value switch { byte[] bytes => System.Text.Encoding.UTF8.GetString(bytes), string text => text, _ => null }
+            : null;
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {

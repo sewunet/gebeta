@@ -312,7 +312,8 @@ public interface ISeparationRepository
     Task<IReadOnlyList<Separation>> ListAsync(Guid companyId, CancellationToken cancellationToken);
 
     /// <summary>A separation of the employee that is not cancelled (draft, in clearance or completed).</summary>
-    Task<Separation?> OpenForAsync(Guid employeeId, CancellationToken cancellationToken);
+    /// <param name="except">A draft being edited, which does not count.</param>
+    Task<Separation?> OpenForAsync(Guid employeeId, CancellationToken cancellationToken, Guid? except = null);
 
     void Add(Separation separation);
 }

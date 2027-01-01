@@ -9,7 +9,7 @@ import { api, post, put } from "../lib/api";
 import { useEmployees } from "../lib/hooks";
 import { seesAllCompanies, useRightsCatalogue, useRoles, useUsers } from "../lib/queries";
 import { can, rightsOn, type UserDto, type UserLimitDto } from "../lib/types";
-import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus } from "../ui/fiori";
+import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, PageLoading } from "../ui/fiori";
 import { userStatus } from "./userStatus";
 import { historySection } from "../app/history";
 import { attachmentsSection } from "../app/attachments";
@@ -130,7 +130,7 @@ export function UserDetail() {
     mutationFn: ({ path, method }: { path: string; method: "PUT" | "DELETE" | "POST" }) => api<UserDto>(`/api/core/users/${id}/${path}`, { method }),
     onSuccess: (u) => { queryClient.setQueryData<UserDto[]>(["users"], (all) => all?.map((x) => (x.id === u.id ? u : x))); setRole(""); setCompany(""); },
   });
-  if (users.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (users.isPending) return <PageLoading />;
   const u = users.data?.find((x) => x.id === id);
   if (!u) return <MessageStrip tone="negative">{t("users.notFound")}</MessageStrip>;
   const may = rightsOn(me, "core.users");

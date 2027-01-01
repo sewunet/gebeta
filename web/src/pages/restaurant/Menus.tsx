@@ -123,7 +123,7 @@ function MenuEditor({ menu, saving, error, onClose, onSave }: { menu: MenuDto; s
     <Dialog open wide title={menu.name} onClose={onClose}
       footer={<><button type="submit" form="menu-contents" disabled={saving}>{t("common.save")}</button><button className="secondary" onClick={onClose}>{t("common.cancel")}</button></>}>
       <form id="menu-contents" className="dialog-form rest-editor" onSubmit={onSubmit}>
-        <h4>{t("rest.sections")}</h4>
+        <h3>{t("rest.sections")}</h3>
         {sections.map((s) => (
           <div key={s.key} className="rest-bar">
             <label>{t("fields.name")}<input value={s.name} maxLength={60} required onChange={(e) => setSection(s.key, { name: e.target.value })} /></label>
@@ -144,7 +144,7 @@ function MenuEditor({ menu, saving, error, onClose, onSave }: { menu: MenuDto; s
           </div>
         ))}
         <div><button type="button" className="secondary" onClick={() => setSections([...sections, emptySection()])}>+ {t("rest.section")}</button></div>
-        <h4>{t("rest.dishes")}</h4>
+        <h3>{t("rest.dishes")}</h3>
         <p className="muted small">{t("rest.fastingHint")} {t("rest.packagingHint")}</p>
         {lines.map((l) => (
           <div key={l.key} className="rest-bar">

@@ -23,7 +23,12 @@ public sealed record ListCategoriesQuery(Guid CompanyId) : IQuery<IReadOnlyList<
 /// <param name="OpeningAccumulatedDepreciation">At cut-over: depreciation charged in the old system (already in the opening balances).</param>
 public sealed record CreateAssetCommand(Guid CompanyId, string Description, Guid CategoryId, DateOnly AvailableForUse, decimal Cost, decimal ResidualValue,
     DepreciationMethod? Method, int? UsefulLifeMonths, decimal? DecliningRatePercent, DateOnly? DepreciationStart, decimal OpeningAccumulatedDepreciation,
-    string? TagNumber, string? Location, string? Custodian, Guid? ParentAssetId, string? PurchaseReference) : ICommand<AssetDto>;
+    string? TagNumber, string? Location, string? Custodian, Guid? ParentAssetId, string? PurchaseReference, Guid? AmendedFromId = null) : ICommand<AssetDto>;
+
+/// <summary>A draft changed: the form again, checked as a new one; it keeps its number.</summary>
+public sealed record UpdateAssetCommand(Guid Id, CreateAssetCommand Body) : ICommand<AssetDto>;
+
+public sealed record DeleteAssetCommand(Guid Id) : ICommand<AssetDto>;
 
 public sealed record SubmitAssetCommand(Guid Id) : ICommand<AssetDto>;
 
@@ -80,6 +85,8 @@ public sealed class AssetsHandler(
       ICommandHandler<CreateAssetCommand, AssetDto>,
       ICommandHandler<SubmitAssetCommand, AssetDto>,
       ICommandHandler<CancelAssetCommand, AssetDto>,
+      ICommandHandler<UpdateAssetCommand, AssetDto>,
+      ICommandHandler<DeleteAssetCommand, AssetDto>,
       IQueryHandler<GetAssetQuery, AssetDto>,
       IQueryHandler<ListAssetsQuery, IReadOnlyList<AssetDto>>,
       IQueryHandler<AssetRegisterQuery, AssetRegisterDto>,
@@ -180,6 +187,77 @@ public sealed class AssetsHandler(
     public async Task<Result<AssetDto>> Handle(CreateAssetCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildAsync(command, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var asset = built.Value;
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, asset, command.AmendedFromId, AccessibleAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        asset.AssignName(await numbers.NextAsync(command.CompanyId, asset.DocumentType, AssetPattern, command.AvailableForUse, cancellationToken).ConfigureAwait(false));
+        asset.CreatedAt = clock.GetUtcNow();
+        asset.CreatedBy = currentUser.Username;
+        assets.Add(asset);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await DetailAsync(asset, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<AssetDto>> Handle(UpdateAssetCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Asset", command.Id);
+        }
+
+        if (DocumentLifecycle.EditRefusal(draft, draft.CompanyId) is { } refused)
+        {
+            return refused;
+        }
+
+        var built = await BuildAsync(command.Body with { AmendedFromId = null }, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        if (built.Value.CompanyId != draft.CompanyId)
+        {
+            return Error.Validation($"An {draft.DocumentType} stays with its company.");
+        }
+
+        if (await DocumentLifecycle.ReplaceAsync(unitOfWork, draft, built.Value, clock.GetUtcNow(), currentUser.Username, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        return await DetailAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<AssetDto>> Handle(DeleteAssetCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Asset", command.Id);
+        }
+
+        var shown = await DetailAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
+    }
+
+    /// <summary>The document the form describes, checked, not yet numbered or saved.</summary>
+    private async Task<Result<Asset>> BuildAsync(CreateAssetCommand command, CancellationToken cancellationToken)
+    {
         if (!await access.CanAccessAsync(command.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return Error.NotFound("Company", command.CompanyId);
@@ -211,15 +289,7 @@ public sealed class AssetsHandler(
         {
             return Error.Validation(ex.Message);
         }
-
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        asset.AssignName(await numbers.NextAsync(command.CompanyId, asset.DocumentType, AssetPattern, command.AvailableForUse, cancellationToken).ConfigureAwait(false));
-        asset.CreatedAt = clock.GetUtcNow();
-        asset.CreatedBy = currentUser.Username;
-        assets.Add(asset);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return await DetailAsync(asset, cancellationToken).ConfigureAwait(false);
+        return asset;
     }
 
     public async Task<Result<AssetDto>> Handle(SubmitAssetCommand command, CancellationToken cancellationToken) =>
@@ -246,7 +316,8 @@ public sealed class AssetsHandler(
         var list = await assets.ListAsync(query.CompanyId, cancellationToken).ConfigureAwait(false);
         var categories = (await assets.ListCategoriesAsync(query.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(c => c.Id);
         var numbersById = list.ToDictionary(a => a.Id, a => a.Name);
-        return list.Select(a => ToDto(a, categories, numbersById, null)).ToList();
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, list, cancellationToken).ConfigureAwait(false);
+        return list.Select(a => ToDto(a, categories, numbersById, null, links.GetValueOrDefault(a.Id))).ToList();
     }
 
     /// <summary>Assets in use and fully depreciated, by category: what the asset and accumulated depreciation accounts should hold.</summary>
@@ -492,7 +563,7 @@ public sealed class AssetsHandler(
             schedule.AddRange(projection);
         }
 
-        return ToDto(asset, categories, parentNumbers, schedule);
+        return ToDto(asset, categories, parentNumbers, schedule, await DocumentLifecycle.LinksAsync(unitOfWork, asset, cancellationToken).ConfigureAwait(false));
     }
 
     private static List<DepreciationScheduleRow> Project(Asset asset, bool ethiopian)
@@ -560,12 +631,12 @@ public sealed class AssetsHandler(
         c.TaxClass.ToString(), c.AssetAccountCode, c.AccumulatedDepreciationAccountCode, c.DepreciationExpenseAccountCode);
 
     private static AssetDto ToDto(Asset a, IReadOnlyDictionary<Guid, AssetCategory> categories, IReadOnlyDictionary<Guid, string?> assetNumbers,
-        IReadOnlyList<DepreciationScheduleRow>? schedule) =>
+        IReadOnlyList<DepreciationScheduleRow>? schedule, (DocumentLink? AmendedFrom, DocumentLink? AmendedBy) links = default) =>
         new(a.Id, a.Name, a.CompanyId, a.Description, a.CategoryId, categories.GetValueOrDefault(a.CategoryId)?.Name ?? "?", a.PostingDate, a.TagNumber, a.Location,
             a.Custodian, a.ParentAssetId, a.ParentAssetId is { } p ? assetNumbers.GetValueOrDefault(p) : null, a.PurchaseReference, a.Cost, a.ResidualValue,
             a.Method.ToString(), a.UsefulLifeMonths, a.DecliningRatePercent, a.DepreciationStart, a.OpeningAccumulatedDepreciation, a.AccumulatedDepreciation,
             a.BookValue, a.DepreciatedUpTo, a.DocStatus.ToString(), StateOf(a), a.DisposedOn, a.DisposalMethod?.ToString(), a.DisposalProceeds, a.DisposalReason,
-            schedule, a.OnLoanId);
+            schedule, a.OnLoanId, a.AmendedFromId, links.AmendedFrom?.Number, links.AmendedBy?.Id, links.AmendedBy?.Number);
 
     public async Task<Result<AssetDto>> Handle(TransferAssetCommand command, CancellationToken cancellationToken)
     {

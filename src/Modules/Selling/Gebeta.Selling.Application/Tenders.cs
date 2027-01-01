@@ -79,9 +79,10 @@ public sealed record ListGuaranteesQuery(Guid CompanyId) : IQuery<IReadOnlyList<
 /// <param name="Form">Cpo, BankGuarantee, InsuranceBond or Cash.</param>
 /// <param name="QuotationId">The bid it secures; the buyer then defaults to the quotation's customer or prospect.</param>
 public sealed record CreateGuaranteeCommand(Guid CompanyId, string Kind, string Form, Guid? QuotationId, string? Beneficiary, decimal Amount, string? Issuer, string? Reference,
-    DateOnly IssueDate, DateOnly ExpiryDate, string? Remark) : ICommand<SalesGuaranteeDto>;
+    DateOnly IssueDate, DateOnly ExpiryDate, string? Remark, Guid? AmendedFromId = null) : ICommand<SalesGuaranteeDto>;
 
-/// <param name="Action">extend (with <paramref name="Date"/> the new expiry), return or forfeit (with <paramref name="Date"/> the day, default today).</param>
+/// <param name="Action">extend (with <paramref name="Date"/> the new expiry), return or forfeit (with <paramref name="Date"/> the day, default today), or cancel one
+/// recorded in error.</param>
 public sealed record GuaranteeActionCommand(Guid Id, string Action, DateOnly? Date, string? Remark) : ICommand<SalesGuaranteeDto>;
 
 /// <summary>Bid bonds and performance guarantees given to buyers, watched until they come back.</summary>
@@ -101,7 +102,9 @@ public sealed class GuaranteeHandler(ISalesGuaranteeRepository guarantees, ISale
         }
 
         var today = Today(clock);
-        return (await guarantees.ListAsync(query.CompanyId, cancellationToken).ConfigureAwait(false)).Select(g => ToDto(g, today)).ToList();
+        var list = await guarantees.ListAsync(query.CompanyId, cancellationToken).ConfigureAwait(false);
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, list, cancellationToken).ConfigureAwait(false);
+        return list.Select(g => ToDto(g, today, links.GetValueOrDefault(g.Id))).ToList();
     }
 
     public async Task<Result<SalesGuaranteeDto>> Handle(CreateGuaranteeCommand command, CancellationToken cancellationToken)
@@ -132,12 +135,19 @@ public sealed class GuaranteeHandler(ISalesGuaranteeRepository guarantees, ISale
         try
         {
             g = SalesGuarantee.Create(command.CompanyId, kind, form, q?.Id, q?.Name, string.IsNullOrWhiteSpace(command.Beneficiary) ? q?.To ?? string.Empty : command.Beneficiary,
-                command.Amount, command.Issuer ?? string.Empty, command.Reference, command.IssueDate, command.ExpiryDate, command.Remark);
+                command.Amount, command.Issuer ?? string.Empty, command.Reference, command.IssueDate, command.ExpiryDate, command.Remark, submit: false);
         }
         catch (DomainException ex)
         {
             return Error.Validation(ex.Message);
         }
+
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, g, command.AmendedFromId, AccessibleAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
+        g.Submit(); // a guarantee is in force from the day it is recorded
 
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         g.AssignName(await numbers.NextAsync(g.CompanyId, g.DocumentType, Pattern, g.PostingDate, cancellationToken).ConfigureAwait(false));
@@ -146,8 +156,17 @@ public sealed class GuaranteeHandler(ISalesGuaranteeRepository guarantees, ISale
         guarantees.Add(g);
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(g, Today(clock));
+        return await ToDtoAsync(g, cancellationToken).ConfigureAwait(false);
     }
+
+    private async Task<SalesGuarantee?> AccessibleAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var g = await guarantees.GetAsync(id, cancellationToken).ConfigureAwait(false);
+        return g is not null && await access.CanAccessAsync(g.CompanyId, cancellationToken).ConfigureAwait(false) ? g : null;
+    }
+
+    private async Task<SalesGuaranteeDto> ToDtoAsync(SalesGuarantee g, CancellationToken cancellationToken) =>
+        ToDto(g, Today(clock), await DocumentLifecycle.LinksAsync(unitOfWork, g, cancellationToken).ConfigureAwait(false));
 
     public async Task<Result<SalesGuaranteeDto>> Handle(GuaranteeActionCommand command, CancellationToken cancellationToken)
     {
@@ -166,6 +185,7 @@ public sealed class GuaranteeHandler(ISalesGuaranteeRepository guarantees, ISale
                 case "extend": g.Extend(command.Date ?? throw new DomainException("selling.guarantee_extend", "Give the new expiry date.")); break;
                 case "return": g.Settle(GuaranteeState.Returned, command.Date ?? today, command.Remark); break;
                 case "forfeit": g.Settle(GuaranteeState.Forfeited, command.Date ?? today, command.Remark); break;
+                case "cancel": g.Withdraw(); break;
                 default: return Error.Validation($"Unknown action {command.Action}.");
             }
         }
@@ -180,11 +200,12 @@ public sealed class GuaranteeHandler(ISalesGuaranteeRepository guarantees, ISale
         return ToDto(g, today);
     }
 
-    public static SalesGuaranteeDto ToDto(SalesGuarantee g, DateOnly today)
+    public static SalesGuaranteeDto ToDto(SalesGuarantee g, DateOnly today, (DocumentLink? From, DocumentLink? By) links = default)
     {
         ArgumentNullException.ThrowIfNull(g);
         return new SalesGuaranteeDto(g.Id, g.Name, g.CompanyId, g.Kind.ToString(), g.Form.ToString(), g.QuotationId, g.QuotationNumber, g.Beneficiary, g.Amount, g.Issuer,
-            g.Reference, g.PostingDate, g.ExpiryDate, g.ExpiryDate.DayNumber - today.DayNumber, g.IsExpired(today) ? "Expired" : g.State.ToString(), g.SettledOn, g.Remark);
+            g.Reference, g.PostingDate, g.ExpiryDate, g.ExpiryDate.DayNumber - today.DayNumber, g.IsExpired(today) ? "Expired" : g.State.ToString(), g.SettledOn, g.Remark,
+            g.DocStatus.ToString(), g.AmendedFromId, links.From?.Number, links.By?.Id, links.By?.Number);
     }
 
     internal static DateOnly Today(TimeProvider clock) =>

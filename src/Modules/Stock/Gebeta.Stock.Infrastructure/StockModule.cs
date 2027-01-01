@@ -29,10 +29,9 @@ public sealed class StockModule : IErpModule
     {
         ArgumentNullException.ThrowIfNull(context);
         var services = context.Services;
-        var connectionString = context.Configuration.GetConnectionString("Main")
-            ?? throw new ModuleLoadException("Connection string 'Main' is missing.");
+        context.RequireInstitutions();
 
-        services.AddDbContext<StockDbContext>(options => StockDbContext.Configure(options, connectionString));
+        services.AddDbContext<StockDbContext>((sp, options) => StockDbContext.Configure(options, sp.GetRequiredService<ICurrentInstitution>().Required.MainConnection));
         services.AddScoped<IChangeHistory, Gebeta.Persistence.ModuleChangeHistory<StockDbContext>>(); // this module's records in /api/history
         services.AddScoped<IRecordPermissions, Persistence.StockRecordPermissions>(); // which permission guards a record, for its attachments
         services.AddScoped<IRelatedDocuments, Persistence.StockRelatedDocuments>(); // links in /api/documents/{id}/related
@@ -48,6 +47,7 @@ public sealed class StockModule : IErpModule
             .Provide<Gebeta.Restaurant.Contracts.IRestaurantStock, Persistence.StockForRestaurant>()
             .Provide<Gebeta.Selling.Contracts.ISalesItemCosts, Persistence.StockItemCosts>()
             .Provide<Gebeta.Manufacturing.Contracts.IProductionStock, Persistence.StockProductionMovements>()
+            .Provide<Gebeta.Sugar.Contracts.ISugarStock, Persistence.StockForSugar>()
             .Provide<Gebeta.Buying.Contracts.IMaterialRequestLookup, Persistence.StockMaterialRequests>()
             .UseWithFallback<Gebeta.Buying.Contracts.IMaterialRequestOrders, Persistence.NoRequestOrders>()
             .Provide<Gebeta.Selling.Contracts.ISalesStockLookup, Persistence.StockOnHandForSales>()
@@ -59,6 +59,8 @@ public sealed class StockModule : IErpModule
         services.AddScoped<IRequestPurchaseOrders, Persistence.RequestPurchaseOrdersFromBuying>();
         services.AddScoped<TransferReceiptHandler>();
         services.AddScoped<ICommandHandler<CreateTransferReceiptCommand, TransferReceiptDto>>(sp => sp.GetRequiredService<TransferReceiptHandler>());
+        services.AddScoped<ICommandHandler<UpdateTransferReceiptCommand, TransferReceiptDto>>(sp => sp.GetRequiredService<TransferReceiptHandler>());
+        services.AddScoped<ICommandHandler<DeleteTransferReceiptCommand, TransferReceiptDto>>(sp => sp.GetRequiredService<TransferReceiptHandler>());
         services.AddScoped<ICommandHandler<SubmitTransferReceiptCommand, TransferReceiptDto>>(sp => sp.GetRequiredService<TransferReceiptHandler>());
         services.AddScoped<ICommandHandler<CancelTransferReceiptCommand, TransferReceiptDto>>(sp => sp.GetRequiredService<TransferReceiptHandler>());
         services.AddScoped<IQueryHandler<GetTransferReceiptQuery, TransferReceiptDto>>(sp => sp.GetRequiredService<TransferReceiptHandler>());
@@ -68,11 +70,15 @@ public sealed class StockModule : IErpModule
         services.AddScoped<Gebeta.Stock.Domain.Requests.ISupplyPlanRepository, Persistence.SupplyPlanRepository>();
         services.AddScoped<SupplyPlanHandler>();
         services.AddScoped<ICommandHandler<CreateSupplyPlanCommand, SupplyPlanDto>>(sp => sp.GetRequiredService<SupplyPlanHandler>());
+        services.AddScoped<ICommandHandler<UpdateSupplyPlanCommand, SupplyPlanDto>>(sp => sp.GetRequiredService<SupplyPlanHandler>());
+        services.AddScoped<ICommandHandler<DeleteSupplyPlanCommand, SupplyPlanDto>>(sp => sp.GetRequiredService<SupplyPlanHandler>());
         services.AddScoped<ICommandHandler<SupplyPlanActionCommand, SupplyPlanDto>>(sp => sp.GetRequiredService<SupplyPlanHandler>());
         services.AddScoped<IQueryHandler<GetSupplyPlanQuery, SupplyPlanDto>>(sp => sp.GetRequiredService<SupplyPlanHandler>());
         services.AddScoped<IQueryHandler<ListSupplyPlansQuery, IReadOnlyList<SupplyPlanDto>>>(sp => sp.GetRequiredService<SupplyPlanHandler>());
         services.AddScoped<MaterialRequestHandler>();
         services.AddScoped<ICommandHandler<CreateMaterialRequestCommand, MaterialRequestDto>>(sp => sp.GetRequiredService<MaterialRequestHandler>());
+        services.AddScoped<ICommandHandler<UpdateMaterialRequestCommand, MaterialRequestDto>>(sp => sp.GetRequiredService<MaterialRequestHandler>());
+        services.AddScoped<ICommandHandler<DeleteMaterialRequestCommand, MaterialRequestDto>>(sp => sp.GetRequiredService<MaterialRequestHandler>());
         services.AddScoped<ICommandHandler<MaterialRequestActionCommand, MaterialRequestDto>>(sp => sp.GetRequiredService<MaterialRequestHandler>());
         services.AddScoped<IQueryHandler<GetMaterialRequestQuery, MaterialRequestDto>>(sp => sp.GetRequiredService<MaterialRequestHandler>());
         services.AddScoped<IQueryHandler<ListMaterialRequestsQuery, IReadOnlyList<MaterialRequestDto>>>(sp => sp.GetRequiredService<MaterialRequestHandler>());
@@ -81,6 +87,8 @@ public sealed class StockModule : IErpModule
         services.AddScoped<LandedCostHandler>();
         services.AddIntegrationEventConsumer<Gebeta.Buying.Contracts.ImportLandedCostRequested, ImportLandedCostRequestedConsumer, StockDbContext>(Id); // LCs closed in Buying
         services.AddScoped<ICommandHandler<CreateLandedCostCommand, LandedCostDto>>(sp => sp.GetRequiredService<LandedCostHandler>());
+        services.AddScoped<ICommandHandler<UpdateLandedCostCommand, LandedCostDto>>(sp => sp.GetRequiredService<LandedCostHandler>());
+        services.AddScoped<ICommandHandler<DeleteLandedCostCommand, LandedCostDto>>(sp => sp.GetRequiredService<LandedCostHandler>());
         services.AddScoped<ICommandHandler<SubmitLandedCostCommand, LandedCostDto>>(sp => sp.GetRequiredService<LandedCostHandler>());
         services.AddScoped<ICommandHandler<CancelLandedCostCommand, LandedCostDto>>(sp => sp.GetRequiredService<LandedCostHandler>());
         services.AddScoped<IQueryHandler<GetLandedCostQuery, LandedCostDto>>(sp => sp.GetRequiredService<LandedCostHandler>());
@@ -99,6 +107,8 @@ public sealed class StockModule : IErpModule
         services.AddScoped<IQueryHandler<GetItemStockSettingQuery, ItemStockSettingDto>>(sp => sp.GetRequiredService<StockHandler>());
         services.AddScoped<ICommandHandler<SetItemValuationCommand, ItemStockSettingDto>>(sp => sp.GetRequiredService<StockHandler>());
         services.AddScoped<ICommandHandler<CreateStockEntryCommand, StockEntryDto>>(sp => sp.GetRequiredService<StockHandler>());
+        services.AddScoped<ICommandHandler<UpdateStockEntryCommand, StockEntryDto>>(sp => sp.GetRequiredService<StockHandler>());
+        services.AddScoped<ICommandHandler<DeleteStockEntryCommand, StockEntryDto>>(sp => sp.GetRequiredService<StockHandler>());
         services.AddScoped<ICommandHandler<SubmitStockEntryCommand, StockEntryDto>>(sp => sp.GetRequiredService<StockHandler>());
         services.AddScoped<ICommandHandler<CancelStockEntryCommand, StockEntryDto>>(sp => sp.GetRequiredService<StockHandler>());
         services.AddScoped<IQueryHandler<GetStockEntryQuery, StockEntryDto>>(sp => sp.GetRequiredService<StockHandler>());

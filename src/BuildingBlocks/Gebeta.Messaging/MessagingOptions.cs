@@ -29,7 +29,7 @@ public sealed class MessagingOptions
 /// <summary>Sends outbox rows to the broker; one per outbox dispatcher. A publish returns once the broker has the message (confirmed), or throws.</summary>
 internal interface IEventPublisher : IAsyncDisposable
 {
-    Task PublishAsync(OutboxMessage message, CancellationToken cancellationToken);
+    Task PublishAsync(OutboxMessage message, string? institution, CancellationToken cancellationToken);
 }
 
 internal interface IEventPublisherFactory

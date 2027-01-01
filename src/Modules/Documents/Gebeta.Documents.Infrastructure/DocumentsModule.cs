@@ -25,10 +25,9 @@ public sealed class DocumentsModule : IErpModule
     {
         ArgumentNullException.ThrowIfNull(context);
         var services = context.Services;
-        var connectionString = context.Configuration.GetConnectionString("Main")
-            ?? throw new ModuleLoadException("Connection string 'Main' is missing.");
+        context.RequireInstitutions();
 
-        services.AddDbContext<DocumentsDbContext>(options => DocumentsDbContext.Configure(options, connectionString));
+        services.AddDbContext<DocumentsDbContext>((sp, options) => DocumentsDbContext.Configure(options, sp.GetRequiredService<ICurrentInstitution>().Required.MainConnection));
         services.AddScoped<IChangeHistory, Gebeta.Persistence.ModuleChangeHistory<DocumentsDbContext>>(); // this module's records in /api/history
         services.AddScoped<LetterPrivacy>();
         services.AddScoped<IRecordPermissions>(sp => sp.GetRequiredService<LetterPrivacy>()); // who may open a letter's scans

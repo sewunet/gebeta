@@ -8,7 +8,7 @@ import { api, post, put } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { recordPath } from "../../app/recordPages";
 import { rightsOn, type RecurringDocumentDto, type RecurringRunDto } from "../../lib/types";
-import { Dialog, EditFooter, Fields, ListReport, MessageStrip, ObjectPage, ObjectStatus } from "../../ui/fiori";
+import { Dialog, EditFooter, Fields, ListReport, MessageStrip, ObjectPage, ObjectStatus, PageLoading } from "../../ui/fiori";
 import { historySection } from "../../app/history";
 import { DateField } from "../../app/DateField";
 
@@ -128,7 +128,7 @@ export function RecurringDetail() {
     mutationFn: () => api<RecurringDocumentDto>(`/api/accounting/recurring/${id}`, { method: "DELETE" }),
     onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ["recurring"] }); void navigate({ to: "/accounting/recurring" }); },
   });
-  if (template.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (template.isPending) return <PageLoading />;
   if (template.isError) return <MessageStrip tone="negative">{template.error.message}</MessageStrip>;
   const r = template.data;
   const may = rightsOn(me, "accounting.recurring");

@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Gebeta.Sugar.Contracts</RootNamespace>
+    <Description>Sugar's public contract: DTOs, permission names and the stock it asks for. No dependencies.</Description>
+  </PropertyGroup>
+</Project>

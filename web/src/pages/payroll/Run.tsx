@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
-import { api, download, post } from "../../lib/api";
+import { api, del, download, post } from "../../lib/api";
 import { formatDate, formatMoney } from "../../lib/ethiopian";
 import { can, rightsOn, type PayrollRunDto } from "../../lib/types";
 import { DynamicPage, FilterBar, FilterField, MessageStrip, ObjectStatus, statusTone } from "../../ui/fiori";
@@ -35,6 +35,12 @@ export function Run() {
     onSuccess: (r) => { setRun(r); setConfirming(false); void queryClient.invalidateQueries({ queryKey: ["slips"] }); void queryClient.invalidateQueries({ queryKey: ["payroll-runs"] }); },
   });
 
+  // A draft run is deleted with the draft slips it made; a submitted run stays, and wrong slips are cancelled and amended one by one.
+  const remove = useMutation({
+    mutationFn: () => del(`/api/payroll/runs/${run!.id}`),
+    onSuccess: () => { setRun(null); void queryClient.invalidateQueries({ queryKey: ["slips"] }); void queryClient.invalidateQueries({ queryKey: ["payroll-runs"] }); },
+  });
+
   if (!company) return <p>{t("common.noCompany")}</p>;
   const query = `companyId=${company.id}&periodStart=${start}&periodEnd=${end}&format=csv`;
   const may = rightsOn(me, "payroll.runs");
@@ -49,7 +55,11 @@ export function Run() {
     <DynamicPage
       title={t("nav.payrollRun")}
       subtitle={<>{company.name}{run && <><span className="mono">{run.number}</span><ObjectStatus tone={statusTone(run.status)}>{t(`status.${run.status}`)}</ObjectStatus></>}</>}
-      actions={run?.slipsGenerated && <button className="secondary" onClick={() => void navigate({ to: "/payroll/slips" })}>{t("nav.salarySlips")}</button>}
+      actions={<>
+        {run?.slipsGenerated && <button className="secondary" onClick={() => void navigate({ to: "/payroll/slips" })}>{t("nav.salarySlips")}</button>}
+        {run?.status === "Draft" && may.create && <button className="danger" data-confirm={t("run.confirmDelete")} data-confirm-label={t("lifecycle.delete")}
+          onClick={() => remove.mutate()} disabled={remove.isPending}>{t("lifecycle.delete")}</button>}
+      </>}
       header={<>
         <FilterBar>
           <FilterField label={t("common.month")}><input type="month" value={month} onChange={(e) => { setMonth(e.target.value); setRun(null); setConfirming(false); }} /></FilterField>
@@ -65,6 +75,8 @@ export function Run() {
     >
       <MessageStrip tone="information">{t("run.explain")}</MessageStrip>
       {step.isError && <MessageStrip tone="negative">{step.error.message}</MessageStrip>}
+      {remove.isError && <MessageStrip tone="negative">{remove.error.message}</MessageStrip>}
+      {run?.status === "Submitted" && <MessageStrip tone="information">{t("run.noCancel")}</MessageStrip>}
       {run && run.issues.length > 0 && (
         <MessageStrip tone="critical">
           <strong>{t("run.issues")}:</strong> {run.issues.map((i) => `${i.employeeName} (${i.reason})`).join("; ")}

@@ -28,6 +28,9 @@ public enum GuaranteeState
 
     /// <summary>The buyer kept or claimed it (bid withdrawn after closing, a winner who would not sign, a contract not performed).</summary>
     Forfeited,
+
+    /// <summary>Recorded in error and cancelled; it may be amended into a correct one under a new number.</summary>
+    Cancelled,
 }
 
 /// <summary>
@@ -64,8 +67,9 @@ public sealed class SalesGuarantee : DocumentBase
     public DateOnly? SettledOn { get; private set; }
     public string? Remark { get; private set; }
 
+    /// <param name="submit">False to mark it first as the amendment of a cancelled one (<see cref="DocumentBase.MarkAsAmendmentOf"/>), then submit it.</param>
     public static SalesGuarantee Create(Guid companyId, GuaranteeKind kind, GuaranteeForm form, Guid? quotationId, string? quotationNumber, string beneficiary, decimal amount,
-        string issuer, string? reference, DateOnly issued, DateOnly expiry, string? remark)
+        string issuer, string? reference, DateOnly issued, DateOnly expiry, string? remark, bool submit = true)
     {
         if (string.IsNullOrWhiteSpace(beneficiary))
         {
@@ -92,7 +96,11 @@ public sealed class SalesGuarantee : DocumentBase
             Kind = kind, Form = form, QuotationId = quotationId, QuotationNumber = quotationNumber, Beneficiary = Clean(beneficiary, 140)!, Amount = Rounding.ToCurrency(amount),
             Issuer = Clean(issuer, 140)!, Reference = Clean(reference, 60), ExpiryDate = expiry, Remark = Clean(remark, 500),
         };
-        g.Submit();
+        if (submit)
+        {
+            g.Submit();
+        }
+
         return g;
     }
 
@@ -129,6 +137,14 @@ public sealed class SalesGuarantee : DocumentBase
 
         (State, SettledOn) = (outcome, on);
         Remark = Clean(remark, 500) ?? Remark;
+    }
+
+    /// <summary>Cancels a guarantee recorded in error, while it is still active (it posts nothing, so nothing is reversed).</summary>
+    public void Withdraw()
+    {
+        EnsureActive();
+        Cancel();
+        State = GuaranteeState.Cancelled;
     }
 
     private void EnsureActive()

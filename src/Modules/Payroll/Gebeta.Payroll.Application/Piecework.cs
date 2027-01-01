@@ -14,7 +14,11 @@ public sealed record ListPieceRatesQuery(Guid CompanyId) : IQuery<IReadOnlyList<
 
 public sealed record PieceworkLineInput(Guid EmployeeId, DateOnly Date, string Operation, decimal Quantity, string? Source);
 
-public sealed record CreatePieceworkSheetCommand(Guid CompanyId, DateOnly PayrollDate, IReadOnlyList<PieceworkLineInput> Lines, string? Remark) : ICommand<PieceworkSheetDto>;
+public sealed record CreatePieceworkSheetCommand(Guid CompanyId, DateOnly PayrollDate, IReadOnlyList<PieceworkLineInput> Lines, string? Remark,
+    Guid? AmendedFromId = null) : ICommand<PieceworkSheetDto>;
+
+/// <summary>Deletes a draft sheet, never submitted, so nothing was paid.</summary>
+public sealed record DeletePieceworkSheetCommand(Guid Id) : ICommand<PieceworkSheetDto>;
 
 public sealed record UpdatePieceworkSheetCommand(Guid Id, DateOnly PayrollDate, IReadOnlyList<PieceworkLineInput> Lines, string? Remark) : ICommand<PieceworkSheetDto>;
 
@@ -47,7 +51,7 @@ public sealed class PieceworkHandler(
     TimeProvider clock)
     : ICommandHandler<CreatePieceRateCommand, PieceRateDto>, ICommandHandler<UpdatePieceRateCommand, PieceRateDto>, IQueryHandler<ListPieceRatesQuery, IReadOnlyList<PieceRateDto>>,
       ICommandHandler<CreatePieceworkSheetCommand, PieceworkSheetDto>, ICommandHandler<UpdatePieceworkSheetCommand, PieceworkSheetDto>,
-      ICommandHandler<SubmitPieceworkSheetCommand, PieceworkSheetDto>, ICommandHandler<CancelPieceworkSheetCommand, PieceworkSheetDto>,
+      ICommandHandler<SubmitPieceworkSheetCommand, PieceworkSheetDto>, ICommandHandler<CancelPieceworkSheetCommand, PieceworkSheetDto>, ICommandHandler<DeletePieceworkSheetCommand, PieceworkSheetDto>,
       IQueryHandler<GetPieceworkSheetQuery, PieceworkSheetDto>, IQueryHandler<ListPieceworkSheetsQuery, IReadOnlyList<PieceworkSheetDto>>,
       IQueryHandler<SuggestPieceworkQuery, PieceworkSuggestionDto>
 {
@@ -157,13 +161,31 @@ public sealed class PieceworkHandler(
             return twice;
         }
 
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, sheet, command.AmendedFromId, AccessibleAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
         sheet.AssignName(await numbers.NextAsync(command.CompanyId, PieceworkSheet.Type, Pattern, command.PayrollDate, cancellationToken).ConfigureAwait(false));
         sheet.CreatedAt = clock.GetUtcNow();
         sheet.CreatedBy = currentUser.Username;
         sheets.Add(sheet);
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(sheet);
+        return await ToDtoAsync(sheet, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<PieceworkSheetDto>> Handle(DeletePieceworkSheetCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Piece-work sheet", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
     }
 
     public async Task<Result<PieceworkSheetDto>> Handle(UpdatePieceworkSheetCommand command, CancellationToken cancellationToken)
@@ -268,7 +290,7 @@ public sealed class PieceworkHandler(
     {
         ArgumentNullException.ThrowIfNull(query);
         var sheet = await AccessibleAsync(query.Id, cancellationToken).ConfigureAwait(false);
-        return sheet is null ? Error.NotFound("Piece-work sheet", query.Id) : ToDto(sheet);
+        return sheet is null ? Error.NotFound("Piece-work sheet", query.Id) : await ToDtoAsync(sheet, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<IReadOnlyList<PieceworkSheetDto>>> Handle(ListPieceworkSheetsQuery query, CancellationToken cancellationToken)
@@ -279,8 +301,9 @@ public sealed class PieceworkHandler(
             return Error.NotFound("Company", query.CompanyId);
         }
 
-        return (await sheets.ListAsync(query.CompanyId, query.From, query.To, cancellationToken).ConfigureAwait(false))
-            .OrderByDescending(s => s.PostingDate).ThenByDescending(s => s.Name, StringComparer.Ordinal).Select(ToDto).ToList();
+        var found = await sheets.ListAsync(query.CompanyId, query.From, query.To, cancellationToken).ConfigureAwait(false);
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, found, cancellationToken).ConfigureAwait(false);
+        return found.OrderByDescending(s => s.PostingDate).ThenByDescending(s => s.Name, StringComparer.Ordinal).Select(s => ToDto(s, links.GetValueOrDefault(s.Id))).ToList();
     }
 
     public async Task<Result<PieceworkSuggestionDto>> Handle(SuggestPieceworkQuery query, CancellationToken cancellationToken)
@@ -407,8 +430,11 @@ public sealed class PieceworkHandler(
         sheet.ModifiedAt = clock.GetUtcNow();
         sheet.ModifiedBy = currentUser.Username;
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(sheet);
+        return await ToDtoAsync(sheet, cancellationToken).ConfigureAwait(false);
     }
+
+    private async Task<PieceworkSheetDto> ToDtoAsync(PieceworkSheet sheet, CancellationToken cancellationToken) =>
+        ToDto(sheet, await DocumentLifecycle.LinksAsync(unitOfWork, sheet, cancellationToken).ConfigureAwait(false));
 
     private async Task<PieceworkSheet?> AccessibleAsync(Guid id, CancellationToken cancellationToken)
     {
@@ -418,8 +444,8 @@ public sealed class PieceworkHandler(
 
     private static PieceRateDto ToDto(PieceRate r) => new(r.Id, r.CompanyId, r.Operation, r.Uom, r.Rate, r.IsActive);
 
-    private static PieceworkSheetDto ToDto(PieceworkSheet s) => new(s.Id, s.Name, s.CompanyId, s.PostingDate, s.DocStatus.ToString(), s.Remark,
-        s.Lines.Select(ToLineDto).ToList(), s.Total, s.AdditionalSalaryId, s.AdditionalSalaryNumber);
+    private static PieceworkSheetDto ToDto(PieceworkSheet s, (DocumentLink? AmendedFrom, DocumentLink? AmendedBy) links) => new(s.Id, s.Name, s.CompanyId, s.PostingDate, s.DocStatus.ToString(), s.Remark,
+        s.Lines.Select(ToLineDto).ToList(), s.Total, s.AdditionalSalaryId, s.AdditionalSalaryNumber, s.AmendedFromId, links.AmendedFrom?.Number, links.AmendedBy?.Id, links.AmendedBy?.Number);
 
     private static PieceworkLineDto ToLineDto(PieceworkLine l) => new(l.EmployeeId, l.EmployeeNumber, l.EmployeeName, l.Date, l.Operation, l.Uom, l.Quantity, l.Rate, l.Amount, l.Source);
 }

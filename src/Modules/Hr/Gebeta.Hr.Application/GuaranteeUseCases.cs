@@ -26,7 +26,12 @@ public sealed record GuaranteeWitnessInput(Guid EmployeeId, DateOnly? Date);
 /// <param name="Date">The day of the guarantee; today when left out.</param>
 public sealed record RecordGuaranteeCommand(Guid EmployeeId, GuaranteeKind Kind, DateOnly? Date, string? Beneficiary, string? BeneficiaryAddress,
     string? GuaranteedPerson, decimal? Amount, GuarantorInput? Guarantor, Guid? CollateralTypeId, decimal? CollateralValue, string? CollateralDescription,
-    IReadOnlyList<GuaranteeWitnessInput>? Witnesses, string? Remark) : ICommand<EmployeeGuaranteeDto>;
+    IReadOnlyList<GuaranteeWitnessInput>? Witnesses, string? Remark, Guid? AmendedFromId = null) : ICommand<EmployeeGuaranteeDto>;
+
+/// <summary>A draft changed: the form again, checked as a new one; it keeps its number.</summary>
+public sealed record UpdateGuaranteeCommand(Guid Id, RecordGuaranteeCommand Body) : ICommand<EmployeeGuaranteeDto>;
+
+public sealed record DeleteGuaranteeCommand(Guid Id) : ICommand<EmployeeGuaranteeDto>;
 
 public sealed record ListGuaranteesQuery(Guid CompanyId, Guid? EmployeeId = null) : IQuery<IReadOnlyList<EmployeeGuaranteeDto>>;
 
@@ -49,6 +54,8 @@ public sealed class GuaranteeHandler(
       ICommandHandler<UpdateCollateralTypeCommand, CollateralTypeDto>,
       IQueryHandler<ListCollateralTypesQuery, IReadOnlyList<CollateralTypeDto>>,
       ICommandHandler<RecordGuaranteeCommand, EmployeeGuaranteeDto>,
+      ICommandHandler<UpdateGuaranteeCommand, EmployeeGuaranteeDto>,
+      ICommandHandler<DeleteGuaranteeCommand, EmployeeGuaranteeDto>,
       IQueryHandler<ListGuaranteesQuery, IReadOnlyList<EmployeeGuaranteeDto>>,
       ICommandHandler<GuaranteeActionCommand, EmployeeGuaranteeDto>,
       ICommandHandler<ReleaseGuaranteeCommand, EmployeeGuaranteeDto>
@@ -130,6 +137,77 @@ public sealed class GuaranteeHandler(
     public async Task<Result<EmployeeGuaranteeDto>> Handle(RecordGuaranteeCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildAsync(command, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var guarantee = built.Value;
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, guarantee, command.AmendedFromId, AccessibleAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        guarantee.AssignName(await numbers.NextAsync(guarantee.CompanyId, guarantee.DocumentType, Pattern, guarantee.PostingDate, cancellationToken).ConfigureAwait(false));
+        guarantee.CreatedAt = clock.GetUtcNow();
+        guarantee.CreatedBy = currentUser.Username;
+        guarantees.Add(guarantee);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await ToDtoAsync(guarantee, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<EmployeeGuaranteeDto>> Handle(UpdateGuaranteeCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Guarantee", command.Id);
+        }
+
+        if (DocumentLifecycle.EditRefusal(draft, draft.CompanyId) is { } refused)
+        {
+            return refused;
+        }
+
+        var built = await BuildAsync(command.Body with { AmendedFromId = null }, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        if (built.Value.CompanyId != draft.CompanyId)
+        {
+            return Error.Validation($"A {draft.DocumentType} stays with its company.");
+        }
+
+        if (await DocumentLifecycle.ReplaceAsync(unitOfWork, draft, built.Value, clock.GetUtcNow(), currentUser.Username, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        return await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<EmployeeGuaranteeDto>> Handle(DeleteGuaranteeCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Guarantee", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
+    }
+
+    /// <summary>The guarantee the form describes, checked, not yet numbered or saved.</summary>
+    private async Task<Result<EmployeeGuarantee>> BuildAsync(RecordGuaranteeCommand command, CancellationToken cancellationToken)
+    {
         var employee = await employees.GetAsync(command.EmployeeId, cancellationToken).ConfigureAwait(false);
         if (employee is null || !await access.CanAccessAsync(employee.CompanyId, cancellationToken).ConfigureAwait(false))
         {
@@ -194,14 +272,7 @@ public sealed class GuaranteeHandler(
             return Error.Validation(ex.Message);
         }
 
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        guarantee.AssignName(await numbers.NextAsync(guarantee.CompanyId, guarantee.DocumentType, Pattern, date, cancellationToken).ConfigureAwait(false));
-        guarantee.CreatedAt = clock.GetUtcNow();
-        guarantee.CreatedBy = currentUser.Username;
-        guarantees.Add(guarantee);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(guarantee);
+        return guarantee;
     }
 
     public async Task<Result<IReadOnlyList<EmployeeGuaranteeDto>>> Handle(ListGuaranteesQuery query, CancellationToken cancellationToken)
@@ -212,8 +283,9 @@ public sealed class GuaranteeHandler(
             return Error.NotFound("Company", query.CompanyId);
         }
 
-        return (await guarantees.ListAsync(query.CompanyId, cancellationToken).ConfigureAwait(false))
-            .Where(g => query.EmployeeId is null || g.EmployeeId == query.EmployeeId).Select(ToDto).ToList();
+        var list = (await guarantees.ListAsync(query.CompanyId, cancellationToken).ConfigureAwait(false)).Where(g => query.EmployeeId is null || g.EmployeeId == query.EmployeeId).ToList();
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, list, cancellationToken).ConfigureAwait(false);
+        return list.Select(g => ToDto(g, links.GetValueOrDefault(g.Id))).ToList();
     }
 
     public async Task<Result<EmployeeGuaranteeDto>> Handle(GuaranteeActionCommand command, CancellationToken cancellationToken)
@@ -258,7 +330,7 @@ public sealed class GuaranteeHandler(
         guarantee.ModifiedAt = clock.GetUtcNow();
         guarantee.ModifiedBy = currentUser.Username;
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(guarantee);
+        return await ToDtoAsync(guarantee, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<EmployeeGuaranteeDto>> Handle(ReleaseGuaranteeCommand command, CancellationToken cancellationToken)
@@ -282,7 +354,7 @@ public sealed class GuaranteeHandler(
         guarantee.ModifiedAt = clock.GetUtcNow();
         guarantee.ModifiedBy = currentUser.Username;
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(guarantee);
+        return await ToDtoAsync(guarantee, cancellationToken).ConfigureAwait(false);
     }
 
     private DateOnly Today() =>
@@ -290,7 +362,18 @@ public sealed class GuaranteeHandler(
 
     private static CollateralTypeDto ToDto(CollateralType t) => new(t.Id, t.CompanyId, t.Name, t.IsActive);
 
-    internal static EmployeeGuaranteeDto ToDto(EmployeeGuarantee g) => new(g.Id, g.Name, g.CompanyId, g.Kind.ToString(), g.EmployeeId, g.EmployeeName, g.PostingDate,
+    private async Task<EmployeeGuarantee?> AccessibleAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var guarantee = await guarantees.GetAsync(id, cancellationToken).ConfigureAwait(false);
+        return guarantee is not null && await access.CanAccessAsync(guarantee.CompanyId, cancellationToken).ConfigureAwait(false) ? guarantee : null;
+    }
+
+    private async Task<EmployeeGuaranteeDto> ToDtoAsync(EmployeeGuarantee guarantee, CancellationToken cancellationToken) =>
+        ToDto(guarantee, await DocumentLifecycle.LinksAsync(unitOfWork, guarantee, cancellationToken).ConfigureAwait(false));
+
+    internal static EmployeeGuaranteeDto ToDto(EmployeeGuarantee g) => ToDto(g, default);
+
+    internal static EmployeeGuaranteeDto ToDto(EmployeeGuarantee g, (DocumentLink? AmendedFrom, DocumentLink? AmendedBy) links) => new(g.Id, g.Name, g.CompanyId, g.Kind.ToString(), g.EmployeeId, g.EmployeeName, g.PostingDate,
         g.Beneficiary, g.BeneficiaryAddress, g.GuaranteedPerson, g.Amount,
         g.Guarantor is { } p ? new GuarantorDto(p.FullName, p.DateOfBirth, p.SubCity, p.Woreda, p.Kebele, p.HouseNumber, p.Phone, p.PlaceOfWork, p.MonthlyIncome) : null,
         g.CollateralTypeId, g.CollateralTypeName, g.CollateralValue, g.CollateralDescription,
@@ -301,5 +384,5 @@ public sealed class GuaranteeHandler(
             DocStatus.Cancelled => "Cancelled",
             _ => g.ReleasedOn is null ? "Active" : "Released",
         },
-        g.ReleasedOn, g.ReleaseReason, g.ReleasedBy);
+        g.ReleasedOn, g.ReleaseReason, g.ReleasedBy, g.AmendedFromId, links.AmendedFrom?.Number, links.AmendedBy?.Id, links.AmendedBy?.Number);
 }

@@ -7,7 +7,7 @@ import { api, post } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { formData } from "../../lib/hooks";
 import { can, type CashLedgerEntryDto, type CashMovementDto } from "../../lib/types";
-import { Dialog, Fields, MessageStrip, ObjectPage, ObjectStatus, statusTone } from "../../ui/fiori";
+import { Dialog, Fields, MessageStrip, ObjectPage, ObjectStatus, statusTone, PageLoading } from "../../ui/fiori";
 import { useCashiers } from "../../lib/queries";
 import { DateField } from "../../app/DateField";
 
@@ -35,7 +35,7 @@ export function CashierDetail() {
     },
   });
   const c = cashiers.data?.find((x) => x.id === id);
-  if (cashiers.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (cashiers.isPending) return <PageLoading />;
   if (!c) return <MessageStrip tone="negative">{t("cash.notFound")}</MessageStrip>;
   const am = i18n.language === "am";
   const entries = ledger.data ?? [];
@@ -71,7 +71,7 @@ export function CashierDetail() {
               <tbody>{entries.map((e, i) => (
                 <tr key={i}>
                   <td>{formatDate(e.date, me.calendar, am)}</td>
-                  <td className="mono"><Link to="/cash/cashiers/$id/voucher/$number" params={{ id, number: e.sourceNumber }} title={t("voucher.print")}>{e.sourceNumber}</Link></td><td>{e.kind}</td><td>{e.description}</td>
+                  <td className="mono"><Link to="/cash/cashiers/$id/voucher/$number" params={{ id, number: e.sourceNumber }} title={t("voucher.print")}>{e.sourceNumber}</Link></td><td>{t(`cash.kinds.${e.kind}`, { defaultValue: e.kind })}</td><td>{e.description}</td>
                   <td className={`num ${e.amount < 0 ? "neg" : ""}`}>{formatMoney(e.amount)}</td><td className="num">{formatMoney(e.balanceAfter)}</td>
                 </tr>
               ))}</tbody>

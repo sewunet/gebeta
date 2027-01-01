@@ -2,7 +2,8 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
-import { api, post } from "../../lib/api";
+import { api, post, put } from "../../lib/api";
+import { AmendmentTag, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
 import { formatDate, toEthiopian, todayIso } from "../../lib/ethiopian";
 import { formData, useEmployees } from "../../lib/hooks";
 import { can, type LeaveApplicationDto, type LeaveBalanceDto } from "../../lib/types";
@@ -24,6 +25,9 @@ export function Leave() {
   const [employeeId, setEmployeeId] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"apply" | "allocate" | null>(null);
+  // Applying anew, editing a draft application (same number), or applying again for a cancelled one (a new number that shows what it replaces).
+  const [source, setSource] = useState<{ mode: "edit" | "amend"; leave: LeaveApplicationDto } | null>(null);
+  const openApply = (from?: { mode: "edit" | "amend"; leave: LeaveApplicationDto }) => { apply.reset(); setSource(from ?? null); setDialog("apply"); };
   const [status, setStatus] = useState("");
   // What waits for approval is shown whatever its month.
   const waiting = status === "waiting";
@@ -48,7 +52,8 @@ export function Leave() {
     void queryClient.invalidateQueries({ queryKey: ["leave-balance"] });
   };
 
-  const apply = useMutation({ mutationFn: (body: Record<string, string>) => post<LeaveApplicationDto>("/api/hr/leave-applications", body),
+  const apply = useMutation({ mutationFn: (body: Record<string, string>) => (source?.mode === "edit" ? put<LeaveApplicationDto>(`/api/hr/leave-applications/${source.leave.id}`, body)
+    : post<LeaveApplicationDto>("/api/hr/leave-applications", source?.mode === "amend" ? { ...body, amendedFromId: source.leave.id } : body)),
     onSuccess: (l) => { setDialog(null); setMessage(t("leave.applied", { number: l.number, days: l.days })); refresh(); } });
   const act = useMutation({
     mutationFn: ({ id, action }: { id: string; action: "approve" | "cancel" }) => post<LeaveApplicationDto>(`/api/hr/leave-applications/${id}/${action}`),
@@ -117,7 +122,7 @@ export function Leave() {
       toolbar={<>
         <LeaveRulesButton />
         {can(me, "hr.leave.allocate") && <button className="secondary" onClick={() => setDialog("allocate")}>{t("leave.allocate")}</button>}
-        {can(me, "hr.leave.apply") && <button onClick={() => setDialog("apply")}>{t("leave.apply")}</button>}
+        {can(me, "hr.leave.apply") && <button onClick={() => openApply()}>{t("leave.apply")}</button>}
       </>}
     >
       {rows.length ? (
@@ -127,7 +132,7 @@ export function Leave() {
           <tbody>
             {rows.map((l) => (
               <tr key={l.id}>
-                <td data-label={t("fields.number")} className="mono">{l.number}</td>
+                <td data-label={t("fields.number")} className="mono">{l.number}<AmendmentTag doc={l} /></td>
                 <td data-label={t("fields.employee")}>{l.employeeName}</td>
                 <td data-label={t("leave.type")}>{t(`leave.types.${l.type}`)} <span className="muted small">· {l.isPaid ? t("leave.paid") : t("leave.unpaid")}</span></td>
                 <td data-label={t("leave.from")}>{formatDate(l.fromDate, me.calendar, am)}</td>
@@ -135,6 +140,8 @@ export function Leave() {
                 <td data-label={t("leave.days")} className="num">{l.days}</td>
                 <td data-label={t("fields.status")}><ObjectStatus tone={statusTone(l.status)}>{t(`status.${l.status}`)}</ObjectStatus></td>
                 <td className="actions">
+                  <LifecycleActions doc={l} canWrite={can(me, "hr.leave.apply")} open={(mode) => openApply({ mode, leave: l })}
+                    deletePath={`/api/hr/leave-applications/${l.id}`} onDeleted={refresh} />
                   {l.status === "Draft" && can(me, "hr.leave.approve") && <button onClick={() => act.mutate({ id: l.id, action: "approve" })} disabled={act.isPending}>{t("leave.approve")}</button>}
                   {l.status === "Submitted" && can(me, "hr.leave.cancel") && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate({ id: l.id, action: "cancel" })} disabled={act.isPending}>{t("leave.cancel")}</button>}
                 </td>
@@ -144,18 +151,20 @@ export function Leave() {
         </table>
       ) : <div className="empty">{leave.isPending ? t("common.loading") : t("common.empty")}</div>}
 
-      <Dialog open={dialog === "apply"} title={t("leave.apply")} onClose={() => setDialog(null)} footer={footer("leave-apply", apply.isPending, t("leave.apply"))}>
-        <form id="leave-apply" className="dialog-form" onSubmit={onApply}>
+      <Dialog open={dialog === "apply"} title={source ? t(`lifecycle.${source.mode}Title`, { number: source.leave.number ?? "" }) : t("leave.apply")} onClose={() => setDialog(null)}
+        footer={footer("leave-apply", apply.isPending, source?.mode === "edit" ? t("lifecycle.saveChanges") : t("leave.apply"))}>
+        <form id="leave-apply" className="dialog-form" onSubmit={onApply} key={source ? `${source.mode}-${source.leave.id}` : "new"}>
+          {source && <FormModeNote mode={source.mode} number={source.leave.number} />}
           <label>{t("fields.employee")}<span className="required" aria-hidden>*</span>
-            <SearchSelect name="employeeId" required defaultValue={employeeId}>
+            <SearchSelect name="employeeId" required defaultValue={source?.leave.employeeId ?? employeeId}>
               <option value="">—</option>
               {employees.data?.map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}
             </SearchSelect>
           </label>
-          <label>{t("leave.type")}<select name="type">{TYPES.map((x) => <option key={x} value={x}>{t(`leave.types.${x}`)}</option>)}</select></label>
-          <label>{t("leave.from")}<span className="required" aria-hidden>*</span><DateField name="fromDate" required /></label>
-          <label>{t("leave.to")}<span className="required" aria-hidden>*</span><DateField name="toDate" required /></label>
-          <label>{t("leave.reason")}<input name="reason" /></label>
+          <label>{t("leave.type")}<select name="type" defaultValue={source?.leave.type}>{TYPES.map((x) => <option key={x} value={x}>{t(`leave.types.${x}`)}</option>)}</select></label>
+          <label>{t("leave.from")}<span className="required" aria-hidden>*</span><DateField name="fromDate" required defaultValue={source?.leave.fromDate} /></label>
+          <label>{t("leave.to")}<span className="required" aria-hidden>*</span><DateField name="toDate" required defaultValue={source?.leave.toDate} /></label>
+          <label>{t("leave.reason")}<input name="reason" defaultValue={source?.leave.reason ?? ""} /></label>
           {apply.isError && <MessageStrip tone="negative">{apply.error.message}</MessageStrip>}
         </form>
       </Dialog>

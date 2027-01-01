@@ -173,7 +173,8 @@ public interface ILeaveRepository
     Task<IReadOnlyList<LeaveApplication>> ApprovedAsync(Guid employeeId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
 
     /// <summary>Draft or approved leave of the employee overlapping the dates.</summary>
-    Task<bool> HasOverlapAsync(Guid employeeId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
+    /// <param name="except">A draft being edited, which does not overlap itself.</param>
+    Task<bool> HasOverlapAsync(Guid employeeId, DateOnly from, DateOnly to, CancellationToken cancellationToken, Guid? except = null);
 
     Task<decimal> BalanceAsync(Guid employeeId, LeaveType type, CancellationToken cancellationToken);
 

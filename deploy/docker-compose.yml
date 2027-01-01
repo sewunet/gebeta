@@ -32,6 +32,18 @@ x-server-env: &server-env
   Authentication__TokenValidationParameters__ValidIssuer: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}/realms/gebeta
   Serilog__WriteTo__0__Name: Seq
   Serilog__WriteTo__0__Args__serverUrl: http://seq:5341
+  # Text-message reminders (Savings and Loans). Empty SMS_URL: reminders are kept but not sent. See docs/modules/savings-and-loans.md.
+  Microfinance__Sms__Url: ${SMS_URL:-}
+  Microfinance__Sms__Token: ${SMS_TOKEN:-}
+  Microfinance__Sms__Sender: ${SMS_SENDER:-}
+  Microfinance__Reminders__RunHour: ${SMS_REMINDER_HOUR:-8}
+  # GPS tracking (Fleet): the Traccar server, started with --profile gps. Empty TRACCAR_URL: Fleet runs without GPS. See docs/modules/fleet.md.
+  Fleet__Traccar__BaseUrl: ${TRACCAR_URL:-}                 # http://traccar:8082 with the gps profile
+  Fleet__Traccar__Token: ${TRACCAR_TOKEN:-}                 # API token of a Traccar administrator (Settings, Preferences, Token)
+  Fleet__Traccar__WebUrl: ${TRACCAR_PUBLIC_URL:-}           # address people's browsers open for Traccar's own pages
+  Fleet__Traccar__Brand__Enabled: ${GPS_BRAND:-true}        # show the GPS server's pages as Gebeta GPS (needs an administrator's token)
+  Fleet__Traccar__Brand__Title: ${GPS_BRAND_TITLE:-Gebeta GPS}
+  Fleet__Traccar__Brand__GebetaUrl: ${GEBETA_PUBLIC_URL:-}    # the link back to Gebeta on the GPS server's menus
   # Modules running in this container (see docs/plugin-architecture.md)
   Modules__Enabled__0: core
   Modules__Enabled__1: payroll
@@ -45,6 +57,7 @@ x-server-env: &server-env
   Modules__Enabled__9: assets
   Modules__Enabled__10: restaurant
   Modules__Enabled__11: documents
+  Modules__Enabled__12: fleet
 
 services:
   postgres:
@@ -190,6 +203,48 @@ services:
       redis:
         condition: service_healthy
 
+  # GPS server for Fleet (Traccar, traccar.org): talks to the trackers in the vehicles and keeps their positions; Gebeta reads them.
+  # Its pages show as Gebeta GPS: the logos and icons come from deploy/traccar/override, and Gebeta sets the name and colours when it starts.
+  #   docker compose -f deploy/docker-compose.yml --profile gps up -d
+  # Then open http://localhost:${TRACCAR_PORT:-8082}, register the first user (the administrator), add the trackers by their IMEI, create an API token
+  # (Settings, Preferences, Token) and put it in TRACCAR_TOKEN, with TRACCAR_URL=http://traccar:8082.
+  traccar-db:
+    profiles: ["gps"]
+    image: postgres:18.3
+    restart: "no"
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    # Traccar keeps its data in a database of its own on the same PostgreSQL; this creates it once, then exits.
+    command: >
+      sh -c "psql -h postgres -U ${POSTGRES_USER:-gebeta} -d ${POSTGRES_DB:-gebeta} -tc \"SELECT 1 FROM pg_database WHERE datname = '${TRACCAR_DB:-traccar}'\" | grep -q 1
+      || psql -h postgres -U ${POSTGRES_USER:-gebeta} -d ${POSTGRES_DB:-gebeta} -c \"CREATE DATABASE ${TRACCAR_DB:-traccar}\""
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  traccar:
+    profiles: ["gps"]
+    image: traccar/traccar:${TRACCAR_VERSION:-latest}   # pin a release in .env (TRACCAR_VERSION) once tested
+    restart: unless-stopped
+    environment:
+      CONFIG_USE_ENVIRONMENT_VARIABLES: "true"
+      DATABASE_DRIVER: org.postgresql.Driver
+      DATABASE_URL: jdbc:postgresql://postgres:5432/${TRACCAR_DB:-traccar}
+      DATABASE_USER: ${POSTGRES_USER:-gebeta}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "${TRACCAR_PORT:-8082}:8082"      # Traccar's pages and REST API
+      - "5055:5055"                       # OsmAnd protocol: the Traccar Client phone app (a driver's phone as the tracker)
+      - "5023:5023"                       # GT06: the common low-cost trackers
+      - "5013:5013"                       # H02
+      - "5027:5027"                       # Teltonika (FMB range)
+    volumes:
+      - traccar-logs:/opt/traccar/logs
+      - ./traccar/override:/opt/traccar/override:ro   # Gebeta GPS logos, favicon and app icons, served in place of Traccar's
+    depends_on:
+      traccar-db:
+        condition: service_completed_successfully
+
   # Planned: a "jobs" container (same image, background jobs) and "web" (React app behind Nginx).
   web:
     profiles: ["web"]
@@ -207,3 +262,4 @@ volumes:
   redis-data:
   keycloak-data:
   seq-data:
+  traccar-logs:

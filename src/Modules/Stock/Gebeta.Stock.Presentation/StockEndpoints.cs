@@ -63,6 +63,12 @@ public static class StockEndpoints
         st.MapPost("/transfer-receipts", async (CreateTransferReceiptCommand command, ICommandHandler<CreateTransferReceiptCommand, TransferReceiptDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("CreateTransferReceipt").RequirePermission(StockPermissions.EntriesCreate);
+        st.MapPut("/transfer-receipts/{id:guid}", async (Guid id, CreateTransferReceiptCommand body, ICommandHandler<UpdateTransferReceiptCommand, TransferReceiptDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateTransferReceiptCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateTransferReceipt").RequirePermission(StockPermissions.EntriesCreate);
+        st.MapDelete("/transfer-receipts/{id:guid}", async (Guid id, ICommandHandler<DeleteTransferReceiptCommand, TransferReceiptDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteTransferReceiptCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteTransferReceipt").RequirePermission(StockPermissions.EntriesCreate);
         st.MapPost("/transfer-receipts/{id:guid}/submit", async (Guid id, ICommandHandler<SubmitTransferReceiptCommand, TransferReceiptDto> h, CancellationToken ct) =>
                 (await h.Handle(new SubmitTransferReceiptCommand(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("SubmitTransferReceipt").RequirePermission(StockPermissions.EntriesSubmit);
@@ -81,6 +87,12 @@ public static class StockEndpoints
         st.MapPost("/supply-plans", async (CreateSupplyPlanCommand command, ICommandHandler<CreateSupplyPlanCommand, SupplyPlanDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("CreateSupplyPlan").RequirePermission(StockPermissions.RequestsCreate);
+        st.MapPut("/supply-plans/{id:guid}", async (Guid id, CreateSupplyPlanCommand body, ICommandHandler<UpdateSupplyPlanCommand, SupplyPlanDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateSupplyPlanCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateSupplyPlan").RequirePermission(StockPermissions.RequestsCreate);
+        st.MapDelete("/supply-plans/{id:guid}", async (Guid id, ICommandHandler<DeleteSupplyPlanCommand, SupplyPlanDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteSupplyPlanCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteSupplyPlan").RequirePermission(StockPermissions.RequestsCreate);
         foreach (var (route, action) in new[] { ("submit", SupplyPlanAction.Submit), ("cancel", SupplyPlanAction.Cancel) })
         {
             st.MapPost($"/supply-plans/{{id:guid}}/{route}", async (Guid id, ICommandHandler<SupplyPlanActionCommand, SupplyPlanDto> h, CancellationToken ct) =>
@@ -98,6 +110,12 @@ public static class StockEndpoints
         st.MapPost("/material-requests", async (CreateMaterialRequestCommand command, ICommandHandler<CreateMaterialRequestCommand, MaterialRequestDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("CreateMaterialRequest").RequirePermission(StockPermissions.RequestsCreate);
+        st.MapPut("/material-requests/{id:guid}", async (Guid id, CreateMaterialRequestCommand body, ICommandHandler<UpdateMaterialRequestCommand, MaterialRequestDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateMaterialRequestCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateMaterialRequest").RequirePermission(StockPermissions.RequestsCreate);
+        st.MapDelete("/material-requests/{id:guid}", async (Guid id, ICommandHandler<DeleteMaterialRequestCommand, MaterialRequestDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteMaterialRequestCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteMaterialRequest").RequirePermission(StockPermissions.RequestsCreate);
         foreach (var (route, action, permission) in new[]
                  {
                      ("submit", MaterialRequestAction.Submit, StockPermissions.RequestsCreate),
@@ -122,6 +140,12 @@ public static class StockEndpoints
         st.MapPost("/entries", async (CreateStockEntryCommand command, ICommandHandler<CreateStockEntryCommand, StockEntryDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("CreateStockEntry").RequirePermission(StockPermissions.EntriesCreate);
+        st.MapPut("/entries/{id:guid}", async (Guid id, CreateStockEntryCommand body, ICommandHandler<UpdateStockEntryCommand, StockEntryDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateStockEntryCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateStockEntry").RequirePermission(StockPermissions.EntriesCreate);
+        st.MapDelete("/entries/{id:guid}", async (Guid id, ICommandHandler<DeleteStockEntryCommand, StockEntryDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteStockEntryCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteStockEntry").RequirePermission(StockPermissions.EntriesCreate);
         st.MapPost("/entries/{id:guid}/submit", async (Guid id, ICommandHandler<SubmitStockEntryCommand, StockEntryDto> h, CancellationToken ct) =>
                 (await h.Handle(new SubmitStockEntryCommand(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("SubmitStockEntry").RequirePermission(StockPermissions.EntriesSubmit);
@@ -138,6 +162,12 @@ public static class StockEndpoints
         st.MapPost("/landed-costs", async (CreateLandedCostCommand command, ICommandHandler<CreateLandedCostCommand, LandedCostDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("CreateLandedCost").RequirePermission(StockPermissions.LandedCostsCreate);
+        st.MapPut("/landed-costs/{id:guid}", async (Guid id, CreateLandedCostCommand body, ICommandHandler<UpdateLandedCostCommand, LandedCostDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateLandedCostCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateLandedCost").RequirePermission(StockPermissions.LandedCostsCreate);
+        st.MapDelete("/landed-costs/{id:guid}", async (Guid id, ICommandHandler<DeleteLandedCostCommand, LandedCostDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteLandedCostCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteLandedCost").RequirePermission(StockPermissions.LandedCostsCreate);
         st.MapPost("/landed-costs/{id:guid}/submit", async (Guid id, ICommandHandler<SubmitLandedCostCommand, LandedCostDto> h, CancellationToken ct) =>
                 (await h.Handle(new SubmitLandedCostCommand(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("SubmitLandedCost").RequirePermission(StockPermissions.LandedCostsSubmit);

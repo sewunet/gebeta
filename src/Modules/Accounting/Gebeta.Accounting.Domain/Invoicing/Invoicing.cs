@@ -256,9 +256,10 @@ public sealed class Invoice : DocumentBase
     /// worked out again, so the books agree with the receipts to the santim. The till's money goes straight to its accounts; only credit is owed.
     /// </summary>
     /// <param name="id">The id of the sale in the module it comes from, so that it is recorded once.</param>
+    /// <param name="withheld">Income tax the buyer withheld from the price before VAT (a receivable against their receipt); the receipts cover the rest.</param>
     public static Invoice CreateFromTill(Guid id, Guid companyId, Guid partyId, string partyName, string? partyTin, DateOnly postingDate, DateOnly dueDate,
         IReadOnlyList<InvoiceLine> lines, decimal vat, decimal turnoverTax, decimal turnoverTaxPercent, IReadOnlyList<TillReceipt> receipts, string shift, string reference,
-        (Guid Id, string Number)? against)
+        (Guid Id, string Number)? against, decimal withheld = 0m, decimal withholdingPercent = 0m)
     {
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(receipts);
@@ -268,8 +269,9 @@ public sealed class Invoice : DocumentBase
             NetTotal = lines.Sum(l => l.Amount), VatAmount = vat, TotAmount = turnoverTax, TotGoodsRatePercent = 0m, TotServicesRatePercent = turnoverTax > 0m ? turnoverTaxPercent : 0m,
             _tillReceipts = receipts.ToList(), PaidAtTill = receipts.Sum(r => r.Amount), OrderReference = reference, TillShift = shift,
             IsReturn = against is not null, ReturnAgainstId = against?.Id, ReturnAgainstNumber = against?.Number,
+            WithholdingAmount = withheld, WithholdingBase = withheld > 0m ? lines.Sum(l => l.Amount) : 0m, WithholdingRatePercent = withheld > 0m ? withholdingPercent : 0m,
         };
-        if (lines.Count == 0 || vat < 0m || turnoverTax < 0m || (vat > 0m && turnoverTax > 0m) || invoice.Owed < 0m)
+        if (lines.Count == 0 || vat < 0m || turnoverTax < 0m || withheld < 0m || withheld > invoice.NetTotal || (vat > 0m && turnoverTax > 0m) || invoice.Owed < 0m)
         {
             throw new DomainException("accounting.till_sale", $"The sale {reference} does not add up: {invoice.PayableAmount} sold, {invoice.PaidAtTill} received.");
         }

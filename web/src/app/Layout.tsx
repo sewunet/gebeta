@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { readChoice, saveChoice, type ThemeChoice } from "../lib/theme";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../lib/auth";
@@ -8,12 +9,23 @@ import { APPS, GROUPS, fitsCompany, type Group } from "./apps";
 import { useSession } from "./context";
 import { usePageWatch } from "./pageWatch";
 import { favourites, remember, setFavourites, worthKeeping } from "../lib/visits";
-import { Building2, ChevronRight, Search, Star } from "lucide-react";
-import { ConfirmHost, Dialog } from "../ui/fiori";
+import { Building2, Search, Star } from "lucide-react";
+import { ConfirmHost, Dialog, ShellTrailContext, type ShellTrail } from "../ui/fiori";
 import { CommandPalette } from "./CommandPalette";
+import { manualPage } from "./help";
 import { BellIcon, ChevronIcon, CloseIcon, GROUP_ICONS, HelpIcon, HomeIcon, MenuIcon } from "./icons";
 
 const OPENED_KEY = "gebeta.menu.open";
+
+/** The menu groups under a heading each, as the sidebar shows them; a group not named here goes under the last heading. */
+const SECTIONS: { id: string; groups: readonly Group[] }[] = [
+  { id: "overview", groups: ["me"] },
+  { id: "operations", groups: ["documents", "restaurant", "selling", "buying", "stock", "manufacturing", "fleet", "sugar"] },
+  { id: "finance", groups: ["savings", "accounting", "cash", "reports"] },
+  { id: "people", groups: ["hr", "payroll"] },
+  { id: "system", groups: ["settings"] },
+];
+const sectionOf = (g: Group) => (SECTIONS.find((s) => s.groups.includes(g)) ?? SECTIONS[SECTIONS.length - 1]!).id;
 const RAIL_KEY = "gebeta.menu.rail";
 const DESKTOP = "(min-width: 1024px)";
 
@@ -65,8 +77,8 @@ function useOpenGroup() {
  * close. The list scrolls when it does not fit, and always shows the page you are on. The home page is the launchpad of tiles.
  */
 export function Layout() {
-  const { t } = useTranslation();
-  const { signOut } = useAuth();
+  const { t, i18n } = useTranslation();
+  const { signOut, institution, switchInstitution } = useAuth();
   const { me, modules, companies, company, setCompanyId, savePreferences } = useSession();
   const unread = useUnreadNotifications().data?.count ?? 0;
   const desktop = useDesktop();
@@ -78,6 +90,7 @@ export function Layout() {
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
   const [openGroupId, setOpenGroupId] = useOpenGroup();
   const [filter, setFilter] = useState("");
+  const [theme, setTheme] = useState<ThemeChoice>(readChoice);
   const path = useRouterState({ select: (s) => s.location.pathname });
   const arrived = useRouterState({ select: (s) => s.resolvedLocation?.pathname === s.location.pathname });
   const navigate = useNavigate();
@@ -94,6 +107,17 @@ export function Layout() {
   const open = desktop || drawer; // the sidebar is on screen
 
   useEffect(() => { setDrawer(false); setUserMenu(false); setFilter(""); }, [path]);
+  // After a page change, focus goes to the new page (for keyboard and screen-reader users), unless the page put it in a field.
+  const firstPath = useRef(path);
+  useEffect(() => {
+    if (!arrived || path === firstPath.current) return;
+    firstPath.current = "";
+    const frame = requestAnimationFrame(() => {
+      const main = document.getElementById("main");
+      if (main && !main.contains(document.activeElement)) main.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [path, arrived]);
   // The group of the page you open becomes the open one.
   const currentGroup = current?.group;
   useEffect(() => { if (currentGroup) setOpenGroupId(currentGroup); }, [currentGroup]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -190,6 +214,39 @@ export function Layout() {
   // Settings is the last group of the one list (no pinned block that would take the height).
   const groups = GROUPS.map((g) => ({ g, items: apps.filter((a) => a.group === g && matches(a)) })).filter((x) => x.items.length > 0);
   const firstMatch = groups.flatMap((x) => x.items)[0];
+  const renderGroup = (g: Group, items: typeof apps) => {
+    const GroupIcon = GROUP_ICONS[g];
+    const active = current?.group === g;
+    if (collapsed) {
+      return (
+        <button key={g} type="button" className={`nav-link nav-rail-group ${active ? "active" : ""}`} data-tip={t(`nav.${g}`)} aria-label={t(`nav.${g}`)}
+          aria-current={active ? "true" : undefined} onClick={() => openGroup(g)}>
+          <GroupIcon />
+        </button>
+      );
+    }
+    const isOpen = groupOpen(g);
+    return (
+      <div key={g} className="nav-section">
+        <button type="button" className={`nav-group ${active ? "active" : ""}`} aria-expanded={isOpen} aria-controls={`nav-${g}`} onClick={() => toggleGroup(g)}>
+          <span className="nav-group-label"><GroupIcon />{t(`nav.${g}`)}</span>
+          <span className="nav-group-end"><span className="chevron"><ChevronIcon /></span></span>
+        </button>
+        {isOpen && <div className="nav-items" id={`nav-${g}`}>{items.map((a) => link(a.path, t(a.title)))}</div>}
+      </div>
+    );
+  };
+
+  // Where the page is: shown by the page under its title (ui/fiori DynamicPage).
+  const starOn = !!current && starred.includes(current.id);
+  const trail: ShellTrail | null = current ? {
+    label: t("shell.breadcrumb"),
+    home: <Link to="/">{t("nav.home")}</Link>,
+    group: t(`nav.${current.group}`),
+    screen: isScreen ? <span aria-current="page">{t(current.title)}</span> : <Link to={current.path}>{t(current.title)}</Link>,
+    extra: isScreen ? <button type="button" className={`star ${starOn ? "on" : ""}`} aria-pressed={starOn} onClick={() => toggleStar(current.id)}
+      aria-label={t("home.favourite")} title={t(starOn ? "home.unstar" : "home.favourite")}><Star size={15} aria-hidden /></button> : undefined,
+  } : null;
 
   return (
     <div className={`shell ${desktop ? (collapsed ? "with-rail" : "with-sidebar") : ""}`}>
@@ -197,23 +254,16 @@ export function Layout() {
       <header className="shell-bar">
         <button ref={menuButton} className="shell-icon" aria-label={desktop ? t(collapsed ? "shell.expand" : "shell.collapse") : t("shell.menu")}
           aria-expanded={desktop ? !collapsed : drawer} aria-controls="sidebar" onClick={toggleMenu}><MenuIcon /></button>
-        <Link to="/" className="shell-brand" aria-label={t("app.name")}>
-          <span className="brand-badge"><img src="/gebeta-mark.svg" alt="" width={20} height={20} /></span>
-          <span className="brand-title">{t("app.name")}</span>
-        </Link>
-        <nav className="crumbs" aria-label={t("shell.breadcrumb")}>
-          <ChevronRight className="icon" aria-hidden />
-          {current ? <>
-            <Link to="/">{t("nav.home")}</Link>
-            <ChevronRight className="icon" aria-hidden /><span>{t(`nav.${current.group}`)}</span>
-            <ChevronRight className="icon" aria-hidden /><span aria-current="page">{t(current.title)}</span>
-            {isScreen && <button type="button" className={`star ${starred.includes(current.id) ? "on" : ""}`} aria-pressed={starred.includes(current.id)} onClick={() => toggleStar(current.id)}
-              aria-label={t("home.favourite")} title={t(starred.includes(current.id) ? "home.unstar" : "home.favourite")}><Star size={16} aria-hidden /></button>}
-          </> : <span aria-current="page">{t("nav.home")}</span>}
-        </nav>
+        {!desktop && (
+          <Link to="/" className="shell-brand" aria-label={t("app.name")}>
+            <span className="brand-badge"><img src="/gebeta-mark.svg" alt="" width={20} height={20} /></span>
+            <span className="brand-title">{t("app.name")}</span>
+          </Link>
+        )}
         <button type="button" className="shell-search" onClick={() => setSearching(true)} aria-label={t("search.title")} aria-keyshortcuts="Control+K Meta+K">
           <Search size={16} aria-hidden /><span>{t("search.prompt")}</span><kbd>{isMac ? "⌘K" : "Ctrl K"}</kbd>
         </button>
+        <span className="shell-spacer" />
         <label className="org-pill" title={t("common.company")}>
           <Building2 className="icon" aria-hidden />
           <select aria-label={t("common.company")} value={company?.id ?? ""} onChange={(e) => setCompanyId(e.target.value)}>
@@ -222,14 +272,21 @@ export function Layout() {
         </label>
         <Link to="/inbox" className="shell-icon shell-bell" aria-label={unread > 0 ? t("inbox.bellUnread", { count: unread }) : t("inbox.title")}>
           <BellIcon />
-          {unread > 0 && <span className="bell-dot" aria-hidden />}
+          {unread > 0 && <span className="bell-count" aria-hidden>{unread > 99 ? "99+" : unread}</span>}
         </Link>
         <button type="button" className="shell-icon" aria-label={t("shell.help")} onClick={() => setHelp(true)}><HelpIcon /></button>
         <div className="shell-user" ref={userRef}>
-          <button className="avatar" aria-label={me.fullName ?? me.username} aria-haspopup="menu" aria-expanded={userMenu} onClick={() => setUserMenu((u) => !u)}>{initials}</button>
+          <button className="user-chip" aria-label={me.fullName ?? me.username} aria-haspopup="menu" aria-expanded={userMenu} onClick={() => setUserMenu((u) => !u)}>
+            <span className="avatar" aria-hidden>{initials}</span>
+            <span className="user-chip-text" aria-hidden>
+              <strong>{me.fullName ?? me.username}</strong>
+              <small>{me.roles[0] ?? company?.name ?? me.username}</small>
+            </span>
+            <ChevronIcon />
+          </button>
           {userMenu && (
             <div className="popover" role="menu">
-              <div className="popover-head"><strong>{me.fullName ?? me.username}</strong><span className="muted small">{me.username}</span></div>
+              <div className="popover-head"><strong>{me.fullName ?? me.username}</strong><span className="muted small">{me.username}</span>{institution && <span className="muted small">{institution.name}</span>}</div>
               {/* The company switcher is hidden in the narrow top bar; on a phone it is here, with the inbox. */}
               <label className="popover-row phone-only">{t("common.company")}
                 <select value={company?.id ?? ""} onChange={(e) => { setCompanyId(e.target.value); setUserMenu(false); }}>
@@ -243,11 +300,19 @@ export function Layout() {
                   <button className={me.language === "am" ? "on" : ""} onClick={() => savePreferences({ language: "am" })}>አማርኛ</button>
                 </div>
               </label>
+              <label className="popover-row">{t("theme.title")}
+                <div className="segmented" role="group" aria-label={t("theme.title")}>
+                  {(["light", "dark", "system"] as const).map((c) => (
+                    <button key={c} type="button" className={theme === c ? "on" : ""} aria-pressed={theme === c} onClick={() => { saveChoice(c); setTheme(c); }}>{t(`theme.${c}`)}</button>
+                  ))}
+                </div>
+              </label>
               <label className="popover-row">{t("common.calendar")}
                 <select value={me.calendar} onChange={(e) => savePreferences({ calendar: e.target.value as typeof me.calendar })}>
                   {(["Ethiopian", "Gregorian", "Both"] as const).map((c) => <option key={c} value={c}>{t(`calendar.${c}`)}</option>)}
                 </select>
               </label>
+              {institution && <button className="secondary" onClick={() => void switchInstitution()}>{t("signIn.switch")}</button>}
               <button className="secondary" onClick={() => void signOut()}>{t("common.signOut")}</button>
             </div>
           )}
@@ -262,16 +327,22 @@ export function Layout() {
           <li><kbd>Tab</kbd> {t("help.skip")}</li>
         </ul>
         <p className="muted small">{t("help.calendar")}</p>
+        <p className="help-manual">
+          {current && <a href={manualPage(i18n.language, current.group)} target="_blank" rel="noopener">{t("help.manualHere", { screen: t(current.title) })}</a>}
+          <a href={manualPage(i18n.language)} target="_blank" rel="noopener">{t("help.manual")}</a>
+        </p>
       </Dialog>
 
       {drawer && !desktop && <div className="nav-scrim" onClick={() => setDrawer(false)} aria-hidden />}
       <aside id="sidebar" ref={asideRef} className={`sidebar ${collapsed ? "rail" : ""} ${!desktop ? (drawer ? "drawer open" : "drawer") : ""}`}
         aria-hidden={!open} inert={!open} {...(!desktop && drawer ? { role: "dialog", "aria-modal": true, "aria-label": t("shell.menu") } : {})}>
-        {!desktop && (
-          <div className="sidebar-top">
-            <button className="sidebar-close" aria-label={t("common.close")} onClick={() => { setDrawer(false); menuButton.current?.focus(); }}><CloseIcon /></button>
-          </div>
-        )}
+        <div className="sidebar-brand">
+          <Link to="/" className="sidebar-brand-link" aria-label={t("app.name")} data-tip={collapsed ? t("app.name") : undefined}>
+            <span className="brand-badge"><img src="/gebeta-mark.svg" alt="" width={22} height={22} /></span>
+            {!collapsed && <span className="sidebar-brand-text"><strong>{t("app.name")}</strong>{company && <small title={company.name}>{company.name}</small>}</span>}
+          </Link>
+          {!desktop && <button className="sidebar-close" aria-label={t("common.close")} onClick={() => { setDrawer(false); menuButton.current?.focus(); }}><CloseIcon /></button>}
+        </div>
 
         {!collapsed && (
           <div className="sidebar-filter">
@@ -284,27 +355,16 @@ export function Layout() {
           </div>
         )}
         <nav ref={navRef} className="sidebar-nav" aria-label={t("shell.mainNav")}>
-          {!needle && link("/", t("nav.home"), <HomeIcon />, true)}
           {needle && !firstMatch && <p className="nav-empty">{t("shell.noScreen", { query: filter.trim() })}</p>}
-          {groups.map(({ g, items }) => {
-            const GroupIcon = GROUP_ICONS[g];
-            const active = current?.group === g;
-            if (collapsed) {
-              return (
-                <button key={g} type="button" className={`nav-link nav-rail-group ${active ? "active" : ""}`} data-tip={t(`nav.${g}`)} aria-label={t(`nav.${g}`)}
-                  aria-current={active ? "true" : undefined} onClick={() => openGroup(g)}>
-                  <GroupIcon />
-                </button>
-              );
-            }
-            const isOpen = groupOpen(g);
+          {SECTIONS.map((section) => {
+            const inSection = groups.filter((x) => sectionOf(x.g) === section.id);
+            const withHome = section.id === "overview" && !needle;
+            if (inSection.length === 0 && !withHome) return null;
             return (
-              <div key={g} className="nav-section">
-                <button type="button" className={`nav-group ${active ? "active" : ""}`} aria-expanded={isOpen} aria-controls={`nav-${g}`} onClick={() => toggleGroup(g)}>
-                  <span className="nav-group-label"><GroupIcon />{t(`nav.${g}`)}</span>
-                  <span className="nav-group-end">{!isOpen && <span className="nav-count">{items.length}</span>}<span className="chevron"><ChevronIcon /></span></span>
-                </button>
-                {isOpen && <div className="nav-items" id={`nav-${g}`}>{items.map((a) => link(a.path, t(a.title)))}</div>}
+              <div key={section.id} className="nav-block">
+                {collapsed ? <hr className="nav-rule" /> : <p className="nav-heading">{t(`shell.section.${section.id}`)}</p>}
+                {withHome && link("/", t("nav.home"), <HomeIcon />, true)}
+                {inSection.map(({ g, items }) => renderGroup(g, items))}
               </div>
             );
           })}
@@ -312,7 +372,7 @@ export function Layout() {
 
       </aside>
       <main id="main" className="content" tabIndex={-1}>
-        <Outlet />
+        <ShellTrailContext.Provider value={trail}><Outlet /></ShellTrailContext.Provider>
       </main>
     </div>
   );

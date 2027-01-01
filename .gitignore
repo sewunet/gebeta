@@ -20,3 +20,6 @@ web/dist/
 # Build output
 artifacts/
 *.tsbuildinfo
+
+# The user manual copied into the app by website/build.mjs
+web/public/manual/

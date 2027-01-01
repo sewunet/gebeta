@@ -83,7 +83,7 @@ public static class DocumentsEndpoints
                 response.Headers.CacheControl = "no-store"; // a letter can be cancelled any time
                 return (await h.Handle(new CheckLetterQuery(code), ct).ConfigureAwait(false)).ToHttp();
             })
-            .WithTags("Documents: Letters").WithName("CheckLetter").AllowAnonymous();
+            .WithTags("Documents: Letters").WithName("CheckLetter").ForPublicPage(); // with several institutions, its address names the institution
     }
 
     private static void MapSeals(RouteGroupBuilder r)
@@ -105,8 +105,9 @@ public static class DocumentsEndpoints
             .WithName("RemoveMySignature").RequirePermission(DocumentsPermissions.OutgoingSign);
 
         // For the QR code of a letter printed from the browser; the final PDF has its own.
-        r.MapGet("/check-address", (IConfiguration configuration) =>
-                Results.Ok(new CheckAddressDto(configuration["Documents:PublicUrl"] is { Length: > 0 } site ? site.TrimEnd('/') : null)))
+        r.MapGet("/check-address", (IConfiguration configuration, IInstitutions institutions, ICurrentInstitution institution) =>
+                Results.Ok(new CheckAddressDto(configuration["Documents:PublicUrl"] is { Length: > 0 } site ? site.TrimEnd('/') : null,
+                    PublicPages.InstitutionPart(institutions, institution))))
             .WithName("GetLetterCheckAddress").RequirePermission(DocumentsPermissions.LettersWork);
 
         r.MapGet("/stamps", async (Guid companyId, IQueryHandler<ListStampsQuery, IReadOnlyList<StampDto>> h, CancellationToken ct) =>
@@ -186,8 +187,9 @@ public static class DocumentsEndpoints
             ("dispatch", OutgoingStep.Dispatch, DocumentsPermissions.OutgoingEdit), ("deliver", OutgoingStep.Deliver, DocumentsPermissions.OutgoingEdit),
         })
         {
-            r.MapPost($"/{{id:guid}}/{path}", async (Guid id, OutgoingStepBody body, HttpRequest request, IConfiguration configuration, ICommandHandler<OutgoingStepCommand, OutgoingLetterDto> h, CancellationToken ct) =>
-                    (await h.Handle(new OutgoingStepCommand(id, step, body.Note, body.Channel, body.On, body.StampId, body.OnPaper, Site(request, configuration)), ct).ConfigureAwait(false)).ToHttp())
+            r.MapPost($"/{{id:guid}}/{path}", async (Guid id, OutgoingStepBody body, HttpRequest request, IConfiguration configuration, IInstitutions institutions, ICurrentInstitution institution,
+                    ICommandHandler<OutgoingStepCommand, OutgoingLetterDto> h, CancellationToken ct) =>
+                    (await h.Handle(new OutgoingStepCommand(id, step, body.Note, body.Channel, body.On, body.StampId, body.OnPaper, Site(request, configuration), PublicPages.InstitutionPart(institutions, institution)), ct).ConfigureAwait(false)).ToHttp())
                 .WithName($"{step}OutgoingLetter").RequirePermission(permission);
         }
     }

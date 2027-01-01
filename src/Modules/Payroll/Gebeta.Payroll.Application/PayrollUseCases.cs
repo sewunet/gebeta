@@ -192,7 +192,14 @@ public sealed record CreateSalarySlipCommand(
     DateOnly PeriodEnd,
     decimal? PaymentDays = null,
     decimal TotalWorkingDays = 30,
-    IReadOnlyDictionary<string, decimal>? Additional = null) : ICommand<SalarySlipDto>;
+    IReadOnlyDictionary<string, decimal>? Additional = null,
+    Guid? AmendedFromId = null) : ICommand<SalarySlipDto>;
+
+/// <summary>
+/// Deletes a draft slip; the arrears and loan instalments it took wait for the next slip. A draft slip is not edited: it is worked out from the
+/// salary, the days and the month's additional pay, so a wrong one is deleted and made again (or, once submitted, cancelled and amended).
+/// </summary>
+public sealed record DeleteSalarySlipCommand(Guid SlipId) : ICommand<SalarySlipDto>;
 
 public sealed record SubmitSalarySlipCommand(Guid SlipId) : ICommand<SalarySlipDto>;
 
@@ -218,6 +225,7 @@ public sealed class SalarySlipHandler(
     : ICommandHandler<CreateSalarySlipCommand, SalarySlipDto>,
       ICommandHandler<SubmitSalarySlipCommand, SalarySlipDto>,
       ICommandHandler<CancelSalarySlipCommand, SalarySlipDto>,
+      ICommandHandler<DeleteSalarySlipCommand, SalarySlipDto>,
       IQueryHandler<GetSalarySlipQuery, SalarySlipDto>,
       IQueryHandler<ListSalarySlipsQuery, IReadOnlyList<SalarySlipDto>>
 {
@@ -285,6 +293,11 @@ public sealed class SalarySlipHandler(
             return Error.Validation(ex.Message);
         }
 
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, slip, command.AmendedFromId, AccessibleSlipAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         slip.AssignName(await numbers.NextAsync(employee.CompanyId, DocumentType, DefaultPattern, command.PeriodEnd, cancellationToken).ConfigureAwait(false));
         slip.CreatedAt = clock.GetUtcNow();
@@ -298,7 +311,28 @@ public sealed class SalarySlipHandler(
 
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return PayrollMapping.ToDto(slip);
+        return await ToDtoAsync(slip, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<SalarySlipDto>> Handle(DeleteSalarySlipCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var slip = await AccessibleSlipAsync(command.SlipId, cancellationToken).ConfigureAwait(false);
+        if (slip is null)
+        {
+            return Error.NotFound("Salary slip", command.SlipId);
+        }
+
+        var shown = await ToDtoAsync(slip, cancellationToken).ConfigureAwait(false);
+        if (slip.DocStatus == DocStatus.Draft)
+        {
+            foreach (var entry in await additionalPay.ForSlipAsync(slip.Id, cancellationToken).ConfigureAwait(false))
+            {
+                entry.Release(); // the arrears and instalments wait for the slip made again
+            }
+        }
+
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, slip, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
     }
 
     public async Task<Result<SalarySlipDto>> Handle(SubmitSalarySlipCommand command, CancellationToken cancellationToken)
@@ -362,7 +396,7 @@ public sealed class SalarySlipHandler(
     {
         ArgumentNullException.ThrowIfNull(query);
         var slip = await AccessibleSlipAsync(query.SlipId, cancellationToken).ConfigureAwait(false);
-        return slip is null ? Error.NotFound("Salary slip", query.SlipId) : PayrollMapping.ToDto(slip);
+        return slip is null ? Error.NotFound("Salary slip", query.SlipId) : await ToDtoAsync(slip, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<IReadOnlyList<SalarySlipDto>>> Handle(ListSalarySlipsQuery query, CancellationToken cancellationToken)
@@ -373,9 +407,13 @@ public sealed class SalarySlipHandler(
             return Error.NotFound("Company", query.CompanyId);
         }
 
-        return Result.Success<IReadOnlyList<SalarySlipDto>>(
-            (await slips.ListAsync(query.CompanyId, query.From, query.To, cancellationToken).ConfigureAwait(false)).Select(PayrollMapping.ToDto).ToList());
+        var list = await slips.ListAsync(query.CompanyId, query.From, query.To, cancellationToken).ConfigureAwait(false);
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, list, cancellationToken).ConfigureAwait(false);
+        return Result.Success<IReadOnlyList<SalarySlipDto>>(list.Select(s => PayrollMapping.ToDto(s, links.GetValueOrDefault(s.Id))).ToList());
     }
+
+    private async Task<SalarySlipDto> ToDtoAsync(SalarySlip slip, CancellationToken cancellationToken) =>
+        PayrollMapping.ToDto(slip, await DocumentLifecycle.LinksAsync(unitOfWork, slip, cancellationToken).ConfigureAwait(false));
 
     private async Task<SalarySlip?> AccessibleSlipAsync(Guid id, CancellationToken cancellationToken)
     {
@@ -406,12 +444,15 @@ internal static class PayrollMapping
     public static SalaryStructureAssignmentDto ToDto(SalaryStructureAssignment a) => new(a.Id, a.EmployeeId, a.StructureId, a.Base, a.FromDate, a.Values, a.GradeId,
         a.GradeCode, a.Step);
 
-    public static SalarySlipDto ToDto(SalarySlip s)
+    public static SalarySlipDto ToDto(SalarySlip s) => ToDto(s, default);
+
+    public static SalarySlipDto ToDto(SalarySlip s, (DocumentLink? AmendedFrom, DocumentLink? AmendedBy) links)
     {
         var start = EthiopianDate.FromGregorian(s.PeriodStart);
         return new SalarySlipDto(s.Id, s.Name, s.CompanyId, s.EmployeeId, s.EmployeeNumber, s.EmployeeName, s.PeriodStart, s.PeriodEnd,
             $"{EthiopianMonthNames.English(start.MonthName)} {start.Year}", s.DocStatus.ToString(), s.StructureName, s.Base, s.PaymentDays, s.TotalWorkingDays,
             s.Lines.Select(l => new SalaryLineDto(l.Component, l.Abbreviation, l.Type.ToString(), l.Amount, l.Formula)).ToList(),
-            s.GrossPay, s.TaxableEarnings, s.TotalDeductions, s.NetPay, s.EmployerContributions, s.TaxTable, s.IsHistory);
+            s.GrossPay, s.TaxableEarnings, s.TotalDeductions, s.NetPay, s.EmployerContributions, s.TaxTable, s.IsHistory,
+            s.AmendedFromId, links.AmendedFrom?.Number, links.AmendedBy?.Id, links.AmendedBy?.Number);
     }
 }

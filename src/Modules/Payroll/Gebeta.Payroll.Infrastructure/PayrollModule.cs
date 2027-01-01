@@ -30,10 +30,9 @@ public sealed class PayrollModule : IErpModule
     {
         ArgumentNullException.ThrowIfNull(context);
         var services = context.Services;
-        var connectionString = context.Configuration.GetConnectionString("Main")
-            ?? throw new ModuleLoadException("Connection string 'Main' is missing.");
+        context.RequireInstitutions();
 
-        services.AddDbContext<PayrollDbContext>(options => PayrollDbContext.Configure(options, connectionString));
+        services.AddDbContext<PayrollDbContext>((sp, options) => PayrollDbContext.Configure(options, sp.GetRequiredService<ICurrentInstitution>().Required.MainConnection));
         services.AddScoped<IChangeHistory, Gebeta.Persistence.ModuleChangeHistory<PayrollDbContext>>(); // this module's records in /api/history
         services.AddScoped<IRecordPermissions, Persistence.PayrollRecordPermissions>(); // which permission guards a record, for its attachments
         services.AddScoped<IRelatedDocuments, Persistence.PayrollRelatedDocuments>(); // links in /api/documents/{id}/related
@@ -77,6 +76,7 @@ public sealed class PayrollModule : IErpModule
         services.AddScoped<ICommandHandler<UpdatePieceworkSheetCommand, PieceworkSheetDto>>(sp => sp.GetRequiredService<PieceworkHandler>());
         services.AddScoped<ICommandHandler<SubmitPieceworkSheetCommand, PieceworkSheetDto>>(sp => sp.GetRequiredService<PieceworkHandler>());
         services.AddScoped<ICommandHandler<CancelPieceworkSheetCommand, PieceworkSheetDto>>(sp => sp.GetRequiredService<PieceworkHandler>());
+        services.AddScoped<ICommandHandler<DeletePieceworkSheetCommand, PieceworkSheetDto>>(sp => sp.GetRequiredService<PieceworkHandler>());
         services.AddScoped<IQueryHandler<GetPieceworkSheetQuery, PieceworkSheetDto>>(sp => sp.GetRequiredService<PieceworkHandler>());
         services.AddScoped<IQueryHandler<ListPieceworkSheetsQuery, IReadOnlyList<PieceworkSheetDto>>>(sp => sp.GetRequiredService<PieceworkHandler>());
         services.AddScoped<IQueryHandler<SuggestPieceworkQuery, PieceworkSuggestionDto>>(sp => sp.GetRequiredService<PieceworkHandler>());
@@ -86,6 +86,7 @@ public sealed class PayrollModule : IErpModule
         services.AddScoped<ICommandHandler<UpdateOvertimeSheetCommand, OvertimeSheetDto>>(sp => sp.GetRequiredService<OvertimeHandler>());
         services.AddScoped<ICommandHandler<SubmitOvertimeSheetCommand, OvertimeSheetDto>>(sp => sp.GetRequiredService<OvertimeHandler>());
         services.AddScoped<ICommandHandler<CancelOvertimeSheetCommand, OvertimeSheetDto>>(sp => sp.GetRequiredService<OvertimeHandler>());
+        services.AddScoped<ICommandHandler<DeleteOvertimeSheetCommand, OvertimeSheetDto>>(sp => sp.GetRequiredService<OvertimeHandler>());
         services.AddScoped<IQueryHandler<GetOvertimeSheetQuery, OvertimeSheetDto>>(sp => sp.GetRequiredService<OvertimeHandler>());
         services.AddScoped<IQueryHandler<ListOvertimeSheetsQuery, IReadOnlyList<OvertimeSheetDto>>>(sp => sp.GetRequiredService<OvertimeHandler>());
         services.AddScoped<IQueryHandler<SuggestOvertimeQuery, IReadOnlyList<OvertimeLineDto>>>(sp => sp.GetRequiredService<OvertimeHandler>());
@@ -103,6 +104,7 @@ public sealed class PayrollModule : IErpModule
         services.AddScoped<IQueryHandler<ListAssignmentsQuery, IReadOnlyList<SalaryStructureAssignmentDto>>>(sp => sp.GetRequiredService<AssignmentHandler>());
 
         services.AddScoped<SalarySlipHandler>();
+        services.AddScoped<ICommandHandler<DeleteSalarySlipCommand, SalarySlipDto>>(sp => sp.GetRequiredService<SalarySlipHandler>());
         services.AddScoped<PayrollSelfServiceHandler>();
         services.AddScoped<IAdditionalSalaryRepository, AdditionalSalaryRepository>();
         services.AddScoped<ISalaryPaymentDistributionRepository, SalaryPaymentDistributionRepository>();
@@ -123,12 +125,16 @@ public sealed class PayrollModule : IErpModule
         services.AddScoped<ICommandHandler<CreateEmployeeLoanCommand, EmployeeLoanDto>>(sp => sp.GetRequiredService<EmployeeLoanHandler>());
         services.AddScoped<ICommandHandler<EmployeeLoanActionCommand, EmployeeLoanDto>>(sp => sp.GetRequiredService<EmployeeLoanHandler>());
         services.AddScoped<ICommandHandler<SettleEmployeeLoanCommand, EmployeeLoanDto>>(sp => sp.GetRequiredService<EmployeeLoanHandler>());
+        services.AddScoped<ICommandHandler<UpdateEmployeeLoanCommand, EmployeeLoanDto>>(sp => sp.GetRequiredService<EmployeeLoanHandler>());
+        services.AddScoped<ICommandHandler<DeleteEmployeeLoanCommand, EmployeeLoanDto>>(sp => sp.GetRequiredService<EmployeeLoanHandler>());
         services.AddScoped<IQueryHandler<GetEmployeeLoanQuery, EmployeeLoanDto>>(sp => sp.GetRequiredService<EmployeeLoanHandler>());
         services.AddScoped<IQueryHandler<ListEmployeeLoansQuery, IReadOnlyList<EmployeeLoanDto>>>(sp => sp.GetRequiredService<EmployeeLoanHandler>());
         services.AddScoped<AdditionalSalaryHandler>();
         services.AddScoped<ICommandHandler<CreateAdditionalSalaryCommand, AdditionalSalaryDto>>(sp => sp.GetRequiredService<AdditionalSalaryHandler>());
         services.AddScoped<ICommandHandler<SubmitAdditionalSalaryCommand, AdditionalSalaryDto>>(sp => sp.GetRequiredService<AdditionalSalaryHandler>());
         services.AddScoped<ICommandHandler<CancelAdditionalSalaryCommand, AdditionalSalaryDto>>(sp => sp.GetRequiredService<AdditionalSalaryHandler>());
+        services.AddScoped<ICommandHandler<UpdateAdditionalSalaryCommand, AdditionalSalaryDto>>(sp => sp.GetRequiredService<AdditionalSalaryHandler>());
+        services.AddScoped<ICommandHandler<DeleteAdditionalSalaryCommand, AdditionalSalaryDto>>(sp => sp.GetRequiredService<AdditionalSalaryHandler>());
         services.AddScoped<IQueryHandler<GetAdditionalSalaryQuery, AdditionalSalaryDto>>(sp => sp.GetRequiredService<AdditionalSalaryHandler>());
         services.AddScoped<IQueryHandler<ListAdditionalSalariesQuery, IReadOnlyList<AdditionalSalaryDto>>>(sp => sp.GetRequiredService<AdditionalSalaryHandler>());
         services.AddScoped<IQueryHandler<MySalarySlipsQuery, IReadOnlyList<SalarySlipDto>>>(sp => sp.GetRequiredService<PayrollSelfServiceHandler>());
@@ -143,6 +149,8 @@ public sealed class PayrollModule : IErpModule
         services.AddScoped<BackPaymentHandler>();
         services.AddScoped<ICommandHandler<CreateBackPaymentCommand, SalaryBackPaymentDto>>(sp => sp.GetRequiredService<BackPaymentHandler>());
         services.AddScoped<ICommandHandler<SubmitBackPaymentCommand, SalaryBackPaymentDto>>(sp => sp.GetRequiredService<BackPaymentHandler>());
+        services.AddScoped<ICommandHandler<UpdateBackPaymentCommand, SalaryBackPaymentDto>>(sp => sp.GetRequiredService<BackPaymentHandler>());
+        services.AddScoped<ICommandHandler<DeleteBackPaymentCommand, SalaryBackPaymentDto>>(sp => sp.GetRequiredService<BackPaymentHandler>());
         services.AddScoped<ICommandHandler<CancelBackPaymentCommand, SalaryBackPaymentDto>>(sp => sp.GetRequiredService<BackPaymentHandler>());
         services.AddScoped<IQueryHandler<GetBackPaymentQuery, SalaryBackPaymentDto>>(sp => sp.GetRequiredService<BackPaymentHandler>());
         services.AddScoped<IQueryHandler<ListBackPaymentsQuery, IReadOnlyList<SalaryBackPaymentDto>>>(sp => sp.GetRequiredService<BackPaymentHandler>());
@@ -154,6 +162,8 @@ public sealed class PayrollModule : IErpModule
         services.AddScoped<ICommandHandler<CreatePayrollRunCommand, PayrollRunDto>>(sp => sp.GetRequiredService<PayrollRunHandler>());
         services.AddScoped<ICommandHandler<GeneratePayrollRunCommand, PayrollRunDto>>(sp => sp.GetRequiredService<PayrollRunHandler>());
         services.AddScoped<ICommandHandler<SubmitPayrollRunCommand, PayrollRunDto>>(sp => sp.GetRequiredService<PayrollRunHandler>());
+        services.AddScoped<ICommandHandler<UpdatePayrollRunCommand, PayrollRunDto>>(sp => sp.GetRequiredService<PayrollRunHandler>());
+        services.AddScoped<ICommandHandler<DeletePayrollRunCommand, PayrollRunDto>>(sp => sp.GetRequiredService<PayrollRunHandler>());
         services.AddScoped<IQueryHandler<GetPayrollRunQuery, PayrollRunDto>>(sp => sp.GetRequiredService<PayrollRunHandler>());
         services.AddScoped<IQueryHandler<ListPayrollRunsQuery, IReadOnlyList<PayrollRunDto>>>(sp => sp.GetRequiredService<PayrollRunHandler>());
         services.AddScoped<PayrollReportsHandler>();

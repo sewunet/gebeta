@@ -34,10 +34,15 @@ public static class ModuleLoader
         var ordered = OrderByRequirements(enabled);
         var installed = ordered.Select(m => m.Info.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+        // Whose databases this installation opens (docs/institutions.md).
+        var institutions = InstitutionConfiguration.Read(configuration);
+        services.AddSingleton<Gebeta.Application.IInstitutions>(institutions);
+        services.AddScoped<Gebeta.Application.ICurrentInstitution, Gebeta.Application.CurrentInstitution>();
+
         var capabilities = new CapabilityRegistrations();
         foreach (var module in ordered)
         {
-            module.Register(new ModuleRegistrationContext(module, services, configuration, capabilities, installed));
+            module.Register(new ModuleRegistrationContext(module, services, configuration, capabilities, installed, institutions));
         }
 
         var bindings = capabilities.Apply(services);

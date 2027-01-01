@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -119,5 +120,12 @@ public class CashTests(GebetaApiFactory factory)
         var transferJournal = journals!.Single(j => j.SourceNumber!.StartsWith("CT-", StringComparison.Ordinal));
         Assert.Equal(2, transferJournal.Lines.Count); // one line per cashier, not merged into nothing
         Assert.All(journals!, j => Assert.Equal("Cash", j.Source));
+
+        // A receipt made now for an earlier day takes its place by date in the cash book, and the balances follow that order.
+        await admin.PostAsJsonAsync(U("/api/cash/transactions"),
+            new { cashierId = sales.Id, kind = "Receipt", amount = 1_000, counterAccountCode = "4100", description = "Yesterday's sales", date = "2026-11-15" }, Ct);
+        var book = await admin.GetFromJsonAsync<List<CashLedgerEntryDto>>(U($"/api/cash/cashiers/{sales.Id}/ledger"), Ct);
+        Assert.Equal(["2026-11-15", "2026-11-16", "2026-11-16"], book!.Select(e => e.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+        Assert.Equal([1_000m, 11_000m, 8_000m], book!.Select(e => e.BalanceAfter));
     }
 }

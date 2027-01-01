@@ -22,7 +22,8 @@ public static class ModuleDatabaseExtensions
     public const string MigrateOnStartupKey = "Database:MigrateOnStartup";
 
     /// <summary>
-    /// Runs every installed module's migrations, in module order (Core first).
+    /// Runs every installed module's migrations, in module order (Core first), for one institution after the other. A failure stops
+    /// there: the institutions before it are up to date, those after it are untouched.
     /// Used by the migrate container (<c>--migrate</c>) and, in development, at start-up.
     /// </summary>
     public static async Task MigrateModulesAsync(this IServiceProvider services, CancellationToken cancellationToken = default)
@@ -31,14 +32,18 @@ public static class ModuleDatabaseExtensions
         var registry = services.GetRequiredService<ModuleRegistry>();
         var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("Gebeta.Migrations");
 
-        await using var scope = services.CreateAsyncScope();
-        var migrators = scope.ServiceProvider.GetServices<IModuleMigrator>().ToList();
-        foreach (var module in registry.Modules)
+        var scopes = services.GetRequiredService<IServiceScopeFactory>();
+        foreach (var institution in services.GetRequiredService<Gebeta.Application.IInstitutions>().All) // suspended ones too, ready to resume
         {
-            foreach (var migrator in migrators.Where(m => string.Equals(m.ModuleId, module.Info.Id, StringComparison.OrdinalIgnoreCase)))
+            await using var scope = scopes.CreateInstitutionScope(institution);
+            var migrators = scope.ServiceProvider.GetServices<IModuleMigrator>().ToList();
+            foreach (var module in registry.Modules)
             {
-                MigrationLog.Migrating(logger, module.Info.Id);
-                await migrator.MigrateAsync(cancellationToken).ConfigureAwait(false);
+                foreach (var migrator in migrators.Where(m => string.Equals(m.ModuleId, module.Info.Id, StringComparison.OrdinalIgnoreCase)))
+                {
+                    MigrationLog.Migrating(logger, module.Info.Id, institution.Key);
+                    await migrator.MigrateAsync(cancellationToken).ConfigureAwait(false);
+                }
             }
         }
     }
@@ -69,6 +74,6 @@ public static class ModuleDatabaseExtensions
 
 internal static partial class MigrationLog
 {
-    [LoggerMessage(Level = LogLevel.Information, Message = "Migrating database schema of module {ModuleId}")]
-    public static partial void Migrating(ILogger logger, string moduleId);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Migrating database schema of module {ModuleId} for institution {Institution}")]
+    public static partial void Migrating(ILogger logger, string moduleId, string institution);
 }

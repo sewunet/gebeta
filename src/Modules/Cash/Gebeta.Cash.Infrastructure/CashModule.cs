@@ -30,10 +30,9 @@ public sealed class CashModule : IErpModule
     {
         ArgumentNullException.ThrowIfNull(context);
         var services = context.Services;
-        var connectionString = context.Configuration.GetConnectionString("Main")
-            ?? throw new ModuleLoadException("Connection string 'Main' is missing.");
+        context.RequireInstitutions();
 
-        services.AddDbContext<CashDbContext>(options => CashDbContext.Configure(options, connectionString));
+        services.AddDbContext<CashDbContext>((sp, options) => CashDbContext.Configure(options, sp.GetRequiredService<ICurrentInstitution>().Required.MainConnection));
         services.AddScoped<IChangeHistory, Gebeta.Persistence.ModuleChangeHistory<CashDbContext>>(); // this module's records in /api/history
         services.AddScoped<ICashUnitOfWork>(sp => sp.GetRequiredService<CashDbContext>());
         services.AddScoped<ICashNumbers, CashNumbers>();
@@ -52,6 +51,7 @@ public sealed class CashModule : IErpModule
         services.AddScoped<ICommandHandler<RequestPettyCashCommand, PettyCashRequestDto>>(sp => sp.GetRequiredService<CashHandler>());
         services.AddScoped<ICommandHandler<ApprovePettyCashCommand, PettyCashRequestDto>>(sp => sp.GetRequiredService<CashHandler>());
         services.AddScoped<ICommandHandler<RejectPettyCashCommand, PettyCashRequestDto>>(sp => sp.GetRequiredService<CashHandler>());
+        services.AddScoped<ICommandHandler<CancelPettyCashCommand, PettyCashRequestDto>>(sp => sp.GetRequiredService<CashHandler>());
         services.AddScoped<IQueryHandler<ListPettyCashQuery, IReadOnlyList<PettyCashRequestDto>>>(sp => sp.GetRequiredService<CashHandler>());
     }
 

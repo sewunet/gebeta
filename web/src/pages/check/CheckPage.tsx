@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDate } from "../../lib/ethiopian";
 import { hex, type LetterCheck } from "./check";
+import { publicApi, type PublicPage } from "../../lib/publicAddress";
 
 /** What whoever holds a letter sees after scanning its QR code: the letter as the company has it, to compare with the paper. No account. */
-export function CheckPage({ code }: { code: string }) {
+export function CheckPage({ page }: { page: PublicPage }) {
+  const { code } = page;
   const { t, i18n } = useTranslation();
   const amharic = i18n.language === "am";
   const [letter, setLetter] = useState<LetterCheck>();
@@ -13,10 +15,10 @@ export function CheckPage({ code }: { code: string }) {
   const load = useCallback(async () => {
     setGone(undefined);
     try {
-      const response = await fetch(`/api/public/letters/${code}`);
+      const response = await fetch(publicApi(`/api/public/letters/${code}`, page.institution));
       if (response.ok) setLetter((await response.json()) as LetterCheck); else setGone(response.status === 404 ? "unknown" : "offline");
     } catch { setGone("offline"); }
-  }, [code]);
+  }, [code, page.institution]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { document.documentElement.lang = i18n.language; document.title = t("check.title"); }, [i18n.language, t]);
   const language = () => { const to = amharic ? "en" : "am"; localStorage.setItem("gebeta.guest.language", to); void i18n.changeLanguage(to); };

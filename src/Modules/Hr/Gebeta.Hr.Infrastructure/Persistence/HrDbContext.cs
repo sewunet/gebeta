@@ -135,8 +135,8 @@ internal sealed class LeaveRepository(HrDbContext db) : ILeaveRepository
             .Where(a => a.EmployeeId == employeeId && a.DocStatus == DocStatus.Submitted && a.FromDate <= to && a.ToDate >= from)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
 
-    public Task<bool> HasOverlapAsync(Guid employeeId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
-        db.LeaveApplications.AnyAsync(a => a.EmployeeId == employeeId && a.DocStatus != DocStatus.Cancelled && a.FromDate <= to && a.ToDate >= from, cancellationToken);
+    public Task<bool> HasOverlapAsync(Guid employeeId, DateOnly from, DateOnly to, CancellationToken cancellationToken, Guid? except = null) =>
+        db.LeaveApplications.AnyAsync(a => a.EmployeeId == employeeId && a.DocStatus != DocStatus.Cancelled && a.FromDate <= to && a.ToDate >= from && a.Id != except, cancellationToken);
 
     public async Task<decimal> BalanceAsync(Guid employeeId, LeaveType type, CancellationToken cancellationToken) =>
         await db.LeaveLedger.Where(e => e.EmployeeId == employeeId && e.Type == type).SumAsync(e => e.Days, cancellationToken).ConfigureAwait(false);
@@ -1025,8 +1025,8 @@ internal sealed class SeparationRepository(HrDbContext db) : ISeparationReposito
         await db.Separations.AsNoTracking().Where(s => s.CompanyId == companyId).OrderByDescending(s => s.LastWorkingDay).ThenByDescending(s => s.CreatedAt)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
 
-    public Task<Separation?> OpenForAsync(Guid employeeId, CancellationToken cancellationToken) =>
-        db.Separations.AsNoTracking().FirstOrDefaultAsync(s => s.EmployeeId == employeeId && s.DocStatus != DocStatus.Cancelled, cancellationToken);
+    public Task<Separation?> OpenForAsync(Guid employeeId, CancellationToken cancellationToken, Guid? except = null) =>
+        db.Separations.AsNoTracking().FirstOrDefaultAsync(s => s.EmployeeId == employeeId && s.DocStatus != DocStatus.Cancelled && s.Id != except, cancellationToken);
 
     public void Add(Separation separation) => db.Separations.Add(separation);
 }

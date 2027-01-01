@@ -10,7 +10,12 @@ public sealed record TransferReceiptCountInput(int LineIndex, decimal ReceivedQt
 /// <param name="RejectsWarehouseId">Where rejected goods that arrived are kept; none writes them off too.</param>
 /// <param name="WriteOffAccountCode">The other side of what is written off (default 5100 Stock Adjustment).</param>
 public sealed record CreateTransferReceiptCommand(Guid DispatchId, DateOnly Date, IReadOnlyList<TransferReceiptCountInput> Lines, Guid? RejectsWarehouseId,
-    string? WriteOffAccountCode, string? Remark) : ICommand<TransferReceiptDto>;
+    string? WriteOffAccountCode, string? Remark, Guid? AmendedFromId = null) : ICommand<TransferReceiptDto>;
+
+/// <summary>A draft changed: the form again, checked as a new one; it keeps its number.</summary>
+public sealed record UpdateTransferReceiptCommand(Guid Id, CreateTransferReceiptCommand Body) : ICommand<TransferReceiptDto>;
+
+public sealed record DeleteTransferReceiptCommand(Guid Id) : ICommand<TransferReceiptDto>;
 
 public sealed record SubmitTransferReceiptCommand(Guid Id) : ICommand<TransferReceiptDto>;
 
@@ -37,6 +42,8 @@ public sealed class TransferReceiptHandler(
     IStockUnitOfWork unitOfWork,
     TimeProvider clock)
     : ICommandHandler<CreateTransferReceiptCommand, TransferReceiptDto>,
+      ICommandHandler<UpdateTransferReceiptCommand, TransferReceiptDto>,
+      ICommandHandler<DeleteTransferReceiptCommand, TransferReceiptDto>,
       ICommandHandler<SubmitTransferReceiptCommand, TransferReceiptDto>,
       ICommandHandler<CancelTransferReceiptCommand, TransferReceiptDto>,
       IQueryHandler<GetTransferReceiptQuery, TransferReceiptDto>,
@@ -48,6 +55,77 @@ public sealed class TransferReceiptHandler(
     public async Task<Result<TransferReceiptDto>> Handle(CreateTransferReceiptCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildAsync(command, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var receipt = built.Value;
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, receipt, command.AmendedFromId, AccessibleAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        receipt.AssignName(await numbers.NextAsync(receipt.CompanyId, receipt.DocumentType, DefaultPattern, receipt.PostingDate, cancellationToken).ConfigureAwait(false));
+        receipt.CreatedAt = clock.GetUtcNow();
+        receipt.CreatedBy = currentUser.Username;
+        stock.Add(receipt);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await ToDtoAsync(receipt, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<TransferReceiptDto>> Handle(UpdateTransferReceiptCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Transfer receipt", command.Id);
+        }
+
+        if (DocumentLifecycle.EditRefusal(draft, draft.CompanyId) is { } refused)
+        {
+            return refused;
+        }
+
+        var built = await BuildAsync(command.Body with { AmendedFromId = null }, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        if (built.Value.CompanyId != draft.CompanyId)
+        {
+            return Error.Validation($"A {draft.DocumentType} stays with its company.");
+        }
+
+        if (await DocumentLifecycle.ReplaceAsync(unitOfWork, draft, built.Value, clock.GetUtcNow(), currentUser.Username, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        return await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<TransferReceiptDto>> Handle(DeleteTransferReceiptCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Transfer receipt", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
+    }
+
+    /// <summary>The count the form describes against its dispatch, checked, not yet numbered or saved.</summary>
+    private async Task<Result<TransferReceipt>> BuildAsync(CreateTransferReceiptCommand command, CancellationToken cancellationToken)
+    {
         var dispatch = await stock.GetEntryAsync(command.DispatchId, cancellationToken).ConfigureAwait(false);
         if (dispatch is null || !await access.CanAccessAsync(dispatch.CompanyId, cancellationToken).ConfigureAwait(false))
         {
@@ -77,14 +155,7 @@ public sealed class TransferReceiptHandler(
             return Error.Validation(ex.Message);
         }
 
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        receipt.AssignName(await numbers.NextAsync(receipt.CompanyId, receipt.DocumentType, DefaultPattern, receipt.PostingDate, cancellationToken).ConfigureAwait(false));
-        receipt.CreatedAt = clock.GetUtcNow();
-        receipt.CreatedBy = currentUser.Username;
-        stock.Add(receipt);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return await ToDtoAsync(receipt, warehouses, cancellationToken).ConfigureAwait(false);
+        return receipt;
     }
 
     public async Task<Result<TransferReceiptDto>> Handle(SubmitTransferReceiptCommand command, CancellationToken cancellationToken)
@@ -262,8 +333,12 @@ public sealed class TransferReceiptHandler(
         return receipt is not null && await access.CanAccessAsync(receipt.CompanyId, cancellationToken).ConfigureAwait(false) ? receipt : null;
     }
 
+    private async Task<TransferReceiptDto> ToDtoAsync(TransferReceipt r, CancellationToken cancellationToken) =>
+        await ToDtoAsync(r, await WarehousesAsync(r.CompanyId, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+
     private async Task<TransferReceiptDto> ToDtoAsync(TransferReceipt r, IReadOnlyDictionary<Guid, Warehouse> warehouses, CancellationToken cancellationToken)
     {
+        var (from, by) = await DocumentLifecycle.LinksAsync(unitOfWork, r, cancellationToken).ConfigureAwait(false);
         var made = await stock.GetEntriesAsync(new[] { r.TransferEntryId, r.WriteOffEntryId }.OfType<Guid>(), cancellationToken).ConfigureAwait(false);
         string? Number(Guid? id) => id is { } x ? made.FirstOrDefault(e => e.Id == x)?.Name : null;
         string? Code(Guid? id) => id is { } x ? warehouses.GetValueOrDefault(x)?.Code : null;
@@ -271,6 +346,6 @@ public sealed class TransferReceiptHandler(
             Code(r.RejectsWarehouseId), r.WriteOffAccountCode, r.Remark,
             r.Lines.Select(l => new TransferReceiptLineDto(l.LineIndex, l.ItemId, l.ItemCode, l.ItemName, l.Uom, l.TransitWarehouseId, Code(l.TransitWarehouseId),
                 l.WarehouseId, Code(l.WarehouseId), l.SentQty, l.ReceivedQty, l.RejectedQty, l.Reason?.ToString(), l.Remark, l.RejectedQty > 0m && r.Kept(l))).ToList(),
-            r.TotalRejected, r.TransferEntryId, Number(r.TransferEntryId), r.WriteOffEntryId, Number(r.WriteOffEntryId), r.CreatedBy);
+            r.TotalRejected, r.TransferEntryId, Number(r.TransferEntryId), r.WriteOffEntryId, Number(r.WriteOffEntryId), r.CreatedBy, r.AmendedFromId, from?.Number, by?.Id, by?.Number);
     }
 }

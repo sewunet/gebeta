@@ -35,7 +35,9 @@ The screens show the made-up demonstration company ([Demo data](docs/demo-data.m
 
 ### Product website
 
-Built with `node website/build.mjs`; see [website](website/README.md).
+Built with `node website/build.mjs`; see [website](website/README.md). The same build makes the manuals, read on the web
+at `/docs/`: the **user manual** in English and Amharic (`website/manual/user`), which the app's help button opens at the
+page of the screen you are on, and the **developer manual** (`website/manual/developer` and everything in `docs/`).
 
 | English | Amharic |
 |---|---|
@@ -52,6 +54,7 @@ Built with `node website/build.mjs`; see [website](website/README.md).
 | [Deployment](docs/deployment.md) | Docker images and containers, set-ups, environments, backups, upgrades |
 | [Tech stack](docs/tech-stack.md) | Chosen libraries and tools, and why |
 | [Conventions](docs/conventions.md) | Code, naming, money and dates, API and database rules |
+| [Institutions](docs/institutions.md) | Several institutions on one installation, each with databases and sign-in of its own |
 | [Platform](docs/platform.md) | Users, roles, permissions, companies, naming series, workflow, audit |
 | [Frontend](docs/frontend.md) | React app structure, forms, lists, theming |
 | [ERPNext coexistence](docs/erpnext-integration.md) | How the new system and ERPNext run together during the move |
@@ -70,6 +73,9 @@ Built with `node website/build.mjs`; see [website](website/README.md).
 | Sales | [docs/modules/selling.md](docs/modules/selling.md) |
 | Manufacturing | [docs/modules/manufacturing.md](docs/modules/manufacturing.md) |
 | Assets | [docs/modules/assets.md](docs/modules/assets.md) |
+| Fleet | [docs/modules/fleet.md](docs/modules/fleet.md) |
+| Sugar estate (cane fields, job cards, weighbridge) | [docs/modules/sugar.md](docs/modules/sugar.md) |
+| Savings and Loans (SACCO and MFI members) | [docs/modules/savings-and-loans.md](docs/modules/savings-and-loans.md) |
 | Restaurant | [docs/modules/restaurant.md](docs/modules/restaurant.md) |
 | Documentation Office | [docs/modules/documents.md](docs/modules/documents.md) |
 | Scanning from the browser (Gebeta Scan) | [docs/scanner.md](docs/scanner.md) |

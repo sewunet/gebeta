@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode } from "react";
 import {
-  Banknote, Bell, BookOpen, Boxes, ChartColumn, ChevronDown, ChevronsLeft, ChevronsRight, CircleHelp, Factory, House, Mails, Menu, Settings, ShoppingCart, Truck,
+  Banknote, Bell, BookOpen, Boxes, Car, ChartColumn, ChevronDown, ChevronsLeft, ChevronsRight, CircleHelp, Factory, House, Mails, Menu, PiggyBank, Settings, ShoppingCart, Sprout, Truck,
   User, Users, UtensilsCrossed, Wallet, X, type LucideProps,
 } from "lucide-react";
 import type { Group } from "./apps";
@@ -26,6 +26,9 @@ export const GROUP_ICONS: Record<Group, () => ReactNode> = {
   buying: icon(Truck),
   stock: icon(Boxes),
   manufacturing: icon(Factory),
+  fleet: icon(Car),
+  sugar: icon(Sprout),
+  savings: icon(PiggyBank),
   accounting: icon(BookOpen),
   cash: icon(Banknote),
   reports: icon(ChartColumn),

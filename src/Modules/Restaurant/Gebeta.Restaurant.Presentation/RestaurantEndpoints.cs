@@ -60,7 +60,7 @@ public static class RestaurantEndpoints
             .WithName("RefuseGuestRequest").RequirePermission(RestaurantPermissions.OrdersTake);
 
         // For guests, who have no account: the only endpoints of Gebeta that need no sign-in. The code of a table is all they accept, and all they change is a request.
-        var guest = r.MapGroup("/guest/{code}").AllowAnonymous();
+        var guest = r.MapGroup("/guest/{code}").ForPublicPage(); // with several institutions, its address names the institution
         guest.MapGet("", async (string code, IQueryHandler<GuestMenuQuery, GuestMenuDto> h, CancellationToken ct) =>
                 (await h.Handle(new GuestMenuQuery(code), ct).ConfigureAwait(false)).ToHttp())
             .WithName("GuestMenu");

@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { api, post } from "../../lib/api";
+import { api, post, put } from "../../lib/api";
+import { AmendmentNotes, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { can, rightsOn, type LandedCostDto, type StockEntryDto } from "../../lib/types";
-import { MessageStrip, More, ObjectStatus, statusTone } from "../../ui/fiori";
+import { MessageStrip, More, ObjectStatus, statusTone, PageLoading } from "../../ui/fiori";
 import { useSession } from "../../app/context";
 import { DateField } from "../../app/DateField";
 
@@ -19,7 +20,9 @@ export function LandedCosts({ receipt }: { receipt: StockEntryDto }) {
   const { me } = useSession();
   const queryClient = useQueryClient();
   const am = i18n.language === "am";
-  const [adding, setAdding] = useState(false);
+  // A new voucher, a draft being edited (it keeps its number), or a cancelled one amended (a new number that shows what it replaces).
+  const [form, setForm] = useState<{ mode: "new" | "edit" | "amend"; source?: LandedCostDto } | null>(null);
+  const adding = !!form;
   const [notice, setNotice] = useState<string | null>(null);
   const [date, setDate] = useState(todayIso());
   const [remark, setRemark] = useState("");
@@ -27,19 +30,35 @@ export function LandedCosts({ receipt }: { receipt: StockEntryDto }) {
   const [sizes, setSizes] = useState<{ weight: string; volume: string }[]>(() => receipt.lines.map(() => ({ weight: "", volume: "" })));
   const costs = useQuery({ queryKey: ["landed-costs", receipt.id], queryFn: () => api<LandedCostDto[]>(`/api/stock/landed-costs?receiptId=${receipt.id}`) });
   const refresh = () => { for (const k of refreshKeys) void queryClient.invalidateQueries({ queryKey: [k] }); };
+  const startForm = (mode: "new" | "edit" | "amend", source?: LandedCostDto) => {
+    create.reset();
+    setDate(source?.postingDate ?? todayIso());
+    setRemark(source?.remark ?? "");
+    setCharges(source ? source.charges.map((c) => ({ description: c.description, amount: String(c.amount), basis: c.basis as ChargeRow["basis"], accountCode: c.accountCode })) : [emptyCharge()]);
+    setSizes(receipt.lines.map((_, i) => {
+      const l = source?.lines.find((x) => x.receiptLineIndex === i);
+      return { weight: l?.weight ? String(l.weight) : "", volume: l?.volume ? String(l.volume) : "" };
+    }));
+    setForm({ mode, source });
+  };
+  const setAdding = (open: boolean) => (open ? startForm("new") : setForm(null));
   const create = useMutation({
-    mutationFn: () => post<LandedCostDto>("/api/stock/landed-costs", {
+    mutationFn: () => {
+      const body = {
       receiptId: receipt.id, postingDate: date, remark: remark || undefined,
       charges: charges.filter((c) => c.description.trim() || c.amount).map((c) => ({ description: c.description, amount: Number(c.amount), basis: c.basis, accountCode: c.accountCode || undefined })),
       lines: sizes.map((s, i) => ({ receiptLineIndex: i, weight: s.weight ? Number(s.weight) : undefined, volume: s.volume ? Number(s.volume) : undefined })),
-    }),
-    onSuccess: () => { setAdding(false); setCharges([emptyCharge()]); setRemark(""); refresh(); },
+      };
+      return form?.mode === "edit" && form.source ? put<LandedCostDto>(`/api/stock/landed-costs/${form.source.id}`, body)
+        : post<LandedCostDto>("/api/stock/landed-costs", form?.mode === "amend" && form.source ? { ...body, amendedFromId: form.source.id } : body);
+    },
+    onSuccess: () => { setForm(null); setCharges([emptyCharge()]); setRemark(""); refresh(); },
   });
   const act = useMutation({
     mutationFn: (v: { id: string; action: "submit" | "cancel" }) => post<LandedCostDto>(`/api/stock/landed-costs/${v.id}/${v.action}`),
     onSuccess: (c) => { setNotice(t(c.status === "Cancelled" ? "landed.cancelled" : "landed.posted", { number: c.number })); refresh(); },
   });
-  if (costs.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (costs.isPending) return <PageLoading />;
   if (costs.isError) return <MessageStrip tone="negative">{costs.error.message}</MessageStrip>;
   const needs = (b: string) => charges.some((c) => c.basis === b);
   const setCharge = (i: number, patch: Partial<ChargeRow>) => setCharges(charges.map((c, j) => (j === i ? { ...c, ...patch } : c)));
@@ -55,6 +74,7 @@ export function LandedCosts({ receipt }: { receipt: StockEntryDto }) {
       {costs.data.map((c) => (
         <div key={c.id} className="object-section">
           <h3>{c.number} · {formatDate(c.postingDate, me.calendar, am)} <ObjectStatus tone={statusTone(c.status)}>{t(`status.${c.status}`)}</ObjectStatus>{c.remark && <span className="muted"> · {c.remark}</span>}</h3>
+          <AmendmentNotes doc={c} link={(_, number) => <span className="mono">{number}</span>} />
           <table className="table">
             <thead><tr><th>{t("landed.charges")}</th><th>{t("landed.basis")}</th><th>{t("landed.account")}</th><th className="num">{t("landed.amount")}</th></tr></thead>
             <tbody>{c.charges.map((x, i) => <tr key={i}><td>{x.description}</td><td>{t(`landed.bases.${x.basis}`)}</td><td className="mono">{x.accountCode}</td><td className="num">{formatMoney(x.amount)}</td></tr>)}</tbody>
@@ -65,13 +85,16 @@ export function LandedCosts({ receipt }: { receipt: StockEntryDto }) {
             <tbody>{c.lines.map((l) => <tr key={l.receiptLineIndex}><td><span className="mono">{l.itemCode}</span> · {l.itemName}</td><td className="num">{formatMoney(l.receivedValue)}</td>
               <td className="num">{formatMoney(l.allocated)}</td><td className="num">{formatMoney(l.receivedValue + l.allocated)}</td></tr>)}</tbody>
           </table>
-          {submit && c.status === "Draft" && <button onClick={() => act.mutate({ id: c.id, action: "submit" })} disabled={act.isPending}>{t("landed.post")}</button>}
+          {submit && c.status === "Draft" && <button onClick={() => act.mutate({ id: c.id, action: "submit" })} disabled={act.isPending}>{t("landed.post")}</button>}{" "}
+          {!adding && <LifecycleActions doc={c} canWrite={can(me, "stock.landedcosts.create")} open={(mode) => startForm(mode, c)}
+            deletePath={`/api/stock/landed-costs/${c.id}`} onDeleted={refresh} />}
           <More>{submit && c.status === "Submitted" && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate({ id: c.id, action: "cancel" })} disabled={act.isPending}>{t("landed.cancel")}</button>}</More>
         </div>
       ))}
       {may.submit && !adding && <button className="secondary" onClick={() => setAdding(true)}>{t("landed.add")}</button>}
-      {may.submit && adding && (
+      {adding && (
         <form onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
+          {form?.source && <FormModeNote mode={form.mode} number={form.source.number} status={form.source.status} />}
           <div className="form-columns">
             <label>{t("attendance.date")}<DateField value={date} min={receipt.postingDate} max={todayIso()} onChange={(e) => setDate(e.target.value)} required /></label>
             <label>{t("acc.remark")}<input value={remark} onChange={(e) => setRemark(e.target.value)} /></label>

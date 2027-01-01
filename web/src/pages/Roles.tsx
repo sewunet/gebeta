@@ -9,7 +9,7 @@ import { api, post, put } from "../lib/api";
 import { useRightsCatalogue, useRoles, useUsers } from "../lib/queries";
 import { areasOf, pack, unpack, type Picked } from "../lib/rights";
 import { rightsOn, type RoleDto } from "../lib/types";
-import { EditFooter, ListReport, MessageStrip, More, ObjectPage, ObjectStatus } from "../ui/fiori";
+import { EditFooter, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, PageLoading } from "../ui/fiori";
 
 /** The roles and what each allows. System roles come with Gebeta and are kept up to date on every release; a company makes its own beside them. */
 export function Roles() {
@@ -124,7 +124,7 @@ export function RoleDetail() {
     mutationFn: () => api(`/api/core/roles/${id}`, { method: "DELETE" }),
     onSuccess: () => { void navigate({ to: "/roles", replace: true }); void queryClient.invalidateQueries({ queryKey: ["roles"] }); },
   });
-  if (roles.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (roles.isPending) return <PageLoading />;
   const r = roles.data?.find((x) => x.id === id);
   if (!r) return <MessageStrip tone="negative">{t("roles.notFound")}</MessageStrip>;
   const holders = users.data?.filter((u) => u.roles.includes(r.name)) ?? [];

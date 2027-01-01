@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
+import { stateSteps } from "../../lib/lifecycle";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -14,6 +15,7 @@ import { currentMonth, monthRange } from "../payroll/month";
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectStatus, type Tone } from "../../ui/fiori";
 import { DateField } from "../../app/DateField";
 import { SearchSelect } from "../../ui/SearchSelect";
+import { AmendmentNotes, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
 
 const TONE: Record<string, Tone> = { Draft: "critical", Sent: "information", Expired: "negative", Accepted: "positive", Lost: "negative", Cancelled: "neutral" };
 const APPROVAL_TONE: Record<string, Tone> = { Pending: "critical", Approved: "positive", Rejected: "negative" };
@@ -43,7 +45,8 @@ export function Quotations({ initialId = null }: { initialId?: string | null } =
   const [from, setFrom] = useState(month.start);
   const [to, setTo] = useState(month.end);
   const [state, setState] = useState("");
-  const [form, setForm] = useState<"new" | "edit" | null>(null);
+  // new; edit (a draft revised, the same number); amend (a cancelled one quoted again under a new number, which shows what it replaces).
+  const [form, setForm] = useState<"new" | "edit" | "amend" | null>(null);
   const [prospect, setProspect] = useState(false);
   const [tender, setTender] = useState(false);
   const [lines, setLines] = useState<Line[]>([emptyLine()]);
@@ -64,6 +67,7 @@ export function Quotations({ initialId = null }: { initialId?: string | null } =
   const refresh = () => { void queryClient.invalidateQueries({ queryKey: ["quotations"] }); void queryClient.invalidateQueries({ queryKey: ["quotation"] }); };
   const save = useMutation({
     mutationFn: (body: object) => (form === "edit" ? put<SalesQuotationDto>(`/api/selling/quotations/${openId}`, body) : post<SalesQuotationDto>("/api/selling/quotations", body)),
+    // An amendment opens on its own number once saved; the cancelled one keeps showing who replaced it.
     onSuccess: (q) => { setForm(null); setOpenId(q.id); refresh(); },
   });
   const act = useMutation({ mutationFn: ({ path, body }: { path: string; body?: object }) => post<SalesQuotationDto>(`/api/selling/quotations/${openId}/${path}`, body),
@@ -102,9 +106,11 @@ export function Quotations({ initialId = null }: { initialId?: string | null } =
     setLines(x.lines.map((l) => ({ itemId: l.itemId, ...rest(l, l.qty, itemOf(l.itemId)), discount: l.discountPercent ? String(l.discountPercent) : "", warehouseId: l.warehouseId ?? "" })));
     setCustomerId(x.customerId ?? "");
     setTender(!!x.tenderReference);
-    setForm("edit");
+    setProspect(!x.customerId);
+    setForm(x.status === "Cancelled" ? "amend" : "edit");
   };
-  const editing = form === "edit" ? q : null;
+  /** The quotation the form starts from: the draft being revised, or the cancelled one being amended. */
+  const editing = form === "edit" || form === "amend" ? q : null;
 
   const onSave = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -119,6 +125,7 @@ export function Quotations({ initialId = null }: { initialId?: string | null } =
     save.mutate(form === "edit" ? body : {
       ...body, companyId: company.id, customerId: prospect ? null : f.get("customerId"), prospectName: prospect ? f.get("prospectName") : null,
       prospectTin: prospect ? f.get("prospectTin") || null : null,
+      ...(form === "amend" && editing ? { amendedFromId: editing.id, date: editing.date } : {}),
     });
   };
 
@@ -166,22 +173,24 @@ export function Quotations({ initialId = null }: { initialId?: string | null } =
         ) : <div className="empty">{list.isPending ? t("common.loading") : t("common.empty")}</div>}
       </ListReport>
 
-      <Dialog open={!!form} wide title={form === "edit" && editing ? t("qtn.change", { number: editing.number }) : t("qtn.new")} onClose={() => setForm(null)}
+      <Dialog open={!!form} wide title={form === "edit" && editing ? t("qtn.change", { number: editing.number })
+        : form === "amend" && editing ? t("lifecycle.amendTitle", { number: editing.number ?? "" }) : t("qtn.new")} onClose={() => setForm(null)}
         footer={<><button type="submit" form="qtn-form" className="secondary" disabled={save.isPending}>{t("qtn.saveDraft")}</button><button className="secondary" onClick={() => setForm(null)}>{t("common.cancel")}</button></>}>
-        <form id="qtn-form" className="dialog-form" onSubmit={onSave} key={form === "edit" ? editing?.id : "new"}>
+        <form id="qtn-form" className="dialog-form" onSubmit={onSave} key={editing ? `${form}-${editing.id}` : "new"}>
+          {form === "amend" && editing && <FormModeNote mode="amend" number={editing.number} />}
           <div className="segmented" role="tablist">
             <button type="button" role="tab" aria-selected={!tender} className={!tender ? "on" : ""} onClick={() => setTender(false)}>{t("qtn.kindQuotation")}</button>
             <button type="button" role="tab" aria-selected={tender} className={tender ? "on" : ""} onClick={() => setTender(true)}>{t("qtn.kindTender")}</button>
           </div>
-          {form === "new" && <div className="segmented" role="tablist">
+          {form !== "edit" && <div className="segmented" role="tablist">
             <button type="button" role="tab" aria-selected={!prospect} className={!prospect ? "on" : ""} onClick={() => setProspect(false)}>{t("inv.customer")}</button>
             <button type="button" role="tab" aria-selected={prospect} className={prospect ? "on" : ""} onClick={() => setProspect(true)}>{t("qtn.prospect")}</button>
           </div>}
           <div className="form-columns">
             {form === "edit" ? <label>{t("inv.customer")}<input value={editing?.customerName ?? editing?.prospectName ?? ""} readOnly /></label>
               : prospect ? <>
-                <label>{t("qtn.prospectName")}<span className="required" aria-hidden>*</span><input name="prospectName" maxLength={140} required /></label>
-                <label>{t("fields.tin")}<input name="prospectTin" maxLength={10} inputMode="numeric" /></label>
+                <label>{t("qtn.prospectName")}<span className="required" aria-hidden>*</span><input name="prospectName" maxLength={140} required defaultValue={editing?.prospectName ?? ""} /></label>
+                <label>{t("fields.tin")}<input name="prospectTin" maxLength={10} inputMode="numeric" defaultValue={editing?.customerId ? "" : editing?.tin ?? ""} /></label>
               </> : <label>{t("inv.customer")}<span className="required" aria-hidden>*</span><SearchSelect name="customerId" required value={customerId} onChange={(e) => setCustomerId(e.target.value)}><option value="" disabled>—</option>
                 {customers.map((c) => <option data-search={c.tin ?? undefined} key={c.id} value={c.id}>{c.name}</option>)}</SearchSelect></label>}
             <label>{t("qtn.salesOwner")}<input value={editing?.salesOwner ?? me.username} readOnly /></label>
@@ -237,13 +246,14 @@ export function Quotations({ initialId = null }: { initialId?: string | null } =
         </form>
       </Dialog>
 
-      <Dialog open={!!q && dialog === null && !form} wide title={q ? `${q.number} · ${q.customerName ?? q.prospectName}` : ""} onClose={() => { setOpenId(null); act.reset(); }}
+      <Dialog steps={q ? stateSteps(t, [t("status.Draft"), t("steps.sent"), t("steps.accepted")], q.state, { Draft: 0, Sent: 1, Accepted: 2, Expired: 1, Lost: 1, Cancelled: 0 }, { Expired: "qtn.states.Expired", Lost: "qtn.states.Lost", Cancelled: "status.Cancelled" }) : undefined} open={!!q && dialog === null && !form} wide title={q ? `${q.number} · ${q.customerName ?? q.prospectName}` : ""} onClose={() => { setOpenId(null); act.reset(); }}
         footer={q && <>
           {canAskApproval && <button onClick={() => act.mutate({ path: "request-approval" })}>{t("qtn.requestApproval")}</button>}
           {canSend && <button onClick={() => act.mutate({ path: "send" })}>{sendLabel}</button>}
           {approver && q.approval === "Pending" && <><button onClick={() => { act.reset(); setDialog("approve"); }}>{t("qtn.approve")}</button>
             <button className="secondary" onClick={() => { act.reset(); setDialog("reject"); }}>{t("qtn.reject")}</button></>}
-          {may.edit && q.state === "Draft" && q.approval !== "Pending" && <button className="secondary" onClick={() => openEdit(q)}>{t("qtn.edit")}</button>}
+          {(q.state === "Draft" || q.status === "Cancelled") && <LifecycleActions doc={q} canWrite={may.create} open={() => openEdit(q)}
+            deletePath={`/api/selling/quotations/${q.id}`} onDeleted={() => { setOpenId(null); refresh(); }} />}
           {q.tenderReference && can(me, "selling.guarantees.create") && (q.state === "Draft" || q.state === "Sent") && <button className="secondary" onClick={() => { bond.reset(); setDialog("bond"); }}>{t("qtn.recordBond")}</button>}
           {q.state === "Sent" && can(me, "selling.orders.create") && <button onClick={() => { act.reset(); setDialog("accept"); }}>{t("qtn.accept")}</button>}
           {may.edit && (q.state === "Sent" || q.state === "Expired") && <button className="secondary" onClick={() => { act.reset(); setDialog("lost"); }}>{t("qtn.lost")}</button>}
@@ -251,6 +261,7 @@ export function Quotations({ initialId = null }: { initialId?: string | null } =
           <More>{may.cancel && (q.state === "Draft" || q.state === "Sent") && <button className="secondary" data-confirm={t("qtn.confirmCancel")} onClick={() => act.mutate({ path: "cancel" })}>{t("cancelDoc.quotation")}</button>}</More>
         </>}>
         {q && <>
+          <AmendmentNotes doc={q} link={(to, number) => <button type="button" className="link-button" onClick={() => setOpenId(to)}>{number}</button>} />
           <p className="small"><ObjectStatus tone={TONE[q.state] ?? "neutral"}>{t(`qtn.states.${q.state}`)}</ObjectStatus> · {date(q.date)} · {t("qtn.validUntil")} {date(q.validUntil)}
             {q.tin && ` · ${t("fields.tin")} ${q.tin}`} · {t("qtn.salesOwner")} {q.salesOwner}{q.productLine && ` · ${q.productLine}`}{q.revision > 0 && ` · ${t("qtn.revision", { n: q.revision })}`}</p>
           {q.tenderReference && <p className="small">{t("qtn.tender")} <span className="mono">{q.tenderReference}</span> · {t("qtn.closes", { date: date(q.tenderClosingDate!) })}
@@ -278,7 +289,7 @@ export function Quotations({ initialId = null }: { initialId?: string | null } =
           </table>
           {(q.deliveryTerms || q.paymentTerms) && <p className="small">{q.deliveryTerms && <>{t("qtn.delivery")}: {q.deliveryTerms}. </>}{q.paymentTerms && <>{t("rfq.payment")}: {q.paymentTerms}.</>}</p>}
           {!!q.guarantees?.length && <>
-            <h4>{t("nav.salesGuarantees")}</h4>
+            <h3>{t("nav.salesGuarantees")}</h3>
             <table className="table responsive"><tbody>{q.guarantees.map((g) => (
               <tr key={g.id}><td className="mono small">{g.number}</td><td>{t(`bg.kinds.${g.kind}`)} · {t(`bg.forms.${g.form}`)}</td><td>{g.issuer}{g.reference && ` · ${g.reference}`}</td>
                 <td className="num">{formatMoney(g.amount)}</td><td>{t("bg.expires", { date: date(g.expiryDate) })}</td><td><ObjectStatus tone={g.state === "Active" ? "positive" : g.state === "Expired" ? "negative" : "neutral"}>{t(`bg.states.${g.state}`)}</ObjectStatus></td></tr>

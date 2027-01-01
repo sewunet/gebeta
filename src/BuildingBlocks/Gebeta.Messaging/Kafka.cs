@@ -152,17 +152,23 @@ internal sealed partial class KafkaClients(IOptions<KafkaOptions> options, ILogg
 /// <summary>Publishes outbox rows to the event's topic and waits for the broker's acknowledgement (all in-sync replicas).</summary>
 internal sealed class KafkaPublisher(string moduleId, KafkaClients kafka) : IEventPublisher
 {
-    public async Task PublishAsync(OutboxMessage message, CancellationToken cancellationToken)
+    public async Task PublishAsync(OutboxMessage message, string? institution, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
         var topic = kafka.TopicFor(message.RoutingKey);
         await kafka.EnsureTopicsAsync([topic]).ConfigureAwait(false);
+        var headers = KafkaHeaders.For(message.Id, message.RoutingKey, moduleId);
+        if (institution is not null)
+        {
+            headers.Add(EventHandling.InstitutionHeader, Encoding.UTF8.GetBytes(institution));
+        }
+
         await kafka.Producer.ProduceAsync(topic, new Message<string, byte[]>
         {
             Key = message.Id.ToString(),
             Value = Encoding.UTF8.GetBytes(message.Payload),
             Timestamp = new Timestamp(message.OccurredAt),
-            Headers = KafkaHeaders.For(message.Id, message.RoutingKey, moduleId),
+            Headers = headers,
         }, cancellationToken).ConfigureAwait(false);
     }
 
@@ -281,7 +287,7 @@ internal sealed partial class KafkaConsumerService(
             return;
         }
 
-        if (!await handling.HandleWithRetriesAsync(matching, routingKey, messageId, result.Message.Value ?? [], messaging.Value.MaxAttempts, cancellationToken).ConfigureAwait(false))
+        if (!await handling.HandleWithRetriesAsync(matching, routingKey, messageId, result.Message.Value ?? [], KafkaHeaders.Get(result.Message.Headers, EventHandling.InstitutionHeader), messaging.Value.MaxAttempts, cancellationToken).ConfigureAwait(false))
         {
             await DeadLetterAsync(moduleId, result, $"Failed {messaging.Value.MaxAttempts} times; see the server log for message {messageId}.", cancellationToken).ConfigureAwait(false);
         }

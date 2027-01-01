@@ -103,7 +103,7 @@ export function SalaryScale() {
           <label>{t("scale.rank")}<span className="required" aria-hidden>*</span>
             <input type="number" name="rank" min={1} max={1000} required defaultValue={editing !== "new" ? editing?.rank : list.length + 1} /></label>
           {editing !== "new" && <label className="check"><input type="checkbox" name="isActive" defaultChecked={editing?.isActive} /> {t("grades.active")}</label>}
-          <h4>{t("scale.steps")}</h4>
+          <h3>{t("scale.steps")}</h3>
           <div className="scale-steps">
             {steps.map((v, i) => (
               <label key={i}>{t("scale.stepShort", { step: i + 1 })}

@@ -1,0 +1,100 @@
+/*
+ * Gebeta GPS: the GPS server's pages (Traccar's web app, unchanged) in Gebeta's look, the SAP Fiori Horizon system of web/src/app.css.
+ * Loaded through the server's customHead setting, which Gebeta writes when it starts (docs/modules/fleet.md, "Gebeta GPS").
+ * It aims only at Material UI's stable class names (Mui...) and at the component keys Traccar's class names end with (-sidebar, -header ...).
+ */
+:root {
+  --g-accent: #0070f2;
+  --g-accent-hover: #0058c4;
+  --g-accent-soft: #ebf5ff;
+  --g-ink: #1d2d3e;
+  --g-muted: #556b82;
+  --g-line: rgba(0, 0, 0, 0.08);
+  --g-bg: #f5f6f7;
+  --g-rail: #f9fafb;
+  --g-radius: 12px;
+  --g-font: "Inter", "Segoe UI", "Noto Sans Ethiopic", "Nyala", system-ui, -apple-system, sans-serif;
+}
+
+body, .MuiTypography-root, .MuiButtonBase-root, .MuiInputBase-root, .MuiFormLabel-root, .MuiTableCell-root, .MuiChip-root, .MuiMenuItem-root,
+.MuiTooltip-tooltip, .MuiSnackbarContent-root, .MuiAlert-root { font-family: var(--g-font) !important; }
+body { color: var(--g-ink); background: var(--g-bg); }
+.MuiTypography-root { letter-spacing: 0 !important; }
+
+/* The brand row Gebeta GPS puts at the top of every menu (gebeta-gps.js) */
+.ggps-brand { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 12px 0 14px; flex: 0 0 auto; box-sizing: border-box;
+  background: var(--g-ink); color: #fff; text-decoration: none; }
+.ggps-brand img { width: 26px; height: 26px; display: block; }
+.ggps-brand .ggps-name { font-size: 15px; font-weight: 700; white-space: nowrap; }
+.ggps-brand .ggps-name span { font-weight: 400; color: #d9a441; margin-left: 4px; }
+.ggps-brand .ggps-home { margin-left: auto; color: rgba(255, 255, 255, 0.85); font-size: 13px; font-weight: 500; text-decoration: none; white-space: nowrap;
+  padding: 5px 10px; border-radius: 8px; }
+.ggps-brand .ggps-home:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+[class$="-sidebar"] > .ggps-brand { border-radius: var(--g-radius) var(--g-radius) 0 0; }
+
+/* Side menus: Settings and Reports */
+.MuiDrawer-paper { background: var(--g-rail) !important; border-right: 1px solid var(--g-line) !important; }
+.MuiDrawer-paper > .MuiToolbar-root { min-height: 52px !important; padding-left: 8px; padding-right: 8px; }
+.MuiDrawer-paper > .MuiToolbar-root .MuiTypography-h6 { font-size: 16px; font-weight: 700; color: var(--g-ink); }
+.MuiDrawer-paper .MuiDivider-root { border-color: var(--g-line); margin: 6px 12px; }
+.MuiDrawer-paper .MuiList-root { padding: 4px 0; }
+.MuiDrawer-paper .MuiListItemButton-root { margin: 1px 8px; padding: 6px 12px; min-height: 36px; border-radius: 8px; color: var(--g-ink); }
+.MuiDrawer-paper .MuiListItemButton-root .MuiListItemText-primary { font-size: 14px; }
+.MuiDrawer-paper .MuiListItemIcon-root { min-width: 34px; color: var(--g-muted); }
+.MuiDrawer-paper .MuiListItemIcon-root svg { font-size: 20px; }
+
+/* Every list: hover and the selected item as in Gebeta's navigation */
+.MuiListItemButton-root:hover { background: #f5f8fc !important; }
+.MuiListItemButton-root.Mui-selected, .MuiListItemButton-root.Mui-selected:hover { background: var(--g-accent-soft) !important; color: var(--g-accent) !important; }
+.MuiListItemButton-root.Mui-selected .MuiListItemText-primary { font-weight: 600; color: var(--g-accent); }
+.MuiListItemButton-root.Mui-selected .MuiListItemIcon-root { color: var(--g-accent); }
+
+/* The map page's panel: brand row, search, the vehicles, the bottom menu */
+[class$="-sidebar"] > [class*="-header"], [class$="-sidebar"] [class*="-contentList"], [class$="-sidebar"] [class*="-footer"] > .MuiPaper-root { box-shadow: 0 0 0 1px var(--g-line), 0 2px 8px rgba(29, 45, 62, 0.08) !important; }
+[class$="-sidebar"] > [class*="-header"] { border-radius: 0 !important; }
+[class$="-sidebar"] [class*="-footer"] > .MuiPaper-root { border-radius: 0 0 var(--g-radius) var(--g-radius) !important; overflow: hidden; }
+[class$="-sidebar"] [class*="-contentList"] .MuiListItemButton-root { margin: 1px 6px; border-radius: 8px; }
+[class$="-sidebar"] [class*="-contentList"] .MuiListItemText-primary { font-size: 14px; font-weight: 600; color: var(--g-ink); }
+[class$="-sidebar"] [class*="-contentList"] .MuiListItemText-secondary { font-size: 12.5px; }
+
+/* The bottom menu: Map, Reports, Settings, Account */
+.MuiBottomNavigation-root { height: 58px !important; background: #fff !important; border-top: 1px solid var(--g-line); }
+.MuiBottomNavigationAction-root { color: var(--g-muted) !important; position: relative; }
+.MuiBottomNavigationAction-root.Mui-selected { color: var(--g-accent) !important; }
+.MuiBottomNavigationAction-root.Mui-selected::before { content: ""; position: absolute; top: 0; left: 28%; right: 28%; height: 3px; border-radius: 0 0 3px 3px; background: var(--g-accent); }
+.MuiBottomNavigationAction-label, .MuiBottomNavigationAction-label.Mui-selected { font-size: 12px !important; font-weight: 600; }
+
+/* Bars on phones and inner pages: white like Gebeta's top bar */
+.MuiAppBar-root { background: #fff !important; color: var(--g-ink) !important; box-shadow: 0 1px 0 var(--g-line) !important; }
+
+/* Buttons, fields, cards and dialogs */
+.MuiButton-root, .MuiButton-root *, .MuiTypography-button { text-transform: none !important; }
+.MuiButton-root { border-radius: 8px !important; font-weight: 600 !important; box-shadow: none !important; letter-spacing: 0 !important; }
+.MuiButton-containedPrimary, .MuiButton-containedSecondary { background: var(--g-accent) !important; color: #fff !important; }
+.MuiButton-containedPrimary:hover, .MuiButton-containedSecondary:hover { background: var(--g-accent-hover) !important; }
+.MuiButton-root.Mui-disabled { background: #eef1f4 !important; color: #9aa8b6 !important; }
+.MuiButton-outlined { border-color: rgba(0, 112, 242, 0.35) !important; color: var(--g-accent) !important; }
+.MuiOutlinedInput-root { border-radius: 8px !important; background: #fff; }
+.MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline { border-color: var(--g-accent) !important; }
+.MuiAccordion-root { border-radius: var(--g-radius) !important; box-shadow: 0 0 0 1px var(--g-line) !important; margin: 0 0 10px !important; }
+.MuiAccordion-root::before { display: none; }
+.MuiAccordionSummary-content .MuiTypography-root { font-weight: 600; }
+.MuiCard-root, .MuiDialog-paper, .MuiPopover-paper, .MuiMenu-paper { border-radius: var(--g-radius) !important; }
+.MuiCard-root { box-shadow: 0 0 0 1px var(--g-line), 0 8px 24px rgba(29, 45, 62, 0.14) !important; }
+.MuiTableCell-head { color: var(--g-muted) !important; font-weight: 600 !important; font-size: 13px !important; }
+.MuiChip-root { border-radius: 8px !important; }
+.MuiFab-root { background: var(--g-accent) !important; color: #fff !important; box-shadow: 0 4px 12px rgba(0, 112, 242, 0.35) !important; }
+a, .MuiLink-root { color: var(--g-accent); }
+
+/* Map buttons */
+.maplibregl-ctrl-group { border-radius: 8px !important; box-shadow: 0 0 0 1px var(--g-line), 0 2px 6px rgba(29, 45, 62, 0.1) !important; }
+
+/* Login: Gebeta's dark slate panel with the white logo */
+main > [class*="-sidebar"] { background: var(--g-ink) !important; }
+main > .MuiPaper-root[class*="-paper"] { box-shadow: none !important; border-radius: 0 !important; background: var(--g-bg); }
+main form[class*="-form"] { background: #fff; border-radius: var(--g-radius); box-shadow: 0 0 0 1px var(--g-line), 0 8px 24px rgba(29, 45, 62, 0.08); }
+
+@media (max-width: 599px) {
+  [class$="-sidebar"] > .ggps-brand { border-radius: 0; }
+  main form[class*="-form"] { box-shadow: none; background: transparent; }
+}

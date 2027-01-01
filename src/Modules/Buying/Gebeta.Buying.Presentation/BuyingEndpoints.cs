@@ -26,6 +26,12 @@ public static class BuyingEndpoints
         tn.MapPost("/", async (CreateTenderCommand command, ICommandHandler<CreateTenderCommand, TenderDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("CreateTender").RequirePermission(BuyingPermissions.TendersCreate);
+        tn.MapPut("/{id:guid}", async (Guid id, CreateTenderCommand body, ICommandHandler<UpdateTenderCommand, TenderDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateTenderCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateTender").RequirePermission(BuyingPermissions.TendersCreate);
+        tn.MapDelete("/{id:guid}", async (Guid id, ICommandHandler<DeleteTenderCommand, TenderDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteTenderCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteTender").RequirePermission(BuyingPermissions.TendersCreate);
         foreach (var action in new[] { "publish", "close-bidding", "cancel" })
         {
             tn.MapPost($"/{{id:guid}}/{action}", async (Guid id, ICommandHandler<TenderActionCommand, TenderDto> h, CancellationToken ct) =>
@@ -69,6 +75,12 @@ public static class BuyingEndpoints
         to.MapPost("/orders", async (CreateTransportOrderCommand command, ICommandHandler<CreateTransportOrderCommand, TransportOrderDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("CreateTransportOrder").RequirePermission(BuyingPermissions.TransportCreate);
+        to.MapPut("/orders/{id:guid}", async (Guid id, CreateTransportOrderCommand body, ICommandHandler<UpdateTransportOrderCommand, TransportOrderDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateTransportOrderCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateTransportOrder").RequirePermission(BuyingPermissions.TransportCreate);
+        to.MapDelete("/orders/{id:guid}", async (Guid id, ICommandHandler<DeleteTransportOrderCommand, TransportOrderDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteTransportOrderCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteTransportOrder").RequirePermission(BuyingPermissions.TransportCreate);
         foreach (var (route, action) in new[] { ("submit", TransportAction.Submit), ("cancel", TransportAction.Cancel) })
         {
             to.MapPost($"/orders/{{id:guid}}/{route}", async (Guid id, ICommandHandler<TransportActionCommand, TransportOrderDto> h, CancellationToken ct) =>
@@ -126,6 +138,12 @@ public static class BuyingEndpoints
         po.MapPost("/", async (CreatePurchaseOrderCommand command, ICommandHandler<CreatePurchaseOrderCommand, PurchaseOrderDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("CreatePurchaseOrder").RequirePermission(BuyingPermissions.OrdersCreate);
+        po.MapPut("/{id:guid}", async (Guid id, CreatePurchaseOrderCommand body, ICommandHandler<UpdatePurchaseOrderCommand, PurchaseOrderDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdatePurchaseOrderCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdatePurchaseOrder").RequirePermission(BuyingPermissions.OrdersCreate);
+        po.MapDelete("/{id:guid}", async (Guid id, ICommandHandler<DeletePurchaseOrderCommand, PurchaseOrderDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeletePurchaseOrderCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeletePurchaseOrder").RequirePermission(BuyingPermissions.OrdersCreate);
         foreach (var action in Enum.GetValues<PurchaseOrderAction>())
         {
             po.MapPost($"/{{id:guid}}/{action.ToString().ToLowerInvariant()}", async (Guid id, ICommandHandler<PurchaseOrderActionCommand, PurchaseOrderDto> h, CancellationToken ct) =>
@@ -162,6 +180,12 @@ public static class BuyingEndpoints
         rq.MapPost("/", async (CreateRfqCommand command, ICommandHandler<CreateRfqCommand, RfqDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("CreateRfq").RequirePermission(BuyingPermissions.RfqCreate);
+        rq.MapPut("/{id:guid}", async (Guid id, CreateRfqCommand body, ICommandHandler<UpdateRfqCommand, RfqDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateRfqCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateRfq").RequirePermission(BuyingPermissions.RfqCreate);
+        rq.MapDelete("/{id:guid}", async (Guid id, ICommandHandler<DeleteRfqCommand, RfqDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteRfqCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteRfq").RequirePermission(BuyingPermissions.RfqCreate);
         rq.MapPost("/{id:guid}/{action:regex(^(open|close|cancel)$)}", async (Guid id, string action, ICommandHandler<RfqActionCommand, RfqDto> h, CancellationToken ct) =>
                 (await h.Handle(new RfqActionCommand(id, action), ct).ConfigureAwait(false)).ToHttp())
             .WithName("RfqAction").RequirePermissionByAction(BuyingPermissions.RfqEdit, ("cancel", BuyingPermissions.RfqCancel));
@@ -185,6 +209,12 @@ public static class BuyingEndpoints
         ag.MapPost("/", async (CreateBlanketAgreementCommand command, ICommandHandler<CreateBlanketAgreementCommand, BlanketAgreementDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("CreateBlanketAgreement").RequirePermission(BuyingPermissions.AgreementsCreate);
+        ag.MapPut("/{id:guid}", async (Guid id, CreateBlanketAgreementCommand body, ICommandHandler<UpdateBlanketAgreementCommand, BlanketAgreementDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateBlanketAgreementCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateBlanketAgreement").RequirePermission(BuyingPermissions.AgreementsCreate);
+        ag.MapDelete("/{id:guid}", async (Guid id, ICommandHandler<DeleteBlanketAgreementCommand, BlanketAgreementDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteBlanketAgreementCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteBlanketAgreement").RequirePermission(BuyingPermissions.AgreementsCreate);
         foreach (var action in Enum.GetValues<BlanketAgreementAction>())
         {
             ag.MapPost($"/{{id:guid}}/{action.ToString().ToLowerInvariant()}", async (Guid id, ICommandHandler<BlanketAgreementActionCommand, BlanketAgreementDto> h, CancellationToken ct) =>

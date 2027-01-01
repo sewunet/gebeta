@@ -33,7 +33,8 @@ public sealed record InvoiceDto(Guid Id, string? Number, string Kind, Guid Compa
     DateOnly PostingDate, DateOnly DueDate, string Status, IReadOnlyList<InvoiceLineDto> Lines, decimal NetTotal, decimal VatAmount, decimal GrandTotal,
     decimal WithholdingAmount, decimal PayableAmount, decimal Outstanding, bool IsReturn = false, string? ReturnAgainstNumber = null, bool IsOpening = false,
     string? WithholdingReceiptNumber = null, string? OrderReference = null, bool NeedsPurchaseVoucher = false, string? PurchaseVoucherNumber = null,
-    string? SellerName = null, string? SellerIdNumber = null, string? SellerAddress = null, string? SellerPhone = null, decimal TotAmount = 0m, decimal PaidAtTill = 0m);
+    string? SellerName = null, string? SellerIdNumber = null, string? SellerAddress = null, string? SellerPhone = null, decimal TotAmount = 0m, decimal PaidAtTill = 0m,
+    Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
 
 /// <summary>What an invoice comes to, worked out by the rules that apply when it is saved, without saving anything.</summary>
 public sealed record InvoiceTotalsDto(decimal NetTotal, decimal VatAmount, decimal TotAmount, decimal GrandTotal, decimal WithholdingAmount, decimal WithholdingRatePercent,

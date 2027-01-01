@@ -7,7 +7,7 @@ import { api, post, put } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useItems, useWarehouses } from "../../lib/queries";
 import { can, rightsOn, type EmployeeDto, type MaintenanceDepartmentDto, type MaintenanceRequestDto, type WorkstationDto } from "../../lib/types";
-import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, type Tone } from "../../ui/fiori";
+import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, type Tone, PageLoading } from "../../ui/fiori";
 import { historySection } from "../../app/history";
 import { DateField } from "../../app/DateField";
 import { SearchSelect } from "../../ui/SearchSelect";
@@ -149,7 +149,7 @@ export function MaintenanceDetail() {
   const request = useQuery({ queryKey: ["maintenance-one", id], queryFn: () => api<MaintenanceRequestDto>(`/api/manufacturing/maintenance/${id}`) });
   const done = (r: MaintenanceRequestDto) => { queryClient.setQueryData(["maintenance-one", id], r); void queryClient.invalidateQueries({ queryKey: ["maintenance"] }); setDialog(null); };
   const act = useMutation({ mutationFn: ({ path, body }: { path: string; body?: object }) => post<MaintenanceRequestDto>(`/api/manufacturing/maintenance/${id}/${path}`, body), onSuccess: done });
-  if (request.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (request.isPending) return <PageLoading />;
   if (request.isError) return <MessageStrip tone="negative">{request.error.message}</MessageStrip>;
   const r = request.data;
   const am = i18n.language === "am";

@@ -1601,7 +1601,10 @@ internal sealed class DemoVolume(Api api, TextWriter log)
             }
         }
 
-        var basePrice = Items.Select((item, k) => (Item: item, Rate: 250m + (k * 137 % 3_800))).ToList();
+        // The factory's own products at what they sell for (the sales orders of DemoScript), so a quotation from a price list shows a real margin;
+        // the bought-in items after them at made-up prices.
+        var basePrice = new[] { (Item: c.Flour, Rate: 5_650m), (Item: c.PastaItem, Rate: 1_950m), (Item: c.Bran, Rate: 1_300m) }
+            .Concat(Items.Select((item, k) => (Item: item, Rate: 250m + (k * 137 % 3_800)))).ToList();
         if (listIds.TryGetValue("Retail", out var retail))
         {
             await Try("Selling: prices", () => api.Put($"/api/selling/price-lists/{retail}/prices", basePrice.Select(b => new { itemId = b.Item, minQty = 0m, rate = b.Rate, from = (string?)null, to = (string?)null })));

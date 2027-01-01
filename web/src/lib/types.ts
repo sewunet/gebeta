@@ -34,7 +34,7 @@ export type ScalePlacementDto = {
 };
 export type ScaleChangeDto = { fromDate: string; changed: { employeeId: string; gradeCode: string; fromStep: number; toStep: number; fromBase: number; toBase: number }[]; skipped: string[] };
 export type SalaryLineDto = { component: string; abbreviation: string; type: string; amount: number; formula?: string };
-export type SalarySlipDto = {
+export type SalarySlipDto = AmendmentLinks & {
   id: string; number?: string; companyId: string; employeeId: string; employeeNumber: string; employeeName: string;
   periodStart: string; periodEnd: string; ethiopianPeriod: string; status: string; structureName: string; base: number;
   paymentDays: number; totalWorkingDays: number; lines: SalaryLineDto[]; grossPay: number; taxableEarnings: number;
@@ -60,7 +60,7 @@ export type UserDto = {
 };
 export type AdditionalSalaryLineDto = { employeeId: string; employeeNumber: string; employeeName: string; amount: number; note?: string };
 /** Overtime, an allowance or a deduction for many employees in one payroll month; <c>inSlips</c>: amounts already in salary slips. */
-export type AdditionalSalaryDto = {
+export type AdditionalSalaryDto = AmendmentLinks & {
   id: string; number?: string; companyId: string; payrollDate: string; component: string; abbreviation: string; type: "Earning" | "Deduction";
   isTaxable: boolean; status: string; remark?: string; lines: AdditionalSalaryLineDto[]; total: number; inSlips: number;
 };
@@ -97,7 +97,7 @@ export const rightsOn = (me: MeDto | undefined, resource: string) => {
   return { create: may("create"), edit: may("edit"), delete: may("delete"), submit: may("submit"), cancel: may("cancel"), approve: may("approve") };
 };
 
-export type LeaveApplicationDto = {
+export type LeaveApplicationDto = AmendmentLinks & {
   id: string; number?: string; companyId: string; employeeId: string; employeeName: string; type: string;
   fromDate: string; toDate: string; days: number; isPaid: boolean; reason?: string; status: string; approvedBy?: string;
 };
@@ -108,7 +108,7 @@ export type CashierDto = {
   autoTopUp: boolean; maxTransaction?: number; maxWithdrawal?: number; maxDeposit?: number; balance: number;
 };
 export type CashLedgerEntryDto = { date: string; kind: string; sourceNumber: string; description: string; amount: number; balanceAfter: number };
-export type PettyCashRequestDto = {
+export type PettyCashRequestDto = AmendmentLinks & {
   id: string; number?: string; cashierId: string; cashierName: string; requestedAmount: number; balanceWhenRequested: number;
   createdBySystem: boolean; status: string; fundingFrom?: string; sourceAccountCode?: string; fundingCashierId?: string;
   approvedBy?: string; rejectionReason?: string;
@@ -119,7 +119,9 @@ export type JournalLineDto = { accountCode: string; accountName: string; debit: 
 export type JournalEntryDto = {
   id: string; number?: string; companyId: string; postingDate: string; remark: string; source: string; sourceNumber?: string;
   status: string; lines: JournalLineDto[]; totalDebit: number; totalCredit: number;
-};
+} & AmendmentLinks;
+/** A corrected document names the cancelled one it replaces; the cancelled one names its replacement. */
+export type AmendmentLinks = { amendedFromId?: string | null; amendedFromNumber?: string | null; amendedById?: string | null; amendedByNumber?: string | null };
 export type TrialBalanceDto = {
   companyId: string; asOf: string; totalDebit: number; totalCredit: number;
   rows: { code: string; name: string; rootType: string; debit: number; credit: number; balance: number }[];
@@ -166,7 +168,7 @@ export type JobCardDto = {
   id: string; name: string; workOrderId: string; workOrderName: string; sequence: number; operationName: string; workstationId: string; workstationCode: string; machine: number;
   forQty: number; plannedMinutes: number; actualMinutes: number; completedQty: number; status: "Open" | "InProgress" | "Completed" | "Cancelled"; timeLogs: JobCardTimeLogDto[];
 };
-export type WorkOrderDto = {
+export type WorkOrderDto = AmendmentLinks & {
   id: string; number?: string; companyId: string; itemId: string; itemCode: string; itemName: string; uom: string; bomId: string; bomName: string; quantity: number;
   producedQty: number; plannedStart: string; status: string; state: "Draft" | "NotStarted" | "InProcess" | "Completed" | "Stopped" | "Cancelled"; remark?: string | null;
   materials: { itemId: string; itemCode: string; itemName: string; uom: string; requiredQty: number; usedQty: number; rate: number; plannedAmount: number; usedAmount: number }[];
@@ -189,11 +191,11 @@ export type BackPaymentMonthDto = {
   periodStart: string; periodEnd: string; ethiopianMonth: string; source: string; taxTable: string; oldGross: number; newGross: number; oldTax: number; newTax: number;
   grossArrears: number; additionalTax: number; otherDeductionsArrears: number; employerContributionsArrears: number; netArrears: number;
 };
-export type SalaryBackPaymentDto = {
+export type SalaryBackPaymentDto = AmendmentLinks & {
   id: string; number?: string; companyId: string; employeeId: string; employeeNumber: string; employeeName: string; newBase: number; effectiveFrom: string; effectiveTo: string;
   payrollDate: string; reason: string; reference?: string; status: string; months: BackPaymentMonthDto[]; totalGrossArrears: number; totalAdditionalTax: number;
   totalOtherDeductions: number; totalEmployerContributions: number; netArrears: number;
-  entries: { name: string; abbreviation: string; type: string; amount: number; salarySlipId?: string | null }[];
+  entries: { name: string; abbreviation: string; type: string; amount: number; salarySlipId?: string | null }[]; assignmentId?: string | null;
 };
 export type TaxTableDto = { code: string; name: string; validFrom: string; validTo?: string | null; legalSource: string; slabs: { over: number; upTo?: number | null; ratePercent: number; deduction: number }[] };
 export type NamingSeriesDto = { id: string; companyId: string; documentType: string; pattern: string; example: string };
@@ -202,7 +204,7 @@ export type CashSettingsDto = { companyId: string; enableAutoRequest: boolean; m
 export type LeaveRuleDto = { type: string; isPaid: boolean; counting: string; maximumDays?: number | null; usesBalance: boolean; legalBasis: string };
 export type OvertimeKind = "Day" | "Night" | "RestDay" | "Holiday";
 export type OvertimeLineDto = { employeeId: string; employeeNumber: string; employeeName: string; date: string; kind: OvertimeKind; hours: number; hourlyRate: number; multiplier: number; amount: number; source?: string | null };
-export type OvertimeSheetDto = {
+export type OvertimeSheetDto = AmendmentLinks & {
   id: string; number?: string; companyId: string; payrollDate: string; status: string; remark?: string | null; lines: OvertimeLineDto[]; total: number; totalHours: number;
   warnings: { employeeId: string; employeeName: string; date: string; hours: number; weekly: boolean }[]; additionalSalaryId?: string | null; additionalSalaryNumber?: string | null;
 };
@@ -246,7 +248,7 @@ export type InvoiceDto = {
   postingDate: string; dueDate: string; status: string; lines: InvoiceLineDto[]; netTotal: number; vatAmount: number; grandTotal: number;
   withholdingAmount: number; payableAmount: number; paidAtTill: number; outstanding: number; isReturn: boolean; returnAgainstNumber?: string; isOpening: boolean; withholdingReceiptNumber?: string; orderReference?: string;
   needsPurchaseVoucher: boolean; purchaseVoucherNumber?: string; sellerName?: string; sellerIdNumber?: string; sellerAddress?: string; sellerPhone?: string; totAmount?: number;
-};
+} & AmendmentLinks;
 export type PaymentDto = {
   id: string; number?: string; kind: string; partyId: string; partyName: string; invoiceId: string; invoiceNumber?: string; amount: number; postingDate: string;
   bankAccountCode: string; reference?: string; status: string; allocations?: { invoiceId: string; invoiceNumber?: string; amount: number }[];
@@ -255,7 +257,7 @@ export type ProposedInvoiceDto = { invoiceId: string; number?: string; supplierI
 export type ProposedSupplierDto = { partyId: string; partyName: string; partyTin?: string; total: number; invoices: ProposedInvoiceDto[] };
 export type PaymentProposalDto = { dueBy: string; suppliers: ProposedSupplierDto[]; total: number };
 export type PaymentRunDto = { payments: PaymentDto[]; total: number };
-export type MaterialRequestDto = {
+export type MaterialRequestDto = AmendmentLinks & {
   id: string; number?: string; companyId: string; type: "Purchase" | "Issue" | "Transfer"; date: string; requiredBy: string; department: string; warehouseId: string;
   warehouseCode?: string; sourceWarehouseId?: string; sourceWarehouseCode?: string; remark?: string; status: string; approval: "Pending" | "Approved" | "Rejected";
   approvedBy?: string; approvedAt?: string; rejectReason?: string; isStopped: boolean; stopReason?: string;
@@ -268,7 +270,7 @@ export type AssetCategoryDto = {
   taxClass: string; assetAccountCode: string; accumulatedDepreciationAccountCode: string; depreciationExpenseAccountCode: string;
 };
 export type DepreciationScheduleRow = { label: string; end: string; amount: number; accumulatedAfter: number; bookValueAfter: number; posted: boolean };
-export type AssetDto = {
+export type AssetDto = AmendmentLinks & {
   id: string; number?: string; companyId: string; description: string; categoryId: string; categoryName: string; availableForUse: string; tagNumber?: string;
   location?: string; custodian?: string; parentAssetId?: string; parentAssetNumber?: string; purchaseReference?: string; cost: number; residualValue: number;
   method: "StraightLine" | "DecliningBalance"; usefulLifeMonths: number; decliningRatePercent?: number; depreciationStart: string; openingAccumulatedDepreciation: number;
@@ -288,7 +290,7 @@ export type PerDiemLineDto = { name: string; sharePercent: number; rate: number;
 export type BranchOfficeDto = { id: string; companyId: string; name: string; address?: string | null; phone?: string | null; isActive: boolean; employees: number };
 export type UserLimitDto = { companyId: string; companyName: string; activeUsers: number; maxUsers?: number | null };
 export type EmployeeGradeDto = { employeeId: string; gradeId: string; gradeCode: string };
-export type PerDiemClaimDto = {
+export type PerDiemClaimDto = AmendmentLinks & {
   id: string; number?: string; companyId: string; kind: "PerDiem" | "Expense"; employeeId: string; employeeName: string; gradeCode: string; date: string; purpose: string;
   destination?: string; fromDate?: string; toDate?: string; days: number; nights: number; dailyRate: number; perDiemAmount: number; hotelReceipts: number;
   bedLimitPerNight?: number | null; hotelRefund: number; expenseAmount: number; monthlyLimit?: number | null; usedThisMonth?: number | null; accountCode: string; total: number;
@@ -299,14 +301,14 @@ export type PerDiemClaimDto = {
   paidWithSalary?: boolean;
 };
 export type AdvanceSettlementDto = { id: string; date: string; kind: "Claim" | "CashReturned" | "Salary"; amount: number; reference?: string; sourceId?: string; accountCode?: string };
-export type EmployeeAdvanceDto = {
+export type EmployeeAdvanceDto = AmendmentLinks & {
   id: string; number?: string; companyId: string; employeeId: string; employeeName: string; date: string; purpose: string; amount: number; settleBy: string;
   status: string; state: "Draft" | "Pending" | "Approved" | "Rejected" | "Outstanding" | "Settled" | "Cancelled"; approvedBy?: string; approvedAt?: string;
   rejectReason?: string; paidOn?: string; paidFromAccountCode?: string; paymentReference?: string; settled: number; outstanding: number; overdue: boolean;
   settlements: AdvanceSettlementDto[];
 };
 export type ClearanceTemplateDto = { id: string; companyId: string; name: string; departments: string[] };
-export type SeparationDto = {
+export type SeparationDto = AmendmentLinks & {
   id: string; number?: string; companyId: string; employeeId: string; employeeName: string; dateOfJoining: string; noticeDate: string; reason: string;
   lastWorkingDay: string; monthlyWage: number; dailyWage: number; serviceYears: number; severancePayable: boolean; severancePayableByLaw: boolean;
   severanceOverride?: string; severanceDays: number; additionalDays: number; severanceAmount: number; leaveDays: number; leavePay: number;
@@ -319,7 +321,7 @@ export type GuarantorDto = {
   fullName: string; dateOfBirth: string; subCity?: string | null; woreda?: string | null; kebele?: string | null; houseNumber?: string | null; phone?: string | null;
   placeOfWork?: string | null; monthlyIncome?: number | null;
 };
-export type EmployeeGuaranteeDto = {
+export type EmployeeGuaranteeDto = AmendmentLinks & {
   id: string; number?: string; companyId: string; kind: "ForOthers" | "OfEmployee"; employeeId: string; employeeName: string; date: string;
   beneficiary?: string | null; beneficiaryAddress?: string | null; guaranteedPerson?: string | null; amount?: number | null; guarantor?: GuarantorDto | null;
   collateralTypeId?: string | null; collateralTypeName?: string | null; collateralValue?: number | null; collateralDescription?: string | null;
@@ -327,14 +329,14 @@ export type EmployeeGuaranteeDto = {
   state: "Draft" | "Active" | "Released" | "Cancelled"; releasedOn?: string | null; releaseReason?: string | null; releasedBy?: string | null;
 };
 export type DisciplinaryActionTypeDto = { id: string; companyId: string; name: string; kind: string; validityMonths?: number | null; isActive: boolean };
-export type DisciplinaryActionDto = {
+export type DisciplinaryActionDto = AmendmentLinks & {
   id: string; number?: string; companyId: string; employeeId: string; employeeName: string; typeId: string; typeName: string; kind: string; date: string;
   incidentDate: string; knownOn: string; description: string; expiresOn?: string; suspensionFrom?: string; suspensionTo?: string; status: string;
   state: "Draft" | "InForce" | "Expired" | "Cancelled";
 };
 export type AppraisalTemplateDto = { id: string; companyId: string; name: string; criteria: { name: string; weight: number }[]; isActive: boolean };
 export type ImprovementAreaDto = { id: string; name: string };
-export type AppraisalDto = {
+export type AppraisalDto = AmendmentLinks & {
   id: string; number?: string; companyId: string; employeeId: string; employeeName: string; templateName: string; periodFrom: string; periodTo: string; reviewer?: string;
   scores: { name: string; weight: number; self?: number | null; reviewer?: number | null }[]; selfTotal?: number | null; total?: number | null; rating?: string;
   reflection?: string; selfAssessedAt?: string; improvementAreas: string[]; reviewerComment?: string; reviewedBy?: string; reviewedAt?: string; status: string;
@@ -346,7 +348,7 @@ export type LetterOfCreditDto = {
   landedValue: number; recoverableTaxes: number; marginDeposited: number; receiptId?: string; closedOn?: string; expired: boolean;
   costs: { id: string; date: string; kind: string; description?: string; amount: number; accountCode: string; paidFromAccountCode: string; reference?: string; landed: boolean }[];
 };
-export type TenderDto = {
+export type TenderDto = AmendmentLinks & { status: string;
   id: string; number?: string; companyId: string; title: string; date: string; closingDate: string; technicalWeight: number; priceWeight: number;
   minimumTechnicalScore: number; twoEnvelope: boolean; committee: string[]; lines: { itemId: string; itemCode: string; itemName: string; uom: string; qty: number }[];
   criteria: { name: string; recommendedSpec?: string; meritPoints: number }[];
@@ -356,7 +358,7 @@ export type TenderDto = {
   documentSales: { id: string; supplierId: string; supplierName: string; date: string; amount: number; receiptNumber?: string; accountCode?: string }[];
 };
 export type TenderBidType = "Technical" | "TechnicalAndCommercial" | "Commercial";
-export type SupplyPlanDto = {
+export type SupplyPlanDto = AmendmentLinks & {
   id: string; number?: string; companyId: string; date: string; department: string; fiscalYear: string; yearStart: string; yearEnd: string; status: string; remark?: string;
   lines: { itemId: string; itemCode: string; itemName: string; uom: string; qty: number; estimatedRate: number; estimatedAmount: number; requestedQty: number; remainingQty: number;
     overPlan: boolean }[];
@@ -365,7 +367,7 @@ export type SupplyPlanDto = {
 export type SpecificationComponentDto = { component: string; recommendedSpec?: string | null; meritPoints: number };
 export type SpecificationTemplateDto = { id: string; itemId: string; itemCode: string; itemName: string; components: SpecificationComponentDto[]; totalPoints: number };
 export type RouteDistanceDto = { id: string; fromWarehouseId: string; toWarehouseId: string; distanceKm: number };
-export type TransportOrderDto = {
+export type TransportOrderDto = AmendmentLinks & { status: string;
   id: string; number?: string; companyId: string; date: string; transporterId: string; transporterName: string; plateNumber?: string; driverName?: string; driverPhone?: string;
   purchaseOrderId?: string; purchaseOrderNumber?: string; dispatchReference?: string; fromWarehouseId?: string; fromPlace?: string; toWarehouseId: string;
   distanceKm: number; ratePerQuintalKm: number; quintals?: number; amount: number; deliveredOn?: string; invoiceId?: string; invoiceNumber?: string; billStatus?: string;
@@ -397,7 +399,7 @@ export type VatClosingDto = {
 };
 export type AgeingRow = { partyId: string; partyName: string; partyTin?: string; notDue: number; days1To30: number; days31To60: number; days61To90: number; over90: number; total: number };
 export type LoanRepaymentDto = { date: string; amount: number; source: "Payroll" | "Manual"; reference?: string; inSlip: boolean };
-export type EmployeeLoanDto = {
+export type EmployeeLoanDto = AmendmentLinks & {
   id: string; number?: string; companyId: string; employeeId: string; employeeNumber: string; employeeName: string; kind: "Loan" | "StandingDeduction";
   component: string; abbreviation: string; principal?: number; instalment: number; startMonth: string; endMonth?: string;
   status: "Draft" | "Running" | "Paused" | "Completed" | "Cancelled"; recovered: number; balance?: number; remark?: string; repayments: LoanRepaymentDto[];
@@ -469,20 +471,20 @@ export type StockEntryLineDto = Written & {
   itemId: string; itemCode: string; itemName: string; uom: string; qty: number; rate?: number; sourceWarehouseId?: string; sourceWarehouse?: string;
   targetWarehouseId?: string; targetWarehouse?: string; value: number; finalWarehouseId?: string; finalWarehouse?: string; batches?: BatchQtyDto[] | null;
 };
-export type StockEntryDto = {
+export type StockEntryDto = AmendmentLinks & {
   id: string; number?: string; companyId: string; purpose: "Receipt" | "Issue" | "Transfer" | "Reconciliation"; postingDate: string; status: string; counterAccountCode: string;
   remark?: string; lines: StockEntryLineDto[]; totalValue: number; partyId?: string; partyName?: string; reference?: string;
   materialRequestId?: string; materialRequestNumber?: string; viaTransit: boolean; transferReceiptId?: string;
  isReturn?: boolean; isWriteOff?: boolean;};
 export type RejectionReason = "Damaged" | "Missing" | "WrongItem" | "Other";
-export type TransferReceiptDto = {
+export type TransferReceiptDto = AmendmentLinks & {
   id: string; number?: string; companyId: string; date: string; dispatchId: string; dispatchNumber: string; status: string;
   rejectsWarehouseId?: string; rejectsWarehouse?: string; writeOffAccountCode: string; remark?: string; totalRejected: number;
   lines: { lineIndex: number; itemId: string; itemCode: string; itemName: string; uom: string; transitWarehouse?: string; warehouseId: string; warehouse?: string;
     sentQty: number; receivedQty: number; rejectedQty: number; reason?: RejectionReason; remark?: string; kept: boolean }[];
   transferEntryId?: string; transferEntryNumber?: string; writeOffEntryId?: string; writeOffEntryNumber?: string; createdBy?: string;
 };
-export type LandedCostDto = {
+export type LandedCostDto = AmendmentLinks & {
   id: string; number?: string; companyId: string; receiptId: string; receiptNumber: string; postingDate: string; status: string; remark?: string; totalCharges: number;
   charges: { description: string; amount: number; basis: string; accountCode: string }[];
   lines: { receiptLineIndex: number; itemId: string; itemCode: string; itemName: string; qty: number; receivedValue: number; weight?: number; volume?: number; allocated: number }[];
@@ -494,7 +496,7 @@ export type StockLedgerDto = {
   rows: { date: string; voucher: string; warehouse: string; qty: number; rate: number; valueChange: number; qtyAfter: number; valueAfter: number }[];
 };
 export type PurchaseOrderLineDto = Written & { itemId: string; itemCode: string; itemName: string; uom: string; qty: number; rate: number; amount: number; warehouseId?: string; receivedQty: number; billedQty: number };
-export type PurchaseOrderDto = {
+export type PurchaseOrderDto = AmendmentLinks & {
   id: string; number?: string; companyId: string; supplierId: string; supplierName: string; orderDate: string; requiredBy: string; status: string;
   state: "Draft" | "ToReceiveAndBill" | "ToReceive" | "ToBill" | "Completed" | "Closed" | "Cancelled";
   lines: PurchaseOrderLineDto[]; netTotal: number; percentReceived: number; percentBilled: number; remark?: string;
@@ -503,13 +505,13 @@ export type PurchaseOrderDto = {
   rejectReason?: string | null; rfqNumber?: string | null; createdBy?: string | null;
 };
 export type AgreementLineDto = { itemId: string; itemCode: string; itemName: string; uom: string; rate: number; plannedQty?: number; calledQty: number; calledAmount: number; remainingQty?: number };
-export type BlanketAgreementDto = {
+export type BlanketAgreementDto = AmendmentLinks & {
   id: string; number?: string; companyId: string; supplierId: string; supplierName: string; agreementDate: string; validFrom: string; validTo: string; status: string;
   state: "Draft" | "Active" | "Exhausted" | "Expired" | "Cancelled"; amountLimit?: number; calledAmount: number; remainingAmount?: number;
   lines: AgreementLineDto[]; callOffs: { orderId: string; number?: string; orderDate: string; amount: number; state: string }[]; remark?: string;
 };
 export type SalesOrderLineDto = Written & { itemId: string; itemCode: string; itemName: string; uom: string; qty: number; rate: number; amount: number; warehouseId?: string; deliveredQty: number; billedQty: number; listRate: number; discountPercent: number };
-export type SalesOrderDto = {
+export type SalesOrderDto = AmendmentLinks & {
   id: string; number?: string; companyId: string; customerId: string; customerName: string; orderDate: string; deliveryDate: string; status: string;
   state: "Draft" | "ToDeliverAndBill" | "ToDeliver" | "ToBill" | "Completed" | "Closed" | "Cancelled";
   lines: SalesOrderLineDto[]; netTotal: number; percentDelivered: number; percentBilled: number; remark?: string;
@@ -532,7 +534,7 @@ export type PieceRateDto = { id: string; companyId: string; operation: string; u
 export type PieceworkLineDto = {
   employeeId: string; employeeNumber: string; employeeName: string; date: string; operation: string; uom: string; quantity: number; rate: number; amount: number; source?: string | null;
 };
-export type PieceworkSheetDto = {
+export type PieceworkSheetDto = AmendmentLinks & {
   id: string; number?: string | null; companyId: string; payrollDate: string; status: string; remark?: string | null; lines: PieceworkLineDto[]; total: number;
   additionalSalaryId?: string | null; additionalSalaryNumber?: string | null;
 };
@@ -560,13 +562,13 @@ export type JobChangeLineDto = {
   employeeId: string; employeeName: string; fromDesignation?: string | null; fromDepartment?: string | null; fromLocation?: string | null; toDesignation: string; toDepartment: string;
   toLocation?: string | null; fromGradeCode?: string | null; fromStep?: number | null; fromBase?: number | null; toGradeId?: string | null; toGradeCode?: string | null; toStep?: number | null; toBase?: number | null;
 };
-export type JobChangeDto = { id: string; number?: string; companyId: string; kind: "Promotion" | "Transfer"; date: string; reason: string; costCenterId?: string | null; status: string; lines: JobChangeLineDto[]; preparedBy?: string | null };
+export type JobChangeDto = AmendmentLinks & { id: string; number?: string; companyId: string; kind: "Promotion" | "Transfer"; date: string; reason: string; costCenterId?: string | null; status: string; lines: JobChangeLineDto[]; preparedBy?: string | null };
 
 export type VacancyApplicantDto = {
   employeeId: string; employeeName: string; currentDesignation?: string | null; currentDepartment?: string | null; currentGradeCode?: string | null; appliedOn: string;
   scores: Record<string, number>; total?: number | null; rank?: number | null; status: "Applied" | "Rejected" | "Selected"; rejectReason?: string | null; selfApplied: boolean;
 };
-export type VacancyDto = {
+export type VacancyDto = AmendmentLinks & { status: string;
   id: string; number?: string; companyId: string; date: string; designation: string; department: string; location?: string | null; gradeId?: string | null; gradeCode?: string | null;
   positions: number; closingDate: string; passMark: number; requirements?: string | null; state: string; criteria: { name: string; weight: number }[];
   applicants: VacancyApplicantDto[]; applicantCount: number; promotionId?: string | null; promotionNumber?: string | null;
@@ -599,7 +601,7 @@ export type TrainingParticipantDto = {
   employeeId: string; employeeName: string; department?: string | null; daysPresent: number; result: string; score?: number | null; certificate?: string | null;
   feedback?: number | null; feedbackComment?: string | null; impact?: number | null; impactNote?: string | null; impactBy?: string | null;
 };
-export type TrainingEventDto = {
+export type TrainingEventDto = AmendmentLinks & { status: string;
   id: string; number?: string; companyId: string; title: string; kind: string; planId?: string | null; provider?: string | null; location?: string | null; startDate: string; endDate: string;
   days: number; cost: number; state: string; participants: TrainingParticipantDto[]; participantCount: number; passed: number; averageFeedback?: number | null; averageImpact?: number | null;
 };
@@ -626,7 +628,7 @@ export type EmployeeRecordSummaryDto = {
   unverifiedEducation: number; priorYears: number; serviceYears: number; children: number; missing: string[];
 };
 
-export type RfqDto = {
+export type RfqDto = AmendmentLinks & { status: string;
   id: string; number?: string; companyId: string; date: string; closingDate: string; requiredBy: string; materialRequestNumber?: string | null; terms?: string | null; state: string;
   lines: { itemId: string; itemCode: string; itemName: string; uom: string; qty: number; warehouseId?: string | null }[];
   invited: { supplierId: string; supplierName: string; quoted: boolean }[];
@@ -637,7 +639,7 @@ export type RfqDto = {
   orders: string[];
 };
 
-export type SalesQuotationDto = {
+export type SalesQuotationDto = AmendmentLinks & { status: string;
   id: string; number?: string; companyId: string; date: string; customerId?: string | null; customerName?: string | null; prospectName?: string | null; tin?: string | null;
   validUntil: string; state: string;
   lines: (Written & { itemId: string; itemCode: string; itemName: string; uom: string; qty: number; rate: number; discountPercent: number; netRate: number; amount: number; warehouseId?: string | null;
@@ -653,7 +655,7 @@ export type SalesQuotationDto = {
   bidBondHeld: number; guarantees?: SalesGuaranteeDto[] | null;
 };
 
-export type SalesGuaranteeDto = {
+export type SalesGuaranteeDto = AmendmentLinks & { status: string;
   id: string; number?: string | null; companyId: string; kind: string; form: string; quotationId?: string | null; quotationNumber?: string | null; beneficiary: string;
   amount: number; issuer: string; reference?: string | null; issueDate: string; expiryDate: string; daysToExpiry: number;
   /** Active, Expired (active and past its expiry), Returned or Forfeited. */
@@ -761,3 +763,246 @@ export type BillDto = {
   payments: { id: string; method: string; amount: number; transactionNumber?: string; tendered?: number; change?: number; reason?: string; by: string; at: string }[];
 };
 export type WaiterDto = { id: string; number: string; name: string };
+
+// Fleet management (docs/modules/fleet.md)
+export type FleetDocStatus = "Draft" | "Submitted" | "Cancelled";
+export type Amendable = { amendedFromId?: string | null; amendedFromNumber?: string | null; amendedById?: string | null; amendedByNumber?: string | null };
+export type VehicleKind = "Car" | "Pickup" | "StationWagon" | "Minibus" | "Bus" | "Truck" | "Tanker" | "Motorcycle" | "Machinery" | "Other";
+export type FuelType = "Benzine" | "Diesel" | "Electric" | "Other";
+export type VehicleStatus = "Active" | "OutOfService" | "Retired";
+export type VehicleDocumentKind = "AnnualInspection" | "ThirdPartyInsurance" | "ComprehensiveInsurance" | "OperatingLicence" | "Other";
+export type FleetPayment = "Cash" | "OnAccount";
+export type ServiceKind = "Service" | "Repair" | "Tyres" | "Battery" | "BodyWork" | "Other";
+export type VehicleDocumentDto = {
+  id: string; vehicleId: string; kind: VehicleDocumentKind; reference: string | null; issuer: string | null; issuedOn: string | null; expiresOn: string;
+  cost: number | null; remark: string | null; current: boolean; daysLeft: number;
+};
+export type VehicleDto = {
+  id: string; companyId: string; plateNumber: string; make: string; model: string; year: number | null; kind: VehicleKind; fuelType: FuelType;
+  tankCapacityLitres: number | null; chassisNumber: string | null; engineNumber: string | null; libreNumber: string | null; assetNumber: string | null;
+  department: string | null; defaultDriverId: string | null; defaultDriverName: string | null; status: VehicleStatus; odometerKm: number; odometerReadOn: string | null;
+  nextServiceKm: number | null; nextServiceDate: string | null; remark: string | null; documents: VehicleDocumentDto[]; onTripId: string | null; onTripNumber: string | null;
+  trackerDeviceId: number | null; monthlyFuelLitres: number | null;
+};
+export type DriverDto = {
+  id: string; companyId: string; employeeId: string | null; name: string; phone: string | null; licenceNumber: string; licenceGrade: string | null;
+  licenceExpiresOn: string; isActive: boolean; daysLeft: number;
+};
+export type FuelEntryDto = Amendable & {
+  id: string; number: string | null; companyId: string; vehicleId: string; vehiclePlate: string; driverId: string | null; driverName: string | null; date: string;
+  fuelType: FuelType; litres: number; amount: number; pricePerLitre: number; odometerKm: number; fullTank: boolean; station: string | null; receiptNumber: string | null;
+  payment: FleetPayment; paidFromAccountCode: string | null; expenseAccountCode: string; remark: string | null; status: FleetDocStatus;
+  kmSinceLast: number | null; kmPerLitre: number | null; time: string | null;
+};
+export type ServiceRecordDto = Amendable & {
+  id: string; number: string | null; companyId: string; vehicleId: string; vehiclePlate: string; date: string; kind: ServiceKind; garage: string | null;
+  odometerKm: number | null; description: string; partsCost: number; labourCost: number; total: number; payment: FleetPayment; paidFromAccountCode: string | null;
+  expenseAccountCode: string; receiptNumber: string | null; nextServiceKm: number | null; nextServiceDate: string | null; remark: string | null; status: FleetDocStatus;
+};
+export type TripState = "Requested" | "Approved" | "Completed" | "Cancelled";
+export type TripDto = Amendable & {
+  id: string; number: string | null; companyId: string; vehicleId: string; vehiclePlate: string; driverId: string; driverName: string; departure: string;
+  expectedReturn: string | null; requestedBy: string | null; purpose: string; origin: string | null; destination: string; passengers: string | null;
+  returnedOn: string | null; odometerOut: number | null; odometerIn: number | null; distanceKm: number | null; returnRemark: string | null; status: FleetDocStatus;
+  state: TripState; overdue: boolean; approvedBy: string | null;
+};
+export type DueItemDto = {
+  kind: "Document" | "Licence" | "Service"; vehicleId: string | null; vehiclePlate: string | null; driverId: string | null; driverName: string | null; what: string;
+  dueDate: string | null; daysLeft: number | null; dueKm: number | null; kmLeft: number | null; overdue: boolean;
+};
+export type FleetCostRow = {
+  vehicleId: string; plateNumber: string; description: string; fills: number; litres: number; fuelCost: number; services: number; serviceCost: number;
+  totalCost: number; distanceKm: number | null; kmPerLitre: number | null; costPerKm: number | null; trips: number;
+};
+export type FleetCostReportDto = {
+  companyId: string; from: string; to: string; rows: FleetCostRow[]; litres: number; fuelCost: number; serviceCost: number; totalCost: number; distanceKm: number | null;
+};
+
+// GPS tracking through Traccar (docs/modules/fleet.md, "GPS tracking")
+export type TrackingStatusDto = { configured: boolean; webUrl: string | null };
+export type TrackerDeviceDto = {
+  id: number; name: string; uniqueId: string; status: string; lastUpdate: string | null; vehicleId: string | null; vehiclePlate: string | null; taken: boolean;
+};
+export type VehiclePositionDto = {
+  vehicleId: string; plateNumber: string; description: string; deviceId: number; status: string; lastUpdate: string | null; fixTime: string | null;
+  latitude: number | null; longitude: number | null; speedKmh: number | null; course: number | null; ignition: boolean | null; moving: boolean | null;
+  address: string | null; gpsKm: number | null; onTripId: string | null; onTripNumber: string | null; driverName: string | null;
+};
+export type RoutePointDto = { time: string; latitude: number; longitude: number; speedKmh: number };
+export type TripGpsDto = {
+  tripId: string; deviceId: number; from: string; to: string; distanceKm: number; maxSpeedKmh: number; averageSpeedKmh: number; startKm: number | null;
+  endKm: number | null; engineHours: number | null; route: RoutePointDto[];
+};
+export type VehicleEventDto = {
+  id: number; vehicleId: string; plateNumber: string; type: "deviceOverspeed" | "alarm" | "geofenceEnter" | "geofenceExit"; time: string; speedKmh: number | null;
+  limitKmh: number | null; alarm: string | null; geofence: string | null; driverName: string | null; tripId: string | null; tripNumber: string | null;
+};
+export type FuelGpsRowDto = {
+  vehicleId: string; plateNumber: string; description: string; fills: number; litres: number; firstReading: number | null; lastReading: number | null;
+  readingsKm: number | null; gpsKm: number | null; differencePercent: number | null; kmPerLitreByReadings: number | null; kmPerLitreByGps: number | null;
+  litresPer100KmByGps: number | null; finding: "Ok" | "ReadingsDiffer" | "NoGps" | "TooFewFills"; exactTimes: boolean;
+};
+export type OutsideUseReason = "Night" | "Sunday" | "Saturday" | "Holiday";
+export type OutsideUseDto = {
+  vehicleId: string; plateNumber: string; start: string; end: string; distanceKm: number; maxSpeedKmh: number; startAddress: string | null; endAddress: string | null;
+  startLatitude: number | null; startLongitude: number | null; endLatitude: number | null; endLongitude: number | null; reason: OutsideUseReason;
+  defaultDriverId: string | null; defaultDriverName: string | null;
+};
+export type FleetSettingsDto = { companyId: string; workStart: string; workEnd: string; saturdayWorking: boolean; minimumKm: number };
+export type DriverScoreDto = {
+  driverId: string; driverName: string; trips: number; tripKm: number; overspeed: number; topSpeedKmh: number | null; harshDriving: number; otherAlarms: number;
+  outsideUse: number; eventsPer1000Km: number | null; score: number | null; incidents: number; fines: number;
+};
+export type IncidentKind = "Accident" | "TrafficFine" | "Theft" | "Damage" | "Other";
+export type ClaimStatus = "None" | "Lodged" | "Approved" | "Rejected" | "Settled";
+export type IncidentDto = {
+  id: string; number: string; companyId: string; kind: IncidentKind; vehicleId: string; vehiclePlate: string; driverId: string | null; driverName: string | null;
+  occurredOn: string; occurredAt: string | null; place: string | null; description: string; policeReference: string | null; thirdParty: string | null; injuries: boolean;
+  fineAmount: number | null; repairCost: number | null; insurer: string | null; claimNumber: string | null; claimStatus: ClaimStatus; claimedAmount: number | null;
+  settledAmount: number | null; recoverFromDriver: number | null; netCost: number; isClosed: boolean; closedOn: string | null; remark: string | null; daysOpen: number | null;
+};
+export type FuelQuotaRowDto = {
+  vehicleId: string; plateNumber: string; description: string; department: string | null; quotaLitres: number | null; litres: number; amount: number; fills: number;
+  leftLitres: number | null; percentUsed: number | null; over: boolean;
+};
+export type FuelQuotaReportDto = { companyId: string; month: string; from: string; to: string; rows: FuelQuotaRowDto[] };
+
+// ---------------------------------------------------------------- Savings and Loans (microfinance)
+export type MemberDto = {
+  id: string; companyId: string; number: string; firstName: string; fatherName: string; grandfatherName?: string | null; fullName: string; gender: "Male" | "Female";
+  dateOfBirth?: string | null; phone?: string | null; nationalId?: string | null; address?: string | null; branchId: string; branchName: string; joinedOn: string;
+  status: "Active" | "Exited"; exitedOn?: string | null; employer?: string | null; groupName?: string | null; remark?: string | null; savings: number; loansOutstanding: number;
+  language: "am" | "en"; shares: number;
+};
+export type SavingsKind = "Compulsory" | "Voluntary" | "FixedTerm";
+export type RepaymentFrequency = "Monthly" | "Fortnightly" | "Weekly";
+export type SavingsProductDto = {
+  id: string; companyId: string; code: string; name: string; kind: SavingsKind; annualRate: number; minimumBalance: number; interestTaxRate: number; accountCode: string;
+  interestExpenseAccountCode: string; taxAccountCode: string; isActive: boolean; interestPostedTo?: string | null; termMonths?: number | null; earlyRate?: number | null;
+};
+export type LoanProductDto = {
+  id: string; companyId: string; code: string; name: string; annualRate: number; method: "DecliningBalance" | "Flat"; minAmount: number; maxAmount?: number | null;
+  maxTermMonths: number; serviceFeeRate: number; requiredSavingsRate: number; guarantorsRequired: number; portfolioAccountCode: string; interestIncomeAccountCode: string;
+  feeIncomeAccountCode: string; isActive: boolean; frequency: RepaymentFrequency; penaltyRate: number; penaltyGraceDays: number; penaltyIncomeAccountCode: string;
+  maxDebtServiceRatio?: number | null; minMembershipMonths: number;
+};
+export type SavingsAccountDto = {
+  id: string; companyId: string; number: string; memberId: string; memberNumber: string; memberName: string; productId: string; productCode: string; kind: SavingsKind;
+  branchId: string; branchName: string; accountCode: string; openedOn: string; status: "Open" | "Closed"; closedOn?: string | null; balance: number; interestPostedTo?: string | null;
+  termMonths?: number | null; fixedRate?: number | null; earlyRate?: number | null; depositedOn?: string | null; maturesOn?: string | null; takenOn: boolean;
+};
+export type SavingsTransactionDto = {
+  id: string; number?: string | null; accountId: string; accountNumber: string; memberName: string; date: string; kind: "Deposit" | "Withdrawal" | "Interest" | "Dividend"; amount: number;
+  grossInterest?: number | null; tax?: number | null; cashAccountCode?: string | null; reference?: string | null; closes: boolean; status: "Submitted" | "Cancelled";
+  balanceAfter?: number | null; interestRunId?: string | null; amendedFromId?: string | null; amendedFromNumber?: string | null; amendedById?: string | null; amendedByNumber?: string | null;
+  takenOn: boolean; dividendRunId?: string | null; transferId?: string | null;
+};
+export type SavingsStatementDto = {
+  account: SavingsAccountDto; transactions: SavingsTransactionDto[]; deposits: number; withdrawals: number; interest: number; dividends: number; payoutToday?: number | null;
+  matured?: boolean | null;
+};
+export type InterestLineDto = { accountId: string; accountNumber: string; memberName: string; averageBalance: number; gross: number; tax: number; net: number };
+export type InterestRunDto = {
+  id?: string | null; number?: string | null; companyId: string; productId: string; productCode: string; from: string; to: string; annualRate: number; accounts: number;
+  gross: number; tax: number; net: number; status: "Preview" | "Submitted" | "Cancelled"; lines: InterestLineDto[];
+};
+export type LoanStatus = "Applied" | "Appraised" | "Approved" | "Active" | "Closed" | "WrittenOff" | "Cancelled" | "Rejected";
+export type LoanClass = "Pass" | "SpecialMention" | "Substandard" | "Doubtful" | "Loss";
+export type LoanGuarantorDto = { memberId: string; memberNumber: string; memberName: string; amount?: number | null };
+export type LoanInstallmentDto = {
+  number: number; dueOn: string; principal: number; interest: number; total: number; principalPaid: number; interestPaid: number; interestWaived: number; left: number;
+  balanceAfter: number; status: "Paid" | "Overdue" | "Due" | "Upcoming"; penaltyPaid: number;
+};
+export type MfRepaymentDto = {
+  id: string; number?: string | null; loanId: string; loanNumber: string; memberName: string; date: string; amount: number; principal: number; interest: number;
+  cashAccountCode: string; reference?: string | null; status: "Submitted" | "Cancelled"; penalty: number; takenOn: boolean;
+};
+export type LoanRecoveryDto = {
+  id: string; number?: string | null; loanId: string; loanNumber: string; memberName: string; date: string; amount: number; cashAccountCode: string; incomeAccountCode: string;
+  reference?: string | null; status: "Submitted" | "Cancelled";
+};
+export type LoanDto = {
+  id: string; number?: string | null; companyId: string; memberId: string; memberNumber: string; memberName: string; productId: string; productCode: string; branchId: string;
+  branchName: string; loanOfficerId?: string | null; loanOfficerName?: string | null; appliedOn: string; principal: number; annualRate: number; method: "DecliningBalance" | "Flat";
+  termMonths: number; purpose: string; serviceFee: number; status: LoanStatus; docStatus: "Draft" | "Submitted" | "Cancelled"; approvedBy?: string | null;
+  disbursedOn?: string | null; firstRepaymentOn?: string | null; disbursedFromAccountCode?: string | null; principalRepaid: number; interestRepaid: number; outstanding: number;
+  daysInArrears: number; overdue: number; classification?: LoanClass | null; payoffToday?: number | null; closedOn?: string | null; writtenOffOn?: string | null;
+  writtenOffAmount?: number | null; writeOffReference?: string | null; guarantors: LoanGuarantorDto[]; schedule: LoanInstallmentDto[]; repayments: MfRepaymentDto[];
+  amendedFromId?: string | null; amendedFromNumber?: string | null; amendedById?: string | null; amendedByNumber?: string | null;
+  frequency: RepaymentFrequency; instalments: number; penaltyRate: number; penaltyGraceDays: number; penaltyRepaid: number; penaltyToday: number; capitalisedInterest: number;
+  reschedules: number; rescheduledOn?: string | null; rescheduleReason?: string | null; recoveredAmount: number; takenOn: boolean; takeOnReference?: string | null;
+  takenOnOn?: string | null; recoveries: LoanRecoveryDto[]; requestedAmount: number; appraisal?: LoanAppraisalDto | null; approvedOn?: string | null;
+  committeeReference?: string | null; approvalNote?: string | null; rejectedBy?: string | null; rejectedOn?: string | null; rejectionReason?: string | null;
+  agreementSignedOn?: string | null; agreementReference?: string | null; enteredBy?: string | null; rules: LoanRulesDto;
+};
+/** A loan's appraisal as recorded: amounts a month, the ratio a share of the income. */
+export type LoanAppraisalDto = {
+  monthlyIncome: number; otherObligations: number; existingInstalments: number; debtServiceRatio: number; maxEligibleAmount: number; recommendedAmount: number;
+  notes?: string | null; appraisedBy?: string | null; appraisedOn: string;
+};
+export type LoanRulesDto = { requireAppraisal: boolean; allowSelfApproval: boolean; committeeThreshold?: number | null; requireSignedAgreement: boolean };
+export type AppraisalPreviewDto = {
+  monthlyIncome: number; otherObligations: number; existingInstalments: number; amount: number; proposedInstalment: number; debtServiceRatio: number;
+  maxDebtServiceRatio?: number | null; affordableInstalment?: number | null; maxByAffordability?: number | null; maxBySavings?: number | null; maxByProduct?: number | null;
+  maxEligible: number; compulsorySavings: number;
+  otherLoans: { id: string; number?: string | null; productCode: string; status: LoanStatus; outstanding: number; monthlyInstalment: number }[];
+};
+export type PortfolioRowDto = {
+  loanId: string; number: string; memberId: string; memberName: string; branchName: string; loanOfficerName?: string | null; productCode: string; disbursedOn: string;
+  principal: number; outstanding: number; overdue: number; daysInArrears: number; classification: LoanClass; provisionRate: number; provision: number; reschedules: number;
+};
+export type PortfolioClassDto = { classification: LoanClass; fromDays: number; loans: number; outstanding: number; rate: number; provision: number };
+export type PortfolioBranchDto = { branchId: string; branchName: string; loans: number; outstanding: number; atRisk30: number; par30: number; provision: number };
+export type PortfolioDto = {
+  asOf: string; loans: PortfolioRowDto[]; classes: PortfolioClassDto[]; branches: PortfolioBranchDto[]; count: number; outstanding: number; atRisk30: number; par30: number;
+  required: number; booked: number; adjustment: number; writtenOff: number; rescheduled: number; recovered: number;
+};
+export type DueRowDto = {
+  loanId: string; loanNumber: string; memberId: string; memberName: string; phone?: string | null; branchName: string; loanOfficerName?: string | null; installment: number;
+  dueOn: string; principal: number; interest: number; left: number; daysLate: number; penalty: number;
+};
+export type ProvisionRunDto = { id: string; number?: string | null; date: string; portfolio: number; required: number; bookedBefore: number; adjustment: number; status: "Submitted" | "Cancelled" };
+export type MicrofinanceSettingsDto = {
+  companyId: string; specialMentionDays: number; substandardDays: number; doubtfulDays: number; lossDays: number; passRate: number; specialMentionRate: number;
+  substandardRate: number; doubtfulRate: number; lossRate: number; provisionAccountCode: string; provisionExpenseAccountCode: string; recoveryIncomeAccountCode: string;
+  takeOnAccountCode: string; shareValue: number; minimumShares: number; shareCapitalAccountCode: string; dividendTaxRate: number; dividendTaxAccountCode: string;
+  dividendSourceAccountCode: string; remindersEnabled: boolean; reminderDaysBefore: number; smsSignature?: string | null; smsGateway: boolean;
+  requireAppraisal: boolean; allowSelfApproval: boolean; committeeThreshold?: number | null; requireSignedAgreement: boolean;
+  requireKyc: boolean; requireMinimumShares: boolean; maxDaysInArrears?: number | null; maxOpenLoans?: number | null;
+};
+/** One step in collecting a late loan, with its promise to pay as the repayments show it. */
+export type LoanFollowUpDto = {
+  id: string; loanId: string; loanNumber: string; memberId: string; memberName: string; branchName: string; date: string; kind: string; outcome: string;
+  contact?: string | null; notes?: string | null; promisedAmount?: number | null; promisedOn?: string | null; promiseStatus?: "Pending" | "Kept" | "Broken" | null;
+  paidTowardsPromise: number; nextActionOn?: string | null; daysLateThen: number; overdueThen: number; recordedBy?: string | null; recordedAt: string;
+};
+export type CollectionRowDto = {
+  loanId: string; number: string; memberId: string; memberName: string; phone?: string | null; branchName: string; loanOfficerName?: string | null; status: string;
+  daysInArrears: number; overdue: number; outstanding: number; classification?: string | null; followUps: number; lastFollowUpOn?: string | null; lastKind?: string | null;
+  lastOutcome?: string | null; promisedAmount?: number | null; promisedOn?: string | null; promiseStatus?: "Pending" | "Kept" | "Broken" | null; nextActionOn?: string | null;
+  reason: "Broken" | "PromiseDue" | "NextDue" | "NoFollowUp" | "Promised" | "Planned" | "FollowedUp"; due: boolean;
+};
+export type CollectionsDto = {
+  asOf: string; loans: number; due: number; overdue: number; brokenPromises: number; promisesDue: number; notFollowedUp: number; promisesKept: number; rows: CollectionRowDto[];
+};
+/** Who may borrow from a product: each check, passed or not, and in words what was found. */
+export type EligibilityDto = {
+  memberId: string; productId: string; on: string; eligible: boolean;
+  checks: { code: "member" | "kyc" | "membership" | "shares" | "arrears" | "loans"; passed: boolean; message: string }[];
+};
+export type ShareTransactionDto = {
+  id: string; number?: string | null; memberId: string; memberNumber: string; memberName: string; date: string; kind: "Purchase" | "Redemption"; shares: number;
+  shareValue: number; amount: number; cashAccountCode: string; reference?: string | null; takenOn: boolean; status: "Submitted" | "Cancelled";
+};
+export type ShareholderDto = { memberId: string; memberNumber: string; memberName: string; branchName: string; status: "Active" | "Exited"; shares: number; value: number };
+export type SharesDto = { shareValue: number; minimumShares: number; members: number; shares: number; capital: number; holders: ShareholderDto[] };
+export type DividendLineDto = { memberId: string; memberNumber: string; memberName: string; shareDays: number; averageShares: number; gross: number; tax: number; net: number };
+export type DividendRunDto = {
+  id?: string | null; number?: string | null; companyId: string; from: string; to: string; paidOn: string; declared: number; gross: number; tax: number; net: number;
+  taxRate: number; members: number; reference: string; savingsProductId: string; savingsProductCode: string; status: "Preview" | "Submitted" | "Cancelled"; lines: DividendLineDto[];
+};
+export type SmsMessageDto = {
+  id: string; memberId: string; memberName: string; phone: string; loanId: string; loanNumber: string; installmentNumber: number; dueOn: string; amount: number;
+  kind: "DueSoon" | "Overdue" | "LongOverdue"; language: string; text: string; status: "Sent" | "Failed" | "NotSent"; error?: string | null; sentAt?: string | null;
+};
+export type ReminderRunDto = { date: string; sent: number; failed: number; notSent: number; noPhone: number; messages: SmsMessageDto[] };

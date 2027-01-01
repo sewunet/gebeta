@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { documentSteps } from "../../lib/lifecycle";
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -11,6 +12,7 @@ import { can, rightsOn, type EmployeeAdvanceDto, type EmployeeGradeDto, type Exp
   type TripRule } from "../../lib/types";
 import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectStatus, type Tone } from "../../ui/fiori";
 import { DateField } from "../../app/DateField";
+import { AmendmentNotes, AmendmentTag, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
 import { SearchSelect } from "../../ui/SearchSelect";
 
 const TONE: Record<PerDiemClaimDto["state"], Tone> = { Draft: "critical", Pending: "information", Approved: "positive", Rejected: "negative", Paid: "positive", Cancelled: "neutral" };
@@ -156,6 +158,9 @@ export function Claims() {
   const [state, setState] = useState("open");
   const [employeeId, setEmployeeId] = useState("");
   const [creating, setCreating] = useState<"PerDiem" | "Expense" | null>(null);
+  // Claiming anew, editing a draft claim (same number), or claiming a cancelled one again (a new number that shows what it replaces).
+  const [basis, setBasis] = useState<{ mode: "edit" | "amend"; c: PerDiemClaimDto } | null>(null);
+  const was = basis?.c;
   const [newEmployee, setNewEmployee] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [step, setStep] = useState<"reject" | "pay" | null>(null);
@@ -171,7 +176,8 @@ export function Claims() {
     setNotice(message);
     setStep(null);
   };
-  const create = useMutation({ mutationFn: (body: object) => post<PerDiemClaimDto>("/api/hr/claims", body),
+  const create = useMutation({ mutationFn: (body: object) => (basis?.mode === "edit" ? put<PerDiemClaimDto>(`/api/hr/claims/${basis.c.id}`, body)
+    : post<PerDiemClaimDto>("/api/hr/claims", basis?.mode === "amend" ? { ...body, amendedFromId: basis.c.id } : body)),
     onSuccess: (c) => { setCreating(null); refresh(c, t("claims.created", { number: c.number, total: formatMoney(c.total) })); setOpenId(c.id); } });
   const act = useMutation({ mutationFn: ({ id, action, body }: { id: string; action: string; body?: object }) => post<PerDiemClaimDto>(`/api/hr/claims/${id}/${action}`, body),
     onSuccess: (c) => refresh(c, `${c.number}: ${t(`claims.states.${c.state}`)}`) });
@@ -185,6 +191,15 @@ export function Claims() {
   const category = categories.data?.find((x) => x.id === categoryId);
   const c = open.data;
 
+  const startForm = (kind: "PerDiem" | "Expense", from?: { mode: "edit" | "amend"; c: PerDiemClaimDto }) => {
+    create.reset();
+    setBasis(from ?? null);
+    setNewEmployee(from?.c.employeeId ?? "");
+    setCategoryId(from?.c.categoryId ?? "");
+    setOpenId(null);
+    setCreating(kind);
+  };
+  const freeOf = (name: string) => was?.lines?.find((l) => l.name === name)?.providedFree ?? 0;
   const onCreate = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -231,8 +246,8 @@ export function Claims() {
         tableTitle={t("nav.claims")}
         count={rows.length}
         toolbar={can(me, "hr.claims.create") && <>
-          <button onClick={() => { setNewEmployee(""); setCreating("PerDiem"); }}>{t("claims.newPerDiem")}</button>
-          <button className="secondary" onClick={() => { setNewEmployee(""); setCreating("Expense"); }}>{t("claims.newExpense")}</button>
+          <button onClick={() => startForm("PerDiem")}>{t("claims.newPerDiem")}</button>
+          <button className="secondary" onClick={() => startForm("Expense")}>{t("claims.newExpense")}</button>
         </>}
       >
         {rows.length ? (
@@ -242,7 +257,7 @@ export function Claims() {
             <tbody>{rows.map((r) => (
               <tr key={r.id} className="navigable" tabIndex={0} onClick={() => { setStep(null); setOpenId(r.id); }}
                 onKeyDown={(e) => { if (e.key === "Enter") setOpenId(r.id); }}>
-                <td data-label={t("fields.number")} className="mono">{r.number}</td>
+                <td data-label={t("fields.number")} className="mono">{r.number}<AmendmentTag doc={r} /></td>
                 <td data-label={t("fields.employee")}>{r.employeeName}<div className="muted small">{r.gradeCode}</div></td>
                 <td data-label={t("fields.type")}>{t(`claims.kind.${r.kind}`)}</td>
                 <td data-label={t("attendance.date")}>{r.kind === "PerDiem" && r.fromDate ? `${date(r.fromDate)} – ${date(r.toDate!)}` : date(r.date)}</td>
@@ -255,39 +270,40 @@ export function Claims() {
         ) : <div className="empty">{claims.isPending ? t("common.loading") : t("common.empty")}</div>}
       </ListReport>
 
-      <Dialog open={!!creating} title={t(creating === "Expense" ? "claims.newExpense" : "claims.newPerDiem")} onClose={() => setCreating(null)}
+      <Dialog open={!!creating} title={was && basis ? t(`lifecycle.${basis.mode}Title`, { number: was.number ?? "" }) : t(creating === "Expense" ? "claims.newExpense" : "claims.newPerDiem")} onClose={() => setCreating(null)}
         footer={<><button type="submit" form="claim-new" disabled={create.isPending}>{t("common.save")}</button>
           <button className="secondary" onClick={() => setCreating(null)}>{t("common.cancel")}</button></>}>
-        <form id="claim-new" className="dialog-form" onSubmit={onCreate} key={creating ?? ""}>
+        <form id="claim-new" className="dialog-form" onSubmit={onCreate} key={`${creating ?? ""}-${was?.id ?? "new"}`}>
+          {was && basis && <FormModeNote mode={basis.mode} number={was.number} />}
           <label>{t("fields.employee")}<span className="required" aria-hidden>*</span>
             <SearchSelect value={newEmployee} onChange={(e) => setNewEmployee(e.target.value)} required>
               <option value="" disabled>—</option>
-              {employees.data?.filter((x) => x.status === "Active").map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}{gradeOf(x.id) ? ` · ${gradeOf(x.id)}` : ""}</option>)}
+              {employees.data?.filter((x) => x.status === "Active" || x.id === was?.employeeId).map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}{gradeOf(x.id) ? ` · ${gradeOf(x.id)}` : ""}</option>)}
             </SearchSelect>
           </label>
           {newEmployee && !gradeOf(newEmployee) && <MessageStrip tone="critical">{t("claims.noGrade")}</MessageStrip>}
-          <label>{t("claims.purpose")}<span className="required" aria-hidden>*</span><input name="purpose" maxLength={300} required /></label>
+          <label>{t("claims.purpose")}<span className="required" aria-hidden>*</span><input name="purpose" maxLength={300} required defaultValue={was?.purpose ?? ""} /></label>
           {creating === "PerDiem" ? <>
-            <label>{t("claims.destination")}<input name="destination" maxLength={140} /></label>
-            <label>{t("claims.from")}<span className="required" aria-hidden>*</span><DateField name="fromDate" required /></label>
-            <label>{t("claims.to")}<span className="required" aria-hidden>*</span><DateField name="toDate" required /></label>
-            <label>{t("claims.departure")}<input type="time" name="departureTime" /></label>
-            <label>{t("claims.return")}<input type="time" name="returnTime" /></label>
-            <label>{t("claims.hotelReceipts")}<input type="number" name="hotelReceipts" step="0.01" min="0" defaultValue="0" /></label>
-            <label>{t("attendance.date")}<DateField name="date" defaultValue={todayIso()} /></label>
+            <label>{t("claims.destination")}<input name="destination" maxLength={140} defaultValue={was?.destination ?? ""} /></label>
+            <label>{t("claims.from")}<span className="required" aria-hidden>*</span><DateField name="fromDate" required defaultValue={was?.fromDate} /></label>
+            <label>{t("claims.to")}<span className="required" aria-hidden>*</span><DateField name="toDate" required defaultValue={was?.toDate} /></label>
+            <label>{t("claims.departure")}<input type="time" name="departureTime" defaultValue={was?.departureTime?.slice(0, 5) ?? ""} /></label>
+            <label>{t("claims.return")}<input type="time" name="returnTime" defaultValue={was?.returnTime?.slice(0, 5) ?? ""} /></label>
+            <label>{t("claims.hotelReceipts")}<input type="number" name="hotelReceipts" step="0.01" min="0" defaultValue={was?.hotelReceipts ?? "0"} /></label>
+            <label>{t("attendance.date")}<DateField name="date" defaultValue={was?.date ?? todayIso()} /></label>
             {newGrade && newGrade.components.length > 0 && (
               <fieldset className="dialog-form">
                 <legend>{t("claims.providedFree")}</legend>
                 {newGrade.components.map((x) => (
-                  <label key={x.name}>{x.name} ({x.sharePercent}%)<input type="number" name={`free:${x.name}`} min={0} step={1} defaultValue={0} /></label>
+                  <label key={x.name}>{x.name} ({x.sharePercent}%)<input type="number" name={`free:${x.name}`} min={0} step={1} defaultValue={freeOf(x.name)} /></label>
                 ))}
               </fieldset>
             )}
             {newGrade && <p className="muted small">{gradeRule(t, newGrade)}</p>}
             <p className="muted small">{t("claims.perDiemHint")}</p>
           </> : <>
-            <label>{t("claims.spentOn")}<span className="required" aria-hidden>*</span><DateField name="date" defaultValue={todayIso()} required /></label>
-            <label>{t("cash.amount")}<span className="required" aria-hidden>*</span><input type="number" name="amount" step="0.01" min="0.01" required /></label>
+            <label>{t("claims.spentOn")}<span className="required" aria-hidden>*</span><DateField name="date" defaultValue={was?.date ?? todayIso()} required /></label>
+            <label>{t("cash.amount")}<span className="required" aria-hidden>*</span><input type="number" name="amount" step="0.01" min="0.01" required defaultValue={was?.expenseAmount ?? ""} /></label>
             {(categories.data?.some((x) => x.isActive) ?? false) && (
               <label>{t("claims.category")}
                 <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
@@ -296,15 +312,17 @@ export function Claims() {
                 </select>
               </label>
             )}
-            <label>{t("claims.account")}<input name="accountCode" placeholder={category?.accountCode ?? "6900"} maxLength={20} /></label>
+            <label>{t("claims.account")}<input name="accountCode" placeholder={category?.accountCode ?? "6900"} maxLength={20} defaultValue={was && !was.categoryId ? was.accountCode : ""} /></label>
             <p className="muted small">{t("claims.expenseHint")}</p>
           </>}
           {create.isError && <MessageStrip tone="negative">{create.error.message}</MessageStrip>}
         </form>
       </Dialog>
 
-      <Dialog open={!!openId && !!c} title={c ? `${c.number} · ${t(`claims.kind.${c.kind}`)}` : ""} onClose={() => { setOpenId(null); setStep(null); }}
+      <Dialog steps={c ? documentSteps(t, c.status) : undefined} open={!!openId && !!c} title={c ? `${c.number} · ${t(`claims.kind.${c.kind}`)}` : ""} onClose={() => { setOpenId(null); setStep(null); }}
         footer={c && <>
+          <LifecycleActions doc={c} canWrite={can(me, "hr.claims.create")} open={(mode) => startForm(c.kind, { mode, c })} deletePath={`/api/hr/claims/${c.id}`}
+            onDeleted={() => { setOpenId(null); void queryClient.invalidateQueries({ queryKey: ["claims"] }); }} />
           {c.state === "Draft" && can(me, "hr.claims.create") && <button onClick={() => act.mutate({ id: c.id, action: "submit" })} disabled={act.isPending}>{t("claims.submit")}</button>}
           {c.state === "Pending" && can(me, "hr.claims.approve") && <>
             <button onClick={() => act.mutate({ id: c.id, action: "approve" })} disabled={act.isPending}>{t("claims.approve")}</button>
@@ -317,6 +335,7 @@ export function Claims() {
           {c?.id && <Link to="/print/claim/$id" params={{ id: c.id }} className="button secondary">{t("print.print")}</Link>}
         </>}>
         {c && <>
+          <AmendmentNotes doc={c} link={(to, number) => <button type="button" className="link-button" onClick={() => setOpenId(to)}>{number}</button>} />
           <Fields items={[
             { label: t("fields.employee"), value: `${c.employeeName} · ${c.gradeCode}` },
             { label: t("fields.status"), value: <ObjectStatus tone={TONE[c.state]}>{t(`claims.states.${c.state}`)}</ObjectStatus> },
@@ -527,6 +546,9 @@ export function Advances() {
   const advances = useAdvances();
   const [state, setState] = useState("open");
   const [creating, setCreating] = useState(false);
+  // Requesting anew, editing a draft request (same number), or requesting a cancelled one again (a new number that shows what it replaces).
+  const [basis, setBasis] = useState<{ mode: "edit" | "amend"; a: EmployeeAdvanceDto } | null>(null);
+  const was = basis?.a;
   const [openId, setOpenId] = useState<string | null>(null);
   const [step, setStep] = useState<"reject" | "pay" | "return" | "salary" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -536,7 +558,8 @@ export function Advances() {
     setNotice(`${a.number}: ${t(`advances.states.${a.state}`)}`);
     setStep(null);
   };
-  const create = useMutation({ mutationFn: (body: object) => post<EmployeeAdvanceDto>("/api/hr/advances", body),
+  const create = useMutation({ mutationFn: (body: object) => (basis?.mode === "edit" ? put<EmployeeAdvanceDto>(`/api/hr/advances/${basis.a.id}`, body)
+    : post<EmployeeAdvanceDto>("/api/hr/advances", basis?.mode === "amend" ? { ...body, amendedFromId: basis.a.id } : body)),
     onSuccess: (a) => { setCreating(false); done(a); setOpenId(a.id); } });
   const act = useMutation({ mutationFn: ({ action, body }: { action: string; body?: object }) => post<EmployeeAdvanceDto>(`/api/hr/advances/${openId}/${action}`, body), onSuccess: done });
   const rows = useMemo(() => (advances.data ?? []).filter((a) => state === "all" || (state === "open" && !["Settled", "Cancelled", "Rejected"].includes(a.state))
@@ -547,6 +570,7 @@ export function Advances() {
   const outstanding = (advances.data ?? []).reduce((s, a) => s + a.outstanding, 0);
   const overdue = (advances.data ?? []).filter((a) => a.overdue).length;
 
+  const startForm = (from?: { mode: "edit" | "amend"; a: EmployeeAdvanceDto }) => { create.reset(); setBasis(from ?? null); setOpenId(null); setCreating(true); };
   const onCreate = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -581,7 +605,7 @@ export function Advances() {
         </>}
         tableTitle={t("nav.advances")}
         count={rows.length}
-        toolbar={can(me, "hr.claims.create") && <button onClick={() => setCreating(true)}>{t("advances.new")}</button>}
+        toolbar={can(me, "hr.claims.create") && <button onClick={() => startForm()}>{t("advances.new")}</button>}
       >
         {rows.length ? (
           <table className="table responsive">
@@ -589,7 +613,7 @@ export function Advances() {
               <th className="num">{t("cash.amount")}</th><th className="num">{t("advances.outstanding")}</th><th>{t("fields.status")}</th></tr></thead>
             <tbody>{rows.map((a) => (
               <tr key={a.id} className="navigable" tabIndex={0} onClick={() => { setStep(null); setOpenId(a.id); }} onKeyDown={(e) => { if (e.key === "Enter") setOpenId(a.id); }}>
-                <td data-label={t("fields.number")} className="mono">{a.number}</td>
+                <td data-label={t("fields.number")} className="mono">{a.number}<AmendmentTag doc={a} /></td>
                 <td data-label={t("fields.employee")}>{a.employeeName}</td>
                 <td data-label={t("claims.purpose")}>{a.purpose}</td>
                 <td data-label={t("advances.settleBy")} className={a.overdue ? "neg" : ""}>{date(a.settleBy)}</td>
@@ -602,17 +626,18 @@ export function Advances() {
         ) : <div className="empty">{advances.isPending ? t("common.loading") : t("common.empty")}</div>}
       </ListReport>
 
-      <Dialog open={creating} title={t("advances.new")} onClose={() => setCreating(false)}
+      <Dialog open={creating} title={was && basis ? t(`lifecycle.${basis.mode}Title`, { number: was.number ?? "" }) : t("advances.new")} onClose={() => setCreating(false)}
         footer={<><button type="submit" form="advance-new" disabled={create.isPending}>{t("common.save")}</button><button className="secondary" onClick={() => setCreating(false)}>{t("common.cancel")}</button></>}>
-        <form id="advance-new" className="dialog-form" onSubmit={onCreate}>
+        <form id="advance-new" className="dialog-form" onSubmit={onCreate} key={was ? `${basis?.mode}-${was.id}` : "new"}>
+          {was && basis && <FormModeNote mode={basis.mode} number={was.number} />}
           <label>{t("fields.employee")}<span className="required" aria-hidden>*</span>
-            <SearchSelect name="employeeId" required defaultValue=""><option value="" disabled>—</option>
-              {employees.data?.filter((x) => x.status === "Active").map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}</SearchSelect>
+            <SearchSelect name="employeeId" required defaultValue={was?.employeeId ?? ""}><option value="" disabled>—</option>
+              {employees.data?.filter((x) => x.status === "Active" || x.id === was?.employeeId).map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}</SearchSelect>
           </label>
-          <label>{t("claims.purpose")}<span className="required" aria-hidden>*</span><input name="purpose" maxLength={300} required /></label>
-          <label>{t("cash.amount")}<span className="required" aria-hidden>*</span><input type="number" name="amount" step="0.01" min="0.01" required /></label>
-          <label>{t("attendance.date")}<DateField name="date" defaultValue={todayIso()} /></label>
-          <label>{t("advances.settleBy")}<span className="required" aria-hidden>*</span><DateField name="settleBy" required /></label>
+          <label>{t("claims.purpose")}<span className="required" aria-hidden>*</span><input name="purpose" maxLength={300} required defaultValue={was?.purpose ?? ""} /></label>
+          <label>{t("cash.amount")}<span className="required" aria-hidden>*</span><input type="number" name="amount" step="0.01" min="0.01" required defaultValue={was?.amount ?? ""} /></label>
+          <label>{t("attendance.date")}<DateField name="date" defaultValue={was?.date ?? todayIso()} /></label>
+          <label>{t("advances.settleBy")}<span className="required" aria-hidden>*</span><DateField name="settleBy" required defaultValue={was?.settleBy} /></label>
           <p className="muted small">{t("advances.hint")}</p>
           {create.isError && <MessageStrip tone="negative">{create.error.message}</MessageStrip>}
         </form>
@@ -620,6 +645,8 @@ export function Advances() {
 
       <Dialog open={!!open} title={open ? `${open.number} · ${open.employeeName}` : ""} onClose={() => { setOpenId(null); setStep(null); }}
         footer={open && <>
+          <LifecycleActions doc={open} canWrite={can(me, "hr.claims.create")} open={(mode) => startForm({ mode, a: open })} deletePath={`/api/hr/advances/${open.id}`}
+            onDeleted={() => { setOpenId(null); void queryClient.invalidateQueries({ queryKey: ["advances"] }); }} />
           {open.state === "Draft" && can(me, "hr.claims.create") && <button onClick={() => act.mutate({ action: "submit" })} disabled={act.isPending}>{t("claims.submit")}</button>}
           {open.state === "Pending" && can(me, "hr.claims.approve") && <>
             <button onClick={() => act.mutate({ action: "approve" })} disabled={act.isPending}>{t("claims.approve")}</button>
@@ -632,6 +659,7 @@ export function Advances() {
           {open?.id && <Link to="/print/advance/$id" params={{ id: open.id }} className="button secondary">{t("print.print")}</Link>}
         </>}>
         {open && <>
+          <AmendmentNotes doc={open} link={(to, number) => <button type="button" className="link-button" onClick={() => setOpenId(to)}>{number}</button>} />
           <Fields items={[
             { label: t("fields.status"), value: <ObjectStatus tone={open.overdue ? "negative" : ADVANCE_TONE[open.state]}>{open.overdue ? t("advances.overdue") : t(`advances.states.${open.state}`)}</ObjectStatus> },
             { label: t("claims.purpose"), value: open.purpose },

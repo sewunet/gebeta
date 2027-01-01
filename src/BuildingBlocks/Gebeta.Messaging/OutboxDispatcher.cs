@@ -1,3 +1,4 @@
+using Gebeta.Application;
 using Gebeta.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -7,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace Gebeta.Messaging;
 
 /// <summary>
-/// Sends one module's outbox to the configured broker (RabbitMQ or Kafka): picks pending rows with <c>FOR UPDATE SKIP LOCKED</c> (so
+/// Sends one module's outbox, of every active institution in turn, to the configured broker (RabbitMQ or Kafka): picks pending rows with <c>FOR UPDATE SKIP LOCKED</c> (so
 /// several API replicas never send the same row twice), publishes each and waits for the broker to confirm it, and marks
 /// them sent in the same transaction. A failed publish keeps the row for the next round, and the rows after it, keeping order.
 /// </summary>
@@ -18,6 +19,7 @@ internal sealed partial class OutboxDispatcher<TDbContext>(
     IEventPublisherFactory publishers,
     bool enabled,
     TimeProvider clock,
+    IInstitutions? institutions,
     ILogger<OutboxDispatcher<TDbContext>> logger) : BackgroundService
     where TDbContext : DbContext
 {
@@ -58,9 +60,43 @@ internal sealed partial class OutboxDispatcher<TDbContext>(
         }
     }
 
+    /// <summary>
+    /// One round over the institutions. Returns the largest batch sent, so the next round follows at once while any of them has more.
+    /// An institution whose database is down is logged and left for the next round; the others go on.
+    /// </summary>
     internal async Task<int> DispatchBatchAsync(CancellationToken cancellationToken)
     {
+        if (institutions is not { IsMultiple: true })
+        {
+            return await DispatchBatchAsync(null, cancellationToken).ConfigureAwait(false);
+        }
+
+        var most = 0;
+        foreach (var institution in institutions.Active)
+        {
+            try
+            {
+                most = Math.Max(most, await DispatchBatchAsync(institution, cancellationToken).ConfigureAwait(false));
+            }
+#pragma warning disable CA1031 // one institution failing must not stop the others
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+#pragma warning restore CA1031
+            {
+                LogInstitutionFailed(logger, ex, moduleId, institution.Key);
+            }
+        }
+
+        return most;
+    }
+
+    private async Task<int> DispatchBatchAsync(Institution? institution, CancellationToken cancellationToken)
+    {
         await using var scope = scopes.CreateAsyncScope();
+        if (institution is not null)
+        {
+            scope.ServiceProvider.GetRequiredService<ICurrentInstitution>().Use(institution);
+        }
+
         var db = scope.ServiceProvider.GetRequiredService<TDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
@@ -80,7 +116,7 @@ internal sealed partial class OutboxDispatcher<TDbContext>(
         {
             try
             {
-                await _publisher.PublishAsync(message, cancellationToken).ConfigureAwait(false);
+                await _publisher.PublishAsync(message, institution?.Key, cancellationToken).ConfigureAwait(false);
                 message.ProcessedAt = clock.GetUtcNow();
                 sent++;
             }
@@ -111,6 +147,9 @@ internal sealed partial class OutboxDispatcher<TDbContext>(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Outbox dispatch for module {ModuleId} failed; retrying")]
     private static partial void LogDispatchFailed(ILogger logger, Exception exception, string moduleId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Outbox dispatch for module {ModuleId} of institution {Institution} failed; retrying")]
+    private static partial void LogInstitutionFailed(ILogger logger, Exception exception, string moduleId, string institution);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Publishing outbox message {MessageId} ({RoutingKey}) failed")]
     private static partial void LogPublishFailed(ILogger logger, Exception exception, Guid messageId, string routingKey);

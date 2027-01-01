@@ -7,7 +7,7 @@ import { api, post, put } from "../../lib/api";
 import { formatMoney, todayIso } from "../../lib/ethiopian";
 import { useCostCenters } from "../../lib/queries";
 import { can, rightsOn, type BudgetDto, type BudgetReportDto } from "../../lib/types";
-import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus } from "../../ui/fiori";
+import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, PageLoading } from "../../ui/fiori";
 import { historySection } from "../../app/history";
 import { parseBudgetPaste } from "./budgetPaste";
 import { DateField } from "../../app/DateField";
@@ -106,7 +106,7 @@ export function BudgetDetail() {
     },
     onSuccess: (b) => { done(b); setPasting(false); setPasted(""); },
   });
-  if (budget.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (budget.isPending) return <PageLoading />;
   if (budget.isError) return <MessageStrip tone="negative">{budget.error.message}</MessageStrip>;
   const b = budget.data;
   const draft = b.status === "Draft";

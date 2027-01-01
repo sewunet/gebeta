@@ -8,7 +8,7 @@ import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { can, type PurchaseOrderDto } from "../../lib/types";
-import { Dialog, DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, type Tone } from "../../ui/fiori";
+import { Dialog, DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, type Tone, useStepFlow, PageLoading } from "../../ui/fiori";
 import { currentMonth, monthRange } from "../payroll/month";
 import { useBlanketAgreement, useItems, useMaterialRequest, useParties, usePurchaseOrder, useWarehouses } from "../../lib/queries";
 import { historySection } from "../../app/history";
@@ -17,6 +17,8 @@ import { relatedSection } from "../../app/related";
 import { DateField } from "../../app/DateField";
 import { SearchSelect } from "../../ui/SearchSelect";
 import { FormRule } from "../../app/FormCheck";
+import { AmendmentNotes, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
+import { formSource, keepsParticulars, stateSteps } from "../../lib/lifecycle";
 import { NewParty } from "../../app/NewParty";
 
 const TONE: Record<PurchaseOrderDto["state"], Tone> = {
@@ -109,16 +111,23 @@ type Line = { itemId: string; unit: string; qty: string; rate: string; warehouse
 /** A new purchase order. */
 export function PurchaseOrderCreate() {
   const { t } = useTranslation();
+  const flow = useStepFlow("po-create");
   const { me, company } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const parties = useParties();
   const items = useItems();
   const warehouses = useWarehouses();
-  const { agreement: agreementId, reorder, copy, mr } = useSearch({ from: "/buying/orders/new" });
-  const request = useMaterialRequest(mr);
+  const search = useSearch({ from: "/buying/orders/new" });
+  const { reorder, mr } = search;
   // Copying an order: same supplier, items, quantities, rates and warehouses; dated today, and not as a call-off of the agreement the original drew on.
-  const source = usePurchaseOrder(copy);
+  // Editing a draft or amending a cancelled order keeps its date, agreement, request and remark too.
+  const { mode, sourceId } = formSource(search);
+  const keeps = keepsParticulars(mode);
+  const source = usePurchaseOrder(sourceId);
+  const s = source.data;
+  const agreementId = search.agreement ?? (keeps ? s?.agreementId ?? undefined : undefined);
+  const request = useMaterialRequest(mr);
   const agreement = useBlanketAgreement(agreementId);
   const [supplierId, setSupplierId] = useState("");
   const agreedSupplier = agreement.data?.supplierId ?? source.data?.supplierId;
@@ -133,7 +142,7 @@ export function PurchaseOrderCreate() {
   // Calling off an agreement: its items come with their agreed rates; the buyer enters the quantities.
   const agreedId = agreement.data?.id;
   useEffect(() => {
-    if (agreement.data) setLines(agreement.data.lines.map((l) => ({ itemId: l.itemId, unit: "", qty: "", rate: String(l.rate), warehouseId: "" })));
+    if (agreement.data && !keeps) setLines(agreement.data.lines.map((l) => ({ itemId: l.itemId, unit: "", qty: "", rate: String(l.rate), warehouseId: "" })));
   }, [agreedId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // Ordering for an approved purchase request: what is still to order, into its warehouse; the buyer picks the supplier and enters the rates.
@@ -144,35 +153,35 @@ export function PurchaseOrderCreate() {
     if (source.data && !items.isLoading) setLines(source.data.lines.map((l) => ({ itemId: l.itemId, ...rest(l, l.qty, items.data?.find((x) => x.id === l.itemId)), warehouseId: l.warehouseId ?? "" })));
   }, [source.data, items.data, items.isLoading]);
   const create = useMutation({
-    mutationFn: (body: object) => post<PurchaseOrderDto>("/api/buying/purchase-orders", body),
+    mutationFn: (body: object) => (mode === "edit" ? put<PurchaseOrderDto>(`/api/buying/purchase-orders/${sourceId}`, body)
+      : post<PurchaseOrderDto>("/api/buying/purchase-orders", mode === "amend" ? { ...body, amendedFromId: sourceId } : body)),
     onSuccess: (o) => { void queryClient.invalidateQueries({ queryKey: ["purchase-orders"] }); void navigate({ to: "/buying/orders/$id", params: { id: o.id } }); },
   });
   if (!company) return <p>{t("common.noCompany")}</p>;
+  if (sourceId && !s) return source.isError ? <MessageStrip tone="negative">{source.error.message}</MessageStrip> : <p className="muted">{t("common.loading")}</p>;
   const setLine = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   const itemOf = (l: Line) => items.data?.find((x) => x.id === l.itemId);
   const total = lines.reduce((a, l) => a + Number(l.qty || 0) * Number(l.rate || 0), 0);
+  const kept = keeps ? s : undefined;
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     create.mutate({
       companyId: company.id, supplierId: f.get("supplierId"), orderDate: f.get("orderDate"), requiredBy: f.get("requiredBy") || null, remark: f.get("remark") || null, agreementId: agreementId ?? null,
-      materialRequestNumber: request.data?.type === "Purchase" ? request.data.number : null,
+      materialRequestNumber: request.data?.type === "Purchase" ? request.data.number : kept?.materialRequestNumber ?? null, rfqNumber: kept?.rfqNumber ?? null,
       lines: lines.filter((l) => l.itemId && Number(l.qty) > 0).map((l) => ({ itemId: l.itemId, unit: l.unit || null, qty: Number(l.qty), rate: Number(l.rate || 0), warehouseId: l.warehouseId || null })),
     });
   };
 
   return (
     <DynamicPage
-      title={t("buy.newOrder")}
+      title={keeps ? t(`lifecycle.${mode}Title`, { number: s?.number ?? "" }) : t("buy.newOrder")}
       breadcrumb={<Link to="/buying/orders">{t("nav.purchaseOrders")}</Link>}
-      footer={<>
-        {create.isError && <span className="error">{create.error.message}</span>}
-        <span className="muted">{t("inv.net")} {formatMoney(total)}</span>
-        <button type="submit" form="po-create" disabled={create.isPending}>{t("inv.saveDraft")}</button>
-        <button className="secondary" onClick={() => void navigate({ to: "/buying/orders" })}>{t("common.cancel")}</button>
-      </>}
+      footer={flow.footer({ onCancel: () => void (keeps && sourceId ? navigate({ to: "/buying/orders/$id", params: { id: sourceId } }) : navigate({ to: "/buying/orders" })), before: <>{create.isError && <span className="error">{create.error.message}</span>}<span className="muted">{t("inv.net")} {formatMoney(total)}</span></>, finish: <><button type="submit" form="po-create" disabled={create.isPending || (mode === "edit" && s?.status !== "Draft")}>{t("inv.saveDraft")}</button></> })}
     >
-      <form id="po-create" onSubmit={onSubmit}>
+      {s && <FormModeNote mode={mode} number={s.number} status={s.status} />}
+      {flow.stepper}
+      <form id="po-create" onSubmit={onSubmit} key={kept?.id ?? "new"}>
         <FormRule ok={total > 0} message={t("formCheck.lines")} />
         <section className="object-section">
           <h2>{t("ui.general")}</h2>
@@ -184,14 +193,14 @@ export function PurchaseOrderCreate() {
                 {parties.data?.filter((p) => p.type !== "Customer").map((p) => <option data-search={p.tin ?? undefined} key={p.id} value={p.id}>{p.name}</option>)}
               </SearchSelect>
             </label>
-            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><DateField name="orderDate" defaultValue={todayIso()} required /></label>
-            <label>{t("buy.requiredBy")}<DateField name="requiredBy" /></label>
-            <label>{t("acc.remark")}<input name="remark" /></label>
+            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><DateField name="orderDate" defaultValue={kept?.orderDate ?? todayIso()} required /></label>
+            <label>{t("buy.requiredBy")}<DateField name="requiredBy" defaultValue={kept?.requiredBy} /></label>
+            <label>{t("acc.remark")}<input name="remark" defaultValue={kept?.remark ?? ""} /></label>
           </div>
         </section>
         <section className="object-section">
           <h2>{t("ui.lines")}</h2>
-          {source.data && !agreement.data && <MessageStrip tone="information">{t("copy.from", { number: source.data.number ?? "" })}</MessageStrip>}
+          {source.data && mode === "copy" && !agreement.data && <MessageStrip tone="information">{t("copy.from", { number: source.data.number ?? "" })}</MessageStrip>}
           {reorder && !agreement.data && <MessageStrip tone="information">{t("stock.reorder.fromReorder")}</MessageStrip>}
           {request.data && <MessageStrip tone="information">{t("mr.ordering", { number: request.data.number, department: request.data.department })}</MessageStrip>}
           {agreement.data && <MessageStrip tone="information">{t("buy.agr.agreement")} {agreement.data.number}: {t("buy.agr.orderHint")}</MessageStrip>}
@@ -239,7 +248,7 @@ export function PurchaseOrderDetail() {
     mutationFn: (action: "submit" | "cancel" | "close" | "reopen") => post<PurchaseOrderDto>(`/api/buying/purchase-orders/${id}/${action}`),
     onSuccess: (o) => { queryClient.setQueryData(["purchase-order", id], o); void queryClient.invalidateQueries({ queryKey: ["purchase-orders"] }); setNotice(t(`buy.states.${o.state}`)); },
   });
-  if (order.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (order.isPending) return <PageLoading />;
   if (order.isError) return <MessageStrip tone="negative">{order.error.message}</MessageStrip>;
   const o = order.data;
   const am = i18n.language === "am";
@@ -248,6 +257,7 @@ export function PurchaseOrderDetail() {
 
   return (
     <ObjectPage
+      steps={stateSteps(t, [t("status.Draft"), t("status.Submitted"), t("steps.received"), t("steps.billed")], o.state, { Draft: 0, ToReceiveAndBill: 1, ToReceive: 1, ToBill: 2, Completed: 3, Closed: 3, Cancelled: 1 }, { Cancelled: "status.Cancelled" })}
       breadcrumb={<Link to="/buying/orders">{t("nav.purchaseOrders")}</Link>}
       title={o.number ?? t("status.Draft")}
       subtitle={o.supplierName}
@@ -259,6 +269,8 @@ export function PurchaseOrderDetail() {
         { label: t("buy.requiredBy"), value: formatDate(o.requiredBy, me.calendar, am), tone: open && o.requiredBy < todayIso() && o.percentReceived < 100 ? "negative" : undefined },
       ]}
       actions={<>
+        <LifecycleActions doc={o} canWrite={can(me, "buying.orders.create")} open={(mode) => void navigate({ to: "/buying/orders/new", search: { [mode]: o.id } })}
+          deletePath={`/api/buying/purchase-orders/${o.id}`} onDeleted={() => { void queryClient.invalidateQueries({ queryKey: ["purchase-orders"] }); void navigate({ to: "/buying/orders" }); }} />
         {can(me, "buying.orders.create") && <Link to="/buying/orders/new" search={{ copy: o.id }} className="button secondary">{t("copy.action")}</Link>}
         {o.status === "Draft" && o.approval !== "Pending" && can(me, "buying.orders.submit") && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
         {o.approval === "Pending" && can(me, "buying.orders.approve") && <>
@@ -281,6 +293,7 @@ export function PurchaseOrderDetail() {
       messages={<>
         {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
         {act.isError && <MessageStrip tone="negative">{act.error.message}</MessageStrip>}
+        <AmendmentNotes doc={o} link={(to, number) => <Link to="/buying/orders/$id" params={{ id: to }}>{number}</Link>} />
         {decide.isError && !rejecting && <MessageStrip tone="negative">{decide.error.message}</MessageStrip>}
         {o.approval === "Pending" && <MessageStrip tone="critical">{t("approval.waiting", { by: o.approvalRequestedBy })}</MessageStrip>}
         {o.approval === "Rejected" && o.status === "Draft" && <MessageStrip tone="negative">{t("approval.rejectedBy", { by: o.approvedBy, reason: o.rejectReason })}</MessageStrip>}

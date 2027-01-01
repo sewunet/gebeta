@@ -20,6 +20,8 @@ follow the day of loading, so the reports have recent sales; a guest's request e
 
 Add `--batches` to add only the batches (below) in the same way; it refuses when an item is already kept in batches.
 
+Add `--fleet` to add only the fleet (below); it refuses when the demo fleet is already there.
+
 Add `--letters` to add only the Documentation Office in the same way. It refuses when the company already has letters. Its dates follow the day of loading too. Set
 `GEBETA_PUBLIC_URL` if the web app of the demo is not at `http://localhost:5173`: the final PDF's QR code carries that address.
 
@@ -48,6 +50,7 @@ Hidar 12, 2019 (21 November 2026). All names, TINs (`0040…`) and account numbe
 | Restaurant | Mill Lounge at the factory gate: a hall and a terrace with 12 tables, kitchen and coffee stations, a menu of 9 dishes and drinks in English and Amharic, fasting dishes marked, a recipe for every dish and a store filled each week; three waiters hired with a salary; the 14 days before the day of loading, each with a closed cashier shift (about 170 bills in cash, Telebirr, CBE Birr and by card, discounts, a refund, a bill on credit, one with the buyer's TIN, cancelled and burnt dishes, a drawer 20 birr short); today an open shift with an order at a table the kitchen has begun, one to take away with packaging, a bill paid with Telebirr, and a guest's order from the QR code on table 5 waiting for a waiter |
 | Documentation Office | 5 departments with managers; 12 letters that came in over the last weeks, in every stage: 3 overdue (one already reminded), one confidential, one returned and sent elsewhere, one cancelled; 6 letters and an internal memo written by the departments: one signed and stamped in Gebeta with its final PDF, others sent on paper, numbered, waiting for a number, in approval and a draft. The stamp is a drawing that says SAMPLE and the signature is a scribble. The six people (`demo.hana` and others) have no Keycloak account, so nobody can sign in as them |
 | Batches | Turned on last, as a company would once its stock is there: pasta in the finished goods store in two production lots (P-2018-312 expires in 18 days, P-2019-041 in 320), the rest still "no batch"; the lounge's milk with batch HD-1209 two days past its date, 4 l of it written off and the rest still to go, and a fresh delivery HD-1221 with a 7-day shelf life. Dates follow the day of loading |
+| Fleet | The Isuzu FSR truck of the asset register (AFC-V-002), a 2024 Hilux bought after the old pickup was sold, the general manager's Land Cruiser and the staff minibus, each with a default driver; four drivers, Yared Girma's licence renewing in 12 days; bolo and third-party insurance on every vehicle (the pickup's insurance renews in 9 days, the minibus's bolo ran out 3 days ago), comprehensive cover on the truck and the Land Cruiser, the truck's operating licence; four weeks of fuel in cash and on TotalEnergies coupons, and a draft fill without its receipt; the truck's 60,000 km service at Moenco on account, a puncture and the minibus's brakes; trips to the Addis depot and Bishoftu back, the truck out to Hawassa now, and a trip to Dire Dawa waiting for approval; fills with the times on their receipts; a 200-litre monthly quota on the Land Cruiser and 150 on the Hilux; the truck rear-ended at Mojo with its Nyala claim lodged, a 1,000-birr fine Yared pays back, and a windscreen claim settled by Awash and closed. No trackers, as the demo has no GPS server. Dates follow the day of loading |
 | Material requests | V-belts for maintenance, approved and half issued; bearings at reorder level, approved and waiting for the buyer; cartons for the pasta plant awaiting approval |
 | VAT | Hamle–Tikimt 2019 closed in order; months with VAT to pay paid to the Ministry of Revenue with receipt numbers, Tikimt's due by the end of Hidar |
 | Manufacturing | Roller mill, pasta press and two-machine packing line with hourly costs (electricity at 1.80 birr/kWh, operators, depreciation; the electricity absorbed is credited back to Utilities and the mill's depreciation to Depreciation, on the line's cost centre); BOMs for flour (bran as by-product) and pasta; 6 completed work orders, one in process and one draft; job-card time by named operators in 10-hour shifts (so there is overtime); 2 breakdowns with labour, spare parts and downtime, a preventive plan serviced, an annual overhaul plan, and a packing machine still down |
@@ -75,3 +78,63 @@ ConnectionStrings__Main="Host=localhost;Port=5434;Database=gebeta_demo;Username=
 Before the fix that came with this note, a brand-new virtual host lost the first events: the outbox published before
 Accounting had declared its queue, and RabbitMQ dropped them as unroutable. The dispatchers now declare every module's
 queue before publishing (`RabbitMqConnection.EnsureTopologyAsync`; `FreshBrokerTests`).
+
+## The SACCO and MFI demo
+
+One Gebeta serving two institutions (docs/institutions.md), each with its own databases and Keycloak realm. Both names are made up:
+
+| Institution | Key and realm | Sign in as | What is in it |
+|---|---|---|---|
+| Selam Teachers' Savings and Credit Cooperative Society Ltd. (STS, a cooperative) | `sacco` | `sacco.admin` | Head office in Arada and the Yeka service centre; 36 members (teachers at three schools); a general-purpose loan (12%, declining balance, 25% of the loan in compulsory savings and one guarantor) and an emergency loan (10% flat); 6 staff (manager, accountant, two loan officers, two tellers); 3 assets; 3 letters (the city cooperative agency's audit, the sub-city education office on salary deductions, the bank on signatories) |
+| Kidan Microfinance Institution S.C. (KMF, a share company) | `mfi` | `mfi.admin` | Head office and four branches (Adama, Hawassa, Shashemene, Batu); 60 clients, most of them women traders in groups; a group loan (20% flat) and a small-business loan (18%, declining balance); 10 staff; a 10-million wholesale borrowing; 5 assets; 4 letters (the National Bank's quarterly report, 7 days late); four loan officers' motorcycles with insurance (one renewing in five days) and fuel |
+
+The members are kept in Savings and Loans ([modules/savings-and-loans.md](modules/savings-and-loans.md)). Their accounts
+were taken on at Hamle 1, 2018 E.C. (8 July 2026), with what each had saved as a first deposit. Since then:
+
+- the monthly compulsory saving: deducted from salaries at the SACCO, paid at the group meeting at the MFI;
+- voluntary deposits and withdrawals, and one teller's mistake cancelled and entered again;
+- loans paid out from Hamle to Hidar, each with the next member as guarantor. Each was appraised on the member's income
+  (a third of it to the instalment, rent for some; a few teachers' loans cut to what their salary repays), approved, with
+  the credit committee's minute from 100,000 birr at the SACCO and 50,000 at the MFI, and paid out the day after its
+  agreement was signed. The demo signs in as one administrator, so its settings let the same person approve what they
+  entered or appraised; a real institution keeps that rule on and gives appraisal and approval to different staff. Every
+  member has their particulars recorded and has been a member long enough (6 months for the general and small-business
+  loans, 3 for the emergency and group loans); the SACCO's members hold their ten shares; no member is late on another
+  loan and none has more than two at once;
+- repayments on each due date up to the day the demo is loaded. Some members pay twelve days late, some stopped after the
+  first instalment, some missed the last two, and some repaid early in full;
+- one loan cancelled and applied for again under a new number, one application rejected for asking more than the savings
+  cover and applied for again for less, one appraised application waiting for the decision, and one approved loan
+  waiting for its signed agreement and payout;
+- collections follow-up on the loans behind: a call not answered with a visit due today, a promise to pay made at a visit
+  and broken, the employer (SACCO) or the guarantor (MFI) asked to help with a promise still to come, and the newest left
+  for the loan officer to pick up;
+- interest on savings for Hamle to Meskerem, less 5% tax;
+- the provision for loan losses on the loan classes; at the MFI, the board writes off the loan longest in arrears, and
+  the guarantor has since paid 15% of it (a recovery);
+- at the SACCO, the share register taken on: 32,000 shares of 100 birr (the 3,200,000 of share capital), at least 10 each,
+  and two members buying 50 more in Tikimt;
+- at the MFI, the group loan's penalty of 36.5% a year after three days of grace (the late payers pay it), market traders
+  who repay their group loan weekly, one loan rescheduled over six months after the flood at the market, and two fixed
+  deposits for a year, one broken early and moved to the client's voluntary savings;
+- the morning's text-message reminders, in Amharic or English as set on each member (kept as not sent without a gateway).
+
+The opening balances are cash, the bank, fixed assets, borrowings and equity; the SACCO's share capital comes in with the
+share register against 3900, which is zero once it is in. The loan portfolio and the savings come only
+from the members' accounts, so the ledger agrees with them. Every movement reaches the ledger at the member's branch once
+the API delivers the postings, as do payroll for Meskerem, Tikimt and Hidar 2019 and depreciation from Hamle to Hidar. Rent
+by branch is posted as journals.
+
+```bash
+deploy/institutions-demo.sh setup   # databases gebeta_sacco and gebeta_mfi, the demo data, realms and users, a RabbitMQ virtual host
+deploy/institutions-demo.sh api     # the API for both on :5091, with only the modules they use
+deploy/institutions-demo.sh web     # the web app on :5174
+```
+
+Open `http://localhost:5174/`: it asks which institution, with both listed (`SignIn:ListInstitutions`), or go straight in
+with `?institution=sacco` or `?institution=mfi`. The password is `GEBETA_DEV_PASSWORD` from `deploy/.env`. "Switch
+institution" in the user menu signs out and asks again. Setup can be run again: it skips what is there. The script loads into
+the compose PostgreSQL on the port it is published on, whatever `POSTGRES_PORT` says. The realms come from
+`deploy/keycloak/demo/`, not `deploy/keycloak/import/`, so a real installation never imports them.
+
+`tests/Gebeta.Api.Tests/DemoInstitutionTests.cs` loads both in every API test run.

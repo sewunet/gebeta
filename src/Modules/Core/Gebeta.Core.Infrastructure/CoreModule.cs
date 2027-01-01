@@ -38,15 +38,16 @@ public sealed class CoreModule : IErpModule
     {
         ArgumentNullException.ThrowIfNull(context);
         var services = context.Services;
-        var connectionString = context.Configuration.GetConnectionString(ConnectionStringName)
-            ?? throw new ModuleLoadException(
-                $"Connection string '{ConnectionStringName}' is missing (ConnectionStrings:{ConnectionStringName} or ConnectionStrings__{ConnectionStringName}).");
+        context.RequireInstitutions();
 
         services.AddSingleton(TimeProvider.System);
 
-        services.AddDbContext<CoreDbContext>(options => ConfigureDbContext(options, connectionString));
-        var filesConnectionString = FilesDbContext.ConnectionString(context.Configuration.GetConnectionString(FilesDbContext.ConnectionStringName), connectionString);
-        services.AddDbContext<FilesDbContext>(options => FilesDbContext.Configure(options, filesConnectionString));
+        services.AddDbContext<CoreDbContext>((sp, options) => ConfigureDbContext(options, sp.GetRequiredService<ICurrentInstitution>().Required.MainConnection));
+        services.AddDbContext<FilesDbContext>((sp, options) =>
+        {
+            var institution = sp.GetRequiredService<ICurrentInstitution>().Required;
+            FilesDbContext.Configure(options, FilesDbContext.ConnectionString(institution.FilesConnection, institution.MainConnection));
+        });
         services.AddScoped<Gebeta.Core.Domain.Attachments.IFileStore, FileStore>();
         services.AddScoped<Gebeta.Application.IFileVault, FileVault>();
         services.AddScoped<FileMove>();
@@ -87,6 +88,17 @@ public sealed class CoreModule : IErpModule
         services.AddScoped<ICommandHandler<Gebeta.Core.Application.Attachments.RemoveAttachmentCommand, AttachmentDto>>(sp => sp.GetRequiredService<Gebeta.Core.Application.Attachments.AttachmentHandler>());
         services.AddScoped<IQueryHandler<Gebeta.Core.Application.Attachments.ListAttachmentsQuery, IReadOnlyList<AttachmentDto>>>(sp => sp.GetRequiredService<Gebeta.Core.Application.Attachments.AttachmentHandler>());
         services.AddScoped<IQueryHandler<Gebeta.Core.Application.Attachments.GetAttachmentFileQuery, Gebeta.Core.Application.Attachments.AttachmentFile>>(sp => sp.GetRequiredService<Gebeta.Core.Application.Attachments.AttachmentHandler>());
+        services.AddScoped<Gebeta.Core.Domain.Notes.INoteRepository, NoteRepository>();
+        services.AddScoped<Gebeta.Core.Domain.Printing.IPrintDesignRepository, PrintDesignRepository>();
+        services.AddScoped<Gebeta.Core.Application.Printing.PrintDesignHandler>();
+        services.AddScoped<IQueryHandler<Gebeta.Core.Application.Printing.ListPrintDesignsQuery, IReadOnlyList<PrintDesignDto>>>(sp => sp.GetRequiredService<Gebeta.Core.Application.Printing.PrintDesignHandler>());
+        services.AddScoped<IQueryHandler<Gebeta.Core.Application.Printing.GetPrintDesignQuery, PrintDesignDto>>(sp => sp.GetRequiredService<Gebeta.Core.Application.Printing.PrintDesignHandler>());
+        services.AddScoped<ICommandHandler<Gebeta.Core.Application.Printing.CreatePrintDesignCommand, PrintDesignDto>>(sp => sp.GetRequiredService<Gebeta.Core.Application.Printing.PrintDesignHandler>());
+        services.AddScoped<ICommandHandler<Gebeta.Core.Application.Printing.UpdatePrintDesignCommand, PrintDesignDto>>(sp => sp.GetRequiredService<Gebeta.Core.Application.Printing.PrintDesignHandler>());
+        services.AddScoped<ICommandHandler<Gebeta.Core.Application.Printing.DeletePrintDesignCommand, PrintDesignDto>>(sp => sp.GetRequiredService<Gebeta.Core.Application.Printing.PrintDesignHandler>());
+        services.AddScoped<Gebeta.Core.Application.Notes.NoteHandler>();
+        services.AddScoped<ICommandHandler<Gebeta.Core.Application.Notes.WriteNoteCommand, NoteDto>>(sp => sp.GetRequiredService<Gebeta.Core.Application.Notes.NoteHandler>());
+        services.AddScoped<IQueryHandler<Gebeta.Core.Application.Notes.ListNotesQuery, IReadOnlyList<NoteDto>>>(sp => sp.GetRequiredService<Gebeta.Core.Application.Notes.NoteHandler>());
         services.AddScoped<Gebeta.Core.Domain.Notifications.INotificationRepository, NotificationRepository>();
         services.AddScoped<INotifier, Persistence.CoreNotifier>(); // any module's way to put a message in a user's inbox
         services.AddScoped<Gebeta.Core.Application.Notifications.NotificationHandler>();

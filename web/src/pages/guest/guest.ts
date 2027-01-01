@@ -1,3 +1,5 @@
+import { publicApi, publicPageOf, type PublicPage } from "../../lib/publicAddress";
+
 export type GuestMenu = {
   outlet: string; table: string; isOpen: boolean; fast?: { name: string; amharicName: string };
   sections: { name: string; amharicName?: string; addOns: { name: string; amharicName?: string; pays: number }[] }[];
@@ -13,8 +15,8 @@ export type Sent = { id: string; kind: Kind; at: number; text: string; status: A
 
 const HOURS = 3 * 3600_000; // as long as the restaurant keeps a request
 
-/** The code in the address of a table's QR code: /t/{code}. */
-export const codeOf = (path: string) => /^\/t\/([\w-]{22})\/?$/.exec(path)?.[1];
+/** The code in the address of a table's QR code: /t/{code}, or /t/{institution}/{code} with several institutions. */
+export const codeOf = (path: string) => publicPageOf(path, "t")?.code;
 
 export const pays = (chosen: Chosen[]) => chosen.reduce((sum, c) => sum + (c.dish.pays + c.addOns.reduce((s, a) => s + a.pays, 0)) * c.quantity, 0);
 
@@ -37,8 +39,8 @@ export class GuestError extends Error {
 }
 
 /** Calls the API as a guest: no account and no token. */
-export async function call<T>(code: string, path: string, body?: object): Promise<T> {
-  const response = await fetch(`/api/restaurant/guest/${code}${path}`, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined);
+export async function call<T>(page: PublicPage, path: string, body?: object): Promise<T> {
+  const response = await fetch(publicApi(`/api/restaurant/guest/${page.code}${path}`, page.institution), body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined);
   if (!response.ok) throw new GuestError(response.status);
   return (await response.json()) as T;
 }

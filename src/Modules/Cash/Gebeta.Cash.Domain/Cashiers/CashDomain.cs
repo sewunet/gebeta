@@ -342,6 +342,27 @@ public sealed class PettyCashRequest : DocumentBase
         RejectionReason = reason.Trim();
         Status = PettyCashStatus.Rejected;
     }
+
+    /// <summary>
+    /// Cancels a request still waiting for approval, or a rejected one, so it can be amended into a new request. A paid request is not cancelled:
+    /// the cash is with the cashier and posted, so it goes back by a cash transfer or a payment, which is on record too.
+    /// </summary>
+    public void Withdraw()
+    {
+        if (Status == PettyCashStatus.ApprovedAndPaid)
+        {
+            throw new DomainException("cash.request_paid",
+                $"{Name} was approved and paid: the cash is with {CashierName} and posted. Move it back with a cash transfer or a payment instead.");
+        }
+
+        if (Status is not (PettyCashStatus.Pending or PettyCashStatus.Rejected))
+        {
+            throw new DomainException("cash.request_not_pending", $"Only a pending or rejected request can be cancelled; this one is {Status}.");
+        }
+
+        Cancel();
+        Status = PettyCashStatus.Cancelled;
+    }
 }
 
 public interface ICashRepository

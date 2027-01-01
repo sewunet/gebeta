@@ -141,7 +141,7 @@ export function TimeClock() {
               </tr>
             ))}</tbody>
           </table>
-          <h4>{t("clock.punches")}</h4>
+          <h3>{t("clock.punches")}</h3>
           <table className="table">
             <thead><tr><th>{t("clock.time")}</th><th>{t("clock.direction")}</th><th>{t("clock.source")}</th><th /></tr></thead>
             <tbody>{detail.data.punches.map((p) => (
@@ -161,9 +161,9 @@ export function TimeClock() {
         {imported ? <>
           <MessageStrip tone={imported.unmatchedPunches || imported.problemCount ? "critical" : "positive"}>
             {t("clock.importResult", { imported: imported.imported, duplicates: imported.duplicates, from: date(imported.from), to: date(imported.to) })}</MessageStrip>
-          {imported.unmatched.length > 0 && <><h4>{t("clock.unmatched", { count: imported.unmatchedPunches })}</h4>
+          {imported.unmatched.length > 0 && <><h3>{t("clock.unmatched", { count: imported.unmatchedPunches })}</h3>
             <p className="small">{imported.unmatched.map((u) => `${u.badge} (${u.punches})`).join(", ")}</p></>}
-          {imported.problems.length > 0 && <><h4>{t("clock.problems", { count: imported.problemCount })}</h4>
+          {imported.problems.length > 0 && <><h3>{t("clock.problems", { count: imported.problemCount })}</h3>
             <ul className="small">{imported.problems.map((p) => <li key={p.line}>{t("clock.line", { line: p.line })}: {p.problem}</li>)}</ul></>}
         </> : (
           <form id="import-form" className="dialog-form" onSubmit={(e) => void onImport(e)}>

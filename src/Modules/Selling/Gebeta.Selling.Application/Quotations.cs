@@ -14,7 +14,9 @@ public sealed record QuotationLineInput(Guid ItemId, decimal Qty, decimal Rate, 
 /// <param name="BidBondRequired">The bid bond the tender asks for; the bid is submitted only with an active one of at least this much.</param>
 public sealed record CreateQuotationCommand(Guid CompanyId, DateOnly? Date, Guid? CustomerId, string? ProspectName, string? ProspectTin, DateOnly? ValidUntil,
     IReadOnlyList<QuotationLineInput> Lines, string? DeliveryTerms, string? PaymentTerms, string? Remark, string? TenderReference = null, DateOnly? TenderClosingDate = null,
-    string? ProductLine = null, decimal? BidBondRequired = null) : ICommand<SalesQuotationDto>;
+    string? ProductLine = null, decimal? BidBondRequired = null, Guid? AmendedFromId = null) : ICommand<SalesQuotationDto>;
+
+public sealed record DeleteQuotationCommand(Guid Id) : ICommand<SalesQuotationDto>;
 
 /// <summary>Changes a draft: lines are priced and costed again, the revision goes up and any approval falls away.</summary>
 public sealed record ReviseQuotationCommand(Guid Id, DateOnly? ValidUntil, IReadOnlyList<QuotationLineInput> Lines, string? DeliveryTerms, string? PaymentTerms, string? Remark,
@@ -53,6 +55,7 @@ public sealed class QuotationHandler(
     INotifier? notifier = null)
     : ICommandHandler<CreateQuotationCommand, SalesQuotationDto>,
       ICommandHandler<ReviseQuotationCommand, SalesQuotationDto>,
+      ICommandHandler<DeleteQuotationCommand, SalesQuotationDto>,
       ICommandHandler<DecideQuotationMarginCommand, SalesQuotationDto>,
       ICommandHandler<QuotationActionCommand, SalesQuotationDto>,
       ICommandHandler<MarkQuotationLostCommand, SalesQuotationDto>,
@@ -105,6 +108,11 @@ public sealed class QuotationHandler(
             return Error.Validation(ex.Message);
         }
 
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, quotation, command.AmendedFromId, AccessibleAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         quotation.AssignName(await numbers.NextAsync(quotation.CompanyId, quotation.DocumentType, Pattern, date, cancellationToken).ConfigureAwait(false));
         quotation.CreatedAt = clock.GetUtcNow();
@@ -113,6 +121,19 @@ public sealed class QuotationHandler(
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return await ToDtoAsync(quotation, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<SalesQuotationDto>> Handle(DeleteQuotationCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Quotation", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
     }
 
     public async Task<Result<SalesQuotationDto>> Handle(ReviseQuotationCommand command, CancellationToken cancellationToken)
@@ -268,7 +289,9 @@ public sealed class QuotationHandler(
         }
 
         var rate = await vat.VatPercentAsync(query.CompanyId, cancellationToken).ConfigureAwait(false);
-        return (await quotations.ListAsync(query.CompanyId, query.From, query.To, cancellationToken).ConfigureAwait(false)).Select(q => ToDto(q, rate, null)).ToList();
+        var list = await quotations.ListAsync(query.CompanyId, query.From, query.To, cancellationToken).ConfigureAwait(false);
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, list, cancellationToken).ConfigureAwait(false);
+        return list.Select(q => ToDto(q, rate, null, null, links.GetValueOrDefault(q.Id))).ToList();
     }
 
     public async Task<Result<SalesQuotationDto>> Handle(GetQuotationQuery query, CancellationToken cancellationToken)
@@ -353,10 +376,12 @@ public sealed class QuotationHandler(
     {
         var tin = q.CustomerId is { } c ? (await parties.GetAsync(c, cancellationToken).ConfigureAwait(false))?.Tin : null;
         var held = await guarantees.ForQuotationAsync(q.Id, cancellationToken).ConfigureAwait(false);
-        return ToDto(q, await vat.VatPercentAsync(q.CompanyId, cancellationToken).ConfigureAwait(false), tin, held);
+        return ToDto(q, await vat.VatPercentAsync(q.CompanyId, cancellationToken).ConfigureAwait(false), tin, held,
+            await DocumentLifecycle.LinksAsync(unitOfWork, q, cancellationToken).ConfigureAwait(false));
     }
 
-    private SalesQuotationDto ToDto(SalesQuotation q, decimal vatPercent, string? customerTin, IReadOnlyList<SalesGuarantee>? held = null)
+    private SalesQuotationDto ToDto(SalesQuotation q, decimal vatPercent, string? customerTin, IReadOnlyList<SalesGuarantee>? held = null,
+        (DocumentLink? From, DocumentLink? By) links = default)
     {
         var vatAmount = Rounding.ToCurrency(q.NetTotal * vatPercent / 100m);
         var today = Today();
@@ -370,7 +395,7 @@ public sealed class QuotationHandler(
             q.OrderNumber, q.CreatedBy, q.TenderReference, q.TenderClosingDate, q.ProductLine, q.BidBondRequired, q.SalesOwner ?? q.CreatedBy, q.Revision, q.CostTotal,
             q.MarginPercent, q.NeedsApproval, q.Approval.ToString(), q.ApprovedBy,
             q.Approvals.Select(a => new QuotationApprovalEventDto(a.Action, a.By, a.At, a.Revision, a.MarginPercent, a.Comment)).ToList(), bondHeld,
-            held?.Select(g => GuaranteeHandler.ToDto(g, today)).ToList());
+            held?.Select(g => GuaranteeHandler.ToDto(g, today)).ToList(), q.DocStatus.ToString(), q.AmendedFromId, links.From?.Number, links.By?.Id, links.By?.Number);
     }
 
     private DateOnly Today() =>

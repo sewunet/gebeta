@@ -19,5 +19,8 @@ public static class ModuleCatalogue
         new Gebeta.Assets.Infrastructure.AssetsModule(),
         new Gebeta.Restaurant.Infrastructure.RestaurantModule(),
         new Gebeta.Documents.Infrastructure.DocumentsModule(),
+        new Gebeta.Fleet.Infrastructure.FleetModule(),
+        new Gebeta.Microfinance.Infrastructure.MicrofinanceModule(),
+        new Gebeta.Sugar.Infrastructure.SugarModule(),
     ];
 }

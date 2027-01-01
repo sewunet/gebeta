@@ -1,6 +1,7 @@
 using Gebeta.Modularity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Gebeta.Core.Infrastructure.Persistence;
@@ -18,24 +19,11 @@ internal sealed class CoreMigrator(CoreDbContext db, FilesDbContext files, FileM
     }
 }
 
-/// <summary>Readiness: Core's database answers.</summary>
-internal sealed class CoreDatabaseHealthCheck(CoreDbContext db) : IHealthCheck
+/// <summary>Readiness: Core's database of every active institution answers.</summary>
+internal sealed class CoreDatabaseHealthCheck(IServiceScopeFactory scopes, Gebeta.Application.IInstitutions institutions) : IHealthCheck
 {
-    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            return await db.Database.CanConnectAsync(cancellationToken).ConfigureAwait(false)
-                ? HealthCheckResult.Healthy()
-                : HealthCheckResult.Unhealthy("Cannot connect to the Core database.");
-        }
-#pragma warning disable CA1031 // a health check reports any failure instead of throwing
-        catch (Exception ex)
-#pragma warning restore CA1031
-        {
-            return HealthCheckResult.Unhealthy("Cannot connect to the Core database.", ex);
-        }
-    }
+    public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default) =>
+        scopes.CheckInstitutionsAsync(institutions, "Core", (sp, ct) => sp.GetRequiredService<CoreDbContext>().Database.CanConnectAsync(ct), cancellationToken);
 }
 
 /// <summary>Lets <c>dotnet ef migrations add</c> build the model without starting the host.</summary>

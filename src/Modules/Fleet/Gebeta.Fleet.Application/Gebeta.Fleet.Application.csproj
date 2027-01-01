@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Gebeta.Fleet.Application</RootNamespace>
+    <Description>Fleet use cases (vehicles, drivers, fuel, servicing, trips, renewals due and costs).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\Gebeta.Application\Gebeta.Application.csproj" />
+    <ProjectReference Include="..\Gebeta.Fleet.Domain\Gebeta.Fleet.Domain.csproj" />
+    <ProjectReference Include="..\Gebeta.Fleet.Contracts\Gebeta.Fleet.Contracts.csproj" />
+  </ItemGroup>
+</Project>

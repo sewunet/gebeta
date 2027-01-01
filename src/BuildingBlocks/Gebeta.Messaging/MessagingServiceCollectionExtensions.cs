@@ -63,6 +63,7 @@ public static class MessagingServiceCollectionExtensions
             sp.GetRequiredService<IEventPublisherFactory>(),
             sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<MessagingOptions>>().Value.Enabled,
             sp.GetRequiredService<TimeProvider>(),
+            sp.GetService<IInstitutions>(),
             sp.GetRequiredService<ILogger<OutboxDispatcher<TDbContext>>>()));
         return services;
     }

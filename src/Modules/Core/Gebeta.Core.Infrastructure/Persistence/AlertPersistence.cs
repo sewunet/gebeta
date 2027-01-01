@@ -103,7 +103,7 @@ public sealed class AlertOptions
 /// (<c>LastRunOn</c>), so a restart does not run it again and several servers share the work: each rule is locked while it runs and a server
 /// that finds it held leaves it.
 /// </summary>
-internal sealed partial class AlertScheduler(IServiceScopeFactory scopes, AlertOptions options, TimeProvider clock, ILogger<AlertScheduler> logger) : BackgroundService
+internal sealed partial class AlertScheduler(IServiceScopeFactory scopes, Gebeta.Application.IInstitutions institutions, AlertOptions options, TimeProvider clock, ILogger<AlertScheduler> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -143,8 +143,28 @@ internal sealed partial class AlertScheduler(IServiceScopeFactory scopes, AlertO
         }
 
         var today = DateOnly.FromDateTime(now.DateTime);
+        var ran = 0;
+        foreach (var institution in institutions.Active)
+        {
+            try
+            {
+                ran += await RunDueAsync(institution, today, cancellationToken).ConfigureAwait(false);
+            }
+#pragma warning disable CA1031 // one institution failing (its database down) must not stop the others
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+#pragma warning restore CA1031
+            {
+                LogInstitutionFailed(ex, institution.Key);
+            }
+        }
+
+        return ran;
+    }
+
+    private async Task<int> RunDueAsync(Gebeta.Application.Institution institution, DateOnly today, CancellationToken cancellationToken)
+    {
         IReadOnlyList<Guid> due;
-        await using (var scope = scopes.CreateAsyncScope())
+        await using (var scope = Gebeta.Modularity.InstitutionHosting.CreateInstitutionScope(scopes, institution))
         {
             due = await scope.ServiceProvider.GetRequiredService<IAlertRuleRepository>().ListDueAsync(today, cancellationToken).ConfigureAwait(false);
         }
@@ -154,7 +174,7 @@ internal sealed partial class AlertScheduler(IServiceScopeFactory scopes, AlertO
         {
             try
             {
-                await using var scope = scopes.CreateAsyncScope();
+                await using var scope = Gebeta.Modularity.InstitutionHosting.CreateInstitutionScope(scopes, institution);
                 var result = await scope.ServiceProvider.GetRequiredService<AlertRunner>().RunAsync(id, today, manual: false, cancellationToken).ConfigureAwait(false);
                 if (result.IsSuccess && !result.Value.Skipped)
                 {
@@ -178,6 +198,9 @@ internal sealed partial class AlertScheduler(IServiceScopeFactory scopes, AlertO
 
     [LoggerMessage(Level = LogLevel.Error, Message = "The alert schedule failed; it will try again.")]
     private partial void LogRoundFailed(Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The alert schedule of institution {Institution} failed; it will try again.")]
+    private partial void LogInstitutionFailed(Exception ex, string institution);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Alert rule {RuleId} failed to run.")]
     private partial void LogRuleFailed(Exception ex, Guid ruleId);

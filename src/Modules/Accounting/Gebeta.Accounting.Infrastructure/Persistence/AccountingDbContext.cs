@@ -739,6 +739,69 @@ internal sealed class AccountingRestaurantLedger(AccountingDbContext db, ChartSe
     }
 }
 
+/// <summary>Whether Sugar's settings name accounts one can post to, and the withholding Accounting applies on goods bought.</summary>
+internal sealed class AccountingSugarLedger(AccountingDbContext db, ChartSetup chart, AccountingOptions options, Gebeta.Application.ICompanyDirectory companies)
+    : Gebeta.Sugar.Contracts.ISugarLedger
+{
+    public bool Available => true;
+
+    public async Task<string?> UnknownAccountAsync(Guid companyId, IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
+    {
+        if (await chart.EnsureAsync(companyId, cancellationToken).ConfigureAwait(false))
+        {
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var known = await db.Set<Account>().AsNoTracking().Where(a => a.CompanyId == companyId && !a.IsGroup).Select(a => a.Code).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return codes.FirstOrDefault(c => !known.Contains(c));
+    }
+
+    /// <summary>None when the company is not a designated withholding agent.</summary>
+    public Task<Gebeta.Sugar.Contracts.SugarWithholding> WithholdingAsync(Guid companyId, CancellationToken cancellationToken) =>
+        Task.FromResult(options.IsWithholdingAgent
+            ? new Gebeta.Sugar.Contracts.SugarWithholding(options.WithholdingRatePercent, options.WithholdingGoodsThreshold, options.WithholdingNoTinRatePercent)
+            : new Gebeta.Sugar.Contracts.SugarWithholding(0m, decimal.MaxValue, 0m));
+
+    public async Task<decimal> VatPercentAsync(Guid companyId, CancellationToken cancellationToken) =>
+        await companies.GetAsync(companyId, cancellationToken).ConfigureAwait(false) is { IsVatRegistered: true } ? options.VatRatePercent : 0m;
+
+    public async Task<IReadOnlyDictionary<Guid, string>> InvoiceNumbersAsync(Guid companyId, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        var wanted = ids.Distinct().ToList();
+        return await db.Set<Gebeta.Accounting.Domain.Invoicing.Invoice>().AsNoTracking().Where(i => i.CompanyId == companyId && wanted.Contains(i.Id) && i.Name != null)
+            .ToDictionaryAsync(i => i.Id, i => i.Name!, cancellationToken).ConfigureAwait(false);
+    }
+}
+
+/// <summary>Whether Savings and Loans' products and counters name accounts one can post to.</summary>
+internal sealed class AccountingMicrofinanceLedger(AccountingDbContext db, ChartSetup chart) : Gebeta.Microfinance.Contracts.IMicrofinanceLedger
+{
+    public async Task<string?> UnknownAccountAsync(Guid companyId, IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
+    {
+        if (await chart.EnsureAsync(companyId, cancellationToken).ConfigureAwait(false))
+        {
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var wanted = codes.Distinct().ToList();
+        var known = await db.Set<Account>().AsNoTracking().Where(a => a.CompanyId == companyId && !a.IsGroup && wanted.Contains(a.Code)).Select(a => a.Code)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return wanted.FirstOrDefault(c => !known.Contains(c));
+    }
+
+    public async Task<IReadOnlyList<string>> AddAccountsAsync(Guid companyId, IReadOnlyList<Gebeta.Microfinance.Contracts.MicrofinanceAccount> accounts,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(accounts);
+        await chart.EnsureAsync(companyId, cancellationToken).ConfigureAwait(false);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        var added = await chart.AddAsync(companyId, accounts.Select(a => (a.Code, a.Name, Enum.Parse<RootType>(a.Kind), a.ParentCode)).ToList(), cancellationToken)
+            .ConfigureAwait(false);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return added;
+    }
+}
+
 /// <summary>The VAT this company charges on sales, for Selling's credit check: the configured rate when the company is VAT-registered, else 0.</summary>
 internal sealed class AccountingSalesVatRate(Gebeta.Application.ICompanyDirectory companies, AccountingOptions options) : Gebeta.Selling.Contracts.ISalesVatRate
 {

@@ -33,10 +33,9 @@ public sealed class HrModule : IErpModule
     {
         ArgumentNullException.ThrowIfNull(context);
         var services = context.Services;
-        var connectionString = context.Configuration.GetConnectionString("Main")
-            ?? throw new ModuleLoadException("Connection string 'Main' is missing.");
+        context.RequireInstitutions();
 
-        services.AddDbContext<HrDbContext>(options => HrDbContext.Configure(options, connectionString));
+        services.AddDbContext<HrDbContext>((sp, options) => HrDbContext.Configure(options, sp.GetRequiredService<ICurrentInstitution>().Required.MainConnection));
         services.AddScoped<IChangeHistory, Gebeta.Persistence.ModuleChangeHistory<HrDbContext>>(); // this module's records in /api/history
         services.AddScoped<IHrUnitOfWork>(sp => sp.GetRequiredService<HrDbContext>());
         services.AddScoped<IHrNumbers, HrNumbers>();
@@ -52,6 +51,8 @@ public sealed class HrModule : IErpModule
         services.AddScoped<ICommandHandler<UpdateAppraisalTemplateCommand, AppraisalTemplateDto>>(sp => sp.GetRequiredService<AppraisalHandler>());
         services.AddScoped<ICommandHandler<CreateImprovementAreaCommand, ImprovementAreaDto>>(sp => sp.GetRequiredService<AppraisalHandler>());
         services.AddScoped<ICommandHandler<OpenAppraisalCommand, AppraisalDto>>(sp => sp.GetRequiredService<AppraisalHandler>());
+        services.AddScoped<ICommandHandler<UpdateAppraisalCommand, AppraisalDto>>(sp => sp.GetRequiredService<AppraisalHandler>());
+        services.AddScoped<ICommandHandler<DeleteAppraisalCommand, AppraisalDto>>(sp => sp.GetRequiredService<AppraisalHandler>());
         services.AddScoped<ICommandHandler<AssessSelfCommand, AppraisalDto>>(sp => sp.GetRequiredService<AppraisalHandler>());
         services.AddScoped<ICommandHandler<ReviewAppraisalCommand, AppraisalDto>>(sp => sp.GetRequiredService<AppraisalHandler>());
         services.AddScoped<ICommandHandler<CancelAppraisalCommand, AppraisalDto>>(sp => sp.GetRequiredService<AppraisalHandler>());
@@ -67,6 +68,8 @@ public sealed class HrModule : IErpModule
         services.AddScoped<ICommandHandler<UpdateCollateralTypeCommand, CollateralTypeDto>>(sp => sp.GetRequiredService<GuaranteeHandler>());
         services.AddScoped<IQueryHandler<ListCollateralTypesQuery, IReadOnlyList<CollateralTypeDto>>>(sp => sp.GetRequiredService<GuaranteeHandler>());
         services.AddScoped<ICommandHandler<RecordGuaranteeCommand, EmployeeGuaranteeDto>>(sp => sp.GetRequiredService<GuaranteeHandler>());
+        services.AddScoped<ICommandHandler<UpdateGuaranteeCommand, EmployeeGuaranteeDto>>(sp => sp.GetRequiredService<GuaranteeHandler>());
+        services.AddScoped<ICommandHandler<DeleteGuaranteeCommand, EmployeeGuaranteeDto>>(sp => sp.GetRequiredService<GuaranteeHandler>());
         services.AddScoped<IQueryHandler<ListGuaranteesQuery, IReadOnlyList<EmployeeGuaranteeDto>>>(sp => sp.GetRequiredService<GuaranteeHandler>());
         services.AddScoped<ICommandHandler<GuaranteeActionCommand, EmployeeGuaranteeDto>>(sp => sp.GetRequiredService<GuaranteeHandler>());
         services.AddScoped<ICommandHandler<ReleaseGuaranteeCommand, EmployeeGuaranteeDto>>(sp => sp.GetRequiredService<GuaranteeHandler>());
@@ -78,6 +81,8 @@ public sealed class HrModule : IErpModule
         services.AddScoped<IQueryHandler<JobHistoryQuery, IReadOnlyList<EmployeeJobDto>>>(sp => sp.GetRequiredService<JobHandler>());
         services.AddScoped<IQueryHandler<CurrentJobsQuery, IReadOnlyList<EmployeeJobDto>>>(sp => sp.GetRequiredService<JobHandler>());
         services.AddScoped<ICommandHandler<CreateJobChangeCommand, JobChangeDto>>(sp => sp.GetRequiredService<JobHandler>());
+        services.AddScoped<ICommandHandler<UpdateJobChangeCommand, JobChangeDto>>(sp => sp.GetRequiredService<JobHandler>());
+        services.AddScoped<ICommandHandler<DeleteJobChangeCommand, JobChangeDto>>(sp => sp.GetRequiredService<JobHandler>());
         services.AddScoped<IQueryHandler<ListJobChangesQuery, IReadOnlyList<JobChangeDto>>>(sp => sp.GetRequiredService<JobHandler>());
         services.AddScoped<IQueryHandler<GetJobChangeQuery, JobChangeDto>>(sp => sp.GetRequiredService<JobHandler>());
         services.AddScoped<ICommandHandler<JobChangeActionCommand, JobChangeDto>>(sp => sp.GetRequiredService<JobHandler>());
@@ -98,6 +103,8 @@ public sealed class HrModule : IErpModule
         services.AddScoped<ICommandHandler<ExpireLeaveCommand, LeaveExpiryDto>>(sp => sp.GetRequiredService<LeavePlanHandler>());
         services.AddScoped<VacancyHandler>();
         services.AddScoped<ICommandHandler<AnnounceVacancyCommand, VacancyDto>>(sp => sp.GetRequiredService<VacancyHandler>());
+        services.AddScoped<ICommandHandler<UpdateVacancyCommand, VacancyDto>>(sp => sp.GetRequiredService<VacancyHandler>());
+        services.AddScoped<ICommandHandler<DeleteVacancyCommand, VacancyDto>>(sp => sp.GetRequiredService<VacancyHandler>());
         services.AddScoped<IQueryHandler<ListVacanciesQuery, IReadOnlyList<VacancyDto>>>(sp => sp.GetRequiredService<VacancyHandler>());
         services.AddScoped<IQueryHandler<GetVacancyQuery, VacancyDto>>(sp => sp.GetRequiredService<VacancyHandler>());
         services.AddScoped<ICommandHandler<VacancyActionCommand, VacancyDto>>(sp => sp.GetRequiredService<VacancyHandler>());
@@ -112,6 +119,8 @@ public sealed class HrModule : IErpModule
         services.AddScoped<ICommandHandler<UpdateDisciplinaryTypeCommand, DisciplinaryActionTypeDto>>(sp => sp.GetRequiredService<DisciplineHandler>());
         services.AddScoped<IQueryHandler<ListDisciplinaryTypesQuery, IReadOnlyList<DisciplinaryActionTypeDto>>>(sp => sp.GetRequiredService<DisciplineHandler>());
         services.AddScoped<ICommandHandler<TakeDisciplinaryActionCommand, DisciplinaryActionDto>>(sp => sp.GetRequiredService<DisciplineHandler>());
+        services.AddScoped<ICommandHandler<UpdateDisciplinaryActionCommand, DisciplinaryActionDto>>(sp => sp.GetRequiredService<DisciplineHandler>());
+        services.AddScoped<ICommandHandler<DeleteDisciplinaryActionCommand, DisciplinaryActionDto>>(sp => sp.GetRequiredService<DisciplineHandler>());
         services.AddScoped<IQueryHandler<ListDisciplinaryActionsQuery, IReadOnlyList<DisciplinaryActionDto>>>(sp => sp.GetRequiredService<DisciplineHandler>());
         services.AddScoped<ICommandHandler<DisciplinaryActionCommand, DisciplinaryActionDto>>(sp => sp.GetRequiredService<DisciplineHandler>());
         services.AddScoped<SeparationHandler>();
@@ -119,6 +128,8 @@ public sealed class HrModule : IErpModule
         services.AddScoped<ICommandHandler<UpdateClearanceTemplateCommand, ClearanceTemplateDto>>(sp => sp.GetRequiredService<SeparationHandler>());
         services.AddScoped<IQueryHandler<ListClearanceTemplatesQuery, IReadOnlyList<ClearanceTemplateDto>>>(sp => sp.GetRequiredService<SeparationHandler>());
         services.AddScoped<ICommandHandler<StartSeparationCommand, SeparationDto>>(sp => sp.GetRequiredService<SeparationHandler>());
+        services.AddScoped<ICommandHandler<UpdateSeparationCommand, SeparationDto>>(sp => sp.GetRequiredService<SeparationHandler>());
+        services.AddScoped<ICommandHandler<DeleteSeparationCommand, SeparationDto>>(sp => sp.GetRequiredService<SeparationHandler>());
         services.AddScoped<IQueryHandler<GetSeparationQuery, SeparationDto>>(sp => sp.GetRequiredService<SeparationHandler>());
         services.AddScoped<IQueryHandler<ListSeparationsQuery, IReadOnlyList<SeparationDto>>>(sp => sp.GetRequiredService<SeparationHandler>());
         services.AddScoped<ICommandHandler<SeparationActionCommand, SeparationDto>>(sp => sp.GetRequiredService<SeparationHandler>());
@@ -140,6 +151,8 @@ public sealed class HrModule : IErpModule
         services.AddScoped<IQueryHandler<MyLeaveQuery, MyLeaveDto>>(sp => sp.GetRequiredService<HrSelfServiceHandler>());
         services.AddScoped<ICommandHandler<ApplyMyLeaveCommand, LeaveApplicationDto>>(sp => sp.GetRequiredService<HrSelfServiceHandler>());
         services.AddScoped<ICommandHandler<ApplyLeaveCommand, LeaveApplicationDto>>(sp => sp.GetRequiredService<LeaveHandler>());
+        services.AddScoped<ICommandHandler<UpdateLeaveCommand, LeaveApplicationDto>>(sp => sp.GetRequiredService<LeaveHandler>());
+        services.AddScoped<ICommandHandler<DeleteLeaveCommand, LeaveApplicationDto>>(sp => sp.GetRequiredService<LeaveHandler>());
         services.AddScoped<ICommandHandler<ApproveLeaveCommand, LeaveApplicationDto>>(sp => sp.GetRequiredService<LeaveHandler>());
         services.AddScoped<ICommandHandler<CancelLeaveCommand, LeaveApplicationDto>>(sp => sp.GetRequiredService<LeaveHandler>());
         services.AddScoped<IQueryHandler<ListLeaveQuery, IReadOnlyList<LeaveApplicationDto>>>(sp => sp.GetRequiredService<LeaveHandler>());
@@ -156,12 +169,16 @@ public sealed class HrModule : IErpModule
         services.AddScoped<ICommandHandler<SetEmployeeGradeCommand, EmployeeGradeDto>>(sp => sp.GetRequiredService<PerDiemHandler>());
         services.AddScoped<IQueryHandler<ListEmployeeGradesQuery, IReadOnlyList<EmployeeGradeDto>>>(sp => sp.GetRequiredService<PerDiemHandler>());
         services.AddScoped<ICommandHandler<CreateClaimCommand, PerDiemClaimDto>>(sp => sp.GetRequiredService<PerDiemHandler>());
+        services.AddScoped<ICommandHandler<UpdateClaimCommand, PerDiemClaimDto>>(sp => sp.GetRequiredService<PerDiemHandler>());
+        services.AddScoped<ICommandHandler<DeleteClaimCommand, PerDiemClaimDto>>(sp => sp.GetRequiredService<PerDiemHandler>());
         services.AddScoped<IQueryHandler<GetClaimQuery, PerDiemClaimDto>>(sp => sp.GetRequiredService<PerDiemHandler>());
         services.AddScoped<IQueryHandler<ListClaimsQuery, IReadOnlyList<PerDiemClaimDto>>>(sp => sp.GetRequiredService<PerDiemHandler>());
         services.AddScoped<ICommandHandler<ClaimActionCommand, PerDiemClaimDto>>(sp => sp.GetRequiredService<PerDiemHandler>());
         services.AddScoped<ICommandHandler<RejectClaimCommand, PerDiemClaimDto>>(sp => sp.GetRequiredService<PerDiemHandler>());
         services.AddScoped<ICommandHandler<PayClaimCommand, PerDiemClaimDto>>(sp => sp.GetRequiredService<PerDiemHandler>());
         services.AddScoped<ICommandHandler<RequestAdvanceCommand, EmployeeAdvanceDto>>(sp => sp.GetRequiredService<PerDiemHandler>());
+        services.AddScoped<ICommandHandler<UpdateAdvanceCommand, EmployeeAdvanceDto>>(sp => sp.GetRequiredService<PerDiemHandler>());
+        services.AddScoped<ICommandHandler<DeleteAdvanceCommand, EmployeeAdvanceDto>>(sp => sp.GetRequiredService<PerDiemHandler>());
         services.AddScoped<IQueryHandler<GetAdvanceQuery, EmployeeAdvanceDto>>(sp => sp.GetRequiredService<PerDiemHandler>());
         services.AddScoped<IQueryHandler<ListAdvancesQuery, IReadOnlyList<EmployeeAdvanceDto>>>(sp => sp.GetRequiredService<PerDiemHandler>());
         services.AddScoped<ICommandHandler<AdvanceActionCommand, EmployeeAdvanceDto>>(sp => sp.GetRequiredService<PerDiemHandler>());
@@ -188,6 +205,8 @@ public sealed class HrModule : IErpModule
         services.AddScoped<ICommandHandler<TrainingPlanActionCommand, TrainingPlanDto>>(sp => sp.GetRequiredService<TrainingHandler>());
         services.AddScoped<IQueryHandler<ListTrainingPlansQuery, IReadOnlyList<TrainingPlanDto>>>(sp => sp.GetRequiredService<TrainingHandler>());
         services.AddScoped<ICommandHandler<ScheduleTrainingCommand, TrainingEventDto>>(sp => sp.GetRequiredService<TrainingHandler>());
+        services.AddScoped<ICommandHandler<UpdateTrainingCommand, TrainingEventDto>>(sp => sp.GetRequiredService<TrainingHandler>());
+        services.AddScoped<ICommandHandler<DeleteTrainingCommand, TrainingEventDto>>(sp => sp.GetRequiredService<TrainingHandler>());
         services.AddScoped<ICommandHandler<AddTraineesCommand, TrainingEventDto>>(sp => sp.GetRequiredService<TrainingHandler>());
         services.AddScoped<ICommandHandler<RemoveTraineeCommand, TrainingEventDto>>(sp => sp.GetRequiredService<TrainingHandler>());
         services.AddScoped<ICommandHandler<RecordTrainingResultCommand, TrainingEventDto>>(sp => sp.GetRequiredService<TrainingHandler>());

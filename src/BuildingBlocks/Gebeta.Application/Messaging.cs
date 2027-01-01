@@ -37,7 +37,28 @@ public interface IUnitOfWork
     /// gap-free document number and saving the document.
     /// </summary>
     Task<ITransactionScope> BeginTransactionAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Edits a draft: <paramref name="rebuilt"/> is the document made again from the edited form, through the same checks as a new one; its values replace the
+    /// draft's, which keeps its id (attachments, links), number, author and what it amends. The next save writes the change history field by field.
+    /// </summary>
+    void ReplaceDraft<TDocument>(TDocument draft, TDocument rebuilt)
+        where TDocument : Gebeta.SharedKernel.DocumentBase;
+
+    /// <summary>Deletes a draft that was never submitted (it posted nothing). Its number is not given again.</summary>
+    void DeleteDraft(Gebeta.SharedKernel.DocumentBase draft);
+
+    /// <summary>The document of this kind that amends (replaces) the cancelled one, if any: the latest.</summary>
+    Task<DocumentLink?> AmendmentOfAsync<TDocument>(Guid cancelledId, CancellationToken cancellationToken)
+        where TDocument : Gebeta.SharedKernel.DocumentBase;
+
+    /// <summary>The number of a document of this kind, for a link to it.</summary>
+    Task<DocumentLink?> DocumentAsync<TDocument>(Guid id, CancellationToken cancellationToken)
+        where TDocument : Gebeta.SharedKernel.DocumentBase;
 }
+
+/// <summary>Another document to link to: a cancelled one this replaces, or the one that replaced it.</summary>
+public sealed record DocumentLink(Guid Id, string? Number, Gebeta.SharedKernel.DocStatus Status);
 
 /// <summary>An open transaction; disposing it without <see cref="CommitAsync"/> rolls it back.</summary>
 public interface ITransactionScope : IAsyncDisposable

@@ -67,6 +67,26 @@ public class DemoDataTests(GebetaApiFactory factory)
         var lettersAgain = await Assert.ThrowsAsync<InvalidOperationException>(() => DemoLetters.AddAsync(api, TextWriter.Null, null));
         Assert.Contains("already", lettersAgain.Message, StringComparison.Ordinal);
 
+        var fleet = (await admin.GetFromJsonAsync<List<Gebeta.Fleet.Contracts.VehicleDto>>(U("/api/fleet/vehicles?companyId={id}"), Ct))!;
+        Assert.Equal(4, fleet.Count);
+        var truck = fleet.Single(v => v.PlateNumber == "3-45678 AA");
+        Assert.Equal(("AFC-V-002", 61_230), (truck.AssetNumber, truck.OdometerKm));
+        Assert.NotNull(truck.OnTripId); // out to Hawassa
+        var due = (await admin.GetFromJsonAsync<List<Gebeta.Fleet.Contracts.DueItemDto>>(U("/api/fleet/due?companyId={id}&days=14"), Ct))!;
+        Assert.Contains(due, d => d.VehiclePlate == "3-A40021 AA" && d.Overdue); // the minibus's bolo
+        Assert.Contains(due, d => d.VehiclePlate == "3-B55120 AA" && d.DaysLeft == 9); // the pickup's insurance
+        Assert.Contains(due, d => d.DriverName == "Yared Girma"); // his licence
+        var trips = (await admin.GetFromJsonAsync<List<Gebeta.Fleet.Contracts.TripDto>>(U("/api/fleet/trips?companyId={id}"), Ct))!;
+        Assert.Equal(4, trips.Count);
+        var incidents = (await admin.GetFromJsonAsync<List<Gebeta.Fleet.Contracts.IncidentDto>>(U("/api/fleet/incidents?companyId={id}"), Ct))!;
+        Assert.Equal((3, 2), (incidents.Count, incidents.Count(i => !i.IsClosed)));
+        var fuelTimes = (await admin.GetFromJsonAsync<List<Gebeta.Fleet.Contracts.FuelEntryDto>>(U("/api/fleet/fuel?companyId={id}"), Ct))!;
+        Assert.All(fuelTimes.Where(f => f.Status == "Submitted"), f => Assert.NotNull(f.Time));
+        var quota = (await admin.GetFromJsonAsync<Gebeta.Fleet.Contracts.FuelQuotaReportDto>(U("/api/fleet/fuel-quota?companyId={id}"), Ct))!;
+        Assert.Contains(quota.Rows, r => r.PlateNumber == "3-A88214 AA" && r.QuotaLitres == 200m);
+        var fleetAgain = await Assert.ThrowsAsync<InvalidOperationException>(() => DemoFleet.AddAsync(api, TextWriter.Null, null));
+        Assert.Contains("already", fleetAgain.Message, StringComparison.Ordinal);
+
         var vat = await admin.GetFromJsonAsync<List<VatClosingDto>>(U("/api/accounting/vat-closings?companyId={id}"), Ct);
         Assert.Equal(4, vat!.Count);
         Assert.Equal("Tikimt 2019", vat[0].Label);

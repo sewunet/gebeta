@@ -1,9 +1,11 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { documentSteps } from "../../lib/lifecycle";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
-import { api, post } from "../../lib/api";
+import { api, post, put } from "../../lib/api";
+import { AmendmentNotes, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useWarehouses } from "../../lib/queries";
 import { can, type RejectionReason, type StockEntryDto, type TransferReceiptDto } from "../../lib/types";
@@ -25,6 +27,8 @@ export function Transit() {
   const [notice, setNotice] = useState<string | null>(null);
   const [openReceipt, setOpenReceipt] = useState<string | null>(null);
   const [counts, setCounts] = useState<Count[]>([]);
+  // Receiving again from a draft receipt (edited, same number) or a cancelled one (amended: a new number that shows what it replaces).
+  const [basis, setBasis] = useState<{ mode: "edit" | "amend"; receipt: TransferReceiptDto } | null>(null);
   const from = new Date(Date.now() - 90 * 86_400_000).toISOString().slice(0, 10);
   const road = useQuery({ queryKey: ["in-transit", company?.id], queryFn: () => api<StockEntryDto[]>(`/api/stock/in-transit?companyId=${company!.id}`), enabled: !!company });
   const receipts = useQuery({
@@ -33,14 +37,25 @@ export function Transit() {
   });
   const dispatch = road.data?.find((d) => d.id === receive);
   const receipt = receipts.data?.find((r) => r.id === openReceipt);
+  const prior = basis?.receipt.dispatchId === dispatch?.id ? basis?.receipt : undefined;
   useEffect(() => {
-    if (dispatch) setCounts(dispatch.lines.map((l) => ({ received: String(l.qty), reason: "", remark: "" })));
-  }, [dispatch]);
+    if (dispatch) setCounts(dispatch.lines.map((l, i) => {
+      const was = prior?.lines.find((x) => x.lineIndex === i);
+      return was ? { received: String(was.receivedQty), reason: was.reason as RejectionReason ?? "", remark: was.remark ?? "" } : { received: String(l.qty), reason: "", remark: "" };
+    }));
+  }, [dispatch, prior]);
   const refresh = () => { for (const k of ["in-transit", "transfer-receipts", "stock-entries", "stock-balance"]) void queryClient.invalidateQueries({ queryKey: [k] }); };
-  const close = () => void navigate({ to: "/stock/transit", search: {} });
+  const close = () => { setBasis(null); void navigate({ to: "/stock/transit", search: {} }); };
+  const startFrom = (mode: "edit" | "amend", r: TransferReceiptDto) => {
+    create.reset();
+    setBasis({ mode, receipt: r });
+    setOpenReceipt(null);
+    void navigate({ to: "/stock/transit", search: { receive: r.dispatchId } });
+  };
   const create = useMutation({
     mutationFn: async (body: object) => {
-      const draft = await post<TransferReceiptDto>("/api/stock/transfer-receipts", body);
+      const draft = prior && basis?.mode === "edit" ? await put<TransferReceiptDto>(`/api/stock/transfer-receipts/${prior.id}`, body)
+        : await post<TransferReceiptDto>("/api/stock/transfer-receipts", prior && basis?.mode === "amend" ? { ...body, amendedFromId: prior.id } : body);
       return post<TransferReceiptDto>(`/api/stock/transfer-receipts/${draft.id}/submit`);
     },
     onSuccess: (r) => { close(); refresh(); setNotice(t(r.totalRejected ? "transit.receivedWithRejects" : "transit.received", { number: r.number, dispatch: r.dispatchNumber, rejected: r.totalRejected })); },
@@ -128,10 +143,10 @@ export function Transit() {
         footer={<><button type="submit" form="transfer-receipt" disabled={create.isPending}>{t("transit.receiveAndPost")}</button>
           <button className="secondary" onClick={close}>{t("common.cancel")}</button></>}>
         {dispatch && (
-          <form id="transfer-receipt" className="dialog-form" onSubmit={onReceive}>
-            <p className="muted small">{t("transit.receiveHint")}</p>
+          <form id="transfer-receipt" className="dialog-form" onSubmit={onReceive} key={prior?.id ?? "new"}>
+            {prior && basis ? <FormModeNote mode={basis.mode} number={prior.number} status={prior.status} /> : <p className="muted small">{t("transit.receiveHint")}</p>}
             <label>{t("transit.receivedOn")}<span className="required" aria-hidden>*</span>
-              <DateField name="date" defaultValue={todayIso()} min={dispatch.postingDate} max={todayIso()} required /></label>
+              <DateField name="date" defaultValue={prior?.date ?? todayIso()} min={dispatch.postingDate} max={todayIso()} required /></label>
             <table className="table edit-table">
               <thead><tr><th>{t("nav.items")}</th><th>{t("transit.goingTo")}</th><th className="num">{t("transit.sent")}</th><th className="num">{t("transit.receivedQty")}</th>
                 <th className="num">{t("transit.rejected")}</th><th>{t("transit.reason")}</th><th>{t("acc.remark")}</th></tr></thead>
@@ -152,28 +167,31 @@ export function Transit() {
               ))}</tbody>
             </table>
             {anyRejected && <>
-              <label>{t("transit.rejectsWarehouse")}<select name="rejectsWarehouseId" defaultValue="">
+              <label>{t("transit.rejectsWarehouse")}<select name="rejectsWarehouseId" defaultValue={prior?.rejectsWarehouseId ?? ""}>
                 <option value="">{t("transit.writeOffAll")}</option>
                 {stores.filter((w) => !dispatch.lines.some((l) => l.finalWarehouseId === w.id || l.sourceWarehouseId === w.id))
                   .map((w) => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}</select></label>
-              <label>{t("transit.writeOffAccount")}<select name="writeOffAccountCode" defaultValue="5100">
+              <label>{t("transit.writeOffAccount")}<select name="writeOffAccountCode" defaultValue={prior?.writeOffAccountCode || "5100"}>
                 <option value="5100">5100 · {t("transit.stockAdjustment")}</option>
                 <option value="1290">1290 · {t("transit.claims")}</option></select></label>
               <p className="muted small">{t("transit.rejectHint")}</p>
             </>}
-            <label>{t("acc.remark")}<input name="remark" maxLength={300} placeholder={t("transit.remarkHint")} /></label>
+            <label>{t("acc.remark")}<input name="remark" maxLength={300} placeholder={t("transit.remarkHint")} defaultValue={prior?.remark ?? ""} /></label>
             {create.isError && <MessageStrip tone="negative">{create.error.message}</MessageStrip>}
           </form>
         )}
       </Dialog>
 
-      <Dialog open={!!receipt} wide title={receipt ? `${receipt.number} · ${receipt.dispatchNumber}` : ""} onClose={() => setOpenReceipt(null)}
+      <Dialog steps={receipt ? documentSteps(t, receipt.status) : undefined} open={!!receipt} wide title={receipt ? `${receipt.number} · ${receipt.dispatchNumber}` : ""} onClose={() => setOpenReceipt(null)}
         footer={receipt && <>
+          <LifecycleActions doc={receipt} canWrite={can(me, "stock.entries.create")} open={(mode) => startFrom(mode, receipt)}
+            deletePath={`/api/stock/transfer-receipts/${receipt.id}`} onDeleted={() => { setOpenReceipt(null); refresh(); }} />
           {receipt.status === "Submitted" && can(me, "stock.entries.cancel") &&
             <button data-confirm={t("transit.confirmCancel", { number: receipt.number })} className="danger" disabled={cancel.isPending}
               onClick={() => cancel.mutate(receipt.id)}>{t("transit.cancelReceipt")}</button>}
           <button className="secondary" onClick={() => setOpenReceipt(null)}>{t("common.close")}</button></>}>
         {receipt && <>
+          <AmendmentNotes doc={receipt} link={(to, number) => <button type="button" className="link-button" onClick={() => setOpenReceipt(to)}>{number}</button>} />
           <table className="table responsive">
             <thead><tr><th>{t("nav.items")}</th><th>{t("transit.goingTo")}</th><th className="num">{t("transit.sent")}</th><th className="num">{t("transit.receivedQty")}</th>
               <th className="num">{t("transit.rejected")}</th><th>{t("transit.reason")}</th></tr></thead>

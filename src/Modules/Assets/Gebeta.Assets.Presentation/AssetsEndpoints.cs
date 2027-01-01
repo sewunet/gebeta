@@ -38,6 +38,12 @@ public static class AssetsEndpoints
         a.MapPost("/assets", async (CreateAssetCommand command, ICommandHandler<CreateAssetCommand, AssetDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("CreateAsset").RequirePermission(AssetsPermissions.Create);
+        a.MapPut("/assets/{id:guid}", async (Guid id, CreateAssetCommand body, ICommandHandler<UpdateAssetCommand, AssetDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateAssetCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateAsset").RequirePermission(AssetsPermissions.Create);
+        a.MapDelete("/assets/{id:guid}", async (Guid id, ICommandHandler<DeleteAssetCommand, AssetDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteAssetCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteAsset").RequirePermission(AssetsPermissions.Create);
         a.MapPost("/assets/{id:guid}/submit", async (Guid id, ICommandHandler<SubmitAssetCommand, AssetDto> h, CancellationToken ct) =>
                 (await h.Handle(new SubmitAssetCommand(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("SubmitAsset").RequirePermission(AssetsPermissions.Submit);

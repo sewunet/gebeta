@@ -33,10 +33,9 @@ public sealed class SellingModule : IErpModule
     {
         ArgumentNullException.ThrowIfNull(context);
         var services = context.Services;
-        var connectionString = context.Configuration.GetConnectionString("Main")
-            ?? throw new ModuleLoadException("Connection string 'Main' is missing.");
+        context.RequireInstitutions();
 
-        services.AddDbContext<SellingDbContext>(options => SellingDbContext.Configure(options, connectionString));
+        services.AddDbContext<SellingDbContext>((sp, options) => SellingDbContext.Configure(options, sp.GetRequiredService<ICurrentInstitution>().Required.MainConnection));
         services.AddScoped<IChangeHistory, Gebeta.Persistence.ModuleChangeHistory<SellingDbContext>>(); // this module's records in /api/history
         services.AddScoped<IRecordPermissions, Persistence.SellingRecordPermissions>(); // which permission guards a record, for its attachments
         services.AddScoped<IRelatedDocuments, Persistence.SellingRelatedDocuments>(); // links in /api/documents/{id}/related
@@ -75,6 +74,7 @@ public sealed class SellingModule : IErpModule
         services.AddScoped<ICommandHandler<CreateQuotationCommand, SalesQuotationDto>>(sp => sp.GetRequiredService<QuotationHandler>());
         services.AddScoped<ICommandHandler<QuotationActionCommand, SalesQuotationDto>>(sp => sp.GetRequiredService<QuotationHandler>());
         services.AddScoped<ICommandHandler<ReviseQuotationCommand, SalesQuotationDto>>(sp => sp.GetRequiredService<QuotationHandler>());
+        services.AddScoped<ICommandHandler<DeleteQuotationCommand, SalesQuotationDto>>(sp => sp.GetRequiredService<QuotationHandler>());
         services.AddScoped<ICommandHandler<DecideQuotationMarginCommand, SalesQuotationDto>>(sp => sp.GetRequiredService<QuotationHandler>());
         services.AddScoped<IMarginPolicyRepository, MarginPolicyRepository>();
         services.AddScoped<MarginPolicyHandler>();
@@ -92,6 +92,8 @@ public sealed class SellingModule : IErpModule
         services.AddScoped<IQueryHandler<GetQuotationQuery, SalesQuotationDto>>(sp => sp.GetRequiredService<QuotationHandler>());
         services.AddScoped<ICommandHandler<CreateSalesOrderCommand, SalesOrderDto>>(sp => sp.GetRequiredService<SalesOrderHandler>());
         services.AddScoped<ICommandHandler<SalesOrderActionCommand, SalesOrderDto>>(sp => sp.GetRequiredService<SalesOrderHandler>());
+        services.AddScoped<ICommandHandler<UpdateSalesOrderCommand, SalesOrderDto>>(sp => sp.GetRequiredService<SalesOrderHandler>());
+        services.AddScoped<ICommandHandler<DeleteSalesOrderCommand, SalesOrderDto>>(sp => sp.GetRequiredService<SalesOrderHandler>());
         services.AddScoped<IQueryHandler<GetSalesOrderQuery, SalesOrderDto>>(sp => sp.GetRequiredService<SalesOrderHandler>());
         services.AddScoped<IQueryHandler<ListSalesOrdersQuery, IReadOnlyList<SalesOrderDto>>>(sp => sp.GetRequiredService<SalesOrderHandler>());
         services.AddScoped<IQueryHandler<SalesOrderCreditQuery, CreditCheck>>(sp => sp.GetRequiredService<SalesOrderHandler>());

@@ -1,7 +1,9 @@
 using System.Security.Cryptography;
 using Gebeta.Core.Domain.Attachments;
+using Gebeta.Modularity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -122,13 +124,11 @@ internal sealed class FileMove(CoreDbContext main, FilesDbContext files, ILogger
     }
 }
 
-/// <summary>Readiness: the files database answers.</summary>
-internal sealed class FilesDatabaseHealthCheck(FilesDbContext db) : IHealthCheck
+/// <summary>Readiness: the files database of every active institution answers.</summary>
+internal sealed class FilesDatabaseHealthCheck(IServiceScopeFactory scopes, Gebeta.Application.IInstitutions institutions) : IHealthCheck
 {
-    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default) =>
-        await db.Database.CanConnectAsync(cancellationToken).ConfigureAwait(false)
-            ? HealthCheckResult.Healthy()
-            : HealthCheckResult.Unhealthy("Cannot connect to the files database.");
+    public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default) =>
+        scopes.CheckInstitutionsAsync(institutions, "files", (sp, ct) => sp.GetRequiredService<FilesDbContext>().Database.CanConnectAsync(ct), cancellationToken);
 }
 
 /// <summary>Lets <c>dotnet ef migrations add --context FilesDbContext</c> build the model without starting the host.</summary>

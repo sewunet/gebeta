@@ -17,7 +17,8 @@ public sealed record AccountDto(Guid Id, string Code, string Name, string RootTy
 public sealed record JournalLineDto(string AccountCode, string AccountName, decimal Debit, decimal Credit, string? Description, Guid? CostCenterId = null);
 
 public sealed record JournalEntryDto(Guid Id, string? Number, Guid CompanyId, DateOnly PostingDate, string Remark, string Source, string? SourceNumber,
-    string Status, IReadOnlyList<JournalLineDto> Lines, decimal TotalDebit, decimal TotalCredit);
+    string Status, IReadOnlyList<JournalLineDto> Lines, decimal TotalDebit, decimal TotalCredit,
+    Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
 
 public sealed record TrialBalanceRow(string Code, string Name, string RootType, decimal Debit, decimal Credit, decimal Balance);
 

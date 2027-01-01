@@ -18,7 +18,13 @@ public sealed record CreateImprovementAreaCommand(Guid CompanyId, string Name) :
 public sealed record ListImprovementAreasQuery(Guid CompanyId) : IQuery<IReadOnlyList<ImprovementAreaDto>>;
 
 /// <param name="Reviewer">The username of the employee's manager who reviews; none: anyone allowed to review.</param>
-public sealed record OpenAppraisalCommand(Guid EmployeeId, Guid TemplateId, DateOnly PeriodFrom, DateOnly PeriodTo, string? Reviewer) : ICommand<AppraisalDto>;
+public sealed record OpenAppraisalCommand(Guid EmployeeId, Guid TemplateId, DateOnly PeriodFrom, DateOnly PeriodTo, string? Reviewer, Guid? AmendedFromId = null)
+    : ICommand<AppraisalDto>;
+
+/// <summary>A draft changed: the form again, checked as a new one; it keeps its number.</summary>
+public sealed record UpdateAppraisalCommand(Guid Id, OpenAppraisalCommand Body) : ICommand<AppraisalDto>;
+
+public sealed record DeleteAppraisalCommand(Guid Id) : ICommand<AppraisalDto>;
 
 public sealed record ListAppraisalsQuery(Guid CompanyId) : IQuery<IReadOnlyList<AppraisalDto>>;
 
@@ -59,6 +65,8 @@ public sealed class AppraisalHandler(
       ICommandHandler<AssessSelfCommand, AppraisalDto>,
       ICommandHandler<ReviewAppraisalCommand, AppraisalDto>,
       ICommandHandler<CancelAppraisalCommand, AppraisalDto>,
+      ICommandHandler<UpdateAppraisalCommand, AppraisalDto>,
+      ICommandHandler<DeleteAppraisalCommand, AppraisalDto>,
       IQueryHandler<MyAppraisalsQuery, IReadOnlyList<AppraisalDto>>,
       ICommandHandler<AssessMyselfCommand, AppraisalDto>
 {
@@ -162,6 +170,82 @@ public sealed class AppraisalHandler(
     public async Task<Result<AppraisalDto>> Handle(OpenAppraisalCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildAsync(command, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var appraisal = built.Value;
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, appraisal, command.AmendedFromId, AccessibleAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        appraisal.AssignName(await numbers.NextAsync(appraisal.CompanyId, appraisal.DocumentType, Pattern, command.PeriodTo, cancellationToken).ConfigureAwait(false));
+        appraisal.CreatedAt = clock.GetUtcNow();
+        appraisal.CreatedBy = currentUser.Username;
+        appraisals.Add(appraisal);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await ToDtoAsync(appraisal, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<AppraisalDto>> Handle(UpdateAppraisalCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Appraisal", command.Id);
+        }
+
+        if (DocumentLifecycle.EditRefusal(draft, draft.CompanyId) is { } refused)
+        {
+            return refused;
+        }
+
+        if (draft.SelfAssessedAt is not null)
+        {
+            return Error.Validation($"{draft.Name} already has {draft.EmployeeName}'s self assessment; delete it and open another to change the template or period.");
+        }
+
+        var built = await BuildAsync(command.Body with { AmendedFromId = null }, cancellationToken, draft.Id).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        if (built.Value.CompanyId != draft.CompanyId)
+        {
+            return Error.Validation($"A {draft.DocumentType} stays with its company.");
+        }
+
+        if (await DocumentLifecycle.ReplaceAsync(unitOfWork, draft, built.Value, clock.GetUtcNow(), currentUser.Username, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        return await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<AppraisalDto>> Handle(DeleteAppraisalCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Appraisal", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
+    }
+
+    /// <summary>The appraisal the form opens, checked, not yet numbered or saved. <paramref name="replacing"/> is the draft being edited, which does not overlap itself.</summary>
+    private async Task<Result<Appraisal>> BuildAsync(OpenAppraisalCommand command, CancellationToken cancellationToken, Guid? replacing = null)
+    {
         var employee = await employees.GetAsync(command.EmployeeId, cancellationToken).ConfigureAwait(false);
         if (employee is null || !await access.CanAccessAsync(employee.CompanyId, cancellationToken).ConfigureAwait(false))
         {
@@ -175,7 +259,7 @@ public sealed class AppraisalHandler(
         }
 
         var overlapping = (await appraisals.ForEmployeeAsync(employee.Id, cancellationToken).ConfigureAwait(false))
-            .FirstOrDefault(a => a.DocStatus != DocStatus.Cancelled && a.PeriodFrom <= command.PeriodTo && a.PeriodTo >= command.PeriodFrom);
+            .FirstOrDefault(a => a.DocStatus != DocStatus.Cancelled && a.Id != replacing && a.PeriodFrom <= command.PeriodTo && a.PeriodTo >= command.PeriodFrom);
         if (overlapping is not null)
         {
             return Error.Conflict($"{employee.FullName} already has {overlapping.Name} for {overlapping.PeriodFrom:yyyy-MM-dd} to {overlapping.PeriodTo:yyyy-MM-dd}.");
@@ -191,28 +275,28 @@ public sealed class AppraisalHandler(
             return Error.Validation(ex.Message);
         }
 
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        appraisal.AssignName(await numbers.NextAsync(appraisal.CompanyId, appraisal.DocumentType, Pattern, command.PeriodTo, cancellationToken).ConfigureAwait(false));
-        appraisal.CreatedAt = clock.GetUtcNow();
-        appraisal.CreatedBy = currentUser.Username;
-        appraisals.Add(appraisal);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(appraisal);
+        return appraisal;
     }
 
     public async Task<Result<IReadOnlyList<AppraisalDto>>> Handle(ListAppraisalsQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
-        return await access.CanAccessAsync(query.CompanyId, cancellationToken).ConfigureAwait(false)
-            ? (await appraisals.ListAsync(query.CompanyId, cancellationToken).ConfigureAwait(false)).Select(ToDto).ToList()
-            : Error.NotFound("Company", query.CompanyId);
+        if (!await access.CanAccessAsync(query.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return Error.NotFound("Company", query.CompanyId);
+        }
+
+        var list = await appraisals.ListAsync(query.CompanyId, cancellationToken).ConfigureAwait(false);
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, list, cancellationToken).ConfigureAwait(false);
+        return list.Select(a => ToDto(a, links.GetValueOrDefault(a.Id))).ToList();
     }
 
     public async Task<Result<AppraisalDto>> Handle(GetAppraisalQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
-        return await AccessibleAsync(query.Id, cancellationToken).ConfigureAwait(false) is { } appraisal ? ToDto(appraisal) : Error.NotFound("Appraisal", query.Id);
+        return await AccessibleAsync(query.Id, cancellationToken).ConfigureAwait(false) is { } appraisal
+            ? await ToDtoAsync(appraisal, cancellationToken).ConfigureAwait(false)
+            : Error.NotFound("Appraisal", query.Id);
     }
 
     public async Task<Result<AppraisalDto>> Handle(AssessSelfCommand command, CancellationToken cancellationToken)
@@ -304,7 +388,12 @@ public sealed class AppraisalHandler(
     private static AppraisalTemplateDto ToDto(AppraisalTemplate t) =>
         new(t.Id, t.CompanyId, t.Name, t.Criteria.Select(c => new AppraisalCriterionDto(c.Name, c.Weight)).ToList(), t.IsActive);
 
-    private static AppraisalDto ToDto(Appraisal a) => new(a.Id, a.Name, a.CompanyId, a.EmployeeId, a.EmployeeName, a.TemplateName, a.PeriodFrom, a.PeriodTo, a.Reviewer,
+    private async Task<AppraisalDto> ToDtoAsync(Appraisal appraisal, CancellationToken cancellationToken) =>
+        ToDto(appraisal, await DocumentLifecycle.LinksAsync(unitOfWork, appraisal, cancellationToken).ConfigureAwait(false));
+
+    private static AppraisalDto ToDto(Appraisal a) => ToDto(a, default);
+
+    private static AppraisalDto ToDto(Appraisal a, (DocumentLink? AmendedFrom, DocumentLink? AmendedBy) links) => new(a.Id, a.Name, a.CompanyId, a.EmployeeId, a.EmployeeName, a.TemplateName, a.PeriodFrom, a.PeriodTo, a.Reviewer,
         a.Scores.Select(s => new CriterionScoreDto(s.Name, s.Weight, s.Self, s.Reviewer)).ToList(), a.SelfTotal, a.Total, a.Total is { } total ? Appraisal.RatingOf(total) : null,
         a.Reflection, a.SelfAssessedAt, a.ImprovementAreas, a.ReviewerComment, a.ReviewedBy, a.ReviewedAt, a.DocStatus.ToString(),
         a.DocStatus switch
@@ -313,5 +402,5 @@ public sealed class AppraisalHandler(
             DocStatus.Submitted => "Reviewed",
             _ when a.SelfAssessedAt is not null => "SelfAssessed",
             _ => "Open",
-        });
+        }, a.AmendedFromId, links.AmendedFrom?.Number, links.AmendedBy?.Id, links.AmendedBy?.Number);
 }

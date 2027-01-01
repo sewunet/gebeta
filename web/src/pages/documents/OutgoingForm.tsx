@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api, post, put } from "../../lib/api";
-import { MessageStrip, ObjectPage } from "../../ui/fiori";
+import { MessageStrip, ObjectPage, PageLoading } from "../../ui/fiori";
 import { choiceOf, toRecipient, URGENCIES, type Letter, type Outgoing, type OutgoingKind } from "./model";
 import { Picker, RecipientOptions, useChoiceName, useChoices } from "./parts";
 
@@ -19,7 +19,7 @@ export function OutgoingForm() {
   const error = draft.error ?? answered.error;
   if (!company) return <p>{t("common.noCompany")}</p>;
   if (error) return <MessageStrip tone="negative">{error.message}</MessageStrip>;
-  if ((id && !draft.data) || (!id && answers && !answered.data)) return <p className="muted">{t("common.loading")}</p>;
+  if ((id && !draft.data) || (!id && answers && !answered.data)) return <PageLoading />;
   if (draft.data && !draft.data.actions.correct) return <MessageStrip tone="critical">{t("letters.notADraft")}</MessageStrip>;
   return <Form key={id ?? answers ?? "new"} letter={draft.data} answered={answered.data} />;
 }

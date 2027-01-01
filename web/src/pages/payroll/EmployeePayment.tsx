@@ -5,7 +5,7 @@ import { useSession } from "../../app/context";
 import { api, put } from "../../lib/api";
 import { useCostCenters } from "../../lib/queries";
 import { can, type PayrollProfileDto } from "../../lib/types";
-import { Fields, MessageStrip } from "../../ui/fiori";
+import { Fields, MessageStrip, PageLoading } from "../../ui/fiori";
 
 /** How the employee is paid (bank transfer or cash), their pension number, and the cost centre their salary cost is reported under. */
 export function EmployeePayment({ employeeId }: { employeeId: string }) {
@@ -23,7 +23,7 @@ export function EmployeePayment({ employeeId }: { employeeId: string }) {
     }),
     onSuccess: (p) => { queryClient.setQueryData(["payroll-profile", employeeId], p); setEditing(false); },
   });
-  if (profile.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (profile.isPending) return <PageLoading />;
   if (profile.isError) return <MessageStrip tone="negative">{profile.error.message}</MessageStrip>;
   const p = profile.data;
   const centerName = (id?: string) => {

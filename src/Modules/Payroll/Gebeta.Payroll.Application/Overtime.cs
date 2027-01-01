@@ -31,7 +31,11 @@ public enum OvertimeSource
 
 public sealed record OvertimeLineInput(Guid EmployeeId, DateOnly Date, OvertimeKind Kind, decimal Hours, string? Source);
 
-public sealed record CreateOvertimeSheetCommand(Guid CompanyId, DateOnly PayrollDate, IReadOnlyList<OvertimeLineInput> Lines, string? Remark) : ICommand<OvertimeSheetDto>;
+public sealed record CreateOvertimeSheetCommand(Guid CompanyId, DateOnly PayrollDate, IReadOnlyList<OvertimeLineInput> Lines, string? Remark,
+    Guid? AmendedFromId = null) : ICommand<OvertimeSheetDto>;
+
+/// <summary>Deletes a draft sheet, never submitted, so nothing was paid.</summary>
+public sealed record DeleteOvertimeSheetCommand(Guid Id) : ICommand<OvertimeSheetDto>;
 
 public sealed record UpdateOvertimeSheetCommand(Guid Id, DateOnly PayrollDate, IReadOnlyList<OvertimeLineInput> Lines, string? Remark) : ICommand<OvertimeSheetDto>;
 
@@ -71,7 +75,7 @@ public sealed class OvertimeHandler(
     PayrollOptions options,
     TimeProvider clock)
     : ICommandHandler<CreateOvertimeSheetCommand, OvertimeSheetDto>, ICommandHandler<UpdateOvertimeSheetCommand, OvertimeSheetDto>,
-      ICommandHandler<SubmitOvertimeSheetCommand, OvertimeSheetDto>, ICommandHandler<CancelOvertimeSheetCommand, OvertimeSheetDto>,
+      ICommandHandler<SubmitOvertimeSheetCommand, OvertimeSheetDto>, ICommandHandler<CancelOvertimeSheetCommand, OvertimeSheetDto>, ICommandHandler<DeleteOvertimeSheetCommand, OvertimeSheetDto>,
       IQueryHandler<GetOvertimeSheetQuery, OvertimeSheetDto>, IQueryHandler<ListOvertimeSheetsQuery, IReadOnlyList<OvertimeSheetDto>>,
       IQueryHandler<SuggestOvertimeQuery, IReadOnlyList<OvertimeLineDto>>
 {
@@ -105,13 +109,31 @@ public sealed class OvertimeHandler(
             return Error.Validation(ex.Message);
         }
 
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, sheet, command.AmendedFromId, AccessibleAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
         sheet.AssignName(await numbers.NextAsync(command.CompanyId, OvertimeSheet.Type, Pattern, command.PayrollDate, cancellationToken).ConfigureAwait(false));
         sheet.CreatedAt = clock.GetUtcNow();
         sheet.CreatedBy = currentUser.Username;
         sheets.Add(sheet);
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(sheet);
+        return await ToDtoAsync(sheet, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<OvertimeSheetDto>> Handle(DeleteOvertimeSheetCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Overtime sheet", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
     }
 
     public async Task<Result<OvertimeSheetDto>> Handle(UpdateOvertimeSheetCommand command, CancellationToken cancellationToken)
@@ -206,7 +228,7 @@ public sealed class OvertimeHandler(
     {
         ArgumentNullException.ThrowIfNull(query);
         var sheet = await AccessibleAsync(query.Id, cancellationToken).ConfigureAwait(false);
-        return sheet is null ? Error.NotFound("Overtime sheet", query.Id) : ToDto(sheet);
+        return sheet is null ? Error.NotFound("Overtime sheet", query.Id) : await ToDtoAsync(sheet, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<IReadOnlyList<OvertimeSheetDto>>> Handle(ListOvertimeSheetsQuery query, CancellationToken cancellationToken)
@@ -218,10 +240,11 @@ public sealed class OvertimeHandler(
         }
 
         var list = new List<OvertimeSheetDto>();
-        foreach (var sheet in (await sheets.ListAsync(query.CompanyId, query.From, query.To, cancellationToken).ConfigureAwait(false))
-                     .OrderByDescending(s => s.PostingDate).ThenByDescending(s => s.Name, StringComparer.Ordinal))
+        var found = await sheets.ListAsync(query.CompanyId, query.From, query.To, cancellationToken).ConfigureAwait(false);
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, found, cancellationToken).ConfigureAwait(false);
+        foreach (var sheet in found.OrderByDescending(s => s.PostingDate).ThenByDescending(s => s.Name, StringComparer.Ordinal))
         {
-            list.Add(ToDto(sheet));
+            list.Add(ToDto(sheet, links.GetValueOrDefault(sheet.Id)));
         }
 
         return list;
@@ -314,8 +337,11 @@ public sealed class OvertimeHandler(
         sheet.ModifiedAt = clock.GetUtcNow();
         sheet.ModifiedBy = currentUser.Username;
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(sheet);
+        return await ToDtoAsync(sheet, cancellationToken).ConfigureAwait(false);
     }
+
+    private async Task<OvertimeSheetDto> ToDtoAsync(OvertimeSheet sheet, CancellationToken cancellationToken) =>
+        ToDto(sheet, await DocumentLifecycle.LinksAsync(unitOfWork, sheet, cancellationToken).ConfigureAwait(false));
 
     private async Task<OvertimeSheet?> AccessibleAsync(Guid id, CancellationToken cancellationToken)
     {
@@ -323,13 +349,13 @@ public sealed class OvertimeHandler(
         return sheet is not null && await access.CanAccessAsync(sheet.CompanyId, cancellationToken).ConfigureAwait(false) ? sheet : null;
     }
 
-    private static OvertimeSheetDto ToDto(OvertimeSheet s)
+    private static OvertimeSheetDto ToDto(OvertimeSheet s, (DocumentLink? AmendedFrom, DocumentLink? AmendedBy) links)
     {
         var names = s.Lines.GroupBy(l => l.EmployeeId).ToDictionary(g => g.Key, g => g.First().EmployeeName);
         var warnings = OvertimeRules.OverLimits(s.Lines.Select(l => (l.EmployeeId, l.Date, l.Hours)))
             .Select(w => new OvertimeWarningDto(w.EmployeeId, names.GetValueOrDefault(w.EmployeeId, "?"), w.Date, w.Hours, w.Weekly)).ToList();
         return new OvertimeSheetDto(s.Id, s.Name, s.CompanyId, s.PostingDate, s.DocStatus.ToString(), s.Remark, s.Lines.Select(ToLineDto).ToList(), s.Total,
-            s.Lines.Sum(l => l.Hours), warnings, s.AdditionalSalaryId, s.AdditionalSalaryNumber);
+            s.Lines.Sum(l => l.Hours), warnings, s.AdditionalSalaryId, s.AdditionalSalaryNumber, s.AmendedFromId, links.AmendedFrom?.Number, links.AmendedBy?.Id, links.AmendedBy?.Number);
     }
 
     private static OvertimeLineDto ToLineDto(OvertimeLine l) => new(l.EmployeeId, l.EmployeeNumber, l.EmployeeName, l.Date, l.Kind.ToString(), l.Hours, l.HourlyRate,

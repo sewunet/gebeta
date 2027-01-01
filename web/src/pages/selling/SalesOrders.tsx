@@ -5,12 +5,14 @@ import { useTranslation } from "react-i18next";
 import { Qty, UnitChoice } from "../../app/Units";
 import { rateFor, rest, sizeOf, tidy, written } from "../../lib/units";
 import { useSession } from "../../app/context";
-import { api, post } from "../../lib/api";
+import { api, post, put } from "../../lib/api";
+import { AmendmentNotes, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
+import { formSource, keepsParticulars, stateSteps } from "../../lib/lifecycle";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { can, type CustomerAdvanceDto, type SalesOrderDto } from "../../lib/types";
 import { CreditWarning } from "../../app/credit";
 import { usePriceLookup } from "../../lib/prices";
-import { DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, type Tone } from "../../ui/fiori";
+import { DynamicPage, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, type Tone, useStepFlow, PageLoading } from "../../ui/fiori";
 import { currentMonth, monthRange } from "../payroll/month";
 import { useItems, useParties, useSalesOrder, useWarehouses } from "../../lib/queries";
 import { historySection } from "../../app/history";
@@ -92,6 +94,7 @@ type Line = { itemId: string; unit: string; qty: string; rate: string; discount:
 /** A new purchase order. */
 export function SalesOrderCreate() {
   const { t } = useTranslation();
+  const flow = useStepFlow("po-create");
   const { me, company } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -101,20 +104,25 @@ export function SalesOrderCreate() {
   const [lines, setLines] = useState<Line[]>([{ itemId: "", unit: "", qty: "", rate: "", discount: "", warehouseId: "" }]);
   const [adding, setAdding] = useState<string | null>(null); // the name typed for someone not there yet
   const [customerId, setCustomerId] = useState("");
-  // Copying an order: same customer, items, quantities, rates and warehouses; dated today.
-  const { copy } = useSearch({ from: "/selling/orders/new" });
-  const source = useSalesOrder(copy);
+  // Copying an order: same customer, items, quantities, rates and warehouses; dated today. Editing a draft or amending a cancelled order keeps its dates and remark.
+  const { mode, sourceId } = formSource(useSearch({ from: "/selling/orders/new" }));
+  const keeps = keepsParticulars(mode);
+  const source = useSalesOrder(sourceId);
+  const s = source.data;
+  const kept = keeps ? s : undefined;
   useEffect(() => {
     if (!source.data || items.isLoading) return;
     setCustomerId(source.data.customerId);
     setLines(source.data.lines.map((l) => ({ itemId: l.itemId, ...rest({ ...l, rate: l.listRate || l.rate }, l.qty, items.data?.find((x) => x.id === l.itemId)), discount: l.discountPercent ? String(l.discountPercent) : "", warehouseId: l.warehouseId ?? "" })));
   }, [source.data, items.data, items.isLoading]);
   const create = useMutation({
-    mutationFn: (body: object) => post<SalesOrderDto>("/api/selling/sales-orders", body),
+    mutationFn: (body: object) => (mode === "edit" ? put<SalesOrderDto>(`/api/selling/sales-orders/${sourceId}`, body)
+      : post<SalesOrderDto>("/api/selling/sales-orders", mode === "amend" ? { ...body, amendedFromId: sourceId } : body)),
     onSuccess: (o) => { void queryClient.invalidateQueries({ queryKey: ["sales-orders"] }); void navigate({ to: "/selling/orders/$id", params: { id: o.id } }); },
   });
   const lookup = usePriceLookup(customerId);
   if (!company) return <p>{t("common.noCompany")}</p>;
+  if (sourceId && !s) return source.isError ? <MessageStrip tone="negative">{source.error.message}</MessageStrip> : <p className="muted">{t("common.loading")}</p>;
   const setLine = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   /** Fills the rate from the customer's price list when the item or quantity changes, unless the rate was typed by hand. */
   const itemOf = (id: string) => items.data?.find((x) => x.id === id);
@@ -139,17 +147,14 @@ export function SalesOrderCreate() {
 
   return (
     <DynamicPage
-      title={t("sell.newOrder")}
+      title={keeps ? t(`lifecycle.${mode}Title`, { number: s?.number ?? "" }) : t("sell.newOrder")}
       breadcrumb={<Link to="/selling/orders">{t("nav.salesOrders")}</Link>}
-      footer={<>
-        {create.isError && <span className="error">{create.error.message}</span>}
-        <span className="muted">{t("inv.net")} {formatMoney(total)}</span>
-        <button type="submit" form="po-create" disabled={create.isPending}>{t("inv.saveDraft")}</button>
-        <button className="secondary" onClick={() => void navigate({ to: "/selling/orders" })}>{t("common.cancel")}</button>
-      </>}
+      footer={flow.footer({ onCancel: () => void (keeps && sourceId ? navigate({ to: "/selling/orders/$id", params: { id: sourceId } }) : navigate({ to: "/selling/orders" })), before: <>{create.isError && <span className="error">{create.error.message}</span>}<span className="muted">{t("inv.net")} {formatMoney(total)}</span></>, finish: <><button type="submit" form="po-create" disabled={create.isPending || (mode === "edit" && s?.status !== "Draft")}>{t("inv.saveDraft")}</button></> })}
     >
-      {source.data && <MessageStrip tone="information">{t("copy.from", { number: source.data.number ?? "" })}</MessageStrip>}
-      <form id="po-create" onSubmit={onSubmit}>
+      {s && mode === "copy" && <MessageStrip tone="information">{t("copy.from", { number: s.number ?? "" })}</MessageStrip>}
+      {s && <FormModeNote mode={mode} number={s.number} status={s.status} />}
+      {flow.stepper}
+      <form id="po-create" onSubmit={onSubmit} key={kept?.id ?? "new"}>
         <FormRule ok={total > 0} message={t("formCheck.lines")} />
         <section className="object-section">
           <h2>{t("ui.general")}</h2>
@@ -161,9 +166,9 @@ export function SalesOrderCreate() {
                 {parties.data?.filter((p) => p.type !== "Supplier").map((p) => <option data-search={p.tin ?? undefined} key={p.id} value={p.id}>{p.name}</option>)}
               </SearchSelect>
             </label>
-            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><DateField name="orderDate" defaultValue={todayIso()} required /></label>
-            <label>{t("sell.deliveryDate")}<DateField name="deliveryDate" /></label>
-            <label>{t("acc.remark")}<input name="remark" /></label>
+            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><DateField name="orderDate" defaultValue={kept?.orderDate ?? todayIso()} required /></label>
+            <label>{t("sell.deliveryDate")}<DateField name="deliveryDate" defaultValue={kept?.deliveryDate} /></label>
+            <label>{t("acc.remark")}<input name="remark" defaultValue={kept?.remark ?? ""} /></label>
           </div>
           <CreditWarning customerId={customerId} orderNet={Math.round(total * 100) / 100} />
         </section>
@@ -215,7 +220,7 @@ export function SalesOrderDetail() {
     mutationFn: (action: "submit" | "cancel" | "close" | "reopen") => post<SalesOrderDto>(`/api/selling/sales-orders/${id}/${action}`),
     onSuccess: (o) => { queryClient.setQueryData(["sales-order", id], o); void queryClient.invalidateQueries({ queryKey: ["sales-orders"] }); setNotice(t(`sell.states.${o.state}`)); },
   });
-  if (order.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (order.isPending) return <PageLoading />;
   if (order.isError) return <MessageStrip tone="negative">{order.error.message}</MessageStrip>;
   const o = order.data;
   const am = i18n.language === "am";
@@ -224,6 +229,7 @@ export function SalesOrderDetail() {
 
   return (
     <ObjectPage
+      steps={stateSteps(t, [t("status.Draft"), t("status.Submitted"), t("steps.delivered"), t("steps.invoiced")], o.state, { Draft: 0, ToDeliverAndBill: 1, ToDeliver: 1, ToBill: 2, Completed: 3, Closed: 3, Cancelled: 1 }, { Cancelled: "status.Cancelled" })}
       breadcrumb={<Link to="/selling/orders">{t("nav.salesOrders")}</Link>}
       title={o.number ?? t("status.Draft")}
       subtitle={o.customerName}
@@ -235,6 +241,8 @@ export function SalesOrderDetail() {
         { label: t("sell.deliveryDate"), value: formatDate(o.deliveryDate, me.calendar, am), tone: open && o.deliveryDate < todayIso() && o.percentDelivered < 100 ? "negative" : undefined },
       ]}
       actions={<>
+        <LifecycleActions doc={o} canWrite={can(me, "selling.orders.create")} open={(mode) => void navigate({ to: "/selling/orders/new", search: { [mode]: o.id } })}
+          deletePath={`/api/selling/sales-orders/${o.id}`} onDeleted={() => { void queryClient.invalidateQueries({ queryKey: ["sales-orders"] }); void navigate({ to: "/selling/orders" }); }} />
         {can(me, "selling.orders.create") && <Link to="/selling/orders/new" search={{ copy: o.id }} className="button secondary">{t("copy.action")}</Link>}
         {o.status === "Draft" && can(me, "selling.orders.submit") && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
         {open && o.percentDelivered < 100 && has("stock") && can(me, "stock.entries.create") &&
@@ -254,6 +262,7 @@ export function SalesOrderDetail() {
       messages={<>
         {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
         {act.isError && <MessageStrip tone="negative">{act.error.message}</MessageStrip>}
+        <AmendmentNotes doc={o} link={(to, number) => <Link to="/selling/orders/$id" params={{ id: to }}>{number}</Link>} />
         {o.status === "Draft" && <MessageStrip tone="critical">{t("sell.draftHint")}</MessageStrip>}
         {o.status === "Draft" && <CreditWarning customerId={o.customerId} orderNet={o.netTotal} />}
       </>}

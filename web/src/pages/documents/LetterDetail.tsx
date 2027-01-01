@@ -8,7 +8,7 @@ import { History } from "../../app/history";
 import { api, post, put } from "../../lib/api";
 import { formatDate } from "../../lib/ethiopian";
 import { can } from "../../lib/types";
-import { Dialog, Fields, MessageStrip, ObjectPage, ObjectStatus } from "../../ui/fiori";
+import { Dialog, Fields, MessageStrip, ObjectPage, ObjectStatus, PageLoading } from "../../ui/fiori";
 import { letterOf, recipientName, STATUS_TONE, toRecipient, type Letter, type OutgoingRow } from "./model";
 import { LetterFields, Movements, OutgoingTable, Picker, RecipientOptions, useChoiceName, useChoices } from "./parts";
 import { DateField } from "../../app/DateField";
@@ -39,7 +39,7 @@ export function LetterDetail() {
       for (const key of [["letters"], ["my-letters"], ["history", id]]) void queryClient.invalidateQueries({ queryKey: key });
     },
   });
-  if (letter.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (letter.isPending) return <PageLoading />;
   if (letter.isError) return <MessageStrip tone="negative">{letter.error.message}</MessageStrip>;
   const l = letter.data;
   const date = (iso: string) => formatDate(iso, me.calendar, i18n.language === "am");

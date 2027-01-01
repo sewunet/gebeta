@@ -53,6 +53,12 @@ public static class HrEndpoints
         hr.MapPost("/claims", async (CreateClaimCommand command, ICommandHandler<CreateClaimCommand, PerDiemClaimDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("CreateClaim").RequirePermission(HrPermissions.ClaimsCreate);
+        hr.MapPut("/claims/{id:guid}", async (Guid id, CreateClaimCommand body, ICommandHandler<UpdateClaimCommand, PerDiemClaimDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateClaimCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateClaim").RequirePermission(HrPermissions.ClaimsCreate);
+        hr.MapDelete("/claims/{id:guid}", async (Guid id, ICommandHandler<DeleteClaimCommand, PerDiemClaimDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteClaimCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteClaim").RequirePermission(HrPermissions.ClaimsCreate);
         hr.MapPost("/claims/{id:guid}/submit", async (Guid id, ICommandHandler<ClaimActionCommand, PerDiemClaimDto> h, CancellationToken ct) =>
                 (await h.Handle(new ClaimActionCommand(id, "submit"), ct).ConfigureAwait(false)).ToHttp())
             .WithName("SubmitClaim").RequirePermission(HrPermissions.ClaimsCreate);
@@ -79,6 +85,12 @@ public static class HrEndpoints
         hr.MapPost("/advances", async (RequestAdvanceCommand command, ICommandHandler<RequestAdvanceCommand, EmployeeAdvanceDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("RequestAdvance").RequirePermission(HrPermissions.ClaimsCreate);
+        hr.MapPut("/advances/{id:guid}", async (Guid id, RequestAdvanceCommand body, ICommandHandler<UpdateAdvanceCommand, EmployeeAdvanceDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateAdvanceCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateAdvance").RequirePermission(HrPermissions.ClaimsCreate);
+        hr.MapDelete("/advances/{id:guid}", async (Guid id, ICommandHandler<DeleteAdvanceCommand, EmployeeAdvanceDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteAdvanceCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteAdvance").RequirePermission(HrPermissions.ClaimsCreate);
         hr.MapPost("/advances/{id:guid}/submit", async (Guid id, ICommandHandler<AdvanceActionCommand, EmployeeAdvanceDto> h, CancellationToken ct) =>
                 (await h.Handle(new AdvanceActionCommand(id, "submit"), ct).ConfigureAwait(false)).ToHttp())
             .WithName("SubmitAdvance").RequirePermission(HrPermissions.ClaimsCreate);
@@ -122,6 +134,12 @@ public static class HrEndpoints
         hr.MapPost("/separations", async (StartSeparationCommand command, ICommandHandler<StartSeparationCommand, SeparationDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("StartSeparation").RequirePermission(HrPermissions.SeparationsCreate);
+        hr.MapPut("/separations/{id:guid}", async (Guid id, StartSeparationCommand body, ICommandHandler<UpdateSeparationCommand, SeparationDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateSeparationCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateSeparation").RequirePermission(HrPermissions.SeparationsCreate);
+        hr.MapDelete("/separations/{id:guid}", async (Guid id, ICommandHandler<DeleteSeparationCommand, SeparationDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteSeparationCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteSeparation").RequirePermission(HrPermissions.SeparationsCreate);
         hr.MapPost("/separations/{id:guid}/complete", async (Guid id, CompleteSeparationBody? body, ICommandHandler<SeparationActionCommand, SeparationDto> h, CancellationToken ct) =>
                 (await h.Handle(new SeparationActionCommand(id, "complete", body?.PayThroughPayroll ?? false, body?.SeveranceTaxable ?? true), ct).ConfigureAwait(false)).ToHttp())
             .WithName("CompleteSeparation").RequirePermission(HrPermissions.SeparationsEdit);
@@ -155,6 +173,12 @@ public static class HrEndpoints
                 CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("TakeDisciplinaryAction").RequirePermission(HrPermissions.DisciplineCreate);
+        hr.MapPut("/disciplinary-actions/{id:guid}", async (Guid id, TakeDisciplinaryActionCommand body, ICommandHandler<UpdateDisciplinaryActionCommand, DisciplinaryActionDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateDisciplinaryActionCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateDisciplinaryAction").RequirePermission(HrPermissions.DisciplineCreate);
+        hr.MapDelete("/disciplinary-actions/{id:guid}", async (Guid id, ICommandHandler<DeleteDisciplinaryActionCommand, DisciplinaryActionDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteDisciplinaryActionCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteDisciplinaryAction").RequirePermission(HrPermissions.DisciplineCreate);
         foreach (var action in new[] { "submit", "cancel" })
         {
             hr.MapPost($"/disciplinary-actions/{{id:guid}}/{action}", async (Guid id, ICommandHandler<DisciplinaryActionCommand, DisciplinaryActionDto> h, CancellationToken ct) =>
@@ -179,6 +203,12 @@ public static class HrEndpoints
         hr.MapPost("/guarantees", async (RecordGuaranteeCommand command, ICommandHandler<RecordGuaranteeCommand, EmployeeGuaranteeDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("RecordGuarantee").RequirePermission(HrPermissions.GuaranteesCreate);
+        hr.MapPut("/guarantees/{id:guid}", async (Guid id, RecordGuaranteeCommand body, ICommandHandler<UpdateGuaranteeCommand, EmployeeGuaranteeDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateGuaranteeCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateGuarantee").RequirePermission(HrPermissions.GuaranteesCreate);
+        hr.MapDelete("/guarantees/{id:guid}", async (Guid id, ICommandHandler<DeleteGuaranteeCommand, EmployeeGuaranteeDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteGuaranteeCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteGuarantee").RequirePermission(HrPermissions.GuaranteesCreate);
         foreach (var action in new[] { "submit", "cancel" })
         {
             hr.MapPost($"/guarantees/{{id:guid}}/{action}", async (Guid id, ICommandHandler<GuaranteeActionCommand, EmployeeGuaranteeDto> h, CancellationToken ct) =>
@@ -219,6 +249,12 @@ public static class HrEndpoints
         hr.MapPost("/job-changes", async (CreateJobChangeCommand command, ICommandHandler<CreateJobChangeCommand, JobChangeDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("CreateJobChange").RequirePermission(HrPermissions.JobsCreate);
+        hr.MapPut("/job-changes/{id:guid}", async (Guid id, CreateJobChangeCommand body, ICommandHandler<UpdateJobChangeCommand, JobChangeDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateJobChangeCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateJobChange").RequirePermission(HrPermissions.JobsCreate);
+        hr.MapDelete("/job-changes/{id:guid}", async (Guid id, ICommandHandler<DeleteJobChangeCommand, JobChangeDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteJobChangeCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteJobChange").RequirePermission(HrPermissions.JobsCreate);
         hr.MapPost("/job-changes/{id:guid}/discard", async (Guid id, ICommandHandler<JobChangeActionCommand, JobChangeDto> h, CancellationToken ct) =>
                 (await h.Handle(new JobChangeActionCommand(id, "discard"), ct).ConfigureAwait(false)).ToHttp())
             .WithName("DiscardJobChange").RequirePermission(HrPermissions.JobsCancel);
@@ -236,6 +272,12 @@ public static class HrEndpoints
         hr.MapPost("/vacancies", async (AnnounceVacancyCommand command, ICommandHandler<AnnounceVacancyCommand, VacancyDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("AnnounceVacancy").RequirePermission(HrPermissions.VacanciesCreate);
+        hr.MapPut("/vacancies/{id:guid}", async (Guid id, AnnounceVacancyCommand body, ICommandHandler<UpdateVacancyCommand, VacancyDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateVacancyCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateVacancy").RequirePermission(HrPermissions.VacanciesCreate);
+        hr.MapDelete("/vacancies/{id:guid}", async (Guid id, ICommandHandler<DeleteVacancyCommand, VacancyDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteVacancyCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteVacancy").RequirePermission(HrPermissions.VacanciesCreate);
         hr.MapPost("/vacancies/{id:guid}/{action:regex(^(open|close|cancel)$)}", async (Guid id, string action, ICommandHandler<VacancyActionCommand, VacancyDto> h, CancellationToken ct) =>
                 (await h.Handle(new VacancyActionCommand(id, action), ct).ConfigureAwait(false)).ToHttp())
             .WithName("VacancyAction").RequirePermissionByAction(HrPermissions.VacanciesEdit, ("cancel", HrPermissions.VacanciesCancel));
@@ -285,6 +327,12 @@ public static class HrEndpoints
         hr.MapPost("/appraisals", async (OpenAppraisalCommand command, ICommandHandler<OpenAppraisalCommand, AppraisalDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("OpenAppraisal").RequirePermission(HrPermissions.AppraisalsCreate);
+        hr.MapPut("/appraisals/{id:guid}", async (Guid id, OpenAppraisalCommand body, ICommandHandler<UpdateAppraisalCommand, AppraisalDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateAppraisalCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateAppraisal").RequirePermission(HrPermissions.AppraisalsCreate);
+        hr.MapDelete("/appraisals/{id:guid}", async (Guid id, ICommandHandler<DeleteAppraisalCommand, AppraisalDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteAppraisalCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteAppraisal").RequirePermission(HrPermissions.AppraisalsCreate);
         hr.MapPut("/appraisals/{id:guid}/self", async (Guid id, SelfAssessmentBody body, ICommandHandler<AssessSelfCommand, AppraisalDto> h, CancellationToken ct) =>
                 (await h.Handle(new AssessSelfCommand(id, body.Scores ?? new Dictionary<string, decimal>(), body.Reflection), ct).ConfigureAwait(false)).ToHttp())
             .WithName("AssessSelf").RequirePermission(HrPermissions.AppraisalsEdit);
@@ -312,6 +360,12 @@ public static class HrEndpoints
                 return result.IsSuccess ? Results.Created($"/api/hr/leave-applications/{result.Value.Id}", result.Value) : result.ToHttp();
             })
             .WithName("ApplyLeave").RequirePermission(HrPermissions.LeaveApply);
+        hr.MapPut("/leave-applications/{id:guid}", async (Guid id, ApplyLeaveCommand body, ICommandHandler<UpdateLeaveCommand, LeaveApplicationDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateLeaveCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateLeave").RequirePermission(HrPermissions.LeaveApply);
+        hr.MapDelete("/leave-applications/{id:guid}", async (Guid id, ICommandHandler<DeleteLeaveCommand, LeaveApplicationDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteLeaveCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteLeave").RequirePermission(HrPermissions.LeaveApply);
 
         hr.MapPost("/leave-applications/{id:guid}/approve", async (Guid id, ICommandHandler<ApproveLeaveCommand, LeaveApplicationDto> h, CancellationToken ct) =>
                 (await h.Handle(new ApproveLeaveCommand(id), ct).ConfigureAwait(false)).ToHttp())
@@ -426,6 +480,12 @@ public static class HrEndpoints
         hr.MapPost("/trainings", async (ScheduleTrainingCommand command, ICommandHandler<ScheduleTrainingCommand, TrainingEventDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("ScheduleTraining").RequirePermission(HrPermissions.TrainingCreate);
+        hr.MapPut("/trainings/{id:guid}", async (Guid id, ScheduleTrainingCommand body, ICommandHandler<UpdateTrainingCommand, TrainingEventDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateTrainingCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateTraining").RequirePermission(HrPermissions.TrainingCreate);
+        hr.MapDelete("/trainings/{id:guid}", async (Guid id, ICommandHandler<DeleteTrainingCommand, TrainingEventDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteTrainingCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteTraining").RequirePermission(HrPermissions.TrainingCreate);
         hr.MapPost("/trainings/{id:guid}/trainees", async (Guid id, TraineesBody body, ICommandHandler<AddTraineesCommand, TrainingEventDto> h, CancellationToken ct) =>
                 (await h.Handle(new AddTraineesCommand(id, body.EmployeeIds ?? []), ct).ConfigureAwait(false)).ToHttp())
             .WithName("AddTrainees").RequirePermission(HrPermissions.TrainingEdit);

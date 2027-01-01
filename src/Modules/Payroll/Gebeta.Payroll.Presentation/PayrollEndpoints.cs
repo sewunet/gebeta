@@ -25,6 +25,12 @@ public static class PayrollEndpoints
         additional.MapPost("/", async (CreateAdditionalSalaryCommand command, ICommandHandler<CreateAdditionalSalaryCommand, AdditionalSalaryDto> h, CancellationToken ct) =>
                 Created(await h.Handle(command, ct).ConfigureAwait(false), r => $"/api/payroll/additional-salaries/{r.Id}"))
             .WithName("CreateAdditionalSalary").RequirePermission(PayrollPermissions.AdditionalCreate);
+        additional.MapPut("/{id:guid}", async (Guid id, CreateAdditionalSalaryCommand body, ICommandHandler<UpdateAdditionalSalaryCommand, AdditionalSalaryDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateAdditionalSalaryCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateAdditionalSalary").RequirePermission(PayrollPermissions.AdditionalCreate);
+        additional.MapDelete("/{id:guid}", async (Guid id, ICommandHandler<DeleteAdditionalSalaryCommand, AdditionalSalaryDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteAdditionalSalaryCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteAdditionalSalary").RequirePermission(PayrollPermissions.AdditionalCreate);
         additional.MapPost("/{id:guid}/submit", async (Guid id, ICommandHandler<SubmitAdditionalSalaryCommand, AdditionalSalaryDto> h, CancellationToken ct) =>
                 (await h.Handle(new SubmitAdditionalSalaryCommand(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("SubmitAdditionalSalary").RequirePermission(PayrollPermissions.AdditionalSubmit);
@@ -79,6 +85,12 @@ public static class PayrollEndpoints
         loans.MapPost("/", async (CreateEmployeeLoanCommand command, ICommandHandler<CreateEmployeeLoanCommand, EmployeeLoanDto> h, CancellationToken ct) =>
                 Created(await h.Handle(command, ct).ConfigureAwait(false), r => $"/api/payroll/loans/{r.Id}"))
             .WithName("CreateEmployeeLoan").RequirePermission(PayrollPermissions.LoansCreate);
+        loans.MapPut("/{id:guid}", async (Guid id, CreateEmployeeLoanCommand body, ICommandHandler<UpdateEmployeeLoanCommand, EmployeeLoanDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateEmployeeLoanCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateEmployeeLoan").RequirePermission(PayrollPermissions.LoansCreate);
+        loans.MapDelete("/{id:guid}", async (Guid id, ICommandHandler<DeleteEmployeeLoanCommand, EmployeeLoanDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteEmployeeLoanCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteEmployeeLoan").RequirePermission(PayrollPermissions.LoansCreate);
         loans.MapPost("/{id:guid}/{action:regex(^(submit|pause|resume|cancel)$)}", async (Guid id, string action, ICommandHandler<EmployeeLoanActionCommand, EmployeeLoanDto> h,
                 CancellationToken ct) =>
                 (await h.Handle(new EmployeeLoanActionCommand(id, Enum.Parse<LoanAction>(action, ignoreCase: true)), ct).ConfigureAwait(false)).ToHttp())
@@ -143,6 +155,11 @@ public static class PayrollEndpoints
             .WithName("CreateSalarySlip")
             .RequirePermission(PayrollPermissions.SlipsCreate);
 
+        payroll.MapDelete("/salary-slips/{id:guid}", async (Guid id, ICommandHandler<DeleteSalarySlipCommand, SalarySlipDto> handler, CancellationToken ct) =>
+                (await handler.Handle(new DeleteSalarySlipCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteSalarySlip")
+            .RequirePermission(PayrollPermissions.SlipsCreate);
+
         payroll.MapPost("/salary-slips/{id:guid}/submit", async (Guid id, ICommandHandler<SubmitSalarySlipCommand, SalarySlipDto> handler, CancellationToken ct) =>
                 (await handler.Handle(new SubmitSalarySlipCommand(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("SubmitSalarySlip")
@@ -188,6 +205,9 @@ public static class PayrollEndpoints
         pw.MapPut("/{id:guid}", async (Guid id, PieceworkBody body, ICommandHandler<UpdatePieceworkSheetCommand, PieceworkSheetDto> h, CancellationToken ct) =>
                 (await h.Handle(new UpdatePieceworkSheetCommand(id, body.PayrollDate, body.Lines ?? [], body.Remark), ct).ConfigureAwait(false)).ToHttp())
             .WithName("UpdatePieceworkSheet").RequirePermission(PayrollPermissions.PieceworkEdit);
+        pw.MapDelete("/{id:guid}", async (Guid id, ICommandHandler<DeletePieceworkSheetCommand, PieceworkSheetDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeletePieceworkSheetCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeletePieceworkSheet").RequirePermission(PayrollPermissions.PieceworkCreate);
         pw.MapPost("/{id:guid}/submit", async (Guid id, ICommandHandler<SubmitPieceworkSheetCommand, PieceworkSheetDto> h, CancellationToken ct) =>
                 (await h.Handle(new SubmitPieceworkSheetCommand(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("SubmitPieceworkSheet").RequirePermission(PayrollPermissions.PieceworkSubmit);
@@ -216,6 +236,9 @@ public static class PayrollEndpoints
         ot.MapPut("/{id:guid}", async (Guid id, OvertimeBody body, ICommandHandler<UpdateOvertimeSheetCommand, OvertimeSheetDto> h, CancellationToken ct) =>
                 (await h.Handle(new UpdateOvertimeSheetCommand(id, body.PayrollDate, body.Lines ?? [], body.Remark), ct).ConfigureAwait(false)).ToHttp())
             .WithName("UpdateOvertimeSheet").RequirePermission(PayrollPermissions.OvertimeEdit);
+        ot.MapDelete("/{id:guid}", async (Guid id, ICommandHandler<DeleteOvertimeSheetCommand, OvertimeSheetDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteOvertimeSheetCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteOvertimeSheet").RequirePermission(PayrollPermissions.OvertimeCreate);
         ot.MapPost("/{id:guid}/submit", async (Guid id, ICommandHandler<SubmitOvertimeSheetCommand, OvertimeSheetDto> h, CancellationToken ct) =>
                 (await h.Handle(new SubmitOvertimeSheetCommand(id), ct).ConfigureAwait(false)).ToHttp())
             .WithName("SubmitOvertimeSheet").RequirePermission(PayrollPermissions.OvertimeSubmit);
@@ -243,6 +266,12 @@ public static class PayrollEndpoints
                 Created(await handler.Handle(command, ct).ConfigureAwait(false), r => $"/api/payroll/back-payments/{r.Id}"))
             .WithName("CreateBackPayment")
             .RequirePermission(PayrollPermissions.BackPaymentsCreate);
+        backPayments.MapPut("/{id:guid}", async (Guid id, CreateBackPaymentCommand body, ICommandHandler<UpdateBackPaymentCommand, SalaryBackPaymentDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateBackPaymentCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateBackPayment").RequirePermission(PayrollPermissions.BackPaymentsCreate);
+        backPayments.MapDelete("/{id:guid}", async (Guid id, ICommandHandler<DeleteBackPaymentCommand, SalaryBackPaymentDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteBackPaymentCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteBackPayment").RequirePermission(PayrollPermissions.BackPaymentsCreate);
 
         backPayments.MapPost("/{id:guid}/submit", async (Guid id, ICommandHandler<SubmitBackPaymentCommand, SalaryBackPaymentDto> handler, CancellationToken ct) =>
                 (await handler.Handle(new SubmitBackPaymentCommand(id), ct).ConfigureAwait(false)).ToHttp())

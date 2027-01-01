@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
+import { stateSteps } from "../../lib/lifecycle";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -10,6 +11,7 @@ import { can, rightsOn, type SalaryGradeDto, type VacancyDto } from "../../lib/t
 import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectStatus, type Tone } from "../../ui/fiori";
 import { BranchOptions } from "./BranchOffices";
 import { DateField } from "../../app/DateField";
+import { AmendmentNotes, AmendmentTag, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
 import { SearchSelect } from "../../ui/SearchSelect";
 import { FormRule } from "../../app/FormCheck";
 
@@ -24,6 +26,9 @@ export function Vacancies() {
   const employees = useEmployees();
   const [state, setState] = useState("");
   const [creating, setCreating] = useState(false);
+  // Announcing anew, editing a draft (same number), or announcing a withdrawn one again (a new number that shows what it replaces).
+  const [basis, setBasis] = useState<{ mode: "edit" | "amend"; v: VacancyDto } | null>(null);
+  const was = basis?.v;
   const [criteria, setCriteria] = useState(DEFAULT_CRITERIA);
   const [openId, setOpenId] = useState<string | null>(null);
   const [applicant, setApplicant] = useState("");
@@ -35,7 +40,8 @@ export function Vacancies() {
   const grades = useQuery({ queryKey: ["salary-grades", company?.id], queryFn: () => api<SalaryGradeDto[]>(`/api/payroll/salary-grades?companyId=${company!.id}`),
     enabled: !!company && creating && can(me, "payroll.structures.read") });
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["vacancies"] });
-  const announce = useMutation({ mutationFn: (body: object) => post<VacancyDto>("/api/hr/vacancies", body),
+  const announce = useMutation({ mutationFn: (body: object) => (basis?.mode === "edit" ? put<VacancyDto>(`/api/hr/vacancies/${basis.v.id}`, body)
+    : post<VacancyDto>("/api/hr/vacancies", basis?.mode === "amend" ? { ...body, amendedFromId: basis.v.id } : body)),
     onSuccess: (v) => { setCreating(false); setOpenId(v.id); setNotice(t("vacancies.announced", { number: v.number })); refresh(); } });
   const act = useMutation({ mutationFn: ({ path, body }: { path: string; body?: object }) => post<VacancyDto>(`/api/hr/vacancies/${openId}/${path}`, body),
     onSuccess: (v) => { setApplicant(""); refresh(); if (v.state === "Awarded") setNotice(t("vacancies.awarded", { number: v.promotionNumber })); } });
@@ -47,6 +53,13 @@ export function Vacancies() {
   const date = (iso: string) => formatDate(iso, me.calendar, i18n.language === "am");
   const weightTotal = criteria.reduce((a, c) => a + Number(c.weight || 0), 0);
 
+  const startForm = (from?: { mode: "edit" | "amend"; v: VacancyDto }) => {
+    announce.reset();
+    setBasis(from ?? null);
+    setCriteria(from ? from.v.criteria.map((c) => ({ name: c.name, weight: String(c.weight) })) : DEFAULT_CRITERIA);
+    setOpenId(null);
+    setCreating(true);
+  };
   const onAnnounce = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -69,14 +82,14 @@ export function Vacancies() {
           {Object.keys(TONE).map((s) => <option key={s} value={s}>{t(`vacancies.states.${s}`)}</option>)}</select></FilterField></FilterBar>}
         messages={notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
         tableTitle={t("nav.vacancies")} count={rows.length}
-        toolbar={may.create && <button onClick={() => { announce.reset(); setCriteria(DEFAULT_CRITERIA); setCreating(true); }}>{t("vacancies.announce")}</button>}>
+        toolbar={may.create && <button onClick={() => startForm()}>{t("vacancies.announce")}</button>}>
         {rows.length ? (
           <table className="table responsive">
             <thead><tr><th>{t("fields.number")}</th><th>{t("jobs.designation")}</th><th>{t("jobs.department")}</th><th>{t("scale.grade")}</th><th className="num">{t("vacancies.positions")}</th>
               <th>{t("vacancies.closes")}</th><th className="num">{t("vacancies.applicants")}</th><th>{t("fields.status")}</th></tr></thead>
             <tbody>{rows.map((x) => (
               <tr key={x.id} className="navigable" tabIndex={0} onClick={() => setOpenId(x.id)} onKeyDown={(e) => { if (e.key === "Enter") setOpenId(x.id); }}>
-                <td data-label={t("fields.number")} className="mono">{x.number}</td>
+                <td data-label={t("fields.number")} className="mono">{x.number}<AmendmentTag doc={x} /></td>
                 <td data-label={t("jobs.designation")}>{x.designation}</td>
                 <td data-label={t("jobs.department")}>{x.department}{x.location && <span className="muted small"> · {x.location}</span>}</td>
                 <td data-label={t("scale.grade")}>{x.gradeCode ?? "—"}</td>
@@ -90,24 +103,25 @@ export function Vacancies() {
         ) : <div className="empty">{list.isPending ? t("common.loading") : t("common.empty")}</div>}
       </ListReport>
 
-      <Dialog open={creating} wide title={t("vacancies.announce")} onClose={() => setCreating(false)}
+      <Dialog open={creating} wide title={was && basis ? t(`lifecycle.${basis.mode}Title`, { number: was.number ?? "" }) : t("vacancies.announce")} onClose={() => setCreating(false)}
         footer={<><button type="submit" form="vacancy-form" disabled={announce.isPending}>{t("common.save")}</button>
           <button className="secondary" onClick={() => setCreating(false)}>{t("common.cancel")}</button></>}>
-        <form id="vacancy-form" className="dialog-form" onSubmit={onAnnounce}>
+        <form id="vacancy-form" className="dialog-form" onSubmit={onAnnounce} key={was ? `${basis?.mode}-${was.id}` : "new"}>
+          {was && basis && <FormModeNote mode={basis.mode} number={was.number} />}
           <FormRule ok={weightTotal === 100} message={t("formCheck.weights", { total: weightTotal })} />
           <div className="form-columns">
-            <label>{t("jobs.designation")}<span className="required" aria-hidden>*</span><input name="designation" maxLength={140} required /></label>
-            <label>{t("jobs.department")}<span className="required" aria-hidden>*</span><input name="department" maxLength={140} required /></label>
-            <label>{t("jobs.location")}<input list="branch-offices" name="location" maxLength={140} /><BranchOptions /></label>
-            <label>{t("scale.grade")}<select name="gradeId" defaultValue=""><option value="">—</option>
+            <label>{t("jobs.designation")}<span className="required" aria-hidden>*</span><input name="designation" maxLength={140} required defaultValue={was?.designation ?? ""} /></label>
+            <label>{t("jobs.department")}<span className="required" aria-hidden>*</span><input name="department" maxLength={140} required defaultValue={was?.department ?? ""} /></label>
+            <label>{t("jobs.location")}<input list="branch-offices" name="location" maxLength={140} defaultValue={was?.location ?? ""} /><BranchOptions /></label>
+            <label>{t("scale.grade")}<select name="gradeId" defaultValue={was?.gradeId ?? ""}><option value="">—</option>
               {grades.data?.filter((g) => g.isActive).map((g) => <option key={g.id} value={g.id}>{g.code} · {g.name}</option>)}</select></label>
-            <label>{t("vacancies.positions")}<span className="required" aria-hidden>*</span><input type="number" name="positions" min={1} max={100} defaultValue={1} required /></label>
-            <label>{t("vacancies.announcedOn")}<DateField name="date" defaultValue={todayIso()} /></label>
-            <label>{t("vacancies.closes")}<span className="required" aria-hidden>*</span><DateField name="closingDate" required /></label>
-            <label>{t("vacancies.passMark")}<span className="required" aria-hidden>*</span><input type="number" name="passMark" min={0} max={100} defaultValue={60} required /></label>
+            <label>{t("vacancies.positions")}<span className="required" aria-hidden>*</span><input type="number" name="positions" min={1} max={100} defaultValue={was?.positions ?? 1} required /></label>
+            <label>{t("vacancies.announcedOn")}<DateField name="date" defaultValue={was?.date ?? todayIso()} /></label>
+            <label>{t("vacancies.closes")}<span className="required" aria-hidden>*</span><DateField name="closingDate" required defaultValue={was?.closingDate} /></label>
+            <label>{t("vacancies.passMark")}<span className="required" aria-hidden>*</span><input type="number" name="passMark" min={0} max={100} defaultValue={was?.passMark ?? 60} required /></label>
           </div>
-          <label>{t("vacancies.requirements")}<textarea name="requirements" rows={2} maxLength={2000} /></label>
-          <h4>{t("vacancies.criteria")} <span className={`small ${weightTotal === 100 ? "muted" : "neg"}`}>({t("vacancies.weightTotal", { total: weightTotal })})</span></h4>
+          <label>{t("vacancies.requirements")}<textarea name="requirements" rows={2} maxLength={2000} defaultValue={was?.requirements ?? ""} /></label>
+          <h3>{t("vacancies.criteria")} <span className={`small ${weightTotal === 100 ? "muted" : "neg"}`}>({t("vacancies.weightTotal", { total: weightTotal })})</span></h3>
           {criteria.map((c, i) => (
             <div className="inline-fields" key={i}>
               <input value={c.name} onChange={(e) => setCriteria(criteria.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} placeholder={t("vacancies.criterion")} aria-label={t("vacancies.criterion")} />
@@ -120,16 +134,19 @@ export function Vacancies() {
         </form>
       </Dialog>
 
-      <Dialog open={!!v} wide title={v ? `${v.number} · ${v.designation}` : ""} onClose={() => { setOpenId(null); act.reset(); }}
+      <Dialog steps={v ? stateSteps(t, [t("status.Draft"), t("steps.open"), t("steps.evaluated"), t("steps.awarded")], v.state, { Draft: 0, Open: 1, Closed: 2, Awarded: 3, Cancelled: 1 }, { Cancelled: "status.Cancelled" }) : undefined} open={!!v} wide title={v ? `${v.number} · ${v.designation}` : ""} onClose={() => { setOpenId(null); act.reset(); }}
         footer={v && <>
+          <LifecycleActions doc={v} canWrite={may.create} open={(mode) => startForm({ mode, v })} deletePath={`/api/hr/vacancies/${v.id}`}
+            onDeleted={() => { setOpenId(null); refresh(); }} />
           <Link to="/print/vacancy/$id" params={{ id: v.id }} className="button secondary">{t(v.state === "Draft" || v.state === "Open" ? "vacancies.printNotice" : "vacancies.printRanking")}</Link>
           {may.edit && v.state === "Draft" && <button onClick={() => act.mutate({ path: "open" })}>{t("vacancies.open")}</button>}
           {may.edit && v.state === "Open" && <button onClick={() => act.mutate({ path: "close" })}>{t("vacancies.close")}</button>}
           {may.edit && v.state === "Closed" && <button onClick={() => act.mutate({ path: "award", body: {} })}>{t("vacancies.award")}</button>}
-          <More>{may.cancel && (v.state === "Draft" || v.state === "Open" || v.state === "Closed") &&
+          <More>{may.cancel && (v.state === "Open" || v.state === "Closed") &&
             <button data-confirm={t("vacancies.confirmCancel")} className="secondary" onClick={() => act.mutate({ path: "cancel" })}>{t("vacancies.cancel")}</button>}</More>
         </>}>
         {v && <>
+          <AmendmentNotes doc={v} link={(to, number) => <button type="button" className="link-button" onClick={() => setOpenId(to)}>{number}</button>} />
           <p className="small">{v.department}{v.location && ` · ${v.location}`}{v.gradeCode && ` · ${t("scale.grade")} ${v.gradeCode}`} · {t("vacancies.positionsCount", { count: v.positions })}
             · {t("vacancies.closesOn", { date: date(v.closingDate) })} · {t("vacancies.passMark")} {v.passMark}</p>
           {v.requirements && <p className="muted small">{v.requirements}</p>}

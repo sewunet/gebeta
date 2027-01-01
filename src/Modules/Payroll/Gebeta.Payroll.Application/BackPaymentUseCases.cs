@@ -47,7 +47,13 @@ public sealed record CreateBackPaymentCommand(
     DateOnly EffectiveTo,
     DateOnly PayrollDate,
     string Reason,
-    string? Reference) : ICommand<SalaryBackPaymentDto>;
+    string? Reference,
+    Guid? AmendedFromId = null) : ICommand<SalaryBackPaymentDto>;
+
+/// <summary>A draft changed: the form again, checked as a new one; it keeps its number.</summary>
+public sealed record UpdateBackPaymentCommand(Guid Id, CreateBackPaymentCommand Body) : ICommand<SalaryBackPaymentDto>;
+
+public sealed record DeleteBackPaymentCommand(Guid Id) : ICommand<SalaryBackPaymentDto>;
 
 public sealed record SubmitBackPaymentCommand(Guid BackPaymentId) : ICommand<SalaryBackPaymentDto>;
 
@@ -71,6 +77,8 @@ public sealed class BackPaymentHandler(
     : ICommandHandler<CreateBackPaymentCommand, SalaryBackPaymentDto>,
       ICommandHandler<SubmitBackPaymentCommand, SalaryBackPaymentDto>,
       ICommandHandler<CancelBackPaymentCommand, SalaryBackPaymentDto>,
+      ICommandHandler<UpdateBackPaymentCommand, SalaryBackPaymentDto>,
+      ICommandHandler<DeleteBackPaymentCommand, SalaryBackPaymentDto>,
       IQueryHandler<GetBackPaymentQuery, SalaryBackPaymentDto>,
       IQueryHandler<ListBackPaymentsQuery, IReadOnlyList<SalaryBackPaymentDto>>
 {
@@ -79,6 +87,76 @@ public sealed class BackPaymentHandler(
     public async Task<Result<SalaryBackPaymentDto>> Handle(CreateBackPaymentCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildAsync(command, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var backPayment = built.Value;
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, backPayment, command.AmendedFromId, AccessibleAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        backPayment.AssignName(await numbers.NextAsync(backPayment.CompanyId, SalaryBackPayment.Source, DefaultPattern, command.PayrollDate, cancellationToken).ConfigureAwait(false));
+        backPayment.CreatedAt = clock.GetUtcNow();
+        backPayments.Add(backPayment);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await ToDtoAsync(backPayment, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<SalaryBackPaymentDto>> Handle(UpdateBackPaymentCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Salary back payment", command.Id);
+        }
+
+        if (DocumentLifecycle.EditRefusal(draft, draft.CompanyId) is { } refused)
+        {
+            return refused;
+        }
+
+        var built = await BuildAsync(command.Body with { AmendedFromId = null }, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        if (built.Value.CompanyId != draft.CompanyId)
+        {
+            return Error.Validation($"A {draft.DocumentType} stays with its company.");
+        }
+
+        if (await DocumentLifecycle.ReplaceAsync(unitOfWork, draft, built.Value, clock.GetUtcNow(), null, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        return await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<SalaryBackPaymentDto>> Handle(DeleteBackPaymentCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Salary back payment", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
+    }
+
+    /// <summary>The document the form describes, checked, not yet numbered or saved.</summary>
+    private async Task<Result<SalaryBackPayment>> BuildAsync(CreateBackPaymentCommand command, CancellationToken cancellationToken)
+    {
         var employee = await employees.GetAsync(command.EmployeeId, cancellationToken).ConfigureAwait(false);
         if (employee is null || !await access.CanAccessAsync(employee.CompanyId, cancellationToken).ConfigureAwait(false))
         {
@@ -130,14 +208,7 @@ public sealed class BackPaymentHandler(
         {
             return Error.Validation(ex.Message);
         }
-
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        backPayment.AssignName(await numbers.NextAsync(employee.CompanyId, SalaryBackPayment.Source, DefaultPattern, command.PayrollDate, cancellationToken).ConfigureAwait(false));
-        backPayment.CreatedAt = clock.GetUtcNow();
-        backPayments.Add(backPayment);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return BackPaymentMapping.ToDto(backPayment);
+        return backPayment;
     }
 
     public async Task<Result<SalaryBackPaymentDto>> Handle(SubmitBackPaymentCommand command, CancellationToken cancellationToken)
@@ -193,7 +264,7 @@ public sealed class BackPaymentHandler(
     {
         ArgumentNullException.ThrowIfNull(query);
         var backPayment = await AccessibleAsync(query.BackPaymentId, cancellationToken).ConfigureAwait(false);
-        return backPayment is null ? Error.NotFound("Salary back payment", query.BackPaymentId) : BackPaymentMapping.ToDto(backPayment);
+        return backPayment is null ? Error.NotFound("Salary back payment", query.BackPaymentId) : await ToDtoAsync(backPayment, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<IReadOnlyList<SalaryBackPaymentDto>>> Handle(ListBackPaymentsQuery query, CancellationToken cancellationToken)
@@ -204,9 +275,13 @@ public sealed class BackPaymentHandler(
             return Error.NotFound("Company", query.CompanyId);
         }
 
-        return Result.Success<IReadOnlyList<SalaryBackPaymentDto>>(
-            (await backPayments.ListAsync(query.CompanyId, cancellationToken).ConfigureAwait(false)).Select(BackPaymentMapping.ToDto).ToList());
+        var list = await backPayments.ListAsync(query.CompanyId, cancellationToken).ConfigureAwait(false);
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, list, cancellationToken).ConfigureAwait(false);
+        return Result.Success<IReadOnlyList<SalaryBackPaymentDto>>(list.Select(b => BackPaymentMapping.ToDto(b, links.GetValueOrDefault(b.Id))).ToList());
     }
+
+    private async Task<SalaryBackPaymentDto> ToDtoAsync(SalaryBackPayment b, CancellationToken cancellationToken) =>
+        BackPaymentMapping.ToDto(b, await DocumentLifecycle.LinksAsync(unitOfWork, b, cancellationToken).ConfigureAwait(false));
 
     private async Task<SalaryBackPayment?> AccessibleAsync(Guid id, CancellationToken cancellationToken)
     {
@@ -217,7 +292,7 @@ public sealed class BackPaymentHandler(
 
 internal static class BackPaymentMapping
 {
-    public static SalaryBackPaymentDto ToDto(SalaryBackPayment b) => new(
+    public static SalaryBackPaymentDto ToDto(SalaryBackPayment b, (DocumentLink? AmendedFrom, DocumentLink? AmendedBy) links = default) => new(
         b.Id, b.Name, b.CompanyId, b.EmployeeId, b.EmployeeNumber, b.EmployeeName, b.NewBase, b.EffectiveFrom, b.EffectiveTo, b.PayrollDate,
         b.Reason, b.Reference, b.DocStatus.ToString(),
         b.Months.Select(m =>
@@ -227,5 +302,6 @@ internal static class BackPaymentMapping
                 m.OldGross, m.NewGross, m.OldTax, m.NewTax, m.GrossArrears, m.AdditionalTax, m.OtherDeductionsArrears, m.EmployerContributionsArrears, m.NetArrears);
         }).ToList(),
         b.TotalGrossArrears, b.TotalAdditionalTax, b.TotalOtherDeductions, b.TotalEmployerContributions, b.NetArrears,
-        b.Entries.Select(e => new AdditionalPayDto(e.Name, e.Abbreviation, e.Type.ToString(), e.Amount, e.SalarySlipId)).ToList());
+        b.Entries.Select(e => new AdditionalPayDto(e.Name, e.Abbreviation, e.Type.ToString(), e.Amount, e.SalarySlipId)).ToList(),
+        b.AmendedFromId, links.AmendedFrom?.Number, links.AmendedBy?.Id, links.AmendedBy?.Number, b.AssignmentId);
 }

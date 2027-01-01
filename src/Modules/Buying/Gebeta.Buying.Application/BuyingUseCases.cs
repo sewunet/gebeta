@@ -30,8 +30,13 @@ public interface IMaterialRequests
 }
 
 public sealed record CreatePurchaseOrderCommand(Guid CompanyId, Guid SupplierId, DateOnly OrderDate, DateOnly? RequiredBy, IReadOnlyList<PurchaseOrderLineInput> Lines, string? Remark,
-    Guid? AgreementId = null, string? MaterialRequestNumber = null, string? RfqNumber = null)
+    Guid? AgreementId = null, string? MaterialRequestNumber = null, string? RfqNumber = null, Guid? AmendedFromId = null)
     : ICommand<PurchaseOrderDto>;
+
+/// <summary>A draft order changed: the form again, checked as a new one; it keeps its number.</summary>
+public sealed record UpdatePurchaseOrderCommand(Guid Id, CreatePurchaseOrderCommand Body) : ICommand<PurchaseOrderDto>;
+
+public sealed record DeletePurchaseOrderCommand(Guid Id) : ICommand<PurchaseOrderDto>;
 
 /// <summary>The approver's decision on an order waiting for approval: approve (it is submitted) or reject with a reason.</summary>
 public sealed record DecidePurchaseOrderCommand(Guid Id, bool Approve, string? Reason) : ICommand<PurchaseOrderDto>;
@@ -69,6 +74,8 @@ public sealed class PurchaseOrderHandler(
     INotifier? notifier = null)
     : ICommandHandler<CreatePurchaseOrderCommand, PurchaseOrderDto>,
       ICommandHandler<PurchaseOrderActionCommand, PurchaseOrderDto>,
+      ICommandHandler<UpdatePurchaseOrderCommand, PurchaseOrderDto>,
+      ICommandHandler<DeletePurchaseOrderCommand, PurchaseOrderDto>,
       IQueryHandler<GetPurchaseOrderQuery, PurchaseOrderDto>,
       IQueryHandler<ListPurchaseOrdersQuery, IReadOnlyList<PurchaseOrderDto>>,
       ICommandHandler<DecidePurchaseOrderCommand, PurchaseOrderDto>,
@@ -80,6 +87,73 @@ public sealed class PurchaseOrderHandler(
     public async Task<Result<PurchaseOrderDto>> Handle(CreatePurchaseOrderCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildAsync(command, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var order = built.Value;
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, order, command.AmendedFromId, AccessibleAsync, cancellationToken).ConfigureAwait(false) is { } refused)
+        {
+            return refused;
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        order.AssignName(await numbers.NextAsync(command.CompanyId, order.DocumentType, DefaultPattern, command.OrderDate, cancellationToken).ConfigureAwait(false));
+        order.CreatedAt = clock.GetUtcNow();
+        order.CreatedBy = currentUser.Username;
+        orders.Add(order);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await ToDtoAsync(order, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Editing an order sent for approval or rejected takes it back to a plain draft: it is sent for approval again.</summary>
+    public async Task<Result<PurchaseOrderDto>> Handle(UpdatePurchaseOrderCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Purchase order", command.Id);
+        }
+
+        if (DocumentLifecycle.EditRefusal(draft, command.Body.CompanyId) is { } refused)
+        {
+            return refused;
+        }
+
+        var built = await BuildAsync(command.Body with { AmendedFromId = null }, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        if (await DocumentLifecycle.ReplaceAsync(unitOfWork, draft, built.Value, clock.GetUtcNow(), currentUser.Username, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        return await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<PurchaseOrderDto>> Handle(DeletePurchaseOrderCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Purchase order", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
+    }
+
+    /// <summary>An order from the fields of the form, checked, not yet numbered or saved.</summary>
+    private async Task<Result<PurchaseOrder>> BuildAsync(CreatePurchaseOrderCommand command, CancellationToken cancellationToken)
+    {
         if (!await access.CanAccessAsync(command.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return Error.NotFound("Company", command.CompanyId);
@@ -160,14 +234,7 @@ public sealed class PurchaseOrderHandler(
             order.FromRfq(command.RfqNumber.Trim());
         }
 
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        order.AssignName(await numbers.NextAsync(command.CompanyId, order.DocumentType, DefaultPattern, command.OrderDate, cancellationToken).ConfigureAwait(false));
-        order.CreatedAt = clock.GetUtcNow();
-        order.CreatedBy = currentUser.Username;
-        orders.Add(order);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return (await ToDtosAsync([order], cancellationToken).ConfigureAwait(false))[0];
+        return order;
     }
 
     public async Task<Result<PurchaseOrderDto>> Handle(PurchaseOrderActionCommand command, CancellationToken cancellationToken)
@@ -249,7 +316,7 @@ public sealed class PurchaseOrderHandler(
                     "PurchaseOrder", order.Id, NotificationSeverity.Warning), cancellationToken).ConfigureAwait(false);
         }
 
-        return (await ToDtosAsync([order], cancellationToken).ConfigureAwait(false))[0];
+        return await ToDtoAsync(order, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<PurchaseOrderDto>> Handle(DecidePurchaseOrderCommand command, CancellationToken cancellationToken)
@@ -309,7 +376,7 @@ public sealed class PurchaseOrderHandler(
                 "PurchaseOrder", order.Id, command.Approve ? NotificationSeverity.Info : NotificationSeverity.Warning), cancellationToken).ConfigureAwait(false);
         }
 
-        return (await ToDtosAsync([order], cancellationToken).ConfigureAwait(false))[0];
+        return await ToDtoAsync(order, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<ApprovalPolicyDto>> Handle(GetApprovalPolicyQuery query, CancellationToken cancellationToken)
@@ -359,7 +426,7 @@ public sealed class PurchaseOrderHandler(
     {
         ArgumentNullException.ThrowIfNull(query);
         var order = await AccessibleAsync(query.Id, cancellationToken).ConfigureAwait(false);
-        return order is null ? Error.NotFound("Purchase order", query.Id) : (await ToDtosAsync([order], cancellationToken).ConfigureAwait(false))[0];
+        return order is null ? Error.NotFound("Purchase order", query.Id) : await ToDtoAsync(order, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<IReadOnlyList<PurchaseOrderDto>>> Handle(ListPurchaseOrdersQuery query, CancellationToken cancellationToken)
@@ -395,6 +462,9 @@ public sealed class PurchaseOrderHandler(
         return order is not null && await access.CanAccessAsync(order.CompanyId, cancellationToken).ConfigureAwait(false) ? order : null;
     }
 
+    private async Task<PurchaseOrderDto> ToDtoAsync(PurchaseOrder order, CancellationToken cancellationToken) =>
+        (await ToDtosAsync([order], cancellationToken).ConfigureAwait(false))[0];
+
     private async Task<List<PurchaseOrderDto>> ToDtosAsync(IReadOnlyList<PurchaseOrder> list, CancellationToken cancellationToken)
     {
         var live = list.Where(o => o.DocStatus != DocStatus.Draft && o.Name is not null).ToList();
@@ -426,18 +496,22 @@ public sealed class PurchaseOrderHandler(
             }
         }
 
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, list, cancellationToken).ConfigureAwait(false);
+
         static Dictionary<Guid, decimal> Sum(IReadOnlyList<OrderedItemQty>? q) =>
             (q ?? []).GroupBy(x => x.ItemId).ToDictionary(g => g.Key, g => g.Sum(x => x.Qty));
         return list.Select(o =>
         {
             var r = Sum(o.Name is null ? null : received.GetValueOrDefault(o.Name));
             var b = Sum(o.Name is null ? null : billed.GetValueOrDefault(o.Name));
+            var (from, by) = links.GetValueOrDefault(o.Id);
             return new PurchaseOrderDto(o.Id, o.Name, o.CompanyId, o.SupplierId, o.SupplierName, o.PostingDate, o.RequiredBy, o.DocStatus.ToString(), o.StateFor(r, b).ToString(),
                 o.Lines.Select(l => new PurchaseOrderLineDto(l.ItemId, l.ItemCode, l.ItemName, l.Uom, l.Qty, l.Rate, l.Amount, l.WarehouseId,
                     r.GetValueOrDefault(l.ItemId), b.GetValueOrDefault(l.ItemId), l.Pack?.Uom, l.Pack?.Size, l.Pack?.Qty, l.Pack?.Rate)).ToList(),
                 o.NetTotal, o.PercentOf(r), o.PercentOf(b), o.Remark, o.AgreementId, o.AgreementId is { } a ? agreementNumbers.GetValueOrDefault(a) : null,
                 o.Lines.Any(l => goods.Contains(l.ItemId) && b.GetValueOrDefault(l.ItemId) > r.GetValueOrDefault(l.ItemId)), o.MaterialRequestNumber,
-                o.Approval.ToString(), o.ApprovalRequestedBy, o.ApprovedBy, o.ApprovedAt, o.RejectReason, o.RfqNumber, o.CreatedBy);
+                o.Approval.ToString(), o.ApprovalRequestedBy, o.ApprovedBy, o.ApprovedAt, o.RejectReason, o.RfqNumber, o.CreatedBy,
+                o.AmendedFromId, from?.Number, by?.Id, by?.Number);
         }).ToList();
     }
 }

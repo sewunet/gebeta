@@ -4,10 +4,11 @@ import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
 import { api } from "../../lib/api";
 import { formatDate } from "../../lib/ethiopian";
-import { MessageStrip } from "../../ui/fiori";
+import { MessageStrip, PageLoading } from "../../ui/fiori";
 import { paragraphs, recipientName, type Outgoing, type Recipient } from "./model";
 import { useChoices } from "./parts";
 import { Qr } from "../../ui/Qr";
+import { publicAddress } from "../../lib/publicAddress";
 
 /** The letter on paper, in its own language whatever the reader's: printed once it has its number, then signed and stamped. Before that it carries a watermark. */
 export function LetterPrint() {
@@ -16,11 +17,11 @@ export function LetterPrint() {
   const { company } = useSession();
   const letter = useQuery({ queryKey: ["outgoing-letter", id], queryFn: () => api<Outgoing>(`/api/letters/outgoing/${id}`) });
   const departments = useChoices(true).data?.departments;
-  const site = useQuery({ queryKey: ["letter-check-address"], queryFn: () => api<{ site?: string | null }>("/api/letters/check-address"), staleTime: Infinity });
-  if (letter.isPending) return <p className="muted">{t("common.loading")}</p>;
+  const site = useQuery({ queryKey: ["letter-check-address"], queryFn: () => api<{ site?: string | null; institutionPart?: string }>("/api/letters/check-address"), staleTime: Infinity });
+  if (letter.isPending) return <PageLoading />;
   if (letter.isError) return <MessageStrip tone="negative">{letter.error.message}</MessageStrip>;
   const l = letter.data;
-  const check = l.checkCode && site.isSuccess ? `${site.data.site ?? window.location.origin}/v/${l.checkCode}` : null;
+  const check = l.checkCode && site.isSuccess ? publicAddress(site.data.site ?? window.location.origin, "v", l.checkCode, site.data.institutionPart?.replace(/\/$/, "")) : null;
   const amharic = l.language === "Amharic";
   const p = i18n.getFixedT(amharic ? "am" : "en");
   // A department goes by its Amharic name in an Amharic letter, when it has one.

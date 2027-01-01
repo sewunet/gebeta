@@ -8,7 +8,7 @@ import { api, post, put } from "../../lib/api";
 import { formatMoney, todayIso } from "../../lib/ethiopian";
 import { formData } from "../../lib/hooks";
 import { can, rightsOn, type ItemDto, type ItemStockSettingDto, type ReorderLevelDto, type StockBalanceDto } from "../../lib/types";
-import { Dialog, EditFooter, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus } from "../../ui/fiori";
+import { Dialog, EditFooter, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, PageLoading } from "../../ui/fiori";
 import { useItems, useWarehouses } from "../../lib/queries";
 import { historySection } from "../../app/history";
 import { attachmentsSection } from "../../app/attachments";
@@ -119,7 +119,7 @@ export function ItemDetail() {
     mutationFn: (m: string) => put<ItemStockSettingDto>(`/api/stock/items/${id}/settings`, { method: m }),
     onSuccess: (s) => { queryClient.setQueryData(["item-setting", id], s); setNotice(t("ui.saved")); },
   });
-  if (item.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (item.isPending) return <PageLoading />;
   if (item.isError) return <MessageStrip tone="negative">{item.error.message}</MessageStrip>;
   const i = item.data;
   const rows = balance.data?.rows.filter((r) => r.itemId === id) ?? [];

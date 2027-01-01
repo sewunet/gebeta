@@ -29,7 +29,7 @@ public sealed record AssetDto(Guid Id, string? Number, Guid CompanyId, string De
     string? Location, string? Custodian, Guid? ParentAssetId, string? ParentAssetNumber, string? PurchaseReference, decimal Cost, decimal ResidualValue, string Method,
     int UsefulLifeMonths, decimal? DecliningRatePercent, DateOnly DepreciationStart, decimal OpeningAccumulatedDepreciation, decimal AccumulatedDepreciation,
     decimal BookValue, DateOnly? DepreciatedUpTo, string Status, string State, DateOnly? DisposedOn, string? DisposalMethod, decimal? DisposalProceeds,
-    string? DisposalReason, IReadOnlyList<DepreciationScheduleRow>? Schedule = null, Guid? OnLoanId = null);
+    string? DisposalReason, IReadOnlyList<DepreciationScheduleRow>? Schedule = null, Guid? OnLoanId = null, Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
 
 public sealed record AssetTransferDto(Guid Id, DateOnly Date, string? FromLocation, string? ToLocation, string? FromCustodian, string? ToCustodian, string? Reason,
     string? By);

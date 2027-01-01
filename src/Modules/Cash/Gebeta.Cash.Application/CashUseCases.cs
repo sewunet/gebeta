@@ -33,7 +33,11 @@ public sealed record CashTransactionCommand(Guid CashierId, CashTransactionKind 
 
 public sealed record CashTransferCommand(Guid FromCashierId, Guid ToCashierId, decimal Amount, DateOnly Date, string? Description) : ICommand<CashMovementDto>;
 
-public sealed record RequestPettyCashCommand(Guid CashierId, decimal? Amount, string? Remarks) : ICommand<PettyCashRequestDto>;
+/// <param name="AmendedFromId">The cancelled request this one replaces: a request is sent for approval when made, so it is corrected by cancelling and asking again.</param>
+public sealed record RequestPettyCashCommand(Guid CashierId, decimal? Amount, string? Remarks, Guid? AmendedFromId = null) : ICommand<PettyCashRequestDto>;
+
+/// <summary>Cancels a pending or rejected request (a paid one is moved back with a transfer instead).</summary>
+public sealed record CancelPettyCashCommand(Guid RequestId) : ICommand<PettyCashRequestDto>;
 
 public sealed record ApprovePettyCashCommand(Guid RequestId, FundingFrom FundingFrom, string? SourceAccountCode, Guid? FundingCashierId) : ICommand<PettyCashRequestDto>;
 
@@ -58,6 +62,7 @@ public sealed class CashHandler(
       ICommandHandler<RequestPettyCashCommand, PettyCashRequestDto>,
       ICommandHandler<ApprovePettyCashCommand, PettyCashRequestDto>,
       ICommandHandler<RejectPettyCashCommand, PettyCashRequestDto>,
+      ICommandHandler<CancelPettyCashCommand, PettyCashRequestDto>,
       IQueryHandler<ListPettyCashQuery, IReadOnlyList<PettyCashRequestDto>>
 {
     private DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
@@ -149,8 +154,12 @@ public sealed class CashHandler(
             return Error.NotFound("Cashier", query.CashierId);
         }
 
-        return Result.Success<IReadOnlyList<CashLedgerEntryDto>>((await cash.LedgerAsync(cashier.Id, cancellationToken).ConfigureAwait(false))
-            .Select(e => new CashLedgerEntryDto(e.Date, e.Kind.ToString(), e.SourceNumber, e.Description, e.Amount, e.BalanceAfter)).ToList());
+        // The cash book runs by date: an entry made later for an earlier day takes its place by date, and the balance after each line is worked out in
+        // that order. (Each entry keeps the balance at the time it was made, which is what the overdraw check used then.)
+        var entries = (await cash.LedgerAsync(cashier.Id, cancellationToken).ConfigureAwait(false)).OrderBy(e => e.Date).ToList(); // stable: entry order within a day
+        var balance = 0m;
+        return Result.Success<IReadOnlyList<CashLedgerEntryDto>>(entries
+            .Select(e => new CashLedgerEntryDto(e.Date, e.Kind.ToString(), e.SourceNumber, e.Description, e.Amount, balance += e.Amount)).ToList());
     }
 
     public async Task<Result<CashMovementDto>> Handle(CashTransactionCommand command, CancellationToken cancellationToken)
@@ -250,13 +259,28 @@ public sealed class CashHandler(
             return Error.Conflict($"{cashier.Name} already has an open petty cash request.");
         }
 
+        PettyCashRequest? replaces = null;
+        if (command.AmendedFromId is { } amends)
+        {
+            replaces = await AccessibleRequestAsync(amends, cancellationToken).ConfigureAwait(false);
+            if (replaces is null || replaces.CompanyId != cashier.CompanyId)
+            {
+                return Error.NotFound("Petty cash request", amends);
+            }
+
+            if (await unitOfWork.AmendmentOfAsync<PettyCashRequest>(amends, cancellationToken).ConfigureAwait(false) is { } already)
+            {
+                return Error.Validation($"{replaces.Name} is already replaced by {already.Number}; amend that one instead.");
+            }
+        }
+
         var settings = await cash.GetSettingsAsync(cashier.CompanyId, cancellationToken).ConfigureAwait(false);
         var amount = command.Amount ?? (settings is null ? 0m : settings.TargetBalance - cashier.Balance);
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         PettyCashRequest request;
         try
         {
-            request = await CreateRequestAsync(cashier, amount, bySystem: false, command.Remarks, cancellationToken).ConfigureAwait(false);
+            request = await CreateRequestAsync(cashier, amount, bySystem: false, command.Remarks, cancellationToken, replaces).ConfigureAwait(false);
         }
         catch (DomainException ex)
         {
@@ -265,7 +289,31 @@ public sealed class CashHandler(
 
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(request);
+        return await ToDtoAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<PettyCashRequestDto>> Handle(CancelPettyCashCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var request = await AccessibleRequestAsync(command.RequestId, cancellationToken).ConfigureAwait(false);
+        if (request is null)
+        {
+            return Error.NotFound("Petty cash request", command.RequestId);
+        }
+
+        try
+        {
+            request.Withdraw();
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        request.ModifiedAt = clock.GetUtcNow();
+        request.ModifiedBy = currentUser.Username;
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return await ToDtoAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<PettyCashRequestDto>> Handle(ApprovePettyCashCommand command, CancellationToken cancellationToken)
@@ -344,7 +392,9 @@ public sealed class CashHandler(
             return Error.NotFound("Company", query.CompanyId);
         }
 
-        return Result.Success<IReadOnlyList<PettyCashRequestDto>>((await cash.ListRequestsAsync(query.CompanyId, cancellationToken).ConfigureAwait(false)).Select(ToDto).ToList());
+        var list = await cash.ListRequestsAsync(query.CompanyId, cancellationToken).ConfigureAwait(false);
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, list, cancellationToken).ConfigureAwait(false);
+        return Result.Success<IReadOnlyList<PettyCashRequestDto>>(list.Select(r => ToDto(r, links.GetValueOrDefault(r.Id))).ToList());
     }
 
     /// <summary>After money goes out of a petty cashier: request a top-up to the target balance if it fell below the minimum.</summary>
@@ -360,9 +410,15 @@ public sealed class CashHandler(
         return await CreateRequestAsync(cashier, amount, bySystem: true, "Automatic top-up: balance below the minimum", cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<PettyCashRequest> CreateRequestAsync(Cashier cashier, decimal amount, bool bySystem, string? remarks, CancellationToken cancellationToken)
+    private async Task<PettyCashRequest> CreateRequestAsync(Cashier cashier, decimal amount, bool bySystem, string? remarks, CancellationToken cancellationToken,
+        PettyCashRequest? replaces = null)
     {
         var request = PettyCashRequest.Create(cashier, amount, Today, bySystem, remarks);
+        if (replaces is not null)
+        {
+            request.MarkAsAmendmentOf(replaces); // before it goes for approval: a cancelled request replaced once
+        }
+
         request.AssignName(await numbers.NextAsync(cashier.CompanyId, request.DocumentType, "PCR-.FY.-.#####", Today, cancellationToken).ConfigureAwait(false));
         request.SubmitForApproval();
         request.CreatedAt = clock.GetUtcNow();
@@ -370,6 +426,15 @@ public sealed class CashHandler(
         cash.Add(request);
         return request;
     }
+
+    private async Task<PettyCashRequest?> AccessibleRequestAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var request = await cash.GetRequestAsync(id, cancellationToken).ConfigureAwait(false);
+        return request is not null && await access.CanAccessAsync(request.CompanyId, cancellationToken).ConfigureAwait(false) ? request : null;
+    }
+
+    private async Task<PettyCashRequestDto> ToDtoAsync(PettyCashRequest request, CancellationToken cancellationToken) =>
+        ToDto(request, await DocumentLifecycle.LinksAsync(unitOfWork, request, cancellationToken).ConfigureAwait(false));
 
     private async Task<Cashier?> AccessibleCashierAsync(Guid id, CancellationToken cancellationToken)
     {
@@ -382,6 +447,9 @@ public sealed class CashHandler(
 
     private static CashSettingsDto ToDto(CashSettings s) => new(s.CompanyId, s.EnableAutoRequest, s.MinimumBalance, s.TargetBalance, s.DefaultCashAccountCode, s.DefaultSourceAccountCode);
 
-    private static PettyCashRequestDto ToDto(PettyCashRequest r) => new(r.Id, r.Name, r.CashierId, r.CashierName, r.RequestedAmount, r.BalanceWhenRequested,
-        r.CreatedBySystem, r.Status.ToString(), r.FundingFrom?.ToString(), r.SourceAccountCode, r.FundingCashierId, r.ApprovedBy, r.RejectionReason);
+    private static PettyCashRequestDto ToDto(PettyCashRequest r) => ToDto(r, default);
+
+    private static PettyCashRequestDto ToDto(PettyCashRequest r, (DocumentLink? AmendedFrom, DocumentLink? AmendedBy) links) => new(r.Id, r.Name, r.CashierId, r.CashierName,
+        r.RequestedAmount, r.BalanceWhenRequested, r.CreatedBySystem, r.Status.ToString(), r.FundingFrom?.ToString(), r.SourceAccountCode, r.FundingCashierId, r.ApprovedBy,
+        r.RejectionReason, r.AmendedFromId, links.AmendedFrom?.Number, links.AmendedBy?.Id, links.AmendedBy?.Number);
 }

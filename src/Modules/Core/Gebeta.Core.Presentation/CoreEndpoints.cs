@@ -32,6 +32,8 @@ public static class CoreEndpoints
         MapCostCenters(endpoints);
         MapDepartments(endpoints);
         MapAttachments(endpoints);
+        MapNotes(endpoints);
+        MapPrintDesigns(endpoints);
         MapNotifications(endpoints);
         MapAlerts(endpoints);
         MapEmployees(endpoints);
@@ -155,6 +157,42 @@ public static class CoreEndpoints
         inbox.MapPost("/read-all", async (ICommandHandler<Gebeta.Core.Application.Notifications.MarkAllNotificationsReadCommand, UnreadCountDto> h, CancellationToken ct) =>
                 (await h.Handle(new Gebeta.Core.Application.Notifications.MarkAllNotificationsReadCommand(), ct).ConfigureAwait(false)).ToHttp())
             .WithName("MarkAllNotificationsRead");
+    }
+
+    /// <summary>Print designs: read by anyone with access to the company (to print), kept with the print-design rights.</summary>
+    private static void MapPrintDesigns(IEndpointRouteBuilder endpoints)
+    {
+        var designs = endpoints.MapGroup("/api/print-designs").WithTags("Core: Print designs").RequireAuthorization();
+        designs.MapGet("/", async (Guid companyId, IQueryHandler<Gebeta.Core.Application.Printing.ListPrintDesignsQuery, IReadOnlyList<PrintDesignDto>> h, CancellationToken ct,
+                string? kind = null) =>
+                (await h.Handle(new Gebeta.Core.Application.Printing.ListPrintDesignsQuery(companyId, kind), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListPrintDesigns");
+        designs.MapGet("/{id:guid}", async (Guid id, IQueryHandler<Gebeta.Core.Application.Printing.GetPrintDesignQuery, PrintDesignDto> h, CancellationToken ct) =>
+                (await h.Handle(new Gebeta.Core.Application.Printing.GetPrintDesignQuery(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("GetPrintDesign");
+        designs.MapPost("/", async (Gebeta.Core.Application.Printing.CreatePrintDesignCommand command,
+                ICommandHandler<Gebeta.Core.Application.Printing.CreatePrintDesignCommand, PrintDesignDto> h, CancellationToken ct) =>
+                (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
+            .WithName("CreatePrintDesign").RequirePermission(CorePermissions.PrintDesignsCreate);
+        designs.MapPut("/{id:guid}", async (Guid id, PrintDesignBody b, ICommandHandler<Gebeta.Core.Application.Printing.UpdatePrintDesignCommand, PrintDesignDto> h,
+                CancellationToken ct) =>
+                (await h.Handle(new Gebeta.Core.Application.Printing.UpdatePrintDesignCommand(id, b.Name, b.DocumentKind, b.IsDefault, b.Design), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdatePrintDesign").RequirePermission(CorePermissions.PrintDesignsEdit);
+        designs.MapDelete("/{id:guid}", async (Guid id, ICommandHandler<Gebeta.Core.Application.Printing.DeletePrintDesignCommand, PrintDesignDto> h, CancellationToken ct) =>
+                (await h.Handle(new Gebeta.Core.Application.Printing.DeletePrintDesignCommand(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("DeletePrintDesign").RequirePermission(CorePermissions.PrintDesignsDelete);
+    }
+
+    /// <summary>Notes on a record: read and written by whoever may read the record (checked in the handler, by the record's own module).</summary>
+    private static void MapNotes(IEndpointRouteBuilder endpoints)
+    {
+        var notes = endpoints.MapGroup("/api/notes").WithTags("Core: Notes").RequireAuthorization();
+        notes.MapGet("/", async (Guid companyId, Guid entityId, IQueryHandler<Gebeta.Core.Application.Notes.ListNotesQuery, IReadOnlyList<NoteDto>> h, CancellationToken ct) =>
+                (await h.Handle(new Gebeta.Core.Application.Notes.ListNotesQuery(companyId, entityId), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("ListNotes");
+        notes.MapPost("/", async (WriteNoteRequest body, ICommandHandler<Gebeta.Core.Application.Notes.WriteNoteCommand, NoteDto> h, CancellationToken ct) =>
+                (await h.Handle(new Gebeta.Core.Application.Notes.WriteNoteCommand(body.CompanyId, body.EntityId, body.Text), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("WriteNote");
     }
 
     private static void MapAttachments(IEndpointRouteBuilder endpoints)

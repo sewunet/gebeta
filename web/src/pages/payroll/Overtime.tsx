@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { documentSteps } from "../../lib/lifecycle";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -7,9 +8,10 @@ import { api, post, put } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { useEmployees } from "../../lib/hooks";
 import { can, type OvertimeKind, type OvertimeLineDto, type OvertimeSheetDto } from "../../lib/types";
-import { DynamicPage, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, statusTone } from "../../ui/fiori";
+import { DynamicPage, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, statusTone, PageLoading } from "../../ui/fiori";
 import { historySection } from "../../app/history";
 import { DateField } from "../../app/DateField";
+import { AmendmentNotes, AmendmentTag, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
 import { SearchSelect } from "../../ui/SearchSelect";
 
 const KINDS: OvertimeKind[] = ["Day", "Night", "RestDay", "Holiday"];
@@ -38,7 +40,7 @@ export function OvertimeList() {
           <thead><tr><th>{t("fields.number")}</th><th>{t("ot.payrollMonth")}</th><th className="num">{t("ot.employees")}</th><th className="num">{t("ot.hours")}</th><th className="num">{t("cash.amount")}</th><th>{t("fields.status")}</th></tr></thead>
           <tbody>{list.data.map((s) => (
             <tr key={s.id} className="navigable" onClick={() => void navigate({ to: "/payroll/overtime/$id", params: { id: s.id } })}>
-              <td data-label={t("fields.number")} className="mono strong-link"><Link to="/payroll/overtime/$id" params={{ id: s.id }} className="row-link" onClick={(e) => e.stopPropagation()}>{s.number}</Link></td>
+              <td data-label={t("fields.number")} className="mono strong-link"><Link to="/payroll/overtime/$id" params={{ id: s.id }} className="row-link" onClick={(e) => e.stopPropagation()}>{s.number}</Link><AmendmentTag doc={s} /></td>
               <td data-label={t("ot.payrollMonth")}>{formatDate(s.payrollDate, me.calendar, am)}</td>
               <td data-label={t("ot.employees")} className="num">{new Set(s.lines.map((l) => l.employeeId)).size}</td>
               <td data-label={t("ot.hours")} className="num">{s.totalHours}</td>
@@ -57,7 +59,7 @@ type Source = "JobCards" | "Attendance";
 type Fill = { from?: string; to?: string; source?: Source };
 
 /** The sheet editor: hours by employee, day and kind; filled from job cards or the time clock, or entered by hand. */
-function OvertimeEditor({ sheet, fill, onSaved, onCancel }: { sheet?: OvertimeSheetDto; fill?: Fill; onSaved: (s: OvertimeSheetDto) => void; onCancel: () => void }) {
+function OvertimeEditor({ amend, sheet, fill, onSaved, onCancel }: { amend?: boolean; sheet?: OvertimeSheetDto; fill?: Fill; onSaved: (s: OvertimeSheetDto) => void; onCancel: () => void }) {
   const { t } = useTranslation();
   const { company, modules } = useSession();
   const employees = useEmployees();
@@ -79,7 +81,9 @@ function OvertimeEditor({ sheet, fill, onSaved, onCancel }: { sheet?: OvertimeSh
     mutationFn: () => {
       const body = { companyId: company!.id, payrollDate, remark: remark || null,
         lines: rows.filter((r) => r.employeeId && Number(r.hours) > 0).map((r) => ({ employeeId: r.employeeId, date: r.date, kind: r.kind, hours: Number(r.hours), source: r.source || null })) };
-      return sheet ? put<OvertimeSheetDto>(`/api/payroll/overtime/${sheet.id}`, body) : post<OvertimeSheetDto>("/api/payroll/overtime", body);
+      // Editing changes the draft; amending makes a new sheet with the next number that shows which cancelled one it replaces.
+      return sheet && !amend ? put<OvertimeSheetDto>(`/api/payroll/overtime/${sheet.id}`, body)
+        : post<OvertimeSheetDto>("/api/payroll/overtime", sheet ? { ...body, amendedFromId: sheet.id } : body);
     },
     onSuccess: onSaved,
   });
@@ -170,19 +174,22 @@ export function OvertimeDetail() {
   const { me } = useSession();
   const queryClient = useQueryClient();
   const { id } = useParams({ from: "/payroll/overtime/$id" });
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<"edit" | "amend" | null>(null);
+  const navigate = useNavigate();
   const sheet = useQuery({ queryKey: ["overtime-one", id], queryFn: () => api<OvertimeSheetDto>(`/api/payroll/overtime/${id}`) });
-  const done = (s: OvertimeSheetDto) => { queryClient.setQueryData(["overtime-one", id], s); void queryClient.invalidateQueries({ queryKey: ["overtime"] }); setEditing(false); };
+  const done = (s: OvertimeSheetDto) => { queryClient.setQueryData(["overtime-one", id], s); void queryClient.invalidateQueries({ queryKey: ["overtime"] }); setEditing(null); };
   const act = useMutation({ mutationFn: (action: "submit" | "cancel") => post<OvertimeSheetDto>(`/api/payroll/overtime/${id}/${action}`), onSuccess: done });
-  if (sheet.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (sheet.isPending) return <PageLoading />;
   if (sheet.isError) return <MessageStrip tone="negative">{sheet.error.message}</MessageStrip>;
   const s = sheet.data;
   const am = i18n.language === "am";
   const date = (d: string) => formatDate(d, me.calendar, am);
   if (editing) {
     return (
-      <DynamicPage title={s.number ?? t("ot.new")} breadcrumb={<Link to="/payroll/overtime">{t("nav.overtime")}</Link>}>
-        <OvertimeEditor sheet={s} onSaved={done} onCancel={() => setEditing(false)} />
+      <DynamicPage title={t(`lifecycle.${editing}Title`, { number: s.number ?? "" })} breadcrumb={<Link to="/payroll/overtime">{t("nav.overtime")}</Link>}>
+        <FormModeNote mode={editing} number={s.number} status={s.status} />
+        <OvertimeEditor sheet={s} amend={editing === "amend"} onCancel={() => setEditing(null)}
+          onSaved={editing === "amend" ? (made) => { void queryClient.invalidateQueries({ queryKey: ["overtime"] }); setEditing(null); void navigate({ to: "/payroll/overtime/$id", params: { id: made.id } }); } : done} />
       </DynamicPage>
     );
   }
@@ -195,6 +202,7 @@ export function OvertimeDetail() {
 
   return (
     <ObjectPage
+      steps={documentSteps(t, s.status)}
       breadcrumb={<Link to="/payroll/overtime">{t("nav.overtime")}</Link>}
       title={s.number ?? t("status.Draft")}
       subtitle={<>{t("ot.payrollMonth")}: {date(s.payrollDate)}{s.remark && <> · {s.remark}</>}</>}
@@ -205,11 +213,13 @@ export function OvertimeDetail() {
         { label: t("ot.employees"), value: String(perEmployee.length) },
       ]}
       actions={<>
-        {s.status === "Draft" && can(me, "payroll.overtime.edit") && <button className="secondary" onClick={() => setEditing(true)}>{t("ui.edit")}</button>}
+        <LifecycleActions doc={s} canWrite={can(me, "payroll.overtime.create") || can(me, "payroll.overtime.edit")} open={setEditing} deletePath={`/api/payroll/overtime/${s.id}`}
+          onDeleted={() => { void queryClient.invalidateQueries({ queryKey: ["overtime"] }); void navigate({ to: "/payroll/overtime" }); }} />
         {s.status === "Draft" && can(me, "payroll.overtime.submit") && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
         <More>{s.status === "Submitted" && can(me, "payroll.overtime.cancel") && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("cancelDoc.sheet")}</button>}</More>
       </>}
       messages={<>
+        <AmendmentNotes doc={s} link={(to, number) => <Link to="/payroll/overtime/$id" params={{ id: to }}>{number}</Link>} />
         {act.isError && <MessageStrip tone="negative">{act.error.message}</MessageStrip>}
         {s.warnings.length > 0 && (
           <MessageStrip tone="critical">

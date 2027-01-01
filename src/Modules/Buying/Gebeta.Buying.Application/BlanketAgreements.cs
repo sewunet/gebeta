@@ -9,7 +9,12 @@ namespace Gebeta.Buying.Application;
 public sealed record AgreementLineInput(Guid ItemId, decimal Rate, decimal? PlannedQty);
 
 public sealed record CreateBlanketAgreementCommand(Guid CompanyId, Guid SupplierId, DateOnly AgreementDate, DateOnly ValidFrom, DateOnly ValidTo, decimal? AmountLimit,
-    IReadOnlyList<AgreementLineInput> Lines, string? Remark) : ICommand<BlanketAgreementDto>;
+    IReadOnlyList<AgreementLineInput> Lines, string? Remark, Guid? AmendedFromId = null) : ICommand<BlanketAgreementDto>;
+
+/// <summary>A draft changed: the form again, checked as a new one; it keeps its number.</summary>
+public sealed record UpdateBlanketAgreementCommand(Guid Id, CreateBlanketAgreementCommand Body) : ICommand<BlanketAgreementDto>;
+
+public sealed record DeleteBlanketAgreementCommand(Guid Id) : ICommand<BlanketAgreementDto>;
 
 public enum BlanketAgreementAction
 {
@@ -36,6 +41,8 @@ public sealed class BlanketAgreementHandler(
     TimeProvider clock)
     : ICommandHandler<CreateBlanketAgreementCommand, BlanketAgreementDto>,
       ICommandHandler<BlanketAgreementActionCommand, BlanketAgreementDto>,
+      ICommandHandler<UpdateBlanketAgreementCommand, BlanketAgreementDto>,
+      ICommandHandler<DeleteBlanketAgreementCommand, BlanketAgreementDto>,
       IQueryHandler<GetBlanketAgreementQuery, BlanketAgreementDto>,
       IQueryHandler<ListBlanketAgreementsQuery, IReadOnlyList<BlanketAgreementDto>>
 {
@@ -44,6 +51,81 @@ public sealed class BlanketAgreementHandler(
     public async Task<Result<BlanketAgreementDto>> Handle(CreateBlanketAgreementCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildAsync(command, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var agreement = built.Value;
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, agreement, command.AmendedFromId, AccessibleAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        agreement.AssignName(await numbers.NextAsync(command.CompanyId, agreement.DocumentType, DefaultPattern, command.AgreementDate, cancellationToken).ConfigureAwait(false));
+        agreement.CreatedAt = clock.GetUtcNow();
+        agreement.CreatedBy = currentUser.Username;
+        agreements.Add(agreement);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await ToDtoAsync(agreement, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<BlanketAgreementDto>> Handle(UpdateBlanketAgreementCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Blanket agreement", command.Id);
+        }
+
+        if (DocumentLifecycle.EditRefusal(draft, command.Body.CompanyId) is { } refused)
+        {
+            return refused;
+        }
+
+        var built = await BuildAsync(command.Body with { AmendedFromId = null }, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        if (await DocumentLifecycle.ReplaceAsync(unitOfWork, draft, built.Value, clock.GetUtcNow(), currentUser.Username, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        return await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<BlanketAgreementDto>> Handle(DeleteBlanketAgreementCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Blanket agreement", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
+    }
+
+    private async Task<BlanketAgreement?> AccessibleAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var agreement = await agreements.GetAsync(id, cancellationToken).ConfigureAwait(false);
+        return agreement is not null && await access.CanAccessAsync(agreement.CompanyId, cancellationToken).ConfigureAwait(false) ? agreement : null;
+    }
+
+    private async Task<BlanketAgreementDto> ToDtoAsync(BlanketAgreement agreement, CancellationToken cancellationToken) =>
+        (await ToDtosAsync([agreement], cancellationToken).ConfigureAwait(false))[0];
+
+    /// <summary>An agreement from the fields of the form, checked, not yet numbered or saved.</summary>
+    private async Task<Result<BlanketAgreement>> BuildAsync(CreateBlanketAgreementCommand command, CancellationToken cancellationToken)
+    {
         if (!await access.CanAccessAsync(command.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return Error.NotFound("Company", command.CompanyId);
@@ -67,24 +149,14 @@ public sealed class BlanketAgreementHandler(
             lines.Add(new AgreementLine(item.Id, item.Code, item.Name, item.Uom, l.Rate, l.PlannedQty));
         }
 
-        BlanketAgreement agreement;
         try
         {
-            agreement = BlanketAgreement.Create(command.CompanyId, supplier.Id, supplier.Name, command.AgreementDate, command.ValidFrom, command.ValidTo, command.AmountLimit, lines, command.Remark);
+            return BlanketAgreement.Create(command.CompanyId, supplier.Id, supplier.Name, command.AgreementDate, command.ValidFrom, command.ValidTo, command.AmountLimit, lines, command.Remark);
         }
         catch (DomainException ex)
         {
             return Error.Validation(ex.Message);
         }
-
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        agreement.AssignName(await numbers.NextAsync(command.CompanyId, agreement.DocumentType, DefaultPattern, command.AgreementDate, cancellationToken).ConfigureAwait(false));
-        agreement.CreatedAt = clock.GetUtcNow();
-        agreement.CreatedBy = currentUser.Username;
-        agreements.Add(agreement);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return (await ToDtosAsync([agreement], cancellationToken).ConfigureAwait(false))[0];
     }
 
     public async Task<Result<BlanketAgreementDto>> Handle(BlanketAgreementActionCommand command, CancellationToken cancellationToken)
@@ -157,8 +229,11 @@ public sealed class BlanketAgreementHandler(
     {
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("Africa/Addis_Ababa")).DateTime);
         var called = await orders.CalledOffAsync(list.Where(a => a.DocStatus == DocStatus.Submitted).Select(a => a.Id).ToList(), cancellationToken).ConfigureAwait(false);
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, list, cancellationToken).ConfigureAwait(false);
+
         return list.Select(a =>
         {
+            var (from, by) = links.GetValueOrDefault(a.Id);
             var calls = called.GetValueOrDefault(a.Id) ?? [];
             var summary = BlanketAgreement.Summarise(calls);
             return new BlanketAgreementDto(a.Id, a.Name, a.CompanyId, a.SupplierId, a.SupplierName, a.PostingDate, a.ValidFrom, a.ValidTo, a.DocStatus.ToString(),
@@ -166,7 +241,7 @@ public sealed class BlanketAgreementHandler(
                 a.Lines.Select(l => new AgreementLineDto(l.ItemId, l.ItemCode, l.ItemName, l.Uom, l.Rate, l.PlannedQty,
                     summary.Where(c => c.ItemId == l.ItemId).Sum(c => c.Qty), summary.Where(c => c.ItemId == l.ItemId).Sum(c => c.Amount), BlanketAgreement.RemainingQty(l, summary))).ToList(),
                 calls.OrderBy(o => o.PostingDate).ThenBy(o => o.Name).Select(o => new AgreementCallOffDto(o.Id, o.Name, o.PostingDate, o.NetTotal, o.IsClosed ? "Closed" : "Submitted")).ToList(),
-                a.Remark);
+                a.Remark, a.AmendedFromId, from?.Number, by?.Id, by?.Number);
         }).ToList();
     }
 }

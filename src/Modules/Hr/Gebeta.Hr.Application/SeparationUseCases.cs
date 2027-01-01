@@ -19,7 +19,12 @@ public sealed record ListClearanceTemplatesQuery(Guid CompanyId) : IQuery<IReadO
 /// <param name="TemplateId">The departments that clear the employee; without one, the standard list.</param>
 /// <param name="SeverancePayable">Leave out to follow the law's default for the reason; give it with <paramref name="OverrideNote"/> to decide otherwise.</param>
 public sealed record StartSeparationCommand(Guid EmployeeId, DateOnly? NoticeDate, SeparationReason Reason, DateOnly LastWorkingDay, decimal MonthlyWage,
-    Guid? TemplateId, bool? SeverancePayable, string? OverrideNote, string? Remark) : ICommand<SeparationDto>;
+    Guid? TemplateId, bool? SeverancePayable, string? OverrideNote, string? Remark, Guid? AmendedFromId = null) : ICommand<SeparationDto>;
+
+/// <summary>A draft changed: the form again, checked as a new one; it keeps its number.</summary>
+public sealed record UpdateSeparationCommand(Guid Id, StartSeparationCommand Body) : ICommand<SeparationDto>;
+
+public sealed record DeleteSeparationCommand(Guid Id) : ICommand<SeparationDto>;
 
 public sealed record GetSeparationQuery(Guid Id) : IQuery<SeparationDto>;
 
@@ -51,6 +56,8 @@ public sealed class SeparationHandler(
       ICommandHandler<UpdateClearanceTemplateCommand, ClearanceTemplateDto>,
       IQueryHandler<ListClearanceTemplatesQuery, IReadOnlyList<ClearanceTemplateDto>>,
       ICommandHandler<StartSeparationCommand, SeparationDto>,
+      ICommandHandler<UpdateSeparationCommand, SeparationDto>,
+      ICommandHandler<DeleteSeparationCommand, SeparationDto>,
       IQueryHandler<GetSeparationQuery, SeparationDto>,
       IQueryHandler<ListSeparationsQuery, IReadOnlyList<SeparationDto>>,
       ICommandHandler<SeparationActionCommand, SeparationDto>,
@@ -121,6 +128,77 @@ public sealed class SeparationHandler(
     public async Task<Result<SeparationDto>> Handle(StartSeparationCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildAsync(command, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var separation = built.Value;
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, separation, command.AmendedFromId, AccessibleAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        separation.AssignName(await numbers.NextAsync(separation.CompanyId, separation.DocumentType, Pattern, separation.PostingDate, cancellationToken).ConfigureAwait(false));
+        separation.CreatedAt = clock.GetUtcNow();
+        separation.CreatedBy = currentUser.Username;
+        separations.Add(separation);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await ToDtoAsync(separation, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<SeparationDto>> Handle(UpdateSeparationCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Separation", command.Id);
+        }
+
+        if (DocumentLifecycle.EditRefusal(draft, draft.CompanyId) is { } refused)
+        {
+            return refused;
+        }
+
+        var built = await BuildAsync(command.Body with { AmendedFromId = null }, cancellationToken, draft.Id).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        if (built.Value.CompanyId != draft.CompanyId)
+        {
+            return Error.Validation($"A {draft.DocumentType} stays with its company.");
+        }
+
+        if (await DocumentLifecycle.ReplaceAsync(unitOfWork, draft, built.Value, clock.GetUtcNow(), currentUser.Username, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        return await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<SeparationDto>> Handle(DeleteSeparationCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Separation", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
+    }
+
+    /// <summary>The separation the form starts, checked, not yet numbered or saved. <paramref name="replacing"/> is the draft being edited, which is not another open one.</summary>
+    private async Task<Result<Separation>> BuildAsync(StartSeparationCommand command, CancellationToken cancellationToken, Guid? replacing = null)
+    {
         var employee = await employees.GetAsync(command.EmployeeId, cancellationToken).ConfigureAwait(false);
         if (employee is null || !await access.CanAccessAsync(employee.CompanyId, cancellationToken).ConfigureAwait(false))
         {
@@ -132,7 +210,7 @@ public sealed class SeparationHandler(
             return Error.Validation($"{employee.FullName} has already left.");
         }
 
-        if (await separations.OpenForAsync(employee.Id, cancellationToken).ConfigureAwait(false) is { } open)
+        if (await separations.OpenForAsync(employee.Id, cancellationToken, replacing).ConfigureAwait(false) is { } open)
         {
             return Error.Conflict($"{employee.FullName} already has separation {open.Name}.");
         }
@@ -162,21 +240,14 @@ public sealed class SeparationHandler(
             return Error.Validation(ex.Message);
         }
 
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        separation.AssignName(await numbers.NextAsync(separation.CompanyId, separation.DocumentType, Pattern, noticeDate, cancellationToken).ConfigureAwait(false));
-        separation.CreatedAt = clock.GetUtcNow();
-        separation.CreatedBy = currentUser.Username;
-        separations.Add(separation);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(separation);
+        return separation;
     }
 
     public async Task<Result<SeparationDto>> Handle(GetSeparationQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
         var separation = await AccessibleAsync(query.Id, cancellationToken).ConfigureAwait(false);
-        return separation is null ? Error.NotFound("Separation", query.Id) : ToDto(separation);
+        return separation is null ? Error.NotFound("Separation", query.Id) : await ToDtoAsync(separation, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<IReadOnlyList<SeparationDto>>> Handle(ListSeparationsQuery query, CancellationToken cancellationToken)
@@ -187,7 +258,9 @@ public sealed class SeparationHandler(
             return Error.NotFound("Company", query.CompanyId);
         }
 
-        return (await separations.ListAsync(query.CompanyId, cancellationToken).ConfigureAwait(false)).Select(ToDto).ToList();
+        var list = await separations.ListAsync(query.CompanyId, cancellationToken).ConfigureAwait(false);
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, list, cancellationToken).ConfigureAwait(false);
+        return list.Select(s => ToDto(s, links.GetValueOrDefault(s.Id))).ToList();
     }
 
     public async Task<Result<SeparationDto>> Handle(SeparationActionCommand command, CancellationToken cancellationToken)
@@ -319,7 +392,12 @@ public sealed class SeparationHandler(
 
     private static ClearanceTemplateDto ToDto(ClearanceTemplate t) => new(t.Id, t.CompanyId, t.Name, t.Departments);
 
-    private static SeparationDto ToDto(Separation s) => new(s.Id, s.Name, s.CompanyId, s.EmployeeId, s.EmployeeName, s.DateOfJoining, s.PostingDate, s.Reason.ToString(),
+    private async Task<SeparationDto> ToDtoAsync(Separation separation, CancellationToken cancellationToken) =>
+        ToDto(separation, await DocumentLifecycle.LinksAsync(unitOfWork, separation, cancellationToken).ConfigureAwait(false));
+
+    private static SeparationDto ToDto(Separation s) => ToDto(s, default);
+
+    private static SeparationDto ToDto(Separation s, (DocumentLink? AmendedFrom, DocumentLink? AmendedBy) links) => new(s.Id, s.Name, s.CompanyId, s.EmployeeId, s.EmployeeName, s.DateOfJoining, s.PostingDate, s.Reason.ToString(),
         s.LastWorkingDay, s.MonthlyWage, s.DailyWage, s.ServiceYears, s.SeverancePayable, EthiopianSeverance.IsPayable(s.Reason, s.ServiceYears), s.SeveranceOverride,
         s.SeveranceDays, s.AdditionalDays, s.SeveranceAmount, s.LeaveDays, s.LeavePay, s.AdvancesOutstanding, s.NetSettlement, s.DocStatus.ToString(),
         s.DocStatus switch
@@ -330,5 +408,5 @@ public sealed class SeparationHandler(
             _ => "Clearance",
         },
         s.Clearance.Select(c => new ClearanceItemDto(c.Department, c.Cleared, c.ClearedBy, c.ClearedAt, c.Remark)).ToList(), s.Remark, s.CompletedAt, s.CompletedBy,
-        s.PaidThroughPayroll, s.SeveranceTaxable);
+        s.PaidThroughPayroll, s.SeveranceTaxable, s.AmendedFromId, links.AmendedFrom?.Number, links.AmendedBy?.Id, links.AmendedBy?.Number);
 }

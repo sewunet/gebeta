@@ -131,7 +131,7 @@ internal sealed class RabbitMqPublisher(string moduleId, RabbitMqConnection conn
 {
     private IChannel? _channel;
 
-    public async Task PublishAsync(Gebeta.Persistence.OutboxMessage message, CancellationToken cancellationToken)
+    public async Task PublishAsync(Gebeta.Persistence.OutboxMessage message, string? institution, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
         var channel = await GetChannelAsync(cancellationToken).ConfigureAwait(false);
@@ -144,6 +144,11 @@ internal sealed class RabbitMqPublisher(string moduleId, RabbitMqConnection conn
             Timestamp = new AmqpTimestamp(message.OccurredAt.ToUnixTimeSeconds()),
             AppId = moduleId,
         };
+        if (institution is not null)
+        {
+            properties.Headers = new Dictionary<string, object?> { [EventHandling.InstitutionHeader] = institution };
+        }
+
         await channel.BasicPublishAsync(connection.Options.Exchange, message.RoutingKey, mandatory: false, properties,
             System.Text.Encoding.UTF8.GetBytes(message.Payload), cancellationToken).ConfigureAwait(false);
     }

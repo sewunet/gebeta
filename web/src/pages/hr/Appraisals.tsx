@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
+import { stateSteps } from "../../lib/lifecycle";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
@@ -8,6 +9,7 @@ import { useEmployees } from "../../lib/hooks";
 import { can, rightsOn, type AppraisalDto, type AppraisalTemplateDto, type ImprovementAreaDto } from "../../lib/types";
 import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectStatus, type Tone } from "../../ui/fiori";
 import { DateField } from "../../app/DateField";
+import { AmendmentNotes, AmendmentTag, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
 import { SearchSelect } from "../../ui/SearchSelect";
 
 const TONE: Record<AppraisalDto["state"], Tone> = { Open: "critical", SelfAssessed: "information", Reviewed: "positive", Cancelled: "neutral" };
@@ -69,6 +71,9 @@ export function Appraisals() {
   const employees = useEmployees();
   const [state, setState] = useState("");
   const [opening, setOpening] = useState(false);
+  // Opening anew, changing an open appraisal (same number) before the employee has assessed themselves, or opening a cancelled one again under a new number.
+  const [basis, setBasis] = useState<{ mode: "edit" | "amend"; a: AppraisalDto } | null>(null);
+  const was = basis?.a;
   const [openId, setOpenId] = useState<string | null>(null);
   const [mode, setMode] = useState<"self" | "review" | null>(null);
   const [areasChosen, setAreasChosen] = useState<string[]>([]);
@@ -81,7 +86,8 @@ export function Appraisals() {
   const areas = useQuery({ queryKey: ["improvement-areas", company?.id],
     queryFn: () => api<ImprovementAreaDto[]>(`/api/hr/improvement-areas?companyId=${company!.id}`), enabled: !!company });
   const done = (a: AppraisalDto) => { setMode(null); setNotice(`${a.number}: ${t(`appraisals.states.${a.state}`)}`); void queryClient.invalidateQueries({ queryKey: ["appraisals"] }); };
-  const open = useMutation({ mutationFn: (body: object) => post<AppraisalDto>("/api/hr/appraisals", body), onSuccess: (a) => { setOpening(false); done(a); } });
+  const open = useMutation({ mutationFn: (body: object) => (basis?.mode === "edit" ? put<AppraisalDto>(`/api/hr/appraisals/${basis.a.id}`, body)
+    : post<AppraisalDto>("/api/hr/appraisals", basis?.mode === "amend" ? { ...body, amendedFromId: basis.a.id } : body)), onSuccess: (a) => { setOpening(false); done(a); } });
   const assess = useMutation({ mutationFn: (body: object) => put<AppraisalDto>(`/api/hr/appraisals/${openId}/self`, body), onSuccess: done });
   const review = useMutation({ mutationFn: (body: object) => post<AppraisalDto>(`/api/hr/appraisals/${openId}/review`, body), onSuccess: done });
   const cancel = useMutation({ mutationFn: () => post<AppraisalDto>(`/api/hr/appraisals/${openId}/cancel`), onSuccess: done });
@@ -94,6 +100,7 @@ export function Appraisals() {
   const date = (iso: string) => formatDate(iso, me.calendar, i18n.language === "am");
   const a = list.data?.find((x) => x.id === openId);
   const error = assess.error ?? review.error ?? cancel.error;
+  const startForm = (from?: { mode: "edit" | "amend"; a: AppraisalDto }) => { open.reset(); setBasis(from ?? null); setOpenId(null); setMode(null); setOpening(true); };
 
   return (
     <>
@@ -107,7 +114,7 @@ export function Appraisals() {
         tableTitle={t("nav.appraisals")}
         count={rows.length}
         toolbar={<>
-          {may.create && <button onClick={() => setOpening(true)} disabled={!templates.data?.length}>{t("appraisals.open")}</button>}
+          {may.create && <button onClick={() => startForm()} disabled={!templates.data?.length}>{t("appraisals.open")}</button>}
           <button className="secondary" onClick={() => setSetup(true)}>{t("appraisals.setup")}</button>
         </>}
       >
@@ -118,7 +125,7 @@ export function Appraisals() {
               <th className="num">{t("appraisals.result")}</th><th>{t("fields.status")}</th></tr></thead>
             <tbody>{rows.map((x) => (
               <tr key={x.id} className="navigable" tabIndex={0} onClick={() => { setMode(null); setOpenId(x.id); }} onKeyDown={(e) => { if (e.key === "Enter") setOpenId(x.id); }}>
-                <td data-label={t("fields.number")} className="mono">{x.number}</td>
+                <td data-label={t("fields.number")} className="mono">{x.number}<AmendmentTag doc={x} /></td>
                 <td data-label={t("fields.employee")}>{x.employeeName}</td>
                 <td data-label={t("appraisals.period")}>{date(x.periodFrom)} – {date(x.periodTo)}</td>
                 <td data-label={t("appraisals.selfTotal")} className="num">{x.selfTotal ?? "—"}</td>
@@ -130,31 +137,34 @@ export function Appraisals() {
         ) : <div className="empty">{list.isPending ? t("common.loading") : t("common.empty")}</div>}
       </ListReport>
 
-      <Dialog open={opening} title={t("appraisals.open")} onClose={() => setOpening(false)}
+      <Dialog open={opening} title={was && basis ? t(`lifecycle.${basis.mode}Title`, { number: was.number ?? "" }) : t("appraisals.open")} onClose={() => setOpening(false)}
         footer={<><button type="submit" form="appraisal-open" disabled={open.isPending}>{t("common.save")}</button>
           <button className="secondary" onClick={() => setOpening(false)}>{t("common.cancel")}</button></>}>
-        <form id="appraisal-open" className="dialog-form" onSubmit={(e) => {
+        <form id="appraisal-open" className="dialog-form" key={was ? `${basis?.mode}-${was.id}` : "new"} onSubmit={(e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
           open.mutate({ employeeId: f.get("employeeId"), templateId: f.get("templateId"), periodFrom: f.get("periodFrom"), periodTo: f.get("periodTo"), reviewer: f.get("reviewer") || null });
         }}>
+          {was && basis && <FormModeNote mode={basis.mode} number={was.number} />}
           <label>{t("fields.employee")}<span className="required" aria-hidden>*</span>
-            <SearchSelect name="employeeId" required defaultValue=""><option value="" disabled>—</option>
-              {employees.data?.filter((x) => x.status === "Active").map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}</SearchSelect>
+            <SearchSelect name="employeeId" required defaultValue={was?.employeeId ?? ""}><option value="" disabled>—</option>
+              {employees.data?.filter((x) => x.status === "Active" || x.id === was?.employeeId).map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}</SearchSelect>
           </label>
           <label>{t("appraisals.template")}<span className="required" aria-hidden>*</span>
-            <select name="templateId" required defaultValue=""><option value="" disabled>—</option>
+            <select name="templateId" required defaultValue={templates.data?.find((x) => x.name === was?.templateName)?.id ?? ""}><option value="" disabled>—</option>
               {templates.data?.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
           </label>
-          <label>{t("appraisals.periodFrom")}<span className="required" aria-hidden>*</span><DateField name="periodFrom" required /></label>
-          <label>{t("appraisals.periodTo")}<span className="required" aria-hidden>*</span><DateField name="periodTo" required /></label>
-          <label>{t("appraisals.reviewer")}<input name="reviewer" placeholder={t("appraisals.reviewerHint")} maxLength={140} /></label>
+          <label>{t("appraisals.periodFrom")}<span className="required" aria-hidden>*</span><DateField name="periodFrom" required defaultValue={was?.periodFrom} /></label>
+          <label>{t("appraisals.periodTo")}<span className="required" aria-hidden>*</span><DateField name="periodTo" required defaultValue={was?.periodTo} /></label>
+          <label>{t("appraisals.reviewer")}<input name="reviewer" placeholder={t("appraisals.reviewerHint")} maxLength={140} defaultValue={was?.reviewer ?? ""} /></label>
           {open.isError && <MessageStrip tone="negative">{open.error.message}</MessageStrip>}
         </form>
       </Dialog>
 
-      <Dialog open={!!a} title={a ? `${a.number} · ${a.employeeName}` : ""} onClose={() => { setOpenId(null); setMode(null); }}
+      <Dialog steps={a ? stateSteps(t, [t("steps.open"), t("steps.selfAssessed"), t("steps.reviewed")], a.state, { Open: 0, SelfAssessed: 1, Reviewed: 2, Cancelled: 0 }, { Cancelled: "status.Cancelled" }) : undefined} open={!!a} title={a ? `${a.number} · ${a.employeeName}` : ""} onClose={() => { setOpenId(null); setMode(null); }}
         footer={a && <>
+          {!mode && <LifecycleActions doc={a} canWrite={may.create} canEdit={a.status !== "Draft" || !a.selfAssessedAt} open={(m) => startForm({ mode: m, a })}
+            deletePath={`/api/hr/appraisals/${a.id}`} onDeleted={() => { setOpenId(null); void queryClient.invalidateQueries({ queryKey: ["appraisals"] }); }} />}
           {mode === "self" && <button type="submit" form="appraisal-self" disabled={assess.isPending}>{t("common.save")}</button>}
           {mode === "review" && <button type="submit" form="appraisal-review" disabled={review.isPending}>{t("appraisals.finishReview")}</button>}
           {!mode && a.status === "Draft" && may.edit && <button className="secondary" onClick={() => setMode("self")}>{t("appraisals.enterSelf")}</button>}
@@ -162,6 +172,7 @@ export function Appraisals() {
           <More>{!mode && a.status !== "Cancelled" && may.cancel && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => cancel.mutate()} disabled={cancel.isPending}>{t("cancelDoc.appraisal")}</button>}</More>
           {mode && <button className="secondary" onClick={() => setMode(null)}>{t("common.back")}</button>}
         </>}>
+        {a && !mode && <AmendmentNotes doc={a} link={(to, number) => <button type="button" className="link-button" onClick={() => setOpenId(to)}>{number}</button>} />}
         {a && (mode === "self"
           ? <ScoreForm appraisal={a} side="self" id="appraisal-self" onSubmit={(scores, f) => assess.mutate({ scores, reflection: f.get("reflection") || null })}>
               <label>{t("appraisals.reflection")}<textarea name="reflection" rows={3} maxLength={2000} defaultValue={a.reflection ?? ""} /></label>

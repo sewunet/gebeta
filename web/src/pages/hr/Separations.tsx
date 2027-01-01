@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { stateSteps } from "../../lib/lifecycle";
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -9,6 +10,7 @@ import { useEmployees } from "../../lib/hooks";
 import { can, rightsOn, type ClearanceTemplateDto, type SeparationDto } from "../../lib/types";
 import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectStatus, type Tone } from "../../ui/fiori";
 import { DateField } from "../../app/DateField";
+import { AmendmentNotes, AmendmentTag, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
 import { SearchSelect } from "../../ui/SearchSelect";
 
 const REASONS = ["Resignation", "ResignationEmployerFault", "EndOfContract", "Redundancy", "DismissalWithNotice", "DismissalForMisconduct", "Retirement", "Death", "Incapacity"] as const;
@@ -22,6 +24,9 @@ export function Separations() {
   const employees = useEmployees();
   const [state, setState] = useState("open");
   const [creating, setCreating] = useState(false);
+  // Starting anew, editing a draft (same number), or starting a cancelled one again (a new number that shows what it replaces).
+  const [basis, setBasis] = useState<{ mode: "edit" | "amend"; s: SeparationDto } | null>(null);
+  const was = basis?.s;
   const [override, setOverride] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [templates, setTemplates] = useState(false);
@@ -39,7 +44,8 @@ export function Separations() {
     void queryClient.invalidateQueries({ queryKey: ["separations"] });
     setNotice(`${s.number}: ${t(`separations.states.${s.state}`)}`);
   };
-  const create = useMutation({ mutationFn: (body: object) => post<SeparationDto>("/api/hr/separations", body), onSuccess: (s) => { setCreating(false); done(s); setOpenId(s.id); } });
+  const create = useMutation({ mutationFn: (body: object) => (basis?.mode === "edit" ? put<SeparationDto>(`/api/hr/separations/${basis.s.id}`, body)
+    : post<SeparationDto>("/api/hr/separations", basis?.mode === "amend" ? { ...body, amendedFromId: basis.s.id } : body)), onSuccess: (s) => { setCreating(false); done(s); setOpenId(s.id); } });
   const act = useMutation({ mutationFn: ({ action, body }: { action: string; body?: object }) => post<SeparationDto>(`/api/hr/separations/${openId}/${action}`, body), onSuccess: done });
   const saveTemplate = useMutation({
     mutationFn: (body: { name: string; departments: string[] }) => editing === "new"
@@ -55,6 +61,13 @@ export function Separations() {
   const closeDetail = () => { setOpenId(null); setCompleting(false); };
   const may = rightsOn(me, "hr.separations");
 
+  const startForm = (from?: { mode: "edit" | "amend"; s: SeparationDto }) => {
+    create.reset();
+    setBasis(from ?? null);
+    setOverride(from?.s.severanceOverride ? (from.s.severancePayable ? "yes" : "no") : "");
+    setOpenId(null);
+    setCreating(true);
+  };
   const onCreate = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -91,7 +104,7 @@ export function Separations() {
         tableTitle={t("nav.separations")}
         count={rows.length}
         toolbar={<>
-          {may.create && <button onClick={() => { setOverride(""); setCreating(true); }}>{t("separations.new")}</button>}
+          {may.create && <button onClick={() => startForm()}>{t("separations.new")}</button>}
           <button className="secondary" onClick={() => setTemplates(true)}>{t("separations.templates")}</button>
         </>}
       >
@@ -101,7 +114,7 @@ export function Separations() {
               <th className="num">{t("separations.net")}</th><th>{t("separations.clearance")}</th><th>{t("fields.status")}</th></tr></thead>
             <tbody>{rows.map((x) => (
               <tr key={x.id} className="navigable" tabIndex={0} onClick={() => setOpenId(x.id)} onKeyDown={(e) => { if (e.key === "Enter") setOpenId(x.id); }}>
-                <td data-label={t("fields.number")} className="mono">{x.number}</td>
+                <td data-label={t("fields.number")} className="mono">{x.number}<AmendmentTag doc={x} /></td>
                 <td data-label={t("fields.employee")}>{x.employeeName}</td>
                 <td data-label={t("separations.reason")}>{t(`separations.reasons.${x.reason}`)}</td>
                 <td data-label={t("separations.lastDay")}>{date(x.lastWorkingDay)}</td>
@@ -114,20 +127,21 @@ export function Separations() {
         ) : <div className="empty">{list.isPending ? t("common.loading") : t("common.empty")}</div>}
       </ListReport>
 
-      <Dialog open={creating} title={t("separations.new")} onClose={() => setCreating(false)}
+      <Dialog open={creating} title={was && basis ? t(`lifecycle.${basis.mode}Title`, { number: was.number ?? "" }) : t("separations.new")} onClose={() => setCreating(false)}
         footer={<><button type="submit" form="separation-new" disabled={create.isPending}>{t("common.save")}</button>
           <button className="secondary" onClick={() => setCreating(false)}>{t("common.cancel")}</button></>}>
-        <form id="separation-new" className="dialog-form" onSubmit={onCreate}>
+        <form id="separation-new" className="dialog-form" onSubmit={onCreate} key={was ? `${basis?.mode}-${was.id}` : "new"}>
+          {was && basis && <FormModeNote mode={basis.mode} number={was.number} />}
           <label>{t("fields.employee")}<span className="required" aria-hidden>*</span>
-            <SearchSelect name="employeeId" required defaultValue=""><option value="" disabled>—</option>
-              {employees.data?.filter((x) => x.status === "Active").map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}</SearchSelect>
+            <SearchSelect name="employeeId" required defaultValue={was?.employeeId ?? ""}><option value="" disabled>—</option>
+              {employees.data?.filter((x) => x.status === "Active" || x.id === was?.employeeId).map((x) => <option key={x.id} value={x.id}>{x.number} · {x.fullName}</option>)}</SearchSelect>
           </label>
           <label>{t("separations.reason")}<span className="required" aria-hidden>*</span>
-            <select name="reason" required defaultValue="Resignation">{REASONS.map((r) => <option key={r} value={r}>{t(`separations.reasons.${r}`)}</option>)}</select>
+            <select name="reason" required defaultValue={was?.reason ?? "Resignation"}>{REASONS.map((r) => <option key={r} value={r}>{t(`separations.reasons.${r}`)}</option>)}</select>
           </label>
-          <label>{t("separations.noticeDate")}<DateField name="noticeDate" defaultValue={todayIso()} /></label>
-          <label>{t("separations.lastDay")}<span className="required" aria-hidden>*</span><DateField name="lastWorkingDay" required /></label>
-          <label>{t("separations.monthlyWage")}<span className="required" aria-hidden>*</span><input type="number" name="monthlyWage" step="0.01" min="0.01" required /></label>
+          <label>{t("separations.noticeDate")}<DateField name="noticeDate" defaultValue={was?.noticeDate ?? todayIso()} /></label>
+          <label>{t("separations.lastDay")}<span className="required" aria-hidden>*</span><DateField name="lastWorkingDay" required defaultValue={was?.lastWorkingDay} /></label>
+          <label>{t("separations.monthlyWage")}<span className="required" aria-hidden>*</span><input type="number" name="monthlyWage" step="0.01" min="0.01" required defaultValue={was?.monthlyWage ?? ""} /></label>
           <label>{t("separations.template")}
             <select name="templateId" defaultValue=""><option value="">{t("separations.standardList")}</option>
               {templateList.data?.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
@@ -137,14 +151,16 @@ export function Separations() {
               <option value="">{t("separations.byLaw")}</option><option value="yes">{t("separations.payAnyway")}</option><option value="no">{t("separations.dontPay")}</option>
             </select>
           </label>
-          {override && <label>{t("separations.overrideNote")}<span className="required" aria-hidden>*</span><input name="overrideNote" maxLength={300} /></label>}
-          <label>{t("acc.remark")}<input name="remark" maxLength={500} /></label>
+          {override && <label>{t("separations.overrideNote")}<span className="required" aria-hidden>*</span><input name="overrideNote" maxLength={300} defaultValue={was?.severanceOverride ?? ""} /></label>}
+          <label>{t("acc.remark")}<input name="remark" maxLength={500} defaultValue={was?.remark ?? ""} /></label>
           {create.isError && <MessageStrip tone="negative">{create.error.message}</MessageStrip>}
         </form>
       </Dialog>
 
-      <Dialog open={!!s} title={s ? `${s.number} · ${s.employeeName}` : ""} onClose={closeDetail}
+      <Dialog steps={s ? stateSteps(t, [t("status.Draft"), t("steps.clearance"), t("steps.completed")], s.state, { Draft: 0, Clearance: 1, Completed: 2, Cancelled: 1 }, { Cancelled: "status.Cancelled" }) : undefined} open={!!s} title={s ? `${s.number} · ${s.employeeName}` : ""} onClose={closeDetail}
         footer={s && <>
+          <LifecycleActions doc={s} canWrite={may.create} open={(mode) => startForm({ mode, s })} deletePath={`/api/hr/separations/${s.id}`}
+            onDeleted={() => { setOpenId(null); void queryClient.invalidateQueries({ queryKey: ["separations"] }); }} />
           {s.state === "Draft" && may.submit && <button onClick={() => act.mutate({ action: "submit" })} disabled={act.isPending}>{t("separations.startClearance")}</button>}
           {s.state === "Clearance" && may.edit && (completing
             ? <button onClick={() => { act.mutate({ action: "complete", body: { payThroughPayroll: throughPayroll, severanceTaxable: severanceTaxed } }); setCompleting(false); }}
@@ -155,6 +171,7 @@ export function Separations() {
           {s?.id && <Link to="/print/separation/$id" params={{ id: s.id }} className="button secondary">{t("print.print")}</Link>}
         </>}>
         {s && <>
+          <AmendmentNotes doc={s} link={(to, number) => <button type="button" className="link-button" onClick={() => setOpenId(to)}>{number}</button>} />
           <Fields items={[
             { label: t("fields.status"), value: <ObjectStatus tone={TONE[s.state]}>{t(`separations.states.${s.state}`)}</ObjectStatus> },
             { label: t("separations.reason"), value: t(`separations.reasons.${s.reason}`) },

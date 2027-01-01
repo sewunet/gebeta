@@ -8,7 +8,11 @@ using Gebeta.SharedKernel;
 namespace Gebeta.Manufacturing.Application;
 
 /// <summary>A work order by a BOM (<paramref name="BomId"/>), or by the item's default BOM (<paramref name="ItemId"/>).</summary>
-public sealed record CreateWorkOrderCommand(Guid CompanyId, Guid? BomId, Guid? ItemId, decimal Quantity, DateOnly PlannedStart, string? Remark) : ICommand<WorkOrderDto>;
+public sealed record CreateWorkOrderCommand(Guid CompanyId, Guid? BomId, Guid? ItemId, decimal Quantity, DateOnly PlannedStart, string? Remark, Guid? AmendedFromId = null)
+    : ICommand<WorkOrderDto>;
+
+/// <summary>Deletes a draft work order: never released, it has no job cards and nothing was issued.</summary>
+public sealed record DeleteWorkOrderCommand(Guid Id) : ICommand<WorkOrderDto>;
 
 public sealed record UpdateWorkOrderCommand(Guid Id, decimal Quantity, DateOnly PlannedStart, string? Remark) : ICommand<WorkOrderDto>;
 
@@ -82,6 +86,7 @@ public sealed class WorkOrderHandler(
     IManufacturingUnitOfWork unitOfWork,
     TimeProvider clock)
     : ICommandHandler<CreateWorkOrderCommand, WorkOrderDto>, ICommandHandler<UpdateWorkOrderCommand, WorkOrderDto>, ICommandHandler<WorkOrderActionCommand, WorkOrderDto>,
+      ICommandHandler<DeleteWorkOrderCommand, WorkOrderDto>,
       ICommandHandler<RecordProductionCommand, WorkOrderDto>, ICommandHandler<RecordMaterialsUsedCommand, WorkOrderDto>, IQueryHandler<GetWorkOrderQuery, WorkOrderDto>,
       IQueryHandler<ListWorkOrdersQuery, IReadOnlyList<WorkOrderDto>>, ICommandHandler<LogTimeCommand, JobCardDto>, ICommandHandler<CompleteJobCardCommand, JobCardDto>,
       IQueryHandler<GetJobCardQuery, JobCardDto>, IQueryHandler<ListOpenJobCardsQuery, IReadOnlyList<JobCardDto>>,
@@ -135,6 +140,11 @@ public sealed class WorkOrderHandler(
             return Error.Validation(ex.Message);
         }
 
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, order, command.AmendedFromId, AccessibleAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         order.AssignName(await numbers.NextAsync(command.CompanyId, order.DocumentType, WorkOrderPattern, command.PlannedStart, cancellationToken).ConfigureAwait(false));
         order.CreatedAt = clock.GetUtcNow();
@@ -143,6 +153,19 @@ public sealed class WorkOrderHandler(
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return await ToDtoAsync(order, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<WorkOrderDto>> Handle(DeleteWorkOrderCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Work order", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
     }
 
     public async Task<Result<WorkOrderDto>> Handle(UpdateWorkOrderCommand command, CancellationToken cancellationToken)
@@ -408,10 +431,11 @@ public sealed class WorkOrderHandler(
 
         var stations = (await workstations.ListAsync(query.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(w => w.Id);
         var list = new List<WorkOrderDto>();
-        foreach (var order in (await orders.ListAsync(query.CompanyId, query.From, query.To, cancellationToken).ConfigureAwait(false))
-                     .OrderByDescending(o => o.PostingDate).ThenByDescending(o => o.Name, StringComparer.Ordinal))
+        var found = await orders.ListAsync(query.CompanyId, query.From, query.To, cancellationToken).ConfigureAwait(false);
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, found, cancellationToken).ConfigureAwait(false);
+        foreach (var order in found.OrderByDescending(o => o.PostingDate).ThenByDescending(o => o.Name, StringComparer.Ordinal))
         {
-            list.Add(ToDto(order, await orders.JobCardsAsync(order.Id, cancellationToken).ConfigureAwait(false), stations));
+            list.Add(ToDto(order, await orders.JobCardsAsync(order.Id, cancellationToken).ConfigureAwait(false), stations, links.GetValueOrDefault(order.Id)));
         }
 
         return list;
@@ -545,9 +569,10 @@ public sealed class WorkOrderHandler(
 
     private async Task<WorkOrderDto> ToDtoAsync(WorkOrder order, CancellationToken cancellationToken) =>
         ToDto(order, await orders.JobCardsAsync(order.Id, cancellationToken).ConfigureAwait(false),
-            (await workstations.ListAsync(order.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(w => w.Id));
+            (await workstations.ListAsync(order.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(w => w.Id),
+            await DocumentLifecycle.LinksAsync(unitOfWork, order, cancellationToken).ConfigureAwait(false));
 
-    private WorkOrderDto ToDto(WorkOrder o, IReadOnlyList<JobCard> cards, Dictionary<Guid, Workstation> stations)
+    private WorkOrderDto ToDto(WorkOrder o, IReadOnlyList<JobCard> cards, Dictionary<Guid, Workstation> stations, (DocumentLink? AmendedFrom, DocumentLink? AmendedBy) links)
     {
         var live = cards.Where(c => c.Status != JobCardStatus.Cancelled).ToList();
         var operations = o.Operations.Select(op =>
@@ -567,7 +592,8 @@ public sealed class WorkOrderHandler(
             operations.Sum(x => x.PlannedCost), operations.Sum(x => x.ActualCost), production.Available, o.IssuedValue, o.AbsorbedOperatingCost, o.ReceivedValue,
             o.VarianceValue, o.WipBalance,
             o.Outputs.Select(x => new WorkOrderOutputDto(x.ItemId, x.ItemCode, x.ItemName, x.Uom, Math.Round(x.QtyPerUnit * o.Quantity, 3), x.Kind, x.Rate)).ToList(),
-            o.Movements.Select(m => new WorkOrderMovementDto(m.Kind, m.Number, m.Date, m.Value, m.EntryId)).ToList());
+            o.Movements.Select(m => new WorkOrderMovementDto(m.Kind, m.Number, m.Date, m.Value, m.EntryId)).ToList(),
+            o.AmendedFromId, links.AmendedFrom?.Number, links.AmendedBy?.Id, links.AmendedBy?.Number);
     }
 
     private static JobCardDto ToCardDto(JobCard c) => new(c.Id, c.Name, c.WorkOrderId, c.WorkOrderName, c.Sequence, c.OperationName, c.WorkstationId, c.WorkstationCode,

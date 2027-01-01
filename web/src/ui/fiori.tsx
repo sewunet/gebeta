@@ -3,13 +3,33 @@
  * dynamic page with a header that shrinks on scroll, list report (filter bar + table toolbar), object page
  * (header with key figures, anchor bar, sections), object status, message strip, dialog and footer bar.
  */
-import { Children, useEffect, useRef, useState, type ReactNode } from "react";
+import { Children, createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import type { ListAddress } from "../lib/listAddress";
+import { Chatter } from "../app/chatter";
 import { compareKeys, dateValue, sortKey } from "../lib/sortKey";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, CircleCheck, CircleDashed, Clock, Info, Search, Settings2, SlidersHorizontal, X, type LucideIcon } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, CircleCheck, CircleDashed, Clock, Info, Search, Settings2, SlidersHorizontal, X, type LucideIcon } from "lucide-react";
 import { readListAddress, setControl, useListAddress, type ListExtras } from "./useListAddress";
+
+/**
+ * Where the page is, given by the shell (app/Layout): home and the menu group, the screen the page belongs to, and the favourite star. A page shows it
+ * under its title; a page's own breadcrumb (the list a record came from) takes the place of the screen.
+ */
+export type ShellTrail = { label: string; home: ReactNode; group?: ReactNode; screen?: ReactNode; extra?: ReactNode };
+export const ShellTrailContext = createContext<ShellTrail | null>(null);
+
+function Trail({ own }: { own?: ReactNode }) {
+  const trail = useContext(ShellTrailContext);
+  if (!trail?.group) return own ? <div className="breadcrumb">{own}</div> : null;
+  const sep = <ChevronRight className="icon" aria-hidden />;
+  return (
+    <nav className="breadcrumb" aria-label={trail.label}>
+      {trail.home}{sep}<span>{trail.group}</span>{(own ?? trail.screen) && <>{sep}{own ?? trail.screen}</>}{trail.extra}
+    </nav>
+  );
+}
 
 export type Tone = "positive" | "critical" | "negative" | "information" | "neutral";
 
@@ -129,24 +149,12 @@ function useScrolled() {
 
 export type Kpi = { label: string; value: ReactNode; tone?: Tone };
 
-function KpiRow({ kpis }: { kpis: Kpi[] }) {
-  return (
-    <div className="kpis">
-      {kpis.map((k) => (
-        <div key={k.label} className="kpi">
-          <div className="kpi-label">{k.label}</div>
-          <div className={`kpi-value ${k.tone ?? ""}`}>{k.value}</div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /**
  * A full-screen page with a title area, actions at the top right, header content and the page body. The filters in its header are kept in the page address
  * (useListAddress); a list report adds its own parts with address.
  */
-export function DynamicPage({ title, tab, subtitle, breadcrumb, actions, header, footer, address, children }: {
+export function DynamicPage({ title, tab, subtitle, breadcrumb, actions, actionsRef, header, footer, address, children }: {
+  /** The element holding the actions. */ actionsRef?: RefObject<HTMLDivElement | null>;
   title: ReactNode; /** A shorter or more discreet name for the browser tab; the title unless given. */ tab?: string; subtitle?: ReactNode; breadcrumb?: ReactNode; actions?: ReactNode; header?: ReactNode; footer?: ReactNode; address?: ListExtras; children: ReactNode;
 }) {
   const scrolled = useScrolled();
@@ -169,21 +177,38 @@ export function DynamicPage({ title, tab, subtitle, breadcrumb, actions, header,
     observer.observe(head.current);
     return () => observer.disconnect();
   }, []);
+  // A page whose body is a form is an Odoo form sheet: its buttons ride in the header, above the sheet, and stay in reach while scrolling.
+  const [formPage, setFormPage] = useState(false);
+  useLayoutEffect(() => { setFormPage(!!page.current?.querySelector(":scope > .page-body > form")); });
+  const bottom = footer && !formPage;
   return (
-    <div ref={page} className={`dynamic-page ${footer ? "has-footer" : ""}`}>
+    <div ref={page} className={`dynamic-page ${bottom ? "has-footer" : ""} ${formPage ? "form-page" : ""}`}>
       <header ref={head} className={`page-header ${scrolled ? "snapped" : ""}`}>
-        {breadcrumb && <div className="breadcrumb">{breadcrumb}</div>}
         <div className="page-title-row">
           <div className="page-title">
             <h1 data-tab={tab}>{title}</h1>
+            <Trail own={breadcrumb} />
             {subtitle && <div className="page-subtitle">{subtitle}</div>}
           </div>
-          {actions && <div className="page-actions">{actions}</div>}
+          {(actions || actionsRef) && <div ref={actionsRef} className="page-actions">{actions}</div>}
         </div>
         {header && <div className="page-header-content">{header}</div>}
+        {footer && formPage && <div className="control-bar" role="toolbar">{footer}</div>}
       </header>
       <div className="page-body">{children}</div>
-      {footer && <footer className="footer-bar">{footer}</footer>}
+      {bottom && <footer className="footer-bar">{footer}</footer>}
+    </div>
+  );
+}
+
+/** While a record loads: the shape of a page (title, steps, a card) in quiet grey, so nothing jumps when it arrives. */
+export function PageLoading() {
+  const { t } = useTranslation();
+  return (
+    <div className="page-loading" role="status" aria-live="polite">
+      <span className="sr-only">{t("common.loading")}</span>
+      <div className="skeleton skeleton-title" /><div className="skeleton skeleton-line" />
+      <div className="skeleton skeleton-card" /><div className="skeleton skeleton-card tall" />
     </div>
   );
 }
@@ -680,50 +705,152 @@ function SaveViewDialog({ open, onClose, existing, current, onSave }: {
   );
 }
 
-export type Section = { id: string; title: string; content: ReactNode; hidden?: boolean };
+export type Section = { id: string; title: string; content: ReactNode; hidden?: boolean;
+  /** The record the section belongs to: set by the History and Attachments sections, so the form's side panel can show the record's notes. */ recordId?: string;
+  /** Shown in the side panel beside the sheet (history, attachments), not as a tab. */ aside?: boolean };
 
-/** Object page: header with key figures, an anchor bar that jumps to each section, and the sections below. */
-export function ObjectPage({ title, tab, subtitle, breadcrumb, status, kpis, filters, actions, messages, sections, footer }: {
-  title: ReactNode; tab?: string; subtitle?: ReactNode; breadcrumb?: ReactNode; status?: ReactNode; kpis?: Kpi[]; filters?: ReactNode; actions?: ReactNode; messages?: ReactNode;
-  sections: Section[]; footer?: ReactNode;
-}) {
-  const visible = sections.filter((s) => !s.hidden);
-  const [active, setActive] = useState(visible[0]?.id);
-  const refs = useRef<Record<string, HTMLElement | null>>({});
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const top = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-        if (top) setActive(top.target.id.replace(/^section-/, ""));
-      },
-      { rootMargin: "-140px 0px -60% 0px" },
+/**
+ * An extra action of an object page, shown as a plain button in its action bar: it runs onClick, or is the link that link draws (a router link, a tel:
+ * link) with the button's class and content. One that only jumps to a section of the page is left out: the tabs already do that.
+ */
+export type QuickAction = {
+  key: string; label: string; /** Not shown: the action bar is text only. */ icon?: LucideIcon; tone?: "blue" | "green" | "amber" | "purple" | "red" | "slate";
+  hidden?: boolean; disabled?: boolean; onClick?: () => void; section?: string; link?: (className: string, content: ReactNode) => ReactNode;
+  /** With onClick: the address it leads to, so it can also be opened in a new tab. */ href?: string;
+};
+
+function ExtraAction({ a }: { a: QuickAction }) {
+  const className = "button secondary";
+  if (a.link) return <>{a.link(className, a.label)}</>;
+  if (a.href && !a.disabled) {
+    return (
+      <a href={a.href} className={className} onClick={(e) => {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // a new tab or window opens the address itself
+        e.preventDefault(); a.onClick?.();
+      }}>{a.label}</a>
     );
-    Object.values(refs.current).forEach((el) => el && observer.observe(el));
-    return () => observer.disconnect();
-  }, [visible.length]);
-  const jump = (id: string) => {
-    setActive(id);
-    refs.current[id]?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
+  }
+  return <button type="button" className="secondary" disabled={a.disabled} onClick={a.onClick}>{a.label}</button>;
+}
 
-  return (
-    <DynamicPage
-      title={title} tab={tab} breadcrumb={breadcrumb} actions={actions} footer={footer}
-      subtitle={<>{subtitle}{status && <span className="title-status">{status}</span>}</>}
-      header={filters || kpis?.length ? <>{filters}{kpis?.length ? <div className={filters ? "kpis-gap" : ""}><KpiRow kpis={kpis} /></div> : null}</> : undefined}
-    >
-      <nav className="anchor-bar" aria-label="Sections">
-        {visible.map((s) => (
-          <button key={s.id} className={active === s.id ? "on" : ""} onClick={() => jump(s.id)}>{s.title}</button>
+/**
+ * One step in the life of a record: done, where it is now, still to come, or where it stopped (rejected, cancelled, written off). The steps run left to
+ * right under the title, so anyone sees at a glance how far a document has come and what comes next.
+ */
+export type LifeStep = { key: string; label: string; state: "done" | "current" | "todo" | "stopped"; hint?: string };
+
+export function LifeSteps({ steps, label, statusbar }: { steps: LifeStep[]; label?: string; /** The Odoo status bar: the state the record is in, highlighted. */ statusbar?: boolean }) {
+  const { t } = useTranslation();
+  if (steps.length < 2) return null;
+  if (statusbar) {
+    // The state it is in: where it stopped, or the last step reached.
+    const at = steps.findIndex((s) => s.state === "stopped") >= 0 ? steps.findIndex((s) => s.state === "stopped") : steps.map((s) => s.state).lastIndexOf("done");
+    return (
+      <ol className="statusbar" aria-label={label ?? t("ui.lifeSteps")}>
+        {steps.map((s, i) => (
+          <li key={s.key} className={`${s.state}${i === at ? " at" : ""}`} aria-current={i === at ? "step" : undefined} title={s.hint}>{s.label}</li>
         ))}
-      </nav>
-      {messages}
-      {visible.map((s) => (
-        <section key={s.id} id={`section-${s.id}`} ref={(el) => { refs.current[s.id] = el; }} className="object-section">
-          <h2>{s.title}</h2>
-          {s.content}
-        </section>
+      </ol>
+    );
+  }
+  return (
+    <ol className="life-steps" aria-label={label ?? t("ui.lifeSteps")}>
+      {steps.map((s, i) => (
+        <li key={s.key} className={s.state} aria-current={s.state === "current" ? "step" : undefined} title={s.hint}>
+          <span className="life-dot" aria-hidden>{s.state === "done" ? <Check className="icon" /> : s.state === "stopped" ? <X className="icon" /> : i + 1}</span>
+          <span className="life-label">{s.label}</span>
+        </li>
       ))}
+    </ol>
+  );
+}
+
+/** A message for the next object page to show once: the result of a step form that saved and moved on (submitted, or kept as a draft). */
+let flashed: { tone: Tone; text: string } | null = null;
+export function flash(text: string, tone: Tone = "positive") { flashed = { tone, text }; }
+
+/** Object page: header with the record's life as steps and its key figures, then its sections as tabs, one shown at a time. */
+export function ObjectPage({ title, tab, subtitle, breadcrumb, status, steps, kpis, filters, actions, messages, sections, footer, quickActions }: {
+  title: ReactNode; tab?: string; subtitle?: ReactNode; breadcrumb?: ReactNode; status?: ReactNode; kpis?: Kpi[]; filters?: ReactNode; actions?: ReactNode; messages?: ReactNode;
+  /** The record's life as steps (LifeSteps), under the title. */ steps?: LifeStep[];
+  sections: Section[]; footer?: ReactNode;
+  /** Extra actions, shown after the page's own in the action bar as plain buttons; those that only jump to a section are left out. */
+  quickActions?: QuickAction[];
+}) {
+  const [notice, setNotice] = useState(() => { const f = flashed; flashed = null; return f; });
+  // Every record shows as an Odoo form: a sheet with its status bar, and notes, files and activity beside it.
+  const all = sections.filter((s) => !s.hidden);
+  const asides = all.filter((s) => s.aside);
+  const recordId = sections.find((s) => s.recordId)?.recordId;
+  const visible = all.filter((s) => !s.aside);
+  // Real tabs: one section at a time. The open tab is the address's #fragment, so a link or Back opens the same tab; choosing one replaces the
+  // address rather than adding to the history.
+  const hash = useRouterState({ select: (r) => r.location.hash });
+  const navigate = useNavigate();
+  const [chosen, setChosen] = useState(() => decodeURIComponent(hash));
+  useEffect(() => { setChosen(decodeURIComponent(hash)); }, [hash]);
+  const active = visible.find((s) => s.id === chosen)?.id ?? visible[0]?.id;
+  const tabs = useRef<HTMLDivElement>(null);
+  const select = (id: string, focus = false) => {
+    setChosen(id);
+    void navigate({ to: ".", hash: id, replace: true, resetScroll: false, search: (old: Record<string, unknown>) => old } as never);
+    if (focus) tabs.current?.querySelector<HTMLElement>(`#tab-${CSS.escape(id)}`)?.focus();
+  };
+  const onTabKey = (e: React.KeyboardEvent) => {
+    const i = visible.findIndex((s) => s.id === active);
+    const to = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? visible.length - 1 : null;
+    if (to === null) return;
+    e.preventDefault();
+    select(visible[(to + visible.length) % visible.length]!.id, true);
+  };
+  const tabbed = visible.length > 1;
+
+  const extra = (quickActions ?? []).filter((a) => !a.hidden && (a.link || a.onClick));
+  const body = <>
+    {tabbed && <div ref={tabs} className="object-tabs" role="tablist" aria-label={typeof title === "string" ? title : undefined} onKeyDown={onTabKey}>
+      {visible.map((s) => (
+        <button key={s.id} id={`tab-${s.id}`} type="button" role="tab" aria-selected={active === s.id} aria-controls={`section-${s.id}`}
+          tabIndex={active === s.id ? 0 : -1} className={active === s.id ? "on" : ""} onClick={() => select(s.id)}>{s.title}</button>
+      ))}
+    </div>}
+    {notice && <MessageStrip tone={notice.tone} onClose={() => setNotice(null)}>{notice.text}</MessageStrip>}
+    {messages}
+    {visible.map((s) => (
+      <section key={s.id} id={`section-${s.id}`} className={tabbed ? "object-section tab-panel" : "object-section"} hidden={tabbed && s.id !== active}
+        role={tabbed ? "tabpanel" : undefined} aria-labelledby={tabbed ? `tab-${s.id}` : undefined}>
+        <h2>{s.title}</h2>
+        {s.content}
+      </section>
+    ))}
+  </>;
+
+  const allActions = actions || extra.length ? <>{actions}{extra.map((a) => <ExtraAction key={a.key} a={a} />)}</> : null;
+  return (
+    <DynamicPage title={title} tab={tab} breadcrumb={breadcrumb} footer={footer}>
+      {(allActions || (steps && steps.length > 1)) && (
+        <div className="sheet-bar">
+          <div className="page-actions sheet-actions">{allActions}</div>
+          {steps && <LifeSteps steps={steps} statusbar />}
+        </div>
+      )}
+      <div className={recordId || asides.length ? "sheet-layout with-aside" : "sheet-layout"}>
+        <article className="sheet">
+          <div className="sheet-top">
+            <div className="sheet-heading">
+              <div className="sheet-title">{title}</div>
+              {(subtitle || status) && <div className="sheet-subtitle">{subtitle}{status && <span className="title-status">{status}</span>}</div>}
+            </div>
+            {kpis?.length ? (
+              <div className="stat-boxes">
+                {kpis.map((k) => <div key={k.label} className={`stat-box ${k.tone ?? ""}`}><span className="stat-value">{k.value}</span><span className="stat-label">{k.label}</span></div>)}
+              </div>
+            ) : null}
+          </div>
+          {filters}
+          {body}
+        </article>
+        {(recordId || asides.length > 0) && <Chatter id={recordId} asides={asides} />}
+      </div>
     </DynamicPage>
   );
 }
@@ -732,8 +859,8 @@ export function ObjectPage({ title, tab, subtitle, breadcrumb, status, kpis, fil
 export function Fields({ items }: { items: { label: string; value: ReactNode; hidden?: boolean }[] }) {
   return (
     <dl className="fields">
-      {items.filter((i) => !i.hidden).map((i) => (
-        <div key={i.label}><dt>{i.label}</dt><dd>{i.value ?? "—"}</dd></div>
+      {items.filter((i) => !i.hidden).map((i, n) => (
+        <div key={`${n}-${i.label}`}><dt>{i.label}</dt><dd>{i.value ?? "—"}</dd></div>
       ))}
     </dl>
   );
@@ -743,12 +870,16 @@ export function Fields({ items }: { items: { label: string; value: ReactNode; hi
  * A modal dialog; <paramref name="wide"/> for tables (an evaluation, a list of costs) that need more than the form width. It always closes: the × in its
  * header, Escape, or a click outside it, which first asks before throwing away anything typed into it.
  */
-export function Dialog({ open, title, onClose, footer, children, wide, role }: {
+export function Dialog({ open, title, onClose, footer, children, wide, role, steps }: {
   open: boolean; title: string; onClose: () => void; footer?: ReactNode; children: ReactNode; wide?: boolean; role?: "alertdialog";
+  /** The life of the record the dialog shows (LifeSteps), above its content. */ steps?: LifeStep[];
 }) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDialogElement>(null);
   const dirty = useRef(false);
+  // Closing it because `open` turned false (another dialog takes its place) is not the user closing it: onClose is only for that.
+  const wanted = useRef(open);
+  wanted.current = open;
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
@@ -765,13 +896,13 @@ export function Dialog({ open, title, onClose, footer, children, wide, role }: {
     void confirmAction(t("ui.discardChanges"), t("ui.discard")).then((ok) => { if (ok) onClose(); });
   };
   return (
-    <dialog ref={ref} className={wide ? "fiori-dialog wide" : "fiori-dialog"} onClose={onClose} onCancel={onClose} onMouseDown={onBackdrop}
+    <dialog ref={ref} className={wide ? "fiori-dialog wide" : "fiori-dialog"} onClose={() => { if (wanted.current) onClose(); }} onCancel={(e) => { e.preventDefault(); onClose(); }} onMouseDown={onBackdrop}
       onInput={() => { dirty.current = true; }} aria-label={title} role={role}>
       <header>
         <span className="dialog-title">{title}</span>
         <button type="button" className="dialog-close" aria-label={t("common.close")} title={t("common.close")} onClick={onClose}><X className="icon" aria-hidden="true" focusable="false" /></button>
       </header>
-      <div className="dialog-body">{children}</div>
+      <div className="dialog-body">{steps && <LifeSteps steps={steps} />}{children}</div>
       {/* Fiori: a dialog always ends in a footer with a way out. */}
       <footer>{footer ?? <button className="secondary" onClick={onClose}>{t("common.close")}</button>}</footer>
     </dialog>
@@ -804,4 +935,67 @@ export function EditFooter({ form, saving, error, onCancel, saveLabel, cancelLab
     <button type="submit" form={form} disabled={saving}>{saveLabel}</button>
     <button className="secondary" onClick={onCancel}>{cancelLabel}</button>
   </>;
+}
+
+/**
+ * A form on one sheet (the Odoo form): every part of it shows at once, top to bottom, and its buttons sit in the bar above it. These helpers once
+ * drew the form in steps; they keep their names so every form keeps working, and now draw it whole.
+ */
+export type FormSteps = {
+  index: number; count: number; isLast: boolean; formRef: RefObject<HTMLFormElement | null>;
+  go: (i: number) => void; next: () => void; back: () => void;
+  /** Checks the form, then submits it; how says which button it was (read it in onSubmit). */ finish: (how?: string) => void;
+  how: RefObject<string | undefined>;
+};
+
+export function useFormSteps(count: number): FormSteps {
+  const formRef = useRef<HTMLFormElement>(null);
+  const how = useRef<string | undefined>(undefined);
+  const noop = useCallback(() => {}, []);
+  return {
+    index: 0, count, isLast: true, formRef, how, go: noop, next: noop, back: noop,
+    finish: (h) => {
+      const form = formRef.current;
+      if (!form) return;
+      if (!form.checkValidity()) { form.reportValidity(); return; }
+      how.current = h;
+      form.requestSubmit();
+    },
+  };
+}
+
+/** Kept for the forms that drew steps: a sheet has none. */
+export function FormStepper(_: { steps: FormSteps; titles: string[] }) { return null; }
+
+/** A part of the sheet. */
+export function FormStep({ index, children }: { steps: FormSteps; index: number; children: ReactNode }) {
+  return <div data-form-step={index}>{children}</div>;
+}
+
+/** The form's buttons: the form's own (finish), then Cancel; give them type="button" and call steps.finish(how). */
+export function FormStepFooter({ finish, onCancel, error }: { steps: FormSteps; finish: ReactNode; onCancel: () => void; error?: string }) {
+  const { t } = useTranslation();
+  return <>
+    {finish}
+    <button type="button" className="secondary footer-cancel" onClick={onCancel}>{t("common.cancel")}</button>
+    {error && <span className="error" role="alert">{error}</span>}
+  </>;
+}
+
+/**
+ * Any new-record form as one sheet: its sections show together, and flow.footer(...) gives the page its buttons (drawn in the bar above the sheet):
+ * the form's own (Save draft, Save and submit), then Cancel. flow.stepper is kept for the forms that place it, and draws nothing.
+ */
+export function useStepFlow(_formId: string) {
+  const { t } = useTranslation();
+  return {
+    stepper: null as ReactNode,
+    index: 0, count: 1, active: false,
+    footer: ({ finish, onCancel, error, before }: { finish: ReactNode; onCancel: () => void; error?: ReactNode; /** Shown as it is: an error, a running total. */ before?: ReactNode }) => <>
+      {finish}
+      <button type="button" className="secondary footer-cancel" onClick={onCancel}>{t("common.cancel")}</button>
+      {error ? <span className="error" role="alert">{error}</span> : null}
+      {before}
+    </>,
+  };
 }

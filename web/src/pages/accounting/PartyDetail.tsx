@@ -7,7 +7,8 @@ import { api, put } from "../../lib/api";
 import { formatDate, formatMoney, todayIso } from "../../lib/ethiopian";
 import { formData } from "../../lib/hooks";
 import { can, TRANSACTION_TYPES, withholdingApplies, type CreditCheckDto, type InvoiceDto, type PartyDto } from "../../lib/types";
-import { EditFooter, Fields, MessageStrip, ObjectPage, ObjectStatus } from "../../ui/fiori";
+import { EditFooter, Fields, MessageStrip, ObjectPage, ObjectStatus, PageLoading } from "../../ui/fiori";
+import { FilePlus2, Phone, ReceiptText, ShoppingCart } from "lucide-react";
 import { paymentState } from "./invoices/shared";
 import { historySection } from "../../app/history";
 import { attachmentsSection } from "../../app/attachments";
@@ -47,7 +48,7 @@ export function PartyDetail() {
     }),
     onSuccess: (p) => { void queryClient.invalidateQueries({ queryKey: ["credit", id] }); queryClient.setQueryData(["party", id], p); void queryClient.invalidateQueries({ queryKey: ["parties"] }); setEditing(false); setNotice(t("ui.saved")); },
   });
-  if (party.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (party.isPending) return <PageLoading />;
   if (party.isError) return <MessageStrip tone="negative">{party.error.message}</MessageStrip>;
   const p = party.data;
   const am = i18n.language === "am";
@@ -69,6 +70,15 @@ export function PartyDetail() {
           tone: credit.data.exposure > p.creditLimit ? "negative" as const : undefined }] : []),
         { label: t("inv.overdue"), value: formatMoney(overdue), tone: overdue > 0 ? "negative" : undefined },
         { label: t("nav.invoices"), value: String(list.length) },
+      ]}
+      quickActions={editing ? [] : [
+        { key: "sale", label: t("inv.newSales"), icon: FilePlus2, tone: "green", hidden: p.type === "Supplier" || !can(me, "accounting.invoices.create"),
+          link: (className, content) => <Link to="/accounting/invoices/new" search={{ kind: "Sales", party: id }} className={className}>{content}</Link> },
+        { key: "purchase", label: t("inv.newPurchase"), icon: ShoppingCart, tone: "amber", hidden: p.type === "Customer" || !can(me, "accounting.invoices.create"),
+          link: (className, content) => <Link to="/accounting/invoices/new" search={{ kind: "Purchase", party: id }} className={className}>{content}</Link> },
+        { key: "call", label: t("ui.call"), icon: Phone, tone: "green", hidden: !p.phone,
+          link: (className, content) => <a href={`tel:${p.phone!.replace(/\s+/g, "")}`} className={className}>{content}</a> },
+        { key: "invoices", label: t("nav.invoices"), icon: ReceiptText, tone: "purple", section: "invoices" },
       ]}
       actions={!editing && <>
         {can(me, "accounting.invoices.read") && <Link to="/accounting/parties/$id/statement" params={{ id }} className="button secondary">{t("statement.open")}</Link>}

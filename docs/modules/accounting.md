@@ -198,6 +198,17 @@ Rules:
    validates and posts it (see below). Rules that need an immediate answer stay in the other
    module, e.g. the cashier overdraw check runs on Cash Management's own cashier ledger.
 
+## Correcting invoices and journals
+
+- A **draft** sales or purchase invoice, or manual journal, is edited (it keeps its number) or
+  deleted. Saving an edit checks it again as a new one: accounts, the supplier's invoice number
+  (not a duplicate of itself), units and credit.
+- A **submitted** invoice is cancelled while nothing is paid on it; a journal while it is manual.
+- A **cancelled** one is amended: the corrected copy is a new draft with the next number, the same
+  supplier invoice number and date, and shows "replaces SINV-…"; the cancelled one shows
+  "replaced by …". Credit and debit notes and opening invoices are deleted and made again
+  rather than edited; journals made by other documents are corrected on those documents.
+
 ## Journals from other modules
 
 ```
@@ -223,6 +234,24 @@ Accounting
 **Restaurant** does not send a journal but its closed shift (`RestaurantShiftClosed`): `RestaurantShiftClosedConsumer` makes submitted sales invoices with the tax as charged and the money
 taken per account (`TillReceipts`, `PaidAtTill`), so only the part on credit is owed (`Owed`), and credit notes for money given back later. Ids come from Restaurant, so a message arriving
 twice changes nothing. The cash difference is a journal with source Restaurant. See [restaurant.md](restaurant.md).
+
+**Sugar** sends `SugarJournalRequested` / `SugarJournalCancelled`, posted and reversed with source Sugar, one journal
+per source document:
+
+- grower advances;
+- cane payment runs;
+- the payment of a run, under its own id.
+
+A submitted sugar loading order sends `SugarSaleMade`: `SugarSaleMadeConsumer` makes a submitted sales invoice for the
+buyer, paid in full like a till sale (`Invoice.CreateFromTill`): one line on the sales account Sugar names, output VAT,
+the amount the buyer withheld on the withholding receivable (1260, `WithholdingAmount`), and the rest received to the
+deposit account. Cancelling the order sends `SugarSaleCancelled`: `SugarSaleCancelledConsumer` makes a credit note for
+the whole invoice with no refund, so the buyer is in credit until paid back. The invoice id is the order's and the
+credit note id comes with the message, so a message arriving twice changes nothing.
+
+Accounting also serves `ISugarLedger`: it checks the account codes Sugar is set up with, gives the withholding
+rates from its settings (none when the company is not a withholding agent), the VAT rate (0 when the company is not
+VAT-registered) and the numbers of the invoices it made for Sugar. See [sugar.md](sugar.md).
 
 ## Standalone and plugged in
 

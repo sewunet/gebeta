@@ -145,7 +145,11 @@ public sealed record SalarySlipDto(
     decimal NetPay,
     decimal EmployerContributions,
     string TaxTable,
-    bool IsHistory = false);
+    bool IsHistory = false,
+    Guid? AmendedFromId = null,
+    string? AmendedFromNumber = null,
+    Guid? AmendedById = null,
+    string? AmendedByNumber = null);
 
 /// <summary>Line of a submitted slip in the integration event (Accounting builds the payroll journal from these).</summary>
 public sealed record SalarySlipLineData(string Abbreviation, string Component, string Type, decimal Amount);
@@ -216,7 +220,12 @@ public sealed record SalaryBackPaymentDto(
     decimal TotalOtherDeductions,
     decimal TotalEmployerContributions,
     decimal NetArrears,
-    IReadOnlyList<AdditionalPayDto> Entries);
+    IReadOnlyList<AdditionalPayDto> Entries,
+    Guid? AmendedFromId = null,
+    string? AmendedFromNumber = null,
+    Guid? AmendedById = null,
+    string? AmendedByNumber = null,
+    Guid? AssignmentId = null);
 
 /// <summary>Published when a back payment is submitted; its amounts are paid in the payroll month.</summary>
 public sealed record SalaryBackPaymentSubmitted(Guid BackPaymentId, string Number, Guid CompanyId, Guid EmployeeId, DateOnly PayrollDate,
@@ -272,7 +281,8 @@ public sealed record AdditionalSalaryLineDto(Guid EmployeeId, string EmployeeNum
 
 /// <param name="InSlips">How many of the employees' amounts are already in a salary slip.</param>
 public sealed record AdditionalSalaryDto(Guid Id, string? Number, Guid CompanyId, DateOnly PayrollDate, string Component, string Abbreviation, string Type,
-    bool IsTaxable, string Status, string? Remark, IReadOnlyList<AdditionalSalaryLineDto> Lines, decimal Total, int InSlips);
+    bool IsTaxable, string Status, string? Remark, IReadOnlyList<AdditionalSalaryLineDto> Lines, decimal Total, int InSlips,
+    Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
 
 /// <summary>One employee's month in the payroll comparison.</summary>
 public sealed record PayFigures(decimal Gross, decimal IncomeTax, decimal EmployeePension, decimal EmployerPension, decimal Net, decimal PaymentDays);
@@ -298,7 +308,7 @@ public sealed record LoanRepaymentDto(DateOnly Date, decimal Amount, string Sour
 /// </summary>
 public sealed record EmployeeLoanDto(Guid Id, string? Number, Guid CompanyId, Guid EmployeeId, string EmployeeNumber, string EmployeeName, string Kind,
     string Component, string Abbreviation, decimal? Principal, decimal Instalment, DateOnly StartMonth, DateOnly? EndMonth, string Status, decimal Recovered,
-    decimal? Balance, string? Remark, IReadOnlyList<LoanRepaymentDto> Repayments);
+    decimal? Balance, string? Remark, IReadOnlyList<LoanRepaymentDto> Repayments, Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
 
 /// <summary>One employee failing one payroll check. Severity: Error or Warning.</summary>
 public sealed record PayrollCheckRow(Guid EmployeeId, string EmployeeNumber, string EmployeeName, Guid SlipId, string? SlipNumber, string Check, string Severity,
@@ -343,7 +353,7 @@ public sealed record OvertimeLineDto(Guid EmployeeId, string EmployeeNumber, str
 public sealed record OvertimeWarningDto(Guid EmployeeId, string EmployeeName, DateOnly Date, decimal Hours, bool Weekly);
 
 public sealed record OvertimeSheetDto(Guid Id, string? Number, Guid CompanyId, DateOnly PayrollDate, string Status, string? Remark, IReadOnlyList<OvertimeLineDto> Lines, decimal Total,
-    decimal TotalHours, IReadOnlyList<OvertimeWarningDto> Warnings, Guid? AdditionalSalaryId, string? AdditionalSalaryNumber);
+    decimal TotalHours, IReadOnlyList<OvertimeWarningDto> Warnings, Guid? AdditionalSalaryId, string? AdditionalSalaryNumber, Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
 
 public sealed record PieceRateDto(Guid Id, Guid CompanyId, string Operation, string Uom, decimal Rate, bool IsActive);
 
@@ -351,7 +361,7 @@ public sealed record PieceworkLineDto(Guid EmployeeId, string EmployeeNumber, st
     decimal Amount, string? Source);
 
 public sealed record PieceworkSheetDto(Guid Id, string? Number, Guid CompanyId, DateOnly PayrollDate, string Status, string? Remark, IReadOnlyList<PieceworkLineDto> Lines,
-    decimal Total, Guid? AdditionalSalaryId, string? AdditionalSalaryNumber);
+    decimal Total, Guid? AdditionalSalaryId, string? AdditionalSalaryNumber, Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
 
 /// <summary>Units completed on job cards with no piece rate for their operation (so not suggested).</summary>
 public sealed record UnratedOperationDto(string Operation, decimal Quantity);

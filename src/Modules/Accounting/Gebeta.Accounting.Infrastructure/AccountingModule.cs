@@ -32,10 +32,9 @@ public sealed class AccountingModule : IErpModule
     {
         ArgumentNullException.ThrowIfNull(context);
         var services = context.Services;
-        var connectionString = context.Configuration.GetConnectionString("Main")
-            ?? throw new ModuleLoadException("Connection string 'Main' is missing.");
+        context.RequireInstitutions();
 
-        services.AddDbContext<AccountingDbContext>(options => AccountingDbContext.Configure(options, connectionString));
+        services.AddDbContext<AccountingDbContext>((sp, options) => AccountingDbContext.Configure(options, sp.GetRequiredService<ICurrentInstitution>().Required.MainConnection));
         services.AddScoped<IChangeHistory, Gebeta.Persistence.ModuleChangeHistory<AccountingDbContext>>(); // this module's records in /api/history
         services.AddScoped<IRecordPermissions, Persistence.AccountingRecordPermissions>(); // which permission guards a record, for its attachments
         services.AddScoped<IRelatedDocuments, Persistence.AccountingRelatedDocuments>(); // links in /api/documents/{id}/related
@@ -54,6 +53,8 @@ public sealed class AccountingModule : IErpModule
             .Provide<Gebeta.Buying.Contracts.IPurchaseBillLookup, AccountingPurchaseBills>()
             .Provide<Gebeta.Selling.Contracts.ISalesBillingLookup, AccountingSalesBilling>()
             .Provide<Gebeta.Restaurant.Contracts.IRestaurantLedger, AccountingRestaurantLedger>()
+            .Provide<Gebeta.Sugar.Contracts.ISugarLedger, AccountingSugarLedger>()
+            .Provide<Gebeta.Microfinance.Contracts.IMicrofinanceLedger, AccountingMicrofinanceLedger>()
             .Provide<Gebeta.Selling.Contracts.ISalesVatRate, AccountingSalesVatRate>()
             .UseWithFallback<Gebeta.Buying.Contracts.IPurchaseOrderLookup, NoPurchaseOrders>();
         services.AddScoped<IPurchaseOrders, PurchaseOrdersFromBuying>();
@@ -127,6 +128,8 @@ public sealed class AccountingModule : IErpModule
         services.AddScoped<IQueryHandler<BalanceSheetQuery, BalanceSheetDto>>(sp => sp.GetRequiredService<PeriodsAndReportsHandler>());
         services.AddScoped<IQueryHandler<GeneralLedgerQuery, GeneralLedgerDto>>(sp => sp.GetRequiredService<PeriodsAndReportsHandler>());
         services.AddScoped<ICommandHandler<CreateInvoiceCommand, InvoiceDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
+        services.AddScoped<ICommandHandler<UpdateInvoiceCommand, InvoiceDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
+        services.AddScoped<ICommandHandler<DeleteInvoiceCommand, InvoiceDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
         services.AddScoped<IQueryHandler<PreviewInvoiceTotalsQuery, InvoiceTotalsDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
         services.AddScoped<ICommandHandler<SetSupplierInvoiceNumberCommand, InvoiceDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
         services.AddScoped<ICommandHandler<SetVoucherSellerCommand, InvoiceDto>>(sp => sp.GetRequiredService<InvoicingHandler>());
@@ -164,14 +167,24 @@ public sealed class AccountingModule : IErpModule
         services.AddIntegrationEventConsumer<Gebeta.Buying.Contracts.BuyingJournalRequested, BuyingJournalRequestedConsumer, AccountingDbContext>(Id);
         services.AddIntegrationEventConsumer<Gebeta.Buying.Contracts.BuyingJournalCancelled, BuyingJournalCancelledConsumer, AccountingDbContext>(Id);
         services.AddIntegrationEventConsumer<Gebeta.Hr.Contracts.HrJournalCancelled, HrJournalCancelledConsumer, AccountingDbContext>(Id);
+        services.AddIntegrationEventConsumer<Gebeta.Fleet.Contracts.FleetJournalRequested, FleetJournalRequestedConsumer, AccountingDbContext>(Id);
+        services.AddIntegrationEventConsumer<Gebeta.Fleet.Contracts.FleetJournalCancelled, FleetJournalCancelledConsumer, AccountingDbContext>(Id);
+        services.AddIntegrationEventConsumer<Gebeta.Microfinance.Contracts.MicrofinanceJournalRequested, MicrofinanceJournalRequestedConsumer, AccountingDbContext>(Id);
+        services.AddIntegrationEventConsumer<Gebeta.Microfinance.Contracts.MicrofinanceJournalCancelled, MicrofinanceJournalCancelledConsumer, AccountingDbContext>(Id);
 
         services.AddIntegrationEventConsumer<Gebeta.Restaurant.Contracts.RestaurantShiftClosed, RestaurantShiftClosedConsumer, AccountingDbContext>(Id);
+        services.AddIntegrationEventConsumer<Gebeta.Sugar.Contracts.SugarJournalRequested, SugarJournalRequestedConsumer, AccountingDbContext>(Id);
+        services.AddIntegrationEventConsumer<Gebeta.Sugar.Contracts.SugarJournalCancelled, SugarJournalCancelledConsumer, AccountingDbContext>(Id);
+        services.AddIntegrationEventConsumer<Gebeta.Sugar.Contracts.SugarSaleMade, SugarSaleMadeConsumer, AccountingDbContext>(Id);
+        services.AddIntegrationEventConsumer<Gebeta.Sugar.Contracts.SugarSaleCancelled, SugarSaleCancelledConsumer, AccountingDbContext>(Id);
 
         services.AddScoped<JournalHandler>();
         services.AddScoped<IQueryHandler<ListAccountsQuery, IReadOnlyList<AccountDto>>>(sp => sp.GetRequiredService<JournalHandler>());
         services.AddScoped<ICommandHandler<SetUpChartCommand, IReadOnlyList<AccountDto>>>(sp => sp.GetRequiredService<JournalHandler>());
         services.AddScoped<ICommandHandler<CreateAccountCommand, AccountDto>>(sp => sp.GetRequiredService<JournalHandler>());
         services.AddScoped<ICommandHandler<CreateJournalCommand, JournalEntryDto>>(sp => sp.GetRequiredService<JournalHandler>());
+        services.AddScoped<ICommandHandler<UpdateJournalCommand, JournalEntryDto>>(sp => sp.GetRequiredService<JournalHandler>());
+        services.AddScoped<ICommandHandler<DeleteJournalCommand, JournalEntryDto>>(sp => sp.GetRequiredService<JournalHandler>());
         services.AddScoped<ICommandHandler<SubmitJournalCommand, JournalEntryDto>>(sp => sp.GetRequiredService<JournalHandler>());
         services.AddScoped<ICommandHandler<CancelJournalCommand, JournalEntryDto>>(sp => sp.GetRequiredService<JournalHandler>());
         services.AddScoped<IQueryHandler<GetJournalQuery, JournalEntryDto>>(sp => sp.GetRequiredService<JournalHandler>());

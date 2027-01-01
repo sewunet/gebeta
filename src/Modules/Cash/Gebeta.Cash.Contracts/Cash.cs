@@ -20,7 +20,8 @@ public sealed record CashMovementDto(string Number, Guid CashierId, string Kind,
 public sealed record CashSettingsDto(Guid CompanyId, bool EnableAutoRequest, decimal MinimumBalance, decimal TargetBalance, string DefaultCashAccountCode, string DefaultSourceAccountCode);
 
 public sealed record PettyCashRequestDto(Guid Id, string? Number, Guid CashierId, string CashierName, decimal RequestedAmount, decimal BalanceWhenRequested,
-    bool CreatedBySystem, string Status, string? FundingFrom, string? SourceAccountCode, Guid? FundingCashierId, string? ApprovedBy, string? RejectionReason);
+    bool CreatedBySystem, string Status, string? FundingFrom, string? SourceAccountCode, Guid? FundingCashierId, string? ApprovedBy, string? RejectionReason,
+    Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
 
 /// <summary>One line of a journal Cash asks Accounting to post.</summary>
 public sealed record JournalRequestLine(string AccountCode, decimal Debit, decimal Credit, string Description);

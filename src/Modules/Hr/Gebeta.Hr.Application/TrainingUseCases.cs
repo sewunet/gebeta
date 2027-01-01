@@ -20,7 +20,12 @@ public sealed record ListTrainingPlansQuery(Guid CompanyId, int FiscalYear) : IQ
 
 /// <param name="Departments">Everyone currently in these departments joins, besides <paramref name="EmployeeIds"/>.</param>
 public sealed record ScheduleTrainingCommand(Guid CompanyId, string Title, TrainingKind Kind, Guid? PlanId, string? Provider, string? Location, DateOnly StartDate,
-    DateOnly EndDate, decimal Cost, IReadOnlyList<Guid>? EmployeeIds, IReadOnlyList<string>? Departments) : ICommand<TrainingEventDto>;
+    DateOnly EndDate, decimal Cost, IReadOnlyList<Guid>? EmployeeIds, IReadOnlyList<string>? Departments, Guid? AmendedFromId = null) : ICommand<TrainingEventDto>;
+
+/// <summary>A draft changed: the form again, checked as a new one; it keeps its number.</summary>
+public sealed record UpdateTrainingCommand(Guid Id, ScheduleTrainingCommand Body) : ICommand<TrainingEventDto>;
+
+public sealed record DeleteTrainingCommand(Guid Id) : ICommand<TrainingEventDto>;
 
 public sealed record AddTraineesCommand(Guid Id, IReadOnlyList<Guid> EmployeeIds) : ICommand<TrainingEventDto>;
 
@@ -74,6 +79,8 @@ public sealed class TrainingHandler(
       ICommandHandler<TrainingPlanActionCommand, TrainingPlanDto>,
       IQueryHandler<ListTrainingPlansQuery, IReadOnlyList<TrainingPlanDto>>,
       ICommandHandler<ScheduleTrainingCommand, TrainingEventDto>,
+      ICommandHandler<UpdateTrainingCommand, TrainingEventDto>,
+      ICommandHandler<DeleteTrainingCommand, TrainingEventDto>,
       ICommandHandler<AddTraineesCommand, TrainingEventDto>,
       ICommandHandler<RemoveTraineeCommand, TrainingEventDto>,
       ICommandHandler<RecordTrainingResultCommand, TrainingEventDto>,
@@ -196,6 +203,77 @@ public sealed class TrainingHandler(
     public async Task<Result<TrainingEventDto>> Handle(ScheduleTrainingCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildAsync(command, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var ev = built.Value;
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, ev, command.AmendedFromId, AccessibleEventAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        ev.AssignName(await numbers.NextAsync(ev.CompanyId, ev.DocumentType, Pattern, ev.PostingDate, cancellationToken).ConfigureAwait(false));
+        ev.CreatedAt = clock.GetUtcNow();
+        ev.CreatedBy = currentUser.Username;
+        training.Add(ev);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await ToDtoAsync(ev, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<TrainingEventDto>> Handle(UpdateTrainingCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleEventAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Training", command.Id);
+        }
+
+        if (DocumentLifecycle.EditRefusal(draft, command.Body.CompanyId) is { } refused)
+        {
+            return refused;
+        }
+
+        if (draft.Participants.Any(p => p.Result != TrainingResult.Pending || p.DaysPresent > 0))
+        {
+            return Error.Validation($"{draft.Name} already has attendance or results; change its trainees one by one instead.");
+        }
+
+        var built = await BuildAsync(command.Body with { AmendedFromId = null }, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        if (await DocumentLifecycle.ReplaceAsync(unitOfWork, draft, built.Value, clock.GetUtcNow(), currentUser.Username, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        return await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<TrainingEventDto>> Handle(DeleteTrainingCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleEventAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Training", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
+    }
+
+    /// <summary>The document the form describes, checked, not yet numbered or saved.</summary>
+    private async Task<Result<TrainingEvent>> BuildAsync(ScheduleTrainingCommand command, CancellationToken cancellationToken)
+    {
         if (!await access.CanAccessAsync(command.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return Error.NotFound("Company", command.CompanyId);
@@ -224,13 +302,7 @@ public sealed class TrainingHandler(
             return added.Error!;
         }
 
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        ev.AssignName(await numbers.NextAsync(ev.CompanyId, ev.DocumentType, Pattern, ev.PostingDate, cancellationToken).ConfigureAwait(false));
-        Stamp(ev, created: true);
-        training.Add(ev);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(ev);
+        return ev;
     }
 
     public Task<Result<TrainingEventDto>> Handle(AddTraineesCommand command, CancellationToken cancellationToken)
@@ -271,9 +343,10 @@ public sealed class TrainingHandler(
             {
                 case "complete": ev.Complete(Today()); break;
                 case "cancel":
-                    if (ev.DocStatus != DocStatus.Draft)
+                    // A training not yet held is still a draft: it is deleted. A completed one recorded in error is cancelled, and amended if need be.
+                    if (ev.DocStatus == DocStatus.Draft)
                     {
-                        throw new DomainException("hr.training_state", "Only a training not yet completed is cancelled.");
+                        throw new DomainException("hr.training_state", $"{ev.Name} has not been held: delete it instead.");
                     }
 
                     ev.Cancel();
@@ -337,14 +410,18 @@ public sealed class TrainingHandler(
             return Error.NotFound("Company", query.CompanyId);
         }
 
-        return (await training.EventsAsync(query.CompanyId, cancellationToken).ConfigureAwait(false)).Select(e => ToDto(e)).ToList();
+        var list = await training.EventsAsync(query.CompanyId, cancellationToken).ConfigureAwait(false);
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, list, cancellationToken).ConfigureAwait(false);
+        return list.Select(e => ToDto(e, links: links.GetValueOrDefault(e.Id))).ToList();
     }
 
     public async Task<Result<TrainingEventDto>> Handle(GetTrainingEventQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
         var ev = await training.GetEventAsync(query.Id, cancellationToken).ConfigureAwait(false);
-        return ev is null || !await access.CanAccessAsync(ev.CompanyId, cancellationToken).ConfigureAwait(false) ? Error.NotFound("Training", query.Id) : ToDto(ev);
+        return ev is null || !await access.CanAccessAsync(ev.CompanyId, cancellationToken).ConfigureAwait(false)
+            ? Error.NotFound("Training", query.Id)
+            : await ToDtoAsync(ev, cancellationToken).ConfigureAwait(false);
     }
 
     // ------------------------------------------------------------------ commitments
@@ -527,7 +604,16 @@ public sealed class TrainingHandler(
         p.ApprovedBy, delivered?.Count ?? 0, delivered?.Sum(e => e.Participants.Count(x => x.Result != TrainingResult.Absent)) ?? 0, delivered?.Sum(e => e.Cost) ?? 0m);
 
     /// <param name="only">Show just this participant (an employee's own history).</param>
-    private static TrainingEventDto ToDto(TrainingEvent e, Guid? only = null)
+    private async Task<TrainingEvent?> AccessibleEventAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var ev = await training.GetEventAsync(id, cancellationToken).ConfigureAwait(false);
+        return ev is not null && await access.CanAccessAsync(ev.CompanyId, cancellationToken).ConfigureAwait(false) ? ev : null;
+    }
+
+    private async Task<TrainingEventDto> ToDtoAsync(TrainingEvent ev, CancellationToken cancellationToken) =>
+        ToDto(ev, links: await DocumentLifecycle.LinksAsync(unitOfWork, ev, cancellationToken).ConfigureAwait(false));
+
+    private static TrainingEventDto ToDto(TrainingEvent e, Guid? only = null, (DocumentLink? AmendedFrom, DocumentLink? AmendedBy) links = default)
     {
         var people = e.Participants.Where(p => only is null || p.EmployeeId == only).Select(p => new TrainingParticipantDto(p.EmployeeId, p.EmployeeName, p.Department,
             p.DaysPresent, p.Result.ToString(), p.Score, p.Certificate, p.Feedback, p.FeedbackComment, p.Impact, p.ImpactNote, p.ImpactBy)).ToList();
@@ -537,7 +623,8 @@ public sealed class TrainingHandler(
         return new TrainingEventDto(e.Id, e.Name, e.CompanyId, e.Title, e.Kind.ToString(), e.PlanId, e.Provider, e.Location, e.StartDate, e.EndDate, e.Days, e.Cost, state,
             people, e.Participants.Count, e.Participants.Count(p => p.Result == TrainingResult.Passed),
             rated.Count == 0 ? null : Math.Round((decimal)rated.Average(p => p.Feedback!.Value), 1),
-            assessed.Count == 0 ? null : Math.Round((decimal)assessed.Average(p => p.Impact!.Value), 1));
+            assessed.Count == 0 ? null : Math.Round((decimal)assessed.Average(p => p.Impact!.Value), 1), e.DocStatus.ToString(),
+            e.AmendedFromId, links.AmendedFrom?.Number, links.AmendedBy?.Id, links.AmendedBy?.Number);
     }
 
     private static TrainingCommitmentDto ToDto(TrainingCommitment c, DateOnly today) => new(c.Id, c.CompanyId, c.EmployeeId, c.EmployeeName, c.Program, c.Institution, c.Level,

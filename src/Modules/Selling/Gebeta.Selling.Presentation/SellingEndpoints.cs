@@ -27,6 +27,12 @@ public static class SellingEndpoints
         po.MapPost("/", async (CreateSalesOrderCommand command, ICommandHandler<CreateSalesOrderCommand, SalesOrderDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("CreateSalesOrder").RequirePermission(SellingPermissions.OrdersCreate);
+        po.MapPut("/{id:guid}", async (Guid id, CreateSalesOrderCommand body, ICommandHandler<UpdateSalesOrderCommand, SalesOrderDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateSalesOrderCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateSalesOrder").RequirePermission(SellingPermissions.OrdersCreate);
+        po.MapDelete("/{id:guid}", async (Guid id, ICommandHandler<DeleteSalesOrderCommand, SalesOrderDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteSalesOrderCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteSalesOrder").RequirePermission(SellingPermissions.OrdersCreate);
         foreach (var action in Enum.GetValues<SalesOrderAction>())
         {
             po.MapPost($"/{{id:guid}}/{action.ToString().ToLowerInvariant()}", async (Guid id, ICommandHandler<SalesOrderActionCommand, SalesOrderDto> h, CancellationToken ct) =>
@@ -49,6 +55,9 @@ public static class SellingEndpoints
                 (await h.Handle(new ReviseQuotationCommand(id, b.ValidUntil, b.Lines ?? [], b.DeliveryTerms, b.PaymentTerms, b.Remark, b.TenderReference, b.TenderClosingDate,
                     b.ProductLine, b.BidBondRequired), ct).ConfigureAwait(false)).ToHttp())
             .WithName("ReviseQuotation").RequirePermission(SellingPermissions.QuotationsEdit);
+        qt.MapDelete("/{id:guid}", async (Guid id, ICommandHandler<DeleteQuotationCommand, SalesQuotationDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteQuotationCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteQuotation").RequirePermission(SellingPermissions.QuotationsCreate);
         qt.MapPost("/{id:guid}/{action:regex(^(approve|reject)$)}", async (Guid id, string action, DecisionBody body, ICommandHandler<DecideQuotationMarginCommand, SalesQuotationDto> h,
                 CancellationToken ct) =>
                 (await h.Handle(new DecideQuotationMarginCommand(id, action == "approve", body.Comment), ct).ConfigureAwait(false)).ToHttp())
@@ -82,7 +91,7 @@ public static class SellingEndpoints
         bg.MapPost("/", async (CreateGuaranteeCommand command, ICommandHandler<CreateGuaranteeCommand, SalesGuaranteeDto> h, CancellationToken ct) =>
                 (await h.Handle(command, ct).ConfigureAwait(false)).ToHttp())
             .WithName("CreateSalesGuarantee").RequirePermission(SellingPermissions.GuaranteesCreate);
-        bg.MapPost("/{id:guid}/{action:regex(^(extend|return|forfeit)$)}", async (Guid id, string action, GuaranteeActionBody body,
+        bg.MapPost("/{id:guid}/{action:regex(^(extend|return|forfeit|cancel)$)}", async (Guid id, string action, GuaranteeActionBody body,
                 ICommandHandler<GuaranteeActionCommand, SalesGuaranteeDto> h, CancellationToken ct) =>
                 (await h.Handle(new GuaranteeActionCommand(id, action, body.Date, body.Remark), ct).ConfigureAwait(false)).ToHttp())
             .WithName("SalesGuaranteeAction").RequirePermission(SellingPermissions.GuaranteesEdit);

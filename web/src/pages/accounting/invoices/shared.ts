@@ -1,14 +1,17 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { InvoiceDto } from "../../../lib/types";
 import type { Tone } from "../../../ui/fiori";
+import { lifecycleSearch, type LifecycleSearch } from "../../../lib/lifecycle";
 
 export type Kind = "Sales" | "Purchase";
 
 /** `transport`: billing a transport order (the transporter's bill), linked back to the order once saved. */
-export const validateKind = (search: Record<string, unknown>): { kind: Kind; po?: string; so?: string; copy?: string; transport?: string } =>
+/** `party`: the customer or supplier to start with (from their page). */
+/** `edit`: a draft to change; `amend`: a cancelled invoice to correct (see lib/lifecycle). */
+export const validateKind = (search: Record<string, unknown>): { kind: Kind; po?: string; so?: string; transport?: string; party?: string } & LifecycleSearch =>
   ({ kind: search.kind === "Purchase" ? "Purchase" : "Sales", po: typeof search.po === "string" ? search.po : undefined,
-    so: typeof search.so === "string" ? search.so : undefined, copy: typeof search.copy === "string" ? search.copy : undefined,
-    transport: typeof search.transport === "string" ? search.transport : undefined });
+    so: typeof search.so === "string" ? search.so : undefined, ...lifecycleSearch(search),
+    transport: typeof search.transport === "string" ? search.transport : undefined, party: typeof search.party === "string" ? search.party : undefined });
 
 /** Everything an invoice action can change. */
 export function useInvoiceRefresh() {

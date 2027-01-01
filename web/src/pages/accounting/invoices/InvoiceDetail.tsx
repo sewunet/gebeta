@@ -10,7 +10,9 @@ import { formatDate, formatMoney, todayIso } from "../../../lib/ethiopian";
 import { can, type EmployeeAdvanceDto, type InvoiceDto, type InvoiceMatchDto, type PaymentDto } from "../../../lib/types";
 import { CreditWarning } from "../../../app/credit";
 import { RepeatDialog } from "../../../app/recurring";
-import { Dialog, Fields, MessageStrip, More, ObjectPage, ObjectStatus } from "../../../ui/fiori";
+import { Dialog, Fields, MessageStrip, More, ObjectPage, ObjectStatus, PageLoading } from "../../../ui/fiori";
+import { documentSteps } from "../../../lib/lifecycle";
+import { AmendmentNotes, LifecycleActions } from "../../../app/Lifecycle";
 import { paymentState, useInvoiceRefresh } from "./shared";
 import { useBankAccounts } from "../../../lib/queries";
 import { historySection } from "../../../app/history";
@@ -64,7 +66,7 @@ export function InvoiceDetail() {
     onSuccess: (note) => { refresh(); void navigate({ to: "/accounting/invoices/$id", params: { id: note.id } }); setDialog(null); } });
 
   if (invoice.isError) return <MessageStrip tone="negative">{invoice.error.message}</MessageStrip>;
-  if (!invoice.data) return <p className="muted">{t("common.loading")}</p>;
+  if (!invoice.data) return <PageLoading />;
   const inv = invoice.data;
   const am = i18n.language === "am";
   const sales = inv.kind === "Sales";
@@ -100,8 +102,10 @@ export function InvoiceDetail() {
       <ObjectPage
         breadcrumb={<Link to="/accounting/invoices" search={{ kind: inv.kind }}>{t("nav.invoices")}</Link>}
         title={inv.number ?? t("status.Draft")}
-        subtitle={<>{kind} · {inv.partyName}</>}
+        subtitle={<>{kind} · {can(me, "core.parties.read")
+          ? <Link to="/accounting/parties/$id" params={{ id: inv.partyId }}>{inv.partyName}</Link> : inv.partyName}</>}
         status={<ObjectStatus tone={state.tone}>{t(state.key)}</ObjectStatus>}
+        steps={documentSteps(t, inv.status, inv.isReturn || inv.isOpening ? {} : { end: { label: t("inv.paid"), reached: inv.status === "Submitted" && inv.outstanding === 0 } })}
         kpis={[
           { label: t("inv.grandTotal"), value: formatMoney(inv.grandTotal) },
           { label: t("inv.payable"), value: formatMoney(inv.payableAmount) },
@@ -113,6 +117,9 @@ export function InvoiceDetail() {
             <Link to="/accounting/invoices/new" search={{ kind: inv.kind, copy: inv.id }} className="button secondary">{t("copy.action")}</Link>}
           {!inv.isReturn && !inv.isOpening && can(me, "accounting.recurring.create") &&
             <button className="secondary" onClick={() => setDialog("repeat")}>{t("recurring.repeat")}</button>}
+          <LifecycleActions doc={inv} canWrite={can(me, "accounting.invoices.create")} canEdit={!inv.isReturn && !inv.isOpening && !inv.paidAtTill /* a till sale is corrected at the till */}
+            open={(mode) => void navigate({ to: "/accounting/invoices/new", search: { kind: inv.kind, [mode]: inv.id } })}
+            deletePath={`/api/accounting/invoices/${inv.id}`} onDeleted={() => { refresh(); void navigate({ to: "/accounting/invoices", search: { kind: inv.kind } }); }} />
           {inv.status === "Draft" && can(me, "accounting.invoices.submit") && (match.data?.result === "Differences"
             ? match.data.canAccept && <button className="danger" onClick={() => act.mutate("accept")} disabled={act.isPending}>{t("match.acceptSubmit")}</button>
             : <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>)}
@@ -120,13 +127,17 @@ export function InvoiceDetail() {
           {payable && !inv.isOpening && can(me, "accounting.invoices.create") && <button className="secondary" onClick={() => setDialog("return")}>{t(sales ? "inv.creditNote" : "inv.debitNote")}</button>}
           {inv.purchaseVoucherNumber && <Link to="/accounting/invoices/$id/voucher" params={{ id: inv.id }} className="button secondary">{t("voucher.purchase")}</Link>}
           {inv.withholdingReceiptNumber && <Link to="/accounting/invoices/$id/receipt" params={{ id: inv.id }} className="button secondary">{t("receipt.short")}</Link>}
-          <More>{inv.status === "Submitted" && (inv.isReturn || inv.outstanding === inv.payableAmount - inv.paidAtTill) && can(me, "accounting.invoices.cancel") &&
-            <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("cancelDoc.invoice")}</button>}</More>
+          <More>
+            <Link to="/accounting/parties/$id/statement" params={{ id: inv.partyId }} className="button secondary">{t("statement.open")}</Link>
+            {inv.status === "Submitted" && (inv.isReturn || inv.outstanding === inv.payableAmount - inv.paidAtTill) && can(me, "accounting.invoices.cancel") &&
+            <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("cancelDoc.invoice")}</button>}
+          </More>
         </>}
         messages={<>
           {notice && <MessageStrip tone="positive" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
           {error && <MessageStrip tone="negative">{error.message}</MessageStrip>}
           {inv.status === "Draft" && <MessageStrip tone="critical">{t("inv.draftHint")}</MessageStrip>}
+          <AmendmentNotes doc={inv} link={(to, number) => <Link to="/accounting/invoices/$id" params={{ id: to }}>{number}</Link>} />
           {match.data?.result === "Differences" && inv.status === "Draft" && (
             <MessageStrip tone="negative">
               {t("match.differs", { order: match.data.orderNumber })} {match.data.problems.join("; ")}.{" "}

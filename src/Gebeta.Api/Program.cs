@@ -1,7 +1,6 @@
 using Gebeta.Api;
 using Gebeta.Messaging;
 using Gebeta.Modularity;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
@@ -13,16 +12,8 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<DomainExceptionHandler>();
 builder.Services.AddHealthChecks();
 
-// Sign-in is done by Keycloak (realm "gebeta"); the API only validates its access tokens.
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
-    {
-        builder.Configuration.GetSection("Authentication").Bind(options);
-        // Keycloak is reached over plain HTTP inside the Docker network; HTTPS is required elsewhere unless configured.
-        options.RequireHttpsMetadata = builder.Configuration.GetValue("Authentication:RequireHttpsMetadata", !builder.Environment.IsDevelopment());
-        options.MapInboundClaims = false; // keep Keycloak's claim names: sub, preferred_username, email, name
-        options.TokenValidationParameters.NameClaimType = "preferred_username";
-    });
+// Sign-in is done by Keycloak; the API only validates its access tokens. One realm ("gebeta"), or one per institution.
+builder.AddGebetaAuthentication();
 builder.Services.AddGebetaAuthorization();
 
 // Integration events between modules go through RabbitMQ (docs/messaging.md).
@@ -36,7 +27,9 @@ var app = builder.Build();
 app.UseExceptionHandler();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseInstitutions();
 app.MapOpenApi().AllowAnonymous();
+app.MapInstitutionSignIn(); // which realm the web app signs in with
 
 // Liveness: the process answers. Readiness: dependencies (database, RabbitMQ) are reachable.
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();

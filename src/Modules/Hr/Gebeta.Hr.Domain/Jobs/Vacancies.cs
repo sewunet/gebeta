@@ -233,6 +233,7 @@ public sealed class InternalVacancy : DocumentBase
 
     public void LinkPromotion(Guid id, string number) => (PromotionId, PromotionNumber) = (id, number);
 
+    /// <summary>Withdraws an announced vacancy (cancels it); one never announced is a draft, and is deleted.</summary>
     public void Withdraw()
     {
         if (State is VacancyState.Awarded or VacancyState.Cancelled)
@@ -240,6 +241,12 @@ public sealed class InternalVacancy : DocumentBase
             throw new DomainException("hr.vacancy_state", $"{Name} is {State}.");
         }
 
+        if (DocStatus == DocStatus.Draft)
+        {
+            throw new DomainException("hr.vacancy_state", $"{Name} was never announced: delete it instead.");
+        }
+
+        Cancel();
         State = VacancyState.Cancelled;
     }
 

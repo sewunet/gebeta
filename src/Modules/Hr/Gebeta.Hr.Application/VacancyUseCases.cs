@@ -9,7 +9,12 @@ public sealed record VacancyCriterionInput(string Name, decimal Weight);
 
 /// <param name="Date">The day it is announced; today when left out.</param>
 public sealed record AnnounceVacancyCommand(Guid CompanyId, DateOnly? Date, string Designation, string Department, string? Location, Guid? GradeId, int Positions,
-    DateOnly ClosingDate, decimal PassMark, string? Requirements, IReadOnlyList<VacancyCriterionInput> Criteria) : ICommand<VacancyDto>;
+    DateOnly ClosingDate, decimal PassMark, string? Requirements, IReadOnlyList<VacancyCriterionInput> Criteria, Guid? AmendedFromId = null) : ICommand<VacancyDto>;
+
+/// <summary>A draft changed: the form again, checked as a new one; it keeps its number.</summary>
+public sealed record UpdateVacancyCommand(Guid Id, AnnounceVacancyCommand Body) : ICommand<VacancyDto>;
+
+public sealed record DeleteVacancyCommand(Guid Id) : ICommand<VacancyDto>;
 
 public sealed record ListVacanciesQuery(Guid CompanyId) : IQuery<IReadOnlyList<VacancyDto>>;
 
@@ -46,6 +51,8 @@ public sealed class VacancyHandler(
     IHrUnitOfWork unitOfWork,
     TimeProvider clock)
     : ICommandHandler<AnnounceVacancyCommand, VacancyDto>,
+      ICommandHandler<UpdateVacancyCommand, VacancyDto>,
+      ICommandHandler<DeleteVacancyCommand, VacancyDto>,
       IQueryHandler<ListVacanciesQuery, IReadOnlyList<VacancyDto>>,
       IQueryHandler<GetVacancyQuery, VacancyDto>,
       ICommandHandler<VacancyActionCommand, VacancyDto>,
@@ -61,6 +68,72 @@ public sealed class VacancyHandler(
     public async Task<Result<VacancyDto>> Handle(AnnounceVacancyCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildAsync(command, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var vacancy = built.Value;
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, vacancy, command.AmendedFromId, AccessibleAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        vacancy.AssignName(await numbers.NextAsync(vacancy.CompanyId, vacancy.DocumentType, Pattern, vacancy.PostingDate, cancellationToken).ConfigureAwait(false));
+        vacancy.CreatedAt = clock.GetUtcNow();
+        vacancy.CreatedBy = currentUser.Username;
+        vacancies.Add(vacancy);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await ToDtoAsync(vacancy, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<VacancyDto>> Handle(UpdateVacancyCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Vacancy", command.Id);
+        }
+
+        if (DocumentLifecycle.EditRefusal(draft, command.Body.CompanyId) is { } refused)
+        {
+            return refused;
+        }
+
+        var built = await BuildAsync(command.Body with { AmendedFromId = null }, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        if (await DocumentLifecycle.ReplaceAsync(unitOfWork, draft, built.Value, clock.GetUtcNow(), currentUser.Username, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        return await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<VacancyDto>> Handle(DeleteVacancyCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Vacancy", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
+    }
+
+    /// <summary>The document the form describes, checked, not yet numbered or saved.</summary>
+    private async Task<Result<InternalVacancy>> BuildAsync(AnnounceVacancyCommand command, CancellationToken cancellationToken)
+    {
         if (!await access.CanAccessAsync(command.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return Error.NotFound("Company", command.CompanyId);
@@ -95,14 +168,7 @@ public sealed class VacancyHandler(
             return Error.Validation(ex.Message);
         }
 
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        vacancy.AssignName(await numbers.NextAsync(vacancy.CompanyId, vacancy.DocumentType, Pattern, date, cancellationToken).ConfigureAwait(false));
-        vacancy.CreatedAt = clock.GetUtcNow();
-        vacancy.CreatedBy = currentUser.Username;
-        vacancies.Add(vacancy);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(vacancy, null);
+        return vacancy;
     }
 
     public async Task<Result<IReadOnlyList<VacancyDto>>> Handle(ListVacanciesQuery query, CancellationToken cancellationToken)
@@ -113,14 +179,16 @@ public sealed class VacancyHandler(
             return Error.NotFound("Company", query.CompanyId);
         }
 
-        return (await vacancies.ListAsync(query.CompanyId, cancellationToken).ConfigureAwait(false)).Select(v => ToDto(v, null)).ToList();
+        var list = await vacancies.ListAsync(query.CompanyId, cancellationToken).ConfigureAwait(false);
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, list, cancellationToken).ConfigureAwait(false);
+        return list.Select(v => ToDto(v, null, links.GetValueOrDefault(v.Id))).ToList();
     }
 
     public async Task<Result<VacancyDto>> Handle(GetVacancyQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
         var vacancy = await AccessibleAsync(query.Id, cancellationToken).ConfigureAwait(false);
-        return vacancy is null ? Error.NotFound("Vacancy", query.Id) : ToDto(vacancy, null);
+        return vacancy is null ? Error.NotFound("Vacancy", query.Id) : await ToDtoAsync(vacancy, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<VacancyDto>> Handle(VacancyActionCommand command, CancellationToken cancellationToken)
@@ -287,11 +355,14 @@ public sealed class VacancyHandler(
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("Africa/Addis_Ababa")).DateTime);
 
     /// <param name="viewer">In self-service, only the viewer's own application is shown (not the others' scores).</param>
-    private static VacancyDto ToDto(InternalVacancy v, Guid? viewer) => new(v.Id, v.Name, v.CompanyId, v.PostingDate, v.Designation, v.Department, v.Location, v.GradeId,
+    private async Task<VacancyDto> ToDtoAsync(InternalVacancy vacancy, CancellationToken cancellationToken) =>
+        ToDto(vacancy, null, await DocumentLifecycle.LinksAsync(unitOfWork, vacancy, cancellationToken).ConfigureAwait(false));
+
+    private static VacancyDto ToDto(InternalVacancy v, Guid? viewer, (DocumentLink? AmendedFrom, DocumentLink? AmendedBy) links = default) => new(v.Id, v.Name, v.CompanyId, v.PostingDate, v.Designation, v.Department, v.Location, v.GradeId,
         v.GradeCode, v.Positions, v.ClosingDate, v.PassMark, v.Requirements, v.State.ToString(), v.Criteria.Select(c => new VacancyCriterionDto(c.Name, c.Weight)).ToList(),
         v.Ranking().Where(r => viewer is null || r.Applicant.EmployeeId == viewer).Select(r => new VacancyApplicantDto(r.Applicant.EmployeeId, r.Applicant.EmployeeName,
             r.Applicant.CurrentDesignation, r.Applicant.CurrentDepartment, r.Applicant.CurrentGradeCode, r.Applicant.AppliedOn, viewer is null ? r.Applicant.Scores : new Dictionary<string, decimal>(),
             r.Applicant.Scored(v.Criteria) && viewer is null ? r.Applicant.Total : null, viewer is null ? r.Rank : null, r.Applicant.Status.ToString(),
             viewer is null ? r.Applicant.RejectReason : null, r.Applicant.SelfApplied)).ToList(),
-        v.Applicants.Count, v.PromotionId, v.PromotionNumber);
+        v.Applicants.Count, v.PromotionId, v.PromotionNumber, v.DocStatus.ToString(), v.AmendedFromId, links.AmendedFrom?.Number, links.AmendedBy?.Id, links.AmendedBy?.Number);
 }

@@ -8,7 +8,7 @@ import { formatMoney, todayIso } from "../../lib/ethiopian";
 import { useSalaryStructures } from "../../lib/queries";
 import { can, type SalaryCalculationDto, type SalaryStructureDto } from "../../lib/types";
 import { emptyRow, parseVariables, toComponent, TYPES, type Row } from "./structureForm";
-import { DynamicPage, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus } from "../../ui/fiori";
+import { DynamicPage, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, useStepFlow, PageLoading } from "../../ui/fiori";
 
 /** List report of the company's salary structures. */
 export function Structures() {
@@ -53,6 +53,7 @@ export function Structures() {
  */
 export function StructureCreate() {
   const { t } = useTranslation();
+  const flow = useStepFlow("structure-create");
   const { company } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -86,12 +87,9 @@ export function StructureCreate() {
     <DynamicPage
       title={t("structures.new")}
       breadcrumb={<Link to="/payroll/structures">{t("nav.salaryStructures")}</Link>}
-      footer={<>
-        {create.isError && <span className="error">{create.error.message}</span>}
-        <button type="submit" form="structure-create" disabled={create.isPending}>{t("common.save")}</button>
-        <button className="secondary" onClick={() => void navigate({ to: "/payroll/structures" })}>{t("common.cancel")}</button>
-      </>}
+      footer={flow.footer({ onCancel: () => void navigate({ to: "/payroll/structures" }), before: <>{create.isError && <span className="error">{create.error.message}</span>}</>, finish: <><button type="submit" form="structure-create" disabled={create.isPending}>{t("common.save")}</button></> })}
     >
+      {flow.stepper}
       <form id="structure-create" onSubmit={onSubmit}>
         <section className="object-section">
           <h2>{t("ui.general")}</h2>
@@ -166,7 +164,7 @@ export function StructureDetail() {
   const { t } = useTranslation();
   const { id } = useParams({ from: "/payroll/structures/$id" });
   const structures = useSalaryStructures();
-  if (structures.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (structures.isPending) return <PageLoading />;
   const s = structures.data?.find((x) => x.id === id);
   if (!s) return <MessageStrip tone="negative">{t("structures.notFound")}</MessageStrip>;
 

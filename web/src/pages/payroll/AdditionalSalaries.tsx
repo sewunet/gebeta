@@ -1,13 +1,15 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../app/context";
-import { api, post } from "../../lib/api";
+import { api, post, put } from "../../lib/api";
+import { AmendmentNotes, AmendmentTag, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
+import { formSource, type FormMode, documentSteps } from "../../lib/lifecycle";
 import { formatMoney, todayIso } from "../../lib/ethiopian";
 import { useEmployees } from "../../lib/hooks";
 import { can, rightsOn, type AdditionalSalaryDto } from "../../lib/types";
-import { DynamicPage, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, statusTone } from "../../ui/fiori";
+import { DynamicPage, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectPage, ObjectStatus, statusTone, PageLoading } from "../../ui/fiori";
 import { parsePastedRows } from "./pasteRows";
 import { historySection } from "../../app/history";
 import { attachmentsSection } from "../../app/attachments";
@@ -51,7 +53,7 @@ export function AdditionalSalaries() {
           <tbody>
             {rows.map((a) => (
               <tr key={a.id} className="navigable" onClick={() => void navigate({ to: "/payroll/additional-salary/$id", params: { id: a.id } })}>
-                <td data-label={t("fields.number")} className="mono"><Link to="/payroll/additional-salary/$id" params={{ id: a.id }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="strong-link">{a.number}</span></Link></td>
+                <td data-label={t("fields.number")} className="mono"><Link to="/payroll/additional-salary/$id" params={{ id: a.id }} className="row-link" onClick={(e) => e.stopPropagation()}><span className="strong-link">{a.number}</span></Link><AmendmentTag doc={a} /></td>
                 <td data-label={t("additional.month")}>{a.payrollDate.slice(0, 7)}</td>
                 <td data-label={t("fields.component")}>{a.component} <span className="muted mono small">{a.abbreviation}</span></td>
                 <td data-label={t("fields.type")}>{t(`slips.lineType.${a.type}`)}</td>
@@ -67,25 +69,38 @@ export function AdditionalSalaries() {
   );
 }
 
-/** A new additional salary: one component for one payroll month, amounts per employee, typed or pasted from a spreadsheet. */
+/** The form for a new additional salary, a draft being edited, or the correction of a cancelled one (from ?edit= or ?amend=). */
 export function AdditionalSalaryCreate() {
+  const { t } = useTranslation();
+  const { mode, sourceId } = formSource(useSearch({ from: "/payroll/additional-salary/new" }));
+  const source = useQuery({ queryKey: ["additional-salary", sourceId], queryFn: () => api<AdditionalSalaryDto>(`/api/payroll/additional-salaries/${sourceId}`), enabled: !!sourceId });
+  if (sourceId && !source.data) return source.isError ? <MessageStrip tone="negative">{source.error.message}</MessageStrip> : <p className="muted">{t("common.loading")}</p>;
+  return <AdditionalSalaryForm mode={mode} source={source.data} key={source.data?.id ?? "new"} />;
+}
+
+/** One component for one payroll month, amounts per employee, typed or pasted from a spreadsheet. */
+function AdditionalSalaryForm({ mode, source: s }: { mode: FormMode; source?: AdditionalSalaryDto }) {
   const { t } = useTranslation();
   const { company } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const employees = useEmployees();
-  const [type, setType] = useState<"Earning" | "Deduction">("Earning");
-  const [amounts, setAmounts] = useState<Record<string, string>>({});
+  const [type, setType] = useState<"Earning" | "Deduction">(s?.type === "Deduction" ? "Deduction" : "Earning");
+  const [amounts, setAmounts] = useState<Record<string, string>>(() => Object.fromEntries((s?.lines ?? []).map((l) => [l.employeeId, String(l.amount)])));
   const [pasted, setPasted] = useState("");
   const [problems, setProblems] = useState<string[]>([]);
   const active = useMemo(() => (employees.data ?? []).filter((e) => e.status !== "Left"), [employees.data]);
   const lines = Object.entries(amounts).filter(([, v]) => Number(v) > 0).map(([employeeId, v]) => ({ employeeId, amount: Number(v), note: null }));
   const total = lines.reduce((s, l) => s + l.amount, 0);
   const create = useMutation({
-    mutationFn: (body: Record<string, string>) => post<AdditionalSalaryDto>("/api/payroll/additional-salaries", {
-      companyId: company!.id, payrollDate: body.payrollDate, component: body.component, abbreviation: body.abbreviation, type,
-      isTaxable: type === "Earning" && body.isTaxable === "on", lines, remark: body.remark || null,
-    }),
+    mutationFn: (body: Record<string, string>) => {
+      const sent = {
+        companyId: s?.companyId ?? company!.id, payrollDate: body.payrollDate, component: body.component, abbreviation: body.abbreviation, type,
+        isTaxable: type === "Earning" && body.isTaxable === "on", lines, remark: body.remark || null,
+      };
+      return mode === "edit" ? put<AdditionalSalaryDto>(`/api/payroll/additional-salaries/${s!.id}`, sent)
+        : post<AdditionalSalaryDto>("/api/payroll/additional-salaries", mode === "amend" ? { ...sent, amendedFromId: s!.id } : sent);
+    },
     onSuccess: (a) => { void queryClient.invalidateQueries({ queryKey: ["additional-salaries"] }); void navigate({ to: "/payroll/additional-salary/$id", params: { id: a.id } }); },
   });
   if (!company) return <p>{t("common.noCompany")}</p>;
@@ -99,30 +114,31 @@ export function AdditionalSalaryCreate() {
 
   return (
     <DynamicPage
-      title={t("additional.new")}
+      title={s && (mode === "edit" || mode === "amend") ? t(`lifecycle.${mode}Title`, { number: s.number ?? "" }) : t("additional.new")}
       breadcrumb={<Link to="/payroll/additional-salary">{t("nav.additionalSalary")}</Link>}
       footer={<>
         {create.isError && <span className="error">{create.error.message}</span>}
         <span className="muted">{t("additional.summary", { count: lines.length, total: formatMoney(total) })}</span>
-        <button type="submit" form="additional-create" disabled={create.isPending}>{t("common.save")}</button>
+        <button type="submit" form="additional-create" disabled={create.isPending || (mode === "edit" && s?.status !== "Draft")}>{t("common.save")}</button>
         <button className="secondary" onClick={() => void navigate({ to: "/payroll/additional-salary" })}>{t("common.cancel")}</button>
       </>}
     >
+      {s && <FormModeNote mode={mode} number={s.number} status={s.status} />}
       <form id="additional-create" onSubmit={onSubmit}>
           <FormRule ok={lines.length > 0} message={t("formCheck.amounts")} />
         <section className="object-section">
           <h2>{t("ui.general")}</h2>
           <div className="form-columns">
-            <label>{t("fields.component")}<span className="required" aria-hidden>*</span><input name="component" required placeholder="Overtime" /></label>
-            <label>{t("structures.abbreviation")}<span className="required" aria-hidden>*</span><input name="abbreviation" required className="mono" placeholder="OT" maxLength={20} /></label>
+            <label>{t("fields.component")}<span className="required" aria-hidden>*</span><input name="component" required placeholder="Overtime" defaultValue={s?.component} /></label>
+            <label>{t("structures.abbreviation")}<span className="required" aria-hidden>*</span><input name="abbreviation" required className="mono" placeholder="OT" maxLength={20} defaultValue={s?.abbreviation} /></label>
             <label>{t("fields.type")}
               <select value={type} onChange={(e) => setType(e.target.value as "Earning" | "Deduction")}>
                 <option value="Earning">{t("slips.lineType.Earning")}</option><option value="Deduction">{t("slips.lineType.Deduction")}</option>
               </select>
             </label>
-            <label>{t("additional.month")}<span className="required" aria-hidden>*</span><DateField name="payrollDate" required defaultValue={monthStart(todayIso())} /></label>
-            {type === "Earning" && <label className="check"><input type="checkbox" name="isTaxable" defaultChecked /> {t("structures.taxable")}</label>}
-            <label>{t("acc.remark")}<input name="remark" /></label>
+            <label>{t("additional.month")}<span className="required" aria-hidden>*</span><DateField name="payrollDate" required defaultValue={s?.payrollDate ?? monthStart(todayIso())} /></label>
+            {type === "Earning" && <label className="check"><input type="checkbox" name="isTaxable" defaultChecked={s?.isTaxable ?? true} /> {t("structures.taxable")}</label>}
+            <label>{t("acc.remark")}<input name="remark" defaultValue={s?.remark ?? ""} /></label>
           </div>
           <p className="muted small">{t("additional.hint")}</p>
         </section>
@@ -160,18 +176,20 @@ export function AdditionalSalaryDetail() {
   const { me } = useSession();
   const queryClient = useQueryClient();
   const { id } = useParams({ from: "/payroll/additional-salary/$id" });
+  const navigate = useNavigate();
   const doc = useQuery({ queryKey: ["additional-salary", id], queryFn: () => api<AdditionalSalaryDto>(`/api/payroll/additional-salaries/${id}`) });
   const act = useMutation({
     mutationFn: (action: "submit" | "cancel") => post<AdditionalSalaryDto>(`/api/payroll/additional-salaries/${id}/${action}`),
     onSuccess: (a) => { queryClient.setQueryData(["additional-salary", id], a); void queryClient.invalidateQueries({ queryKey: ["additional-salaries"] }); },
   });
-  if (doc.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (doc.isPending) return <PageLoading />;
   if (doc.isError) return <MessageStrip tone="negative">{doc.error.message}</MessageStrip>;
   const a = doc.data;
   const may = rightsOn(me, "payroll.additional-salary");
 
   return (
     <ObjectPage
+      steps={documentSteps(t, a.status)}
       breadcrumb={<Link to="/payroll/additional-salary">{t("nav.additionalSalary")}</Link>}
       title={`${a.component} · ${a.payrollDate.slice(0, 7)}`}
       subtitle={<span className="mono">{a.number}</span>}
@@ -181,11 +199,15 @@ export function AdditionalSalaryDetail() {
         { label: t("fields.type"), value: `${t(`slips.lineType.${a.type}`)}${a.type === "Earning" ? (a.isTaxable ? ` · ${t("structures.taxable")}` : ` · ${t("additional.notTaxable")}`) : ""}` },
         { label: t("additional.inSlips"), value: `${a.inSlips} / ${a.lines.length}` },
       ]}
-      actions={(may.submit || may.cancel) && <>
+      actions={<>
+        <LifecycleActions doc={a} canWrite={may.create} open={(m) => void navigate({ to: "/payroll/additional-salary/new", search: { [m]: a.id } })}
+          deletePath={`/api/payroll/additional-salaries/${a.id}`}
+          onDeleted={() => { void queryClient.invalidateQueries({ queryKey: ["additional-salaries"] }); void navigate({ to: "/payroll/additional-salary" }); }} />
         {may.submit && a.status === "Draft" && <button onClick={() => act.mutate("submit")} disabled={act.isPending}>{t("slips.submit")}</button>}
         <More>{may.cancel && a.status === "Submitted" && <button data-confirm={t("ui.confirmCancel")} className="secondary" onClick={() => act.mutate("cancel")} disabled={act.isPending}>{t("additional.cancel")}</button>}</More>
       </>}
       messages={<>
+        <AmendmentNotes doc={a} link={(to, number) => <Link to="/payroll/additional-salary/$id" params={{ id: to }}>{number}</Link>} />
         {a.status === "Submitted" && <MessageStrip tone="information">{t("additional.submittedHint")}</MessageStrip>}
         {act.isError && <MessageStrip tone="negative">{act.error.message}</MessageStrip>}
       </>}

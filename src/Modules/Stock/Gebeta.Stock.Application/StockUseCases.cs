@@ -29,7 +29,12 @@ public sealed record StockEntryLineInput(Guid ItemId, decimal Qty, decimal? Rate
 /// <param name="PartyId">Supplier (goods received) or customer (goods delivered); sets the counter account default to 2150 or 5000.</param>
 public sealed record CreateStockEntryCommand(Guid CompanyId, StockEntryPurpose Purpose, DateOnly PostingDate, IReadOnlyList<StockEntryLineInput> Lines,
     string? CounterAccountCode, string? Remark, Guid? PartyId = null, string? Reference = null, Guid? MaterialRequestId = null, bool IsReturn = false, bool WriteOff = false,
-    bool BatchFromReference = false) : ICommand<StockEntryDto>;
+    bool BatchFromReference = false, Guid? AmendedFromId = null) : ICommand<StockEntryDto>;
+
+/// <summary>A draft changed: the form again, checked as a new one; it keeps its number.</summary>
+public sealed record UpdateStockEntryCommand(Guid Id, CreateStockEntryCommand Body) : ICommand<StockEntryDto>;
+
+public sealed record DeleteStockEntryCommand(Guid Id) : ICommand<StockEntryDto>;
 
 public sealed record SubmitStockEntryCommand(Guid Id) : ICommand<StockEntryDto>;
 
@@ -66,6 +71,8 @@ public sealed class StockHandler(
       IQueryHandler<GetItemStockSettingQuery, ItemStockSettingDto>,
       ICommandHandler<SetItemValuationCommand, ItemStockSettingDto>,
       ICommandHandler<CreateStockEntryCommand, StockEntryDto>,
+      ICommandHandler<UpdateStockEntryCommand, StockEntryDto>,
+      ICommandHandler<DeleteStockEntryCommand, StockEntryDto>,
       ICommandHandler<SubmitStockEntryCommand, StockEntryDto>,
       ICommandHandler<CancelStockEntryCommand, StockEntryDto>,
       IQueryHandler<GetStockEntryQuery, StockEntryDto>,
@@ -168,6 +175,72 @@ public sealed class StockHandler(
     public async Task<Result<StockEntryDto>> Handle(CreateStockEntryCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildEntryAsync(command, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var entry = built.Value;
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, entry, command.AmendedFromId, AccessibleEntryAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        entry.AssignName(await numbers.NextAsync(command.CompanyId, entry.DocumentType, DefaultPattern, command.PostingDate, cancellationToken).ConfigureAwait(false));
+        entry.CreatedAt = clock.GetUtcNow();
+        entry.CreatedBy = currentUser.Username;
+        stock.Add(entry);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await EntryDtoAsync(entry, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<StockEntryDto>> Handle(UpdateStockEntryCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleEntryAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Stock entry", command.Id);
+        }
+
+        if (DocumentLifecycle.EditRefusal(draft, command.Body.CompanyId) is { } refused)
+        {
+            return refused;
+        }
+
+        var built = await BuildEntryAsync(command.Body with { AmendedFromId = null }, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        if (await DocumentLifecycle.ReplaceAsync(unitOfWork, draft, built.Value, clock.GetUtcNow(), currentUser.Username, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        return await EntryDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<StockEntryDto>> Handle(DeleteStockEntryCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleEntryAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Stock entry", command.Id);
+        }
+
+        var shown = await EntryDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
+    }
+
+    /// <summary>The entry the form describes, checked, not yet numbered or saved.</summary>
+    private async Task<Result<StockEntry>> BuildEntryAsync(CreateStockEntryCommand command, CancellationToken cancellationToken)
+    {
         if (!await access.CanAccessAsync(command.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return Error.NotFound("Company", command.CompanyId);
@@ -297,14 +370,7 @@ public sealed class StockHandler(
             entry.FulfilRequest(request.Id);
         }
 
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        entry.AssignName(await numbers.NextAsync(command.CompanyId, entry.DocumentType, DefaultPattern, command.PostingDate, cancellationToken).ConfigureAwait(false));
-        entry.CreatedAt = clock.GetUtcNow();
-        entry.CreatedBy = currentUser.Username;
-        stock.Add(entry);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(entry, warehouses, await RequestNumberAsync(entry, cancellationToken).ConfigureAwait(false));
+        return entry;
     }
 
     /// <summary>
@@ -547,8 +613,7 @@ public sealed class StockHandler(
             return Error.NotFound("Stock entry", query.Id);
         }
 
-        return ToDto(entry, (await stock.ListWarehousesAsync(entry.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(w => w.Id),
-            await RequestNumberAsync(entry, cancellationToken).ConfigureAwait(false));
+        return await EntryDtoAsync(entry, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<IReadOnlyList<StockEntryDto>>> Handle(ListStockEntriesQuery query, CancellationToken cancellationToken)
@@ -560,8 +625,9 @@ public sealed class StockHandler(
         }
 
         var warehouses = (await stock.ListWarehousesAsync(query.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(w => w.Id);
-        return Result.Success<IReadOnlyList<StockEntryDto>>((await stock.ListEntriesAsync(query.CompanyId, query.From, query.To, cancellationToken).ConfigureAwait(false))
-            .Select(e => ToDto(e, warehouses)).ToList());
+        var entries = await stock.ListEntriesAsync(query.CompanyId, query.From, query.To, cancellationToken).ConfigureAwait(false);
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, entries, cancellationToken).ConfigureAwait(false);
+        return Result.Success<IReadOnlyList<StockEntryDto>>(entries.Select(e => ToDto(e, warehouses, links: links.GetValueOrDefault(e.Id))).ToList());
     }
 
     public async Task<Result<StockBalanceDto>> Handle(StockBalanceQuery query, CancellationToken cancellationToken)
@@ -661,15 +727,21 @@ public sealed class StockHandler(
             ? null
             : $"{request.Name} is a {request.Type.ToString().ToLowerInvariant()} request; a stock {entry.Purpose.ToString().ToLowerInvariant()} cannot fulfil it.";
 
+    private async Task<StockEntryDto> EntryDtoAsync(StockEntry entry, CancellationToken cancellationToken) =>
+        ToDto(entry, (await stock.ListWarehousesAsync(entry.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(w => w.Id),
+            await RequestNumberAsync(entry, cancellationToken).ConfigureAwait(false), await DocumentLifecycle.LinksAsync(unitOfWork, entry, cancellationToken).ConfigureAwait(false));
+
     private async Task<string?> RequestNumberAsync(StockEntry entry, CancellationToken cancellationToken) =>
         entry.MaterialRequestId is { } id ? (await requests.GetAsync(id, cancellationToken).ConfigureAwait(false))?.Name : null;
 
-    internal static StockEntryDto ToDto(StockEntry e, IReadOnlyDictionary<Guid, Warehouse> warehouses, string? requestNumber = null) => new(e.Id, e.Name, e.CompanyId, e.Purpose.ToString(), e.PostingDate,
+    internal static StockEntryDto ToDto(StockEntry e, IReadOnlyDictionary<Guid, Warehouse> warehouses, string? requestNumber = null,
+        (DocumentLink? AmendedFrom, DocumentLink? AmendedBy) links = default) => new(e.Id, e.Name, e.CompanyId, e.Purpose.ToString(), e.PostingDate,
         e.DocStatus.ToString(), e.CounterAccountCode, e.Remark,
         e.Lines.Select(l => new StockEntryLineDto(l.ItemId, l.ItemCode, l.ItemName, l.Uom, l.Qty, l.Rate, l.SourceWarehouseId,
             l.SourceWarehouseId is { } s ? warehouses.GetValueOrDefault(s)?.Code : null, l.TargetWarehouseId,
             l.TargetWarehouseId is { } t ? warehouses.GetValueOrDefault(t)?.Code : null, l.Value, l.FinalWarehouseId,
             l.FinalWarehouseId is { } f ? warehouses.GetValueOrDefault(f)?.Code : null,
             l.Pack?.Uom, l.Pack?.Size, l.Pack?.Qty, l.Rate is null ? null : l.Pack?.Rate, l.Batches?.Select(b => new BatchQtyDto(b.Number, b.Qty, b.Expiry, b.MadeOn)).ToList())).ToList(),
-        e.TotalValue, e.PartyId, e.PartyName, e.Reference, e.MaterialRequestId, requestNumber, e.ViaTransit, e.TransferReceiptId, e.IsReturn, e.IsWriteOff);
+        e.TotalValue, e.PartyId, e.PartyName, e.Reference, e.MaterialRequestId, requestNumber, e.ViaTransit, e.TransferReceiptId, e.IsReturn, e.IsWriteOff,
+        e.AmendedFromId, links.AmendedFrom?.Number, links.AmendedBy?.Id, links.AmendedBy?.Number);
 }

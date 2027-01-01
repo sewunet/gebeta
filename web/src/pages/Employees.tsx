@@ -1,3 +1,4 @@
+import { Briefcase, FolderOpen, GraduationCap, Landmark, Wallet } from "lucide-react";
 import { lazy, Suspense, useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
@@ -7,7 +8,7 @@ import { api, post, put } from "../lib/api";
 import { formatDate } from "../lib/ethiopian";
 import { useEmployees } from "../lib/hooks";
 import { can, rightsOn, type EmployeeDto } from "../lib/types";
-import { Dialog, EditFooter, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, statusTone } from "../ui/fiori";
+import { Dialog, EditFooter, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectPage, ObjectStatus, statusTone, PageLoading } from "../ui/fiori";
 import { historySection } from "../app/history";
 import { attachmentsSection } from "../app/attachments";
 import { DateField } from "../app/DateField";
@@ -121,7 +122,7 @@ export function EmployeeDetail() {
     mutationFn: (dateOfLeaving: string | null) => post<EmployeeDto>(`/api/core/employees/${id}/leaving`, { dateOfLeaving }),
     onSuccess: (e) => done(e, e.status === "Left" ? t("employees.leftSaved", { name: e.fullName }) : t("employees.rejoined", { name: e.fullName })),
   });
-  if (query.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (query.isPending) return <PageLoading />;
   if (query.isError) return <MessageStrip tone="negative">{t("employees.notFound")}</MessageStrip>;
   const e = query.data;
   const am = i18n.language === "am";
@@ -140,6 +141,13 @@ export function EmployeeDetail() {
           ...(e.dateOfLeaving ? [{ label: t("employees.left"), value: formatDate(e.dateOfLeaving, me.calendar, am), tone: "negative" as const }] : []),
           { label: t("fields.gender"), value: t(`fields.${e.gender.toLowerCase()}`) },
           { label: t("fields.tin"), value: e.tin ? <span className="mono">{e.tin}</span> : "—" },
+        ]}
+        quickActions={editing ? [] : [
+          { key: "record", label: t("records.title"), icon: FolderOpen, tone: "slate", section: "record" },
+          { key: "job", label: t("jobs.title"), icon: Briefcase, tone: "purple", section: "job" },
+          { key: "training", label: t("nav.training"), icon: GraduationCap, tone: "amber", section: "training" },
+          { key: "salary", label: t("ui.salary"), icon: Wallet, tone: "green", section: "salary" },
+          { key: "payment", label: t("payment.title"), icon: Landmark, section: "payment" },
         ]}
         actions={may.edit && !editing && <>
           <button onClick={() => { setNotice(null); setEditing(true); }}>{t("ui.edit")}</button>

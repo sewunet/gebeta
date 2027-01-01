@@ -26,11 +26,10 @@ public sealed class RestaurantModule : IErpModule
     {
         ArgumentNullException.ThrowIfNull(context);
         var services = context.Services;
-        var connectionString = context.Configuration.GetConnectionString("Main")
-            ?? throw new ModuleLoadException("Connection string 'Main' is missing.");
+        context.RequireInstitutions();
 
         services.AddSingleton(context.Configuration.GetSection("Restaurant").Get<RestaurantOptions>() ?? new RestaurantOptions());
-        services.AddDbContext<RestaurantDbContext>(options => RestaurantDbContext.Configure(options, connectionString));
+        services.AddDbContext<RestaurantDbContext>((sp, options) => RestaurantDbContext.Configure(options, sp.GetRequiredService<ICurrentInstitution>().Required.MainConnection));
         services.AddScoped<IChangeHistory, Gebeta.Persistence.ModuleChangeHistory<RestaurantDbContext>>(); // this module's records in /api/history
         services.AddScoped<IRestaurantUnitOfWork>(sp => sp.GetRequiredService<RestaurantDbContext>());
         services.AddScoped<IRestaurantRepository, RestaurantRepository>();

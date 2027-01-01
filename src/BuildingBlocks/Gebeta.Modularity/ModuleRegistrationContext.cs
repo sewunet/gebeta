@@ -7,13 +7,29 @@ namespace Gebeta.Modularity;
 public sealed class ModuleRegistrationContext
 {
     internal ModuleRegistrationContext(IErpModule module, IServiceCollection services, IConfiguration configuration,
-        CapabilityRegistrations capabilities, IReadOnlySet<string> installedModules)
+        CapabilityRegistrations capabilities, IReadOnlySet<string> installedModules, Gebeta.Application.IInstitutions institutions)
     {
         Module = module;
         Services = services;
         Configuration = configuration;
         Capabilities = new ModuleCapabilities(module.Info.Id, capabilities);
         InstalledModules = installedModules;
+        _institutions = institutions;
+    }
+
+    private readonly Gebeta.Application.IInstitutions _institutions;
+
+    /// <summary>
+    /// For a module with a database: stops the start when none is configured. Which one is opened is decided per scope, by
+    /// <see cref="Gebeta.Application.ICurrentInstitution"/>.
+    /// </summary>
+    public void RequireInstitutions()
+    {
+        if (_institutions.All.Count == 0)
+        {
+            throw new ModuleLoadException(
+                $"Connection string '{InstitutionConfiguration.MainConnectionName}' is missing (ConnectionStrings:{InstitutionConfiguration.MainConnectionName} or ConnectionStrings__{InstitutionConfiguration.MainConnectionName}).");
+        }
     }
 
     public IErpModule Module { get; }

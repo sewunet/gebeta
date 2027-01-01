@@ -42,6 +42,7 @@ module to its own container is only a configuration change.
 | `redis` | `redis:7` | Planned for cache and distributed locks; it runs, but no code uses it yet (locks are PostgreSQL row locks) |
 | `keycloak` | `quay.io/keycloak/keycloak:26.5` | Login (OIDC), with the Gebeta theme |
 | `seq` | `datalust/seq` | Logs (or Grafana Loki) |
+| `traccar` | `traccar/traccar` | GPS server for Fleet (profile `gps`), shown to people as Gebeta GPS with the files in `deploy/traccar/override`; its own `traccar` database on the same PostgreSQL, created by `traccar-db`. Device ports open to the internet for the trackers' SIMs. See [docs/modules/fleet.md](modules/fleet.md), "GPS tracking" |
 
 ## Choosing the event broker
 
@@ -122,6 +123,13 @@ Users never see "Keycloak": sign-in, password reset and the admin console's sign
 - Configuration by environment variables (`ConnectionStrings__Main`, `RabbitMq__Host`, ...).
 - Secrets come from a `.env` file that is not committed (dev, small installs), or Docker secrets /
   Kubernetes secrets in production. `deploy/.env.example` lists every variable without values.
+- **Text messages** for the Savings and Loans reminders go through the institution's SMS gateway (an aggregator, or
+  the operator's bulk-SMS service). Set `Microfinance__Sms__Url`, `Microfinance__Sms__Token` and
+  `Microfinance__Sms__Sender` (`SMS_URL`, `SMS_TOKEN`, `SMS_SENDER` in `.env`). Gebeta sends each message as a POST of
+  `{"to": "2519…", "message": "…", "sender": "…"}` with the token as a Bearer token; a gateway with another API needs a
+  small adapter in front of it. `Microfinance__Reminders__RunHour` (8 by default) is the hour in Addis Ababa from which
+  the morning's reminders go, and `Microfinance__Reminders__Enabled=false` stops them on this server. Without a gateway
+  the reminders are kept as *not sent*.
 
 ## Data and backups
 
@@ -131,6 +139,7 @@ Users never see "Keycloak": sign-in, password reset and the admin console's sign
 | RabbitMQ | `rabbitmq-data` | Definitions exported nightly; messages are not backed up (the outbox can resend) |
 | Attachments | `pgdata`, database `gebeta_files` ([ADR 0010](adr/0010-files-database.md)) | With the main database, at the same time; restore both from the same backup |
 | Keycloak | its own database in PostgreSQL | Included in the PostgreSQL backup |
+| Traccar (GPS) | database `traccar` in PostgreSQL | Included in the PostgreSQL backup; positions grow quickly, so set Traccar's own clean-up of old positions to the months you keep |
 
 ## Upgrades
 

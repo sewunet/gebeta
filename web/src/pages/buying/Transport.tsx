@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
+import { stateSteps } from "../../lib/lifecycle";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -9,6 +10,7 @@ import { useParties, useWarehouses } from "../../lib/queries";
 import { can, rightsOn, type PurchaseOrderDto, type RouteDistanceDto, type TransportOrderDto } from "../../lib/types";
 import { Dialog, Fields, FilterBar, FilterField, ListReport, MessageStrip, ObjectStatus, type Tone } from "../../ui/fiori";
 import { DateField } from "../../app/DateField";
+import { AmendmentNotes, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
 
 const TONE: Record<string, Tone> = { Draft: "critical", OnTheRoad: "information", Delivered: "critical", Billed: "positive", Cancelled: "neutral" };
 
@@ -22,6 +24,8 @@ export function Transport() {
   const warehouses = useWarehouses();
   const [stage, setStage] = useState("");
   const [creating, setCreating] = useState(false);
+  // A new order, a draft edited (one whose sending failed), or a cancelled order amended under a new number.
+  const [form, setForm] = useState<{ mode: "new" | "edit" | "amend"; source?: TransportOrderDto }>({ mode: "new" });
   const [routing, setRouting] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [step, setStep] = useState<"destination" | "deliver" | null>(null);
@@ -39,7 +43,8 @@ export function Transport() {
   const refresh = () => { void queryClient.invalidateQueries({ queryKey: ["transport-orders"] }); void queryClient.invalidateQueries({ queryKey: ["routes"] }); };
   const create = useMutation({
     mutationFn: async (body: object) => {
-      const o = await post<TransportOrderDto>("/api/buying/transport/orders", body);
+      const o = form.mode === "edit" ? await put<TransportOrderDto>(`/api/buying/transport/orders/${form.source!.id}`, body)
+        : await post<TransportOrderDto>("/api/buying/transport/orders", form.mode === "amend" ? { ...body, amendedFromId: form.source!.id } : body);
       return post<TransportOrderDto>(`/api/buying/transport/orders/${o.id}/submit`);
     },
     onSuccess: (o) => { setCreating(false); refresh(); setNotice(t("transport.ordered", { number: o.number, amount: formatMoney(o.amount) })); setOpenId(o.id); },
@@ -68,6 +73,15 @@ export function Transport() {
   const estimate = Number(draft.quintals) * Number(km) * Number(draft.rate);
   const from = (o: TransportOrderDto) => o.fromWarehouseId ? code(o.fromWarehouseId) : o.fromPlace;
 
+  const startForm = (mode: "new" | "edit" | "amend", s?: TransportOrderDto) => {
+    create.reset();
+    setForm({ mode, source: s });
+    setDraft(s ? { from: s.fromWarehouseId ?? "", fromPlace: s.fromPlace ?? "", to: s.toWarehouseId, km: String(s.distanceKm), rate: String(s.ratePerQuintalKm), quintals: s.quintals != null ? String(s.quintals) : "" }
+      : { from: "", fromPlace: "", to: "", km: "", rate: "", quintals: "" });
+    setOpenId(null);
+    setCreating(true);
+  };
+
   const onCreate = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -92,7 +106,7 @@ export function Transport() {
         count={rows.length}
         toolbar={(may.edit || may.create) && <>
         {may.edit && <button className="secondary" onClick={() => setRouting(true)}>{t("transport.routes")}</button>}
-        {may.create && <button onClick={() => { setDraft({ from: "", fromPlace: "", to: "", km: "", rate: "", quintals: "" }); setCreating(true); }}>{t("transport.newDestination")}</button>}
+        {may.create && <button onClick={() => startForm("new")}>{t("transport.newDestination")}</button>}
       </>}
       >
         {rows.length ? (
@@ -113,13 +127,14 @@ export function Transport() {
         ) : <div className="empty">{list.isPending ? t("common.loading") : t("common.empty")}</div>}
       </ListReport>
 
-      <Dialog open={creating} wide title={t("transport.new")} onClose={() => setCreating(false)}
+      <Dialog open={creating} wide title={form.source ? t(`lifecycle.${form.mode}Title`, { number: form.source.number ?? "" }) : t("transport.new")} onClose={() => setCreating(false)}
         footer={<><button type="submit" form="transport-new" disabled={create.isPending}>{t("transport.order")}</button>
           <button className="secondary" onClick={() => setCreating(false)}>{t("common.cancel")}</button></>}>
-        <form id="transport-new" className="dialog-form" onSubmit={onCreate}>
-          <label>{t("transport.transporter")}<span className="required" aria-hidden>*</span><select name="transporterId" required defaultValue=""><option value="" disabled>—</option>
+        <form id="transport-new" className="dialog-form" onSubmit={onCreate} key={`${form.mode}-${form.source?.id ?? "new"}`}>
+          {form.source && <FormModeNote mode={form.mode} number={form.source.number} status={form.source.status} />}
+          <label>{t("transport.transporter")}<span className="required" aria-hidden>*</span><select name="transporterId" required defaultValue={form.source?.transporterId ?? ""}><option value="" disabled>—</option>
             {transporters.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-          <label>{t("attendance.date")}<DateField name="date" defaultValue={todayIso()} max={todayIso()} required /></label>
+          <label>{t("attendance.date")}<DateField name="date" defaultValue={form.source?.date ?? todayIso()} max={todayIso()} required /></label>
           <label>{t("transport.from")}<span className="required" aria-hidden>*</span>
             <select value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value, km: "" })}>
               <option value="">{t("transport.otherPlace")}</option>{stores.map((w) => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}</select></label>
@@ -137,19 +152,21 @@ export function Transport() {
             onChange={(e) => setDraft({ ...draft, quintals: e.target.value })} /></label>
           <MessageStrip tone="information">{estimate > 0 ? t("transport.estimate", { amount: formatMoney(estimate), quintals: draft.quintals, km, rate: draft.rate })
             : t("transport.pricingHint")}</MessageStrip>
-          <label>{t("buy.order")}<select name="purchaseOrderId" defaultValue=""><option value="">{t("transport.noOrder")}</option>
+          <label>{t("buy.order")}<select name="purchaseOrderId" defaultValue={form.source?.purchaseOrderId ?? ""}><option value="">{t("transport.noOrder")}</option>
             {orders.data?.filter((o) => o.status === "Submitted").map((o) => <option key={o.id} value={o.id}>{o.number} · {o.supplierName}</option>)}</select></label>
-          <label>{t("transport.dispatch")}<input name="dispatchReference" maxLength={60} placeholder="STE-2019-…" /></label>
-          <label>{t("transport.plate")}<input name="plateNumber" maxLength={30} placeholder="3-A24517" /></label>
-          <label>{t("transport.driver")}<input name="driverName" maxLength={140} /></label>
-          <label>{t("transport.driverPhone")}<input name="driverPhone" maxLength={30} placeholder="+251 9…" /></label>
-          <label>{t("acc.remark")}<input name="remark" maxLength={300} /></label>
+          <label>{t("transport.dispatch")}<input name="dispatchReference" maxLength={60} placeholder="STE-2019-…" defaultValue={form.source?.dispatchReference ?? ""} /></label>
+          <label>{t("transport.plate")}<input name="plateNumber" maxLength={30} placeholder="3-A24517" defaultValue={form.source?.plateNumber ?? ""} /></label>
+          <label>{t("transport.driver")}<input name="driverName" maxLength={140} defaultValue={form.source?.driverName ?? ""} /></label>
+          <label>{t("transport.driverPhone")}<input name="driverPhone" maxLength={30} placeholder="+251 9…" defaultValue={form.source?.driverPhone ?? ""} /></label>
+          <label>{t("acc.remark")}<input name="remark" maxLength={300} defaultValue={form.source?.remark ?? ""} /></label>
           {create.isError && <MessageStrip tone="negative">{create.error.message}</MessageStrip>}
         </form>
       </Dialog>
 
-      <Dialog open={!!order} wide title={order ? `${order.number} · ${order.transporterName}` : ""} onClose={() => { setOpenId(null); setStep(null); }}
+      <Dialog steps={order ? stateSteps(t, [t("status.Draft"), t("steps.onTheRoad"), t("steps.delivered"), t("steps.billed")], order.stage, { Draft: 0, OnTheRoad: 1, Delivered: 2, Billed: 3, Cancelled: 1 }, { Cancelled: "status.Cancelled" }) : undefined} open={!!order} wide title={order ? `${order.number} · ${order.transporterName}` : ""} onClose={() => { setOpenId(null); setStep(null); }}
         footer={order && <>
+          {!step && <LifecycleActions doc={order} canWrite={may.create} open={(mode) => startForm(mode, order)}
+            deletePath={`/api/buying/transport/orders/${order.id}`} onDeleted={() => { setOpenId(null); refresh(); }} />}
           {!step && <Link to="/print/transport-order/$id" params={{ id: order.id }} className="button secondary">{t("print.waybillButton")}</Link>}
           {order.stage === "OnTheRoad" && may.edit && !step && <>
             <button onClick={() => setStep("deliver")}>{t("transport.recordDelivery")}</button>
@@ -165,6 +182,7 @@ export function Transport() {
         </>}>
         {order && <>
           {!step && <>
+            <AmendmentNotes doc={order} link={(to, number) => <button type="button" className="link-button" onClick={() => setOpenId(to)}>{number}</button>} />
             <Fields items={[
               { label: t("fields.status"), value: <ObjectStatus tone={TONE[order.stage] ?? "neutral"}>{t(`transport.stages.${order.stage}`)}</ObjectStatus> },
               { label: t("transport.route"), value: `${from(order)} → ${code(order.toWarehouseId)} · ${order.distanceKm} km` },

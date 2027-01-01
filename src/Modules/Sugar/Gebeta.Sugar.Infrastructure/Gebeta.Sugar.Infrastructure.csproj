@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Gebeta.Sugar.Infrastructure</RootNamespace>
+    <Description>Sugar persistence (EF Core, PostgreSQL schema "sugar") and the module composition root (SugarModule).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="EFCore.NamingConventions" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\Gebeta.Messaging\Gebeta.Messaging.csproj" />
+    <ProjectReference Include="..\Gebeta.Sugar.Application\Gebeta.Sugar.Application.csproj" />
+    <ProjectReference Include="..\Gebeta.Sugar.Presentation\Gebeta.Sugar.Presentation.csproj" />
+  </ItemGroup>
+</Project>

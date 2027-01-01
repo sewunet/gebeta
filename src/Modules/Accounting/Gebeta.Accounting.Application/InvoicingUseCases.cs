@@ -39,8 +39,15 @@ public sealed record InvoiceLineInput(string Description, decimal Quantity, deci
 /// <param name="CustomerWithholds">Sales only: the customer is a withholding agent and deducts withholding tax.</param>
 /// <param name="Seller">Purchases from a supplier without a TIN and without their invoice: who sold, for the purchase voucher.</param>
 public sealed record CreateInvoiceCommand(InvoiceKind Kind, Guid CompanyId, Guid PartyId, DateOnly PostingDate, DateOnly? DueDate,
-    IReadOnlyList<InvoiceLineInput> Lines, string? SupplierInvoiceNumber, bool CustomerWithholds = false, string? OrderReference = null, VoucherSellerInput? Seller = null)
+    IReadOnlyList<InvoiceLineInput> Lines, string? SupplierInvoiceNumber, bool CustomerWithholds = false, string? OrderReference = null, VoucherSellerInput? Seller = null,
+    Guid? AmendedFromId = null)
     : ICommand<InvoiceDto>;
+
+/// <summary>Edits a draft invoice: the same fields as a new one, checked the same way; it keeps its number.</summary>
+public sealed record UpdateInvoiceCommand(Guid Id, CreateInvoiceCommand Body) : ICommand<InvoiceDto>;
+
+/// <summary>Deletes a draft invoice that was never submitted.</summary>
+public sealed record DeleteInvoiceCommand(Guid Id) : ICommand<InvoiceDto>;
 
 /// <summary>The totals of an invoice still being typed. Only the quantities, rates and tax marks of its lines count; nothing is checked against the books or saved.</summary>
 public sealed record PreviewInvoiceTotalsQuery(InvoiceKind Kind, Guid CompanyId, Guid PartyId, DateOnly PostingDate, IReadOnlyList<InvoiceTotalsLine> Lines,
@@ -128,7 +135,8 @@ public sealed class InvoicingHandler(
     TimeProvider clock,
     IEmployeeAdvances employeeAdvances,
     ICustomerAdvanceRepository advanceRecords)
-    : ICommandHandler<CreateInvoiceCommand, InvoiceDto>, IQueryHandler<PreviewInvoiceTotalsQuery, InvoiceTotalsDto>,
+    : ICommandHandler<CreateInvoiceCommand, InvoiceDto>, ICommandHandler<UpdateInvoiceCommand, InvoiceDto>, ICommandHandler<DeleteInvoiceCommand, InvoiceDto>,
+      IQueryHandler<PreviewInvoiceTotalsQuery, InvoiceTotalsDto>,
       ICommandHandler<SubmitInvoiceCommand, InvoiceDto>,
       ICommandHandler<CancelInvoiceCommand, InvoiceDto>,
       ICommandHandler<SetSupplierInvoiceNumberCommand, InvoiceDto>,
@@ -227,6 +235,125 @@ public sealed class InvoicingHandler(
     public async Task<Result<InvoiceDto>> Handle(CreateInvoiceCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildAsync(command, null, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var invoice = built.Value;
+        if (command.AmendedFromId is { } amends)
+        {
+            // The corrected invoice replaces the cancelled one with the next number; the cancelled one stays as it was, for the tax auditor.
+            var cancelled = await AccessibleAsync(amends, cancellationToken).ConfigureAwait(false);
+            if (cancelled is null || cancelled.CompanyId != command.CompanyId)
+            {
+                return Error.NotFound("Invoice", amends);
+            }
+
+            if (cancelled.TillShift is not null)
+            {
+                return Error.Validation($"{cancelled.Name} is a till sale of shift {cancelled.TillShift}; it is corrected at the till, not amended here.");
+            }
+
+            if (cancelled.Kind != command.Kind || cancelled.IsReturn || cancelled.IsOpening)
+            {
+                return Error.Validation($"{cancelled.Name} is not a {command.Kind.ToString().ToLowerInvariant()} invoice that can be amended.");
+            }
+
+            if (await unitOfWork.AmendmentOfAsync<Invoice>(amends, cancellationToken).ConfigureAwait(false) is { } already)
+            {
+                return Error.Validation($"{cancelled.Name} is already replaced by {already.Number}; amend that one instead.");
+            }
+
+            try
+            {
+                invoice.MarkAsAmendmentOf(cancelled);
+            }
+            catch (DomainException ex)
+            {
+                return Error.Validation(ex.Message);
+            }
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        invoice.AssignName(await numbers.NextAsync(command.CompanyId, invoice.DocumentType, command.Kind == InvoiceKind.Sales ? "SINV-.FY.-.#####" : "PINV-.FY.-.#####",
+            command.PostingDate, cancellationToken).ConfigureAwait(false));
+        invoice.CreatedAt = clock.GetUtcNow();
+        invoice.CreatedBy = currentUser.Username;
+        invoices.Add(invoice);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return ToDto(invoice);
+    }
+
+    public async Task<Result<InvoiceDto>> Handle(UpdateInvoiceCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Invoice", command.Id);
+        }
+
+        if (draft.DocStatus != DocStatus.Draft)
+        {
+            return Error.Validation($"{draft.Name} is {draft.DocStatus.ToString().ToLowerInvariant()}: only a draft is edited. Cancel it and amend it instead.");
+        }
+
+        if (draft.IsReturn || draft.IsOpening || draft.Kind != command.Body.Kind || draft.CompanyId != command.Body.CompanyId)
+        {
+            return Error.Validation(draft.IsReturn || draft.IsOpening
+                ? $"{draft.Name} is a {(draft.IsReturn ? "credit or debit note" : "opening invoice")}: delete the draft and make it again."
+                : "An invoice stays in its company and stays a sales or purchase invoice.");
+        }
+
+        var built = await BuildAsync(command.Body with { AmendedFromId = null }, draft.Id, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        try
+        {
+            unitOfWork.ReplaceDraft(draft, built.Value);
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        draft.ModifiedAt = clock.GetUtcNow();
+        draft.ModifiedBy = currentUser.Username;
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return await WithLinksAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<InvoiceDto>> Handle(DeleteInvoiceCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Invoice", command.Id);
+        }
+
+        try
+        {
+            unitOfWork.DeleteDraft(draft);
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return ToDto(draft);
+    }
+
+    /// <summary>An invoice from the fields of the form, checked against the books, not yet numbered or saved. <paramref name="exceptId"/> is the draft being edited.</summary>
+    private async Task<Result<Invoice>> BuildAsync(CreateInvoiceCommand command, Guid? exceptId, CancellationToken cancellationToken)
+    {
         if (!await access.CanAccessAsync(command.CompanyId, cancellationToken).ConfigureAwait(false)
             || await companies.GetAsync(command.CompanyId, cancellationToken).ConfigureAwait(false) is not { } company)
         {
@@ -252,7 +379,7 @@ public sealed class InvoicingHandler(
         }
 
         if (command.Kind == InvoiceKind.Purchase && !string.IsNullOrWhiteSpace(command.SupplierInvoiceNumber)
-            && await invoices.SameSupplierInvoiceAsync(command.CompanyId, party.Id, command.SupplierInvoiceNumber, null, false, cancellationToken).ConfigureAwait(false) is { } taken)
+            && await invoices.SameSupplierInvoiceAsync(command.CompanyId, party.Id, command.SupplierInvoiceNumber, exceptId, false, cancellationToken).ConfigureAwait(false) is { } taken)
         {
             return SupplierInvoiceTaken(command.SupplierInvoiceNumber.Trim(), party.Name, taken);
         }
@@ -302,15 +429,7 @@ public sealed class InvoicingHandler(
             return Error.Validation(ex.Message);
         }
 
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        invoice.AssignName(await numbers.NextAsync(command.CompanyId, invoice.DocumentType, command.Kind == InvoiceKind.Sales ? "SINV-.FY.-.#####" : "PINV-.FY.-.#####",
-            command.PostingDate, cancellationToken).ConfigureAwait(false));
-        invoice.CreatedAt = clock.GetUtcNow();
-        invoice.CreatedBy = currentUser.Username;
-        invoices.Add(invoice);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(invoice);
+        return invoice;
     }
 
     public async Task<Result<InvoiceDto>> Handle(SubmitInvoiceCommand command, CancellationToken cancellationToken)
@@ -460,7 +579,15 @@ public sealed class InvoicingHandler(
     {
         ArgumentNullException.ThrowIfNull(query);
         var invoice = await AccessibleAsync(query.InvoiceId, cancellationToken).ConfigureAwait(false);
-        return invoice is null ? Error.NotFound("Invoice", query.InvoiceId) : ToDto(invoice);
+        return invoice is null ? Error.NotFound("Invoice", query.InvoiceId) : await WithLinksAsync(invoice, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The invoice with the cancelled one it replaces and the one that replaced it.</summary>
+    private async Task<InvoiceDto> WithLinksAsync(Invoice invoice, CancellationToken cancellationToken)
+    {
+        var from = invoice.AmendedFromId is { } f ? await unitOfWork.DocumentAsync<Invoice>(f, cancellationToken).ConfigureAwait(false) : null;
+        var by = invoice.DocStatus == DocStatus.Cancelled ? await unitOfWork.AmendmentOfAsync<Invoice>(invoice.Id, cancellationToken).ConfigureAwait(false) : null;
+        return ToDto(invoice) with { AmendedFromId = from?.Id, AmendedFromNumber = from?.Number, AmendedById = by?.Id, AmendedByNumber = by?.Number };
     }
 
     public async Task<Result<IReadOnlyList<InvoiceDto>>> Handle(ListInvoicesQuery query, CancellationToken cancellationToken)

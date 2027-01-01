@@ -39,8 +39,14 @@ public sealed record SalesOrderLineInput(Guid ItemId, decimal Qty, decimal Rate,
     internal PackedQty? Quoted { get; init; }
 }
 
-public sealed record CreateSalesOrderCommand(Guid CompanyId, Guid CustomerId, DateOnly OrderDate, DateOnly? DeliveryDate, IReadOnlyList<SalesOrderLineInput> Lines, string? Remark)
+public sealed record CreateSalesOrderCommand(Guid CompanyId, Guid CustomerId, DateOnly OrderDate, DateOnly? DeliveryDate, IReadOnlyList<SalesOrderLineInput> Lines, string? Remark,
+    Guid? AmendedFromId = null)
     : ICommand<SalesOrderDto>;
+
+/// <summary>A draft changed: the form again, checked as a new one; it keeps its number.</summary>
+public sealed record UpdateSalesOrderCommand(Guid Id, CreateSalesOrderCommand Body) : ICommand<SalesOrderDto>;
+
+public sealed record DeleteSalesOrderCommand(Guid Id) : ICommand<SalesOrderDto>;
 
 public enum SalesOrderAction
 {
@@ -70,6 +76,8 @@ public sealed class SalesOrderHandler(
     TimeProvider clock,
     SalesReservations reservations)
     : ICommandHandler<CreateSalesOrderCommand, SalesOrderDto>,
+      ICommandHandler<UpdateSalesOrderCommand, SalesOrderDto>,
+      ICommandHandler<DeleteSalesOrderCommand, SalesOrderDto>,
       ICommandHandler<SalesOrderActionCommand, SalesOrderDto>,
       IQueryHandler<GetSalesOrderQuery, SalesOrderDto>,
       IQueryHandler<ListSalesOrdersQuery, IReadOnlyList<SalesOrderDto>>,
@@ -80,6 +88,75 @@ public sealed class SalesOrderHandler(
     public async Task<Result<SalesOrderDto>> Handle(CreateSalesOrderCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildAsync(command, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var order = built.Value;
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, order, command.AmendedFromId, AccessibleAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        order.AssignName(await numbers.NextAsync(command.CompanyId, order.DocumentType, DefaultPattern, command.OrderDate, cancellationToken).ConfigureAwait(false));
+        order.CreatedAt = clock.GetUtcNow();
+        order.CreatedBy = currentUser.Username;
+        orders.Add(order);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await ToDtoAsync(order, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<SalesOrderDto>> Handle(UpdateSalesOrderCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Sales order", command.Id);
+        }
+
+        if (DocumentLifecycle.EditRefusal(draft, command.Body.CompanyId) is { } refused)
+        {
+            return refused;
+        }
+
+        var built = await BuildAsync(command.Body with { AmendedFromId = null }, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        if (await DocumentLifecycle.ReplaceAsync(unitOfWork, draft, built.Value, clock.GetUtcNow(), currentUser.Username, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        return await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<SalesOrderDto>> Handle(DeleteSalesOrderCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Sales order", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
+    }
+
+    private async Task<SalesOrderDto> ToDtoAsync(SalesOrder order, CancellationToken cancellationToken) =>
+        (await ToDtosAsync([order], cancellationToken).ConfigureAwait(false))[0];
+
+    /// <summary>An order from the fields of the form, checked, not yet numbered or saved.</summary>
+    private async Task<Result<SalesOrder>> BuildAsync(CreateSalesOrderCommand command, CancellationToken cancellationToken)
+    {
         if (!await access.CanAccessAsync(command.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return Error.NotFound("Company", command.CompanyId);
@@ -112,24 +189,14 @@ public sealed class SalesOrderHandler(
             lines.Add(new SalesOrderLine(item.Id, item.Code, item.Name, item.Uom, qty, net, l.WarehouseId, rate, discount, pack));
         }
 
-        SalesOrder order;
         try
         {
-            order = SalesOrder.Create(command.CompanyId, customer.Id, customer.Name, command.OrderDate, command.DeliveryDate ?? command.OrderDate, lines, command.Remark);
+            return SalesOrder.Create(command.CompanyId, customer.Id, customer.Name, command.OrderDate, command.DeliveryDate ?? command.OrderDate, lines, command.Remark);
         }
         catch (DomainException ex)
         {
             return Error.Validation(ex.Message);
         }
-
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        order.AssignName(await numbers.NextAsync(command.CompanyId, order.DocumentType, DefaultPattern, command.OrderDate, cancellationToken).ConfigureAwait(false));
-        order.CreatedAt = clock.GetUtcNow();
-        order.CreatedBy = currentUser.Username;
-        orders.Add(order);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return (await ToDtosAsync([order], cancellationToken).ConfigureAwait(false))[0];
     }
 
     public async Task<Result<SalesOrderDto>> Handle(SalesOrderActionCommand command, CancellationToken cancellationToken)
@@ -183,14 +250,14 @@ public sealed class SalesOrderHandler(
         order.ModifiedAt = clock.GetUtcNow();
         order.ModifiedBy = currentUser.Username;
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return (await ToDtosAsync([order], cancellationToken).ConfigureAwait(false))[0];
+        return await ToDtoAsync(order, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<SalesOrderDto>> Handle(GetSalesOrderQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
         var order = await AccessibleAsync(query.Id, cancellationToken).ConfigureAwait(false);
-        return order is null ? Error.NotFound("Sales order", query.Id) : (await ToDtosAsync([order], cancellationToken).ConfigureAwait(false))[0];
+        return order is null ? Error.NotFound("Sales order", query.Id) : await ToDtoAsync(order, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<IReadOnlyList<SalesOrderDto>>> Handle(ListSalesOrdersQuery query, CancellationToken cancellationToken)
@@ -243,17 +310,19 @@ public sealed class SalesOrderHandler(
             }
         }
 
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, list, cancellationToken).ConfigureAwait(false);
         static Dictionary<Guid, decimal> Sum(IReadOnlyList<OrderedItemQty>? q) =>
             (q ?? []).GroupBy(x => x.ItemId).ToDictionary(g => g.Key, g => g.Sum(x => x.Qty));
         return list.Select(o =>
         {
             var r = Sum(o.Name is null ? null : delivered.GetValueOrDefault(o.Name));
             var b = Sum(o.Name is null ? null : billed.GetValueOrDefault(o.Name));
+            var (from, by) = links.GetValueOrDefault(o.Id);
             return new SalesOrderDto(o.Id, o.Name, o.CompanyId, o.CustomerId, o.CustomerName, o.PostingDate, o.DeliveryDate, o.DocStatus.ToString(), o.StateFor(r, b).ToString(),
                 o.Lines.Select(l => new SalesOrderLineDto(l.ItemId, l.ItemCode, l.ItemName, l.Uom, l.Qty, l.Rate, l.Amount, l.WarehouseId,
                     r.GetValueOrDefault(l.ItemId), b.GetValueOrDefault(l.ItemId), l.ListRate == 0m ? l.Rate : l.ListRate, l.DiscountPercent,
                     l.Pack?.Uom, l.Pack?.Size, l.Pack?.Qty, l.Pack?.Rate)).ToList(),
-                o.NetTotal, o.PercentOf(r), o.PercentOf(b), o.Remark);
+                o.NetTotal, o.PercentOf(r), o.PercentOf(b), o.Remark, o.AmendedFromId, from?.Number, by?.Id, by?.Number);
         }).ToList();
     }
 }

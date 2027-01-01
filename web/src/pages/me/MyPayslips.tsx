@@ -5,7 +5,7 @@ import { useSession } from "../../app/context";
 import { api } from "../../lib/api";
 import { formatMoney } from "../../lib/ethiopian";
 import type { SalarySlipDto } from "../../lib/types";
-import { ListReport, MessageStrip } from "../../ui/fiori";
+import { ListReport, MessageStrip, PageLoading } from "../../ui/fiori";
 
 /** My payslips: every submitted slip of the signed-in employee, latest first. */
 export function MyPayslips() {
@@ -43,7 +43,7 @@ export function MyPayslip() {
   const { id } = useParams({ from: "/me/payslips/$id" });
   const slip = useQuery({ queryKey: ["my-payslip", id], queryFn: () => api<SalarySlipDto>(`/api/payroll/my/salary-slips/${id}`), retry: false });
   if (slip.isError) return <MessageStrip tone="negative">{slip.error.message}</MessageStrip>;
-  if (!slip.data) return <p className="muted">{t("common.loading")}</p>;
+  if (!slip.data) return <PageLoading />;
   const s = slip.data;
   const lines = (type: string) => s.lines.filter((l) => l.type === type);
 

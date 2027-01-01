@@ -13,7 +13,13 @@ public interface IHrNumbers : IDocumentNumbers;
 
 // ---------------------------------------------------------------- leave
 
-public sealed record ApplyLeaveCommand(Guid EmployeeId, LeaveType Type, DateOnly FromDate, DateOnly ToDate, string? Reason) : ICommand<LeaveApplicationDto>;
+public sealed record ApplyLeaveCommand(Guid EmployeeId, LeaveType Type, DateOnly FromDate, DateOnly ToDate, string? Reason, Guid? AmendedFromId = null)
+    : ICommand<LeaveApplicationDto>;
+
+/// <summary>A draft changed: the form again, checked as a new one; it keeps its number.</summary>
+public sealed record UpdateLeaveCommand(Guid Id, ApplyLeaveCommand Body) : ICommand<LeaveApplicationDto>;
+
+public sealed record DeleteLeaveCommand(Guid Id) : ICommand<LeaveApplicationDto>;
 
 public sealed record ApproveLeaveCommand(Guid LeaveId) : ICommand<LeaveApplicationDto>;
 
@@ -43,6 +49,8 @@ public sealed class LeaveHandler(
     IHrUnitOfWork unitOfWork,
     TimeProvider clock)
     : ICommandHandler<ApplyLeaveCommand, LeaveApplicationDto>,
+      ICommandHandler<UpdateLeaveCommand, LeaveApplicationDto>,
+      ICommandHandler<DeleteLeaveCommand, LeaveApplicationDto>,
       ICommandHandler<ApproveLeaveCommand, LeaveApplicationDto>,
       ICommandHandler<CancelLeaveCommand, LeaveApplicationDto>,
       IQueryHandler<ListLeaveQuery, IReadOnlyList<LeaveApplicationDto>>,
@@ -55,13 +63,84 @@ public sealed class LeaveHandler(
     public async Task<Result<LeaveApplicationDto>> Handle(ApplyLeaveCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildAsync(command, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var application = built.Value;
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, application, command.AmendedFromId, AccessibleAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        application.AssignName(await numbers.NextAsync(application.CompanyId, application.DocumentType, DefaultPattern, command.FromDate, cancellationToken).ConfigureAwait(false));
+        application.CreatedAt = clock.GetUtcNow();
+        application.CreatedBy = currentUser.Username;
+        leave.Add(application);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await ToDtoAsync(application, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<LeaveApplicationDto>> Handle(UpdateLeaveCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Leave application", command.Id);
+        }
+
+        if (DocumentLifecycle.EditRefusal(draft, draft.CompanyId) is { } refused)
+        {
+            return refused;
+        }
+
+        var built = await BuildAsync(command.Body with { AmendedFromId = null }, cancellationToken, draft.Id).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        if (built.Value.CompanyId != draft.CompanyId)
+        {
+            return Error.Validation($"A {draft.DocumentType} stays with its company.");
+        }
+
+        if (await DocumentLifecycle.ReplaceAsync(unitOfWork, draft, built.Value, clock.GetUtcNow(), currentUser.Username, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        return await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<LeaveApplicationDto>> Handle(DeleteLeaveCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Leave application", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
+    }
+
+    /// <summary>The application the form describes, checked, not yet numbered or saved. <paramref name="replacing"/> is the draft being edited, which does not overlap itself.</summary>
+    private async Task<Result<LeaveApplication>> BuildAsync(ApplyLeaveCommand command, CancellationToken cancellationToken, Guid? replacing = null)
+    {
         var employee = await employees.GetAsync(command.EmployeeId, cancellationToken).ConfigureAwait(false);
         if (employee is null || !await access.CanAccessAsync(employee.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return Error.NotFound("Employee", command.EmployeeId);
         }
 
-        if (await leave.HasOverlapAsync(employee.Id, command.FromDate, command.ToDate, cancellationToken).ConfigureAwait(false))
+        if (await leave.HasOverlapAsync(employee.Id, command.FromDate, command.ToDate, cancellationToken, replacing).ConfigureAwait(false))
         {
             return Error.Conflict($"{employee.FullName} already has leave in these dates.");
         }
@@ -81,14 +160,7 @@ public sealed class LeaveHandler(
             return Error.Validation(ex.Message);
         }
 
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        application.AssignName(await numbers.NextAsync(employee.CompanyId, application.DocumentType, DefaultPattern, command.FromDate, cancellationToken).ConfigureAwait(false));
-        application.CreatedAt = clock.GetUtcNow();
-        application.CreatedBy = currentUser.Username;
-        leave.Add(application);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(application);
+        return application;
     }
 
     public async Task<Result<LeaveApplicationDto>> Handle(ApproveLeaveCommand command, CancellationToken cancellationToken)
@@ -114,7 +186,7 @@ public sealed class LeaveHandler(
         unitOfWork.Publish(new LeaveApproved(application.Id, application.CompanyId, application.EmployeeId, application.Type.ToString(),
             application.FromDate, application.ToDate, application.Days, EthiopianLeaveRules.Rules[application.Type].IsPaid, application.ModifiedAt.Value));
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(application);
+        return await ToDtoAsync(application, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<LeaveApplicationDto>> Handle(CancelLeaveCommand command, CancellationToken cancellationToken)
@@ -137,7 +209,7 @@ public sealed class LeaveHandler(
 
         application.ModifiedAt = clock.GetUtcNow();
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(application);
+        return await ToDtoAsync(application, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<IReadOnlyList<LeaveApplicationDto>>> Handle(ListLeaveQuery query, CancellationToken cancellationToken)
@@ -148,8 +220,9 @@ public sealed class LeaveHandler(
             return Error.NotFound("Company", query.CompanyId);
         }
 
-        return Result.Success<IReadOnlyList<LeaveApplicationDto>>(
-            (await leave.ListAsync(query.CompanyId, query.From, query.To, cancellationToken).ConfigureAwait(false)).Select(ToDto).ToList());
+        var list = await leave.ListAsync(query.CompanyId, query.From, query.To, cancellationToken).ConfigureAwait(false);
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, list, cancellationToken).ConfigureAwait(false);
+        return Result.Success<IReadOnlyList<LeaveApplicationDto>>(list.Select(a => ToDto(a, links.GetValueOrDefault(a.Id))).ToList());
     }
 
     public async Task<Result<IReadOnlyList<LeaveBalanceDto>>> Handle(LeaveBalanceQuery query, CancellationToken cancellationToken)
@@ -252,8 +325,14 @@ public sealed class LeaveHandler(
         return application is not null && await access.CanAccessAsync(application.CompanyId, cancellationToken).ConfigureAwait(false) ? application : null;
     }
 
-    internal static LeaveApplicationDto ToDto(LeaveApplication a) => new(a.Id, a.Name, a.CompanyId, a.EmployeeId, a.EmployeeName, a.Type.ToString(),
-        a.FromDate, a.ToDate, a.Days, EthiopianLeaveRules.Rules[a.Type].IsPaid, a.Reason, a.DocStatus.ToString(), a.ApprovedBy);
+    private async Task<LeaveApplicationDto> ToDtoAsync(LeaveApplication application, CancellationToken cancellationToken) =>
+        ToDto(application, await DocumentLifecycle.LinksAsync(unitOfWork, application, cancellationToken).ConfigureAwait(false));
+
+    internal static LeaveApplicationDto ToDto(LeaveApplication a) => ToDto(a, default);
+
+    internal static LeaveApplicationDto ToDto(LeaveApplication a, (DocumentLink? AmendedFrom, DocumentLink? AmendedBy) links) => new(a.Id, a.Name, a.CompanyId, a.EmployeeId,
+        a.EmployeeName, a.Type.ToString(), a.FromDate, a.ToDate, a.Days, EthiopianLeaveRules.Rules[a.Type].IsPaid, a.Reason, a.DocStatus.ToString(), a.ApprovedBy,
+        a.AmendedFromId, links.AmendedFrom?.Number, links.AmendedBy?.Id, links.AmendedBy?.Number);
 }
 
 // ---------------------------------------------------------------- attendance

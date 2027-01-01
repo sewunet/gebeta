@@ -29,10 +29,9 @@ public sealed class AssetsModule : IErpModule
     {
         ArgumentNullException.ThrowIfNull(context);
         var services = context.Services;
-        var connectionString = context.Configuration.GetConnectionString("Main")
-            ?? throw new ModuleLoadException("Connection string 'Main' is missing.");
+        context.RequireInstitutions();
 
-        services.AddDbContext<AssetsDbContext>(options => AssetsDbContext.Configure(options, connectionString));
+        services.AddDbContext<AssetsDbContext>((sp, options) => AssetsDbContext.Configure(options, sp.GetRequiredService<ICurrentInstitution>().Required.MainConnection));
         services.AddScoped<IChangeHistory, Gebeta.Persistence.ModuleChangeHistory<AssetsDbContext>>(); // this module's records in /api/history
         services.AddScoped<IRecordPermissions, AssetsRecordPermissions>(); // which permission guards an asset, for its attachments
         services.AddScoped<IAssetsUnitOfWork>(sp => sp.GetRequiredService<AssetsDbContext>());
@@ -47,6 +46,8 @@ public sealed class AssetsModule : IErpModule
         services.AddScoped<IQueryHandler<ListCategoriesQuery, IReadOnlyList<AssetCategoryDto>>>(sp => sp.GetRequiredService<AssetsHandler>());
         services.AddScoped<ICommandHandler<CreateAssetCommand, AssetDto>>(sp => sp.GetRequiredService<AssetsHandler>());
         services.AddScoped<ICommandHandler<SubmitAssetCommand, AssetDto>>(sp => sp.GetRequiredService<AssetsHandler>());
+        services.AddScoped<ICommandHandler<UpdateAssetCommand, AssetDto>>(sp => sp.GetRequiredService<AssetsHandler>());
+        services.AddScoped<ICommandHandler<DeleteAssetCommand, AssetDto>>(sp => sp.GetRequiredService<AssetsHandler>());
         services.AddScoped<ICommandHandler<CancelAssetCommand, AssetDto>>(sp => sp.GetRequiredService<AssetsHandler>());
         services.AddScoped<IQueryHandler<GetAssetQuery, AssetDto>>(sp => sp.GetRequiredService<AssetsHandler>());
         services.AddScoped<IQueryHandler<ListAssetsQuery, IReadOnlyList<AssetDto>>>(sp => sp.GetRequiredService<AssetsHandler>());

@@ -43,15 +43,16 @@ public class VacancyTests(GebetaApiFactory factory)
         var weak = await Hire("Weak", "2020-07-08", two);
         var already = await Hire("Already", "2018-07-08", five);
 
+        // The closing date is far ahead: applications are taken "today", whatever day the tests run.
         var draft = await OkAsync<VacancyDto>(await admin.PostAsJsonAsync(U("/api/hr/vacancies"), new
         {
             companyId = id, date = "2026-11-02", designation = "Store supervisor", department = "Stores", location = "Adama", gradeId = five.Id, positions = 1,
-            closingDate = "2026-12-31", passMark = 60m, requirements = "Diploma in supply management and three years in the store",
+            closingDate = "2099-12-31", passMark = 60m, requirements = "Diploma in supply management and three years in the store",
             criteria = new[] { new { name = "Written test", weight = 50m }, new { name = "Interview", weight = 30m }, new { name = "Experience", weight = 20m } },
         }, Ct));
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync(U("/api/hr/vacancies"), new
         {
-            companyId = id, designation = "X", department = "Y", positions = 1, closingDate = "2026-12-31", passMark = 50m, criteria = new[] { new { name = "Only", weight = 90m } },
+            companyId = id, designation = "X", department = "Y", positions = 1, closingDate = "2099-12-31", passMark = 50m, criteria = new[] { new { name = "Only", weight = 90m } },
         }, Ct)).StatusCode); // criteria weigh 90, not 100
         var v = await OkAsync<VacancyDto>(await admin.PostAsync(U($"/api/hr/vacancies/{draft.Id}/open"), null, Ct));
         Assert.Equal(("VAC-2019-00001", "Open"), (v.Number, v.State));

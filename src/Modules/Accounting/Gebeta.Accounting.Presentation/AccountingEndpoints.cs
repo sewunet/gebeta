@@ -107,6 +107,12 @@ public static class AccountingEndpoints
                 return result.IsSuccess ? Results.Created($"/api/accounting/journals/{result.Value.Id}", result.Value) : result.ToHttp();
             })
             .WithName("CreateJournal").RequirePermission(AccountingPermissions.JournalsCreate);
+        acc.MapPut("/journals/{id:guid}", async (Guid id, CreateJournalCommand body, ICommandHandler<UpdateJournalCommand, JournalEntryDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateJournalCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateJournal").RequirePermission(AccountingPermissions.JournalsCreate);
+        acc.MapDelete("/journals/{id:guid}", async (Guid id, ICommandHandler<DeleteJournalCommand, JournalEntryDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteJournalCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteJournal").RequirePermission(AccountingPermissions.JournalsCreate);
 
         acc.MapPost("/journals/{id:guid}/submit", async (Guid id, ICommandHandler<SubmitJournalCommand, JournalEntryDto> h, CancellationToken ct) =>
                 (await h.Handle(new SubmitJournalCommand(id), ct).ConfigureAwait(false)).ToHttp())
@@ -129,6 +135,13 @@ public static class AccountingEndpoints
                 return result.IsSuccess ? Results.Created($"/api/accounting/invoices/{result.Value.Id}", result.Value) : result.ToHttp();
             })
             .WithName("CreateInvoice").RequirePermission(InvoicingPermissions.InvoicesCreate);
+        // A draft is edited with the same fields as a new invoice, or deleted, by whoever may write invoices.
+        acc.MapPut("/invoices/{id:guid}", async (Guid id, CreateInvoiceCommand body, ICommandHandler<UpdateInvoiceCommand, InvoiceDto> h, CancellationToken ct) =>
+                (await h.Handle(new UpdateInvoiceCommand(id, body), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("UpdateInvoice").RequirePermission(InvoicingPermissions.InvoicesCreate);
+        acc.MapDelete("/invoices/{id:guid}", async (Guid id, ICommandHandler<DeleteInvoiceCommand, InvoiceDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteInvoiceCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteInvoice").RequirePermission(InvoicingPermissions.InvoicesCreate);
         acc.MapPost("/invoices/totals", async (PreviewInvoiceTotalsQuery query, IQueryHandler<PreviewInvoiceTotalsQuery, InvoiceTotalsDto> h, CancellationToken ct) =>
                 (await h.Handle(query, ct).ConfigureAwait(false)).ToHttp())
             .WithName("PreviewInvoiceTotals").RequirePermission(InvoicingPermissions.InvoicesCreate);

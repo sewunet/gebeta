@@ -94,7 +94,7 @@ public sealed record WorkOrderDto(Guid Id, string? Number, Guid CompanyId, Guid 
     IReadOnlyList<WorkOrderOperationDto> Operations, IReadOnlyList<JobCardDto> JobCards, decimal PlannedCost, decimal PlannedMaterialCost, decimal UsedMaterialCost,
     decimal PlannedOperatingCost, decimal ActualOperatingCost, bool StockTracked = false, decimal IssuedValue = 0m, decimal AbsorbedOperatingCost = 0m,
     decimal ReceivedValue = 0m, decimal VarianceValue = 0m, decimal WipBalance = 0m, IReadOnlyList<WorkOrderOutputDto>? Outputs = null,
-    IReadOnlyList<WorkOrderMovementDto>? Movements = null);
+    IReadOnlyList<WorkOrderMovementDto>? Movements = null, Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
 
 /// <param name="Kind">ByProduct or Scrap.</param>
 public sealed record WorkOrderOutputDto(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal ExpectedQty, string Kind, decimal Rate);

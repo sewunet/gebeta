@@ -11,7 +11,12 @@ public sealed record MaterialRequestLineInput(Guid ItemId, decimal Qty);
 /// <param name="WarehouseId">The store issued from (issue), or where the items go (purchase, transfer).</param>
 /// <param name="SourceWarehouseId">Transfers only: where the items are taken from.</param>
 public sealed record CreateMaterialRequestCommand(Guid CompanyId, MaterialRequestType Type, DateOnly Date, DateOnly? RequiredBy, string Department, Guid WarehouseId,
-    Guid? SourceWarehouseId, IReadOnlyList<MaterialRequestLineInput> Lines, string? Remark) : ICommand<MaterialRequestDto>;
+    Guid? SourceWarehouseId, IReadOnlyList<MaterialRequestLineInput> Lines, string? Remark, Guid? AmendedFromId = null) : ICommand<MaterialRequestDto>;
+
+/// <summary>A draft changed: the form again, checked as a new one; it keeps its number.</summary>
+public sealed record UpdateMaterialRequestCommand(Guid Id, CreateMaterialRequestCommand Body) : ICommand<MaterialRequestDto>;
+
+public sealed record DeleteMaterialRequestCommand(Guid Id) : ICommand<MaterialRequestDto>;
 
 public enum MaterialRequestAction
 {
@@ -54,6 +59,8 @@ public sealed class MaterialRequestHandler(
     IStockUnitOfWork unitOfWork,
     TimeProvider clock)
     : ICommandHandler<CreateMaterialRequestCommand, MaterialRequestDto>,
+      ICommandHandler<UpdateMaterialRequestCommand, MaterialRequestDto>,
+      ICommandHandler<DeleteMaterialRequestCommand, MaterialRequestDto>,
       ICommandHandler<MaterialRequestActionCommand, MaterialRequestDto>,
       IQueryHandler<GetMaterialRequestQuery, MaterialRequestDto>,
       IQueryHandler<ListMaterialRequestsQuery, IReadOnlyList<MaterialRequestDto>>
@@ -64,6 +71,72 @@ public sealed class MaterialRequestHandler(
     public async Task<Result<MaterialRequestDto>> Handle(CreateMaterialRequestCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildAsync(command, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var request = built.Value;
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, request, command.AmendedFromId, AccessibleAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        request.AssignName(await numbers.NextAsync(command.CompanyId, request.DocumentType, DefaultPattern, command.Date, cancellationToken).ConfigureAwait(false));
+        request.CreatedAt = clock.GetUtcNow();
+        request.CreatedBy = currentUser.Username;
+        requests.Add(request);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await ToDtoAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<MaterialRequestDto>> Handle(UpdateMaterialRequestCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Material request", command.Id);
+        }
+
+        if (DocumentLifecycle.EditRefusal(draft, command.Body.CompanyId) is { } refused)
+        {
+            return refused;
+        }
+
+        var built = await BuildAsync(command.Body with { AmendedFromId = null }, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        if (await DocumentLifecycle.ReplaceAsync(unitOfWork, draft, built.Value, clock.GetUtcNow(), currentUser.Username, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        return await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<MaterialRequestDto>> Handle(DeleteMaterialRequestCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Material request", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
+    }
+
+    /// <summary>The request the form describes, checked, not yet numbered or saved.</summary>
+    private async Task<Result<MaterialRequest>> BuildAsync(CreateMaterialRequestCommand command, CancellationToken cancellationToken)
+    {
         if (!await access.CanAccessAsync(command.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return Error.NotFound("Company", command.CompanyId);
@@ -103,14 +176,7 @@ public sealed class MaterialRequestHandler(
             return Error.Validation(ex.Message);
         }
 
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        request.AssignName(await numbers.NextAsync(command.CompanyId, request.DocumentType, DefaultPattern, command.Date, cancellationToken).ConfigureAwait(false));
-        request.CreatedAt = clock.GetUtcNow();
-        request.CreatedBy = currentUser.Username;
-        requests.Add(request);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return (await ToDtosAsync(request.CompanyId, [request], cancellationToken).ConfigureAwait(false))[0];
+        return request;
     }
 
     public async Task<Result<MaterialRequestDto>> Handle(MaterialRequestActionCommand command, CancellationToken cancellationToken)
@@ -191,8 +257,12 @@ public sealed class MaterialRequestHandler(
         return request is not null && await access.CanAccessAsync(request.CompanyId, cancellationToken).ConfigureAwait(false) ? request : null;
     }
 
+    private async Task<MaterialRequestDto> ToDtoAsync(MaterialRequest request, CancellationToken cancellationToken) =>
+        (await ToDtosAsync(request.CompanyId, [request], cancellationToken).ConfigureAwait(false))[0];
+
     private async Task<IReadOnlyList<MaterialRequestDto>> ToDtosAsync(Guid companyId, IReadOnlyList<MaterialRequest> list, CancellationToken cancellationToken)
     {
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, list, cancellationToken).ConfigureAwait(false);
         var warehouses = (await stock.ListWarehousesAsync(companyId, cancellationToken).ConfigureAwait(false)).ToDictionary(w => w.Id);
         var stockSide = list.Where(r => r.Type != MaterialRequestType.Purchase && r.DocStatus != DocStatus.Draft).Select(r => r.Id).ToList();
         var byEntries = stockSide.Count == 0
@@ -228,7 +298,8 @@ public sealed class MaterialRequestHandler(
             return new MaterialRequestDto(r.Id, r.Name, r.CompanyId, r.Type.ToString(), r.PostingDate, r.RequiredBy, r.Department, r.WarehouseId,
                 warehouses.GetValueOrDefault(r.WarehouseId)?.Code, r.SourceWarehouseId, r.SourceWarehouseId is { } s ? warehouses.GetValueOrDefault(s)?.Code : null, r.Remark,
                 r.DocStatus.ToString(), r.Approval.ToString(), r.ApprovedBy, r.ApprovedAt, r.RejectReason, r.IsStopped, r.StopReason, StateOf(r, lines), lines, percent,
-                r.CreatedBy, documents);
+                r.CreatedBy, documents, r.AmendedFromId, links.GetValueOrDefault(r.Id).AmendedFrom?.Number, links.GetValueOrDefault(r.Id).AmendedBy?.Id,
+                links.GetValueOrDefault(r.Id).AmendedBy?.Number);
         }).ToList();
     }
 

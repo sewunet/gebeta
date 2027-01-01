@@ -106,7 +106,7 @@ CloudEvents-style headers, JSON body:
 | `partitionKey` | document id |
 | `correlationId` | id of the user request that started the flow |
 | `causationId` | id of the message that caused this one |
-| `tenant` | tenant id (only for SaaS set-ups) |
+| `tenant` | key of the institution, when the installation serves several ([institutions.md](institutions.md)); without a known one the message goes to the dead letters |
 
 Money values in the body are strings ([ADR 0003](adr/0003-exact-decimal-money.md)).
 
@@ -132,7 +132,7 @@ Money values in the body are strings ([ADR 0003](adr/0003-exact-decimal-money.md
 | `hr.employee-hired.v1`, `hr.employee-changed.v1`, `hr.employee-separated.v1` | HR | Payroll, Cash |
 | `hr.attendance-finalized.v1`, `hr.leave-approved.v1` | HR | Payroll |
 | `payroll.salary-slip-submitted.v1`, `payroll.payroll-posted.v1`, `payroll.back-payment-submitted.v1` | Payroll | HR (self-service), reports |
-| `*.journal-requested.v1`, `*.journal-reversal-requested.v1` | Payroll, Cash, Stock, Manufacturing, HR | Accounting or ERPNext connector |
+| `*.journal-requested.v1`, `*.journal-reversal-requested.v1` | Payroll, Cash, Stock, Manufacturing, HR, Assets, Fleet, Savings and Loans (with the member's branch on each line) | Accounting or ERPNext connector |
 | `accounting.journal-posted.v1`, `accounting.journal-rejected.v1`, `accounting.period-closed.v1` | Accounting | the module that requested the journal |
 | `cash.cash-movement-posted.v1`, `cash.petty-cash-funded.v1` | Cash | Accounting (via journal), reports |
 | `stock.stock-moved.v1`, `stock.reposting-completed.v1` | Stock | Manufacturing, reports |

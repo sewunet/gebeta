@@ -53,6 +53,14 @@ public static class CorePermissions
     public const string AlertsDelete = "core.alerts.delete";
 
     /// <summary>
+    /// Keep the company's print designs: create, change and delete them. Printing with a design needs no right of its own: whoever may open a
+    /// document may print it.
+    /// </summary>
+    public const string PrintDesignsCreate = "core.print-designs.create";
+    public const string PrintDesignsEdit = "core.print-designs.edit";
+    public const string PrintDesignsDelete = "core.print-designs.delete";
+
+    /// <summary>
     /// A credit controller: set or change a customer's credit limit, and submit a sales order or sales invoice that takes a customer over it.
     /// <see cref="PartiesManage"/> alone cannot change a limit, so whoever sells cannot raise their own customer's.
     /// </summary>

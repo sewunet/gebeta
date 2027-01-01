@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Gebeta.Fleet.Infrastructure</RootNamespace>
+    <Description>Fleet persistence (EF Core, PostgreSQL schema "fleet") and the module composition root (FleetModule).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="EFCore.NamingConventions" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\Gebeta.Messaging\Gebeta.Messaging.csproj" />
+    <ProjectReference Include="..\Gebeta.Fleet.Application\Gebeta.Fleet.Application.csproj" />
+    <ProjectReference Include="..\Gebeta.Fleet.Presentation\Gebeta.Fleet.Presentation.csproj" />
+  </ItemGroup>
+</Project>

@@ -28,6 +28,13 @@ public sealed record CurrentJobsQuery(Guid CompanyId, DateOnly? AsOf) : IQuery<I
 public sealed record CreateJobChangeCommand(Guid CompanyId, JobChangeKind Kind, DateOnly EffectiveDate, string Reason, IReadOnlyList<Guid> EmployeeIds,
     string? ToDesignation, string? ToDepartment, string? ToLocation, Guid? ToGradeId, int? ToStep, Guid? CostCenterId) : ICommand<JobChangeDto>;
 
+/// <summary>A draft changed: the form again, checked as a new one; it keeps its number.</summary>
+public sealed record UpdateJobChangeCommand(Guid Id, CreateJobChangeCommand Body) : ICommand<JobChangeDto>;
+
+public sealed record DeleteJobChangeCommand(Guid Id) : ICommand<JobChangeDto>;
+
+// An approved promotion or transfer is written into each employee's job history and stays on record: it is not cancelled; a later change corrects it.
+
 public sealed record ListJobChangesQuery(Guid CompanyId) : IQuery<IReadOnlyList<JobChangeDto>>;
 
 public sealed record GetJobChangeQuery(Guid Id) : IQuery<JobChangeDto>;
@@ -59,6 +66,8 @@ public sealed class JobHandler(
       IQueryHandler<JobHistoryQuery, IReadOnlyList<EmployeeJobDto>>,
       IQueryHandler<CurrentJobsQuery, IReadOnlyList<EmployeeJobDto>>,
       ICommandHandler<CreateJobChangeCommand, JobChangeDto>,
+      ICommandHandler<UpdateJobChangeCommand, JobChangeDto>,
+      ICommandHandler<DeleteJobChangeCommand, JobChangeDto>,
       IQueryHandler<ListJobChangesQuery, IReadOnlyList<JobChangeDto>>,
       IQueryHandler<GetJobChangeQuery, JobChangeDto>,
       ICommandHandler<JobChangeActionCommand, JobChangeDto>,
@@ -243,6 +252,67 @@ public sealed class JobHandler(
     public async Task<Result<JobChangeDto>> Handle(CreateJobChangeCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildAsync(command, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var change = built.Value;
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        change.AssignName(await numbers.NextAsync(change.CompanyId, change.DocumentType, change.Kind == JobChangeKind.Promotion ? PromotionPattern : TransferPattern, change.PostingDate, cancellationToken).ConfigureAwait(false));
+        change.CreatedAt = clock.GetUtcNow();
+        change.CreatedBy = currentUser.Username;
+        jobs.Add(change);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await ToDtoAsync(change, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<JobChangeDto>> Handle(UpdateJobChangeCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleChangeAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Promotion or transfer", command.Id);
+        }
+
+        if (DocumentLifecycle.EditRefusal(draft, command.Body.CompanyId) is { } refused)
+        {
+            return refused;
+        }
+
+        var built = await BuildAsync(command.Body, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        if (await DocumentLifecycle.ReplaceAsync(unitOfWork, draft, built.Value, clock.GetUtcNow(), currentUser.Username, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        return await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<JobChangeDto>> Handle(DeleteJobChangeCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleChangeAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Promotion or transfer", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
+    }
+
+    /// <summary>The document the form describes, checked, not yet numbered or saved.</summary>
+    private async Task<Result<JobChange>> BuildAsync(CreateJobChangeCommand command, CancellationToken cancellationToken)
+    {
         if (!await access.CanAccessAsync(command.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return Error.NotFound("Company", command.CompanyId);
@@ -334,15 +404,7 @@ public sealed class JobHandler(
             return Error.Validation(ex.Message);
         }
 
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        change.AssignName(await numbers.NextAsync(change.CompanyId, change.DocumentType, command.Kind == JobChangeKind.Promotion ? PromotionPattern : TransferPattern,
-            command.EffectiveDate, cancellationToken).ConfigureAwait(false));
-        change.CreatedAt = clock.GetUtcNow();
-        change.CreatedBy = currentUser.Username;
-        jobs.Add(change);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(change);
+        return change;
     }
 
     public async Task<Result<IReadOnlyList<JobChangeDto>>> Handle(ListJobChangesQuery query, CancellationToken cancellationToken)
@@ -454,6 +516,18 @@ public sealed class JobHandler(
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("Africa/Addis_Ababa")).DateTime);
 
     private static EmployeeJobDto ToDto(EmployeeJob j) => new(j.Id, j.EmployeeId, j.FromDate, j.Designation, j.Department, j.Location, j.Reason.ToString(), j.SourceNumber, j.Remark);
+
+    private async Task<JobChange?> AccessibleChangeAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var change = await jobs.GetChangeAsync(id, cancellationToken).ConfigureAwait(false);
+        return change is not null && await access.CanAccessAsync(change.CompanyId, cancellationToken).ConfigureAwait(false) ? change : null;
+    }
+
+    private static Task<JobChangeDto> ToDtoAsync(JobChange change, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(ToDto(change));
+    }
 
     private static JobChangeDto ToDto(JobChange c) => new(c.Id, c.Name, c.CompanyId, c.Kind.ToString(), c.PostingDate, c.Reason, c.CostCenterId, c.DocStatus.ToString(),
         c.Lines.Select(l => new JobChangeLineDto(l.EmployeeId, l.EmployeeName, l.FromDesignation, l.FromDepartment, l.FromLocation, l.ToDesignation, l.ToDepartment,

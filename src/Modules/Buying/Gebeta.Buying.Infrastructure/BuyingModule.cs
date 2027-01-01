@@ -31,10 +31,9 @@ public sealed class BuyingModule : IErpModule
     {
         ArgumentNullException.ThrowIfNull(context);
         var services = context.Services;
-        var connectionString = context.Configuration.GetConnectionString("Main")
-            ?? throw new ModuleLoadException("Connection string 'Main' is missing.");
+        context.RequireInstitutions();
 
-        services.AddDbContext<BuyingDbContext>(options => BuyingDbContext.Configure(options, connectionString));
+        services.AddDbContext<BuyingDbContext>((sp, options) => BuyingDbContext.Configure(options, sp.GetRequiredService<ICurrentInstitution>().Required.MainConnection));
         services.AddScoped<IChangeHistory, Gebeta.Persistence.ModuleChangeHistory<BuyingDbContext>>(); // this module's records in /api/history
         services.AddScoped<IRecordPermissions, Persistence.BuyingRecordPermissions>(); // which permission guards a record, for its attachments
         services.AddScoped<IRelatedDocuments, Persistence.BuyingRelatedDocuments>(); // links in /api/documents/{id}/related
@@ -65,6 +64,8 @@ public sealed class BuyingModule : IErpModule
         services.AddScoped<RfqHandler>();
         services.AddScoped<ICommandHandler<CreateRfqCommand, RfqDto>>(sp => sp.GetRequiredService<RfqHandler>());
         services.AddScoped<ICommandHandler<RfqActionCommand, RfqDto>>(sp => sp.GetRequiredService<RfqHandler>());
+        services.AddScoped<ICommandHandler<UpdateRfqCommand, RfqDto>>(sp => sp.GetRequiredService<RfqHandler>());
+        services.AddScoped<ICommandHandler<DeleteRfqCommand, RfqDto>>(sp => sp.GetRequiredService<RfqHandler>());
         services.AddScoped<ICommandHandler<InviteSupplierCommand, RfqDto>>(sp => sp.GetRequiredService<RfqHandler>());
         services.AddScoped<ICommandHandler<RecordQuotationCommand, RfqDto>>(sp => sp.GetRequiredService<RfqHandler>());
         services.AddScoped<ICommandHandler<AwardRfqCommand, RfqDto>>(sp => sp.GetRequiredService<RfqHandler>());
@@ -72,6 +73,8 @@ public sealed class BuyingModule : IErpModule
         services.AddScoped<IQueryHandler<GetRfqQuery, RfqDto>>(sp => sp.GetRequiredService<RfqHandler>());
         services.AddScoped<ICommandHandler<CreatePurchaseOrderCommand, PurchaseOrderDto>>(sp => sp.GetRequiredService<PurchaseOrderHandler>());
         services.AddScoped<ICommandHandler<PurchaseOrderActionCommand, PurchaseOrderDto>>(sp => sp.GetRequiredService<PurchaseOrderHandler>());
+        services.AddScoped<ICommandHandler<UpdatePurchaseOrderCommand, PurchaseOrderDto>>(sp => sp.GetRequiredService<PurchaseOrderHandler>());
+        services.AddScoped<ICommandHandler<DeletePurchaseOrderCommand, PurchaseOrderDto>>(sp => sp.GetRequiredService<PurchaseOrderHandler>());
         services.AddScoped<IQueryHandler<GetPurchaseOrderQuery, PurchaseOrderDto>>(sp => sp.GetRequiredService<PurchaseOrderHandler>());
         services.AddScoped<IQueryHandler<ListPurchaseOrdersQuery, IReadOnlyList<PurchaseOrderDto>>>(sp => sp.GetRequiredService<PurchaseOrderHandler>());
 
@@ -89,6 +92,8 @@ public sealed class BuyingModule : IErpModule
         services.AddScoped<Gebeta.Buying.Domain.Transport.ITransportRepository, TransportRepository>();
         services.AddScoped<TransportHandler>();
         services.AddScoped<ICommandHandler<CreateTransportOrderCommand, TransportOrderDto>>(sp => sp.GetRequiredService<TransportHandler>());
+        services.AddScoped<ICommandHandler<UpdateTransportOrderCommand, TransportOrderDto>>(sp => sp.GetRequiredService<TransportHandler>());
+        services.AddScoped<ICommandHandler<DeleteTransportOrderCommand, TransportOrderDto>>(sp => sp.GetRequiredService<TransportHandler>());
         services.AddScoped<ICommandHandler<TransportActionCommand, TransportOrderDto>>(sp => sp.GetRequiredService<TransportHandler>());
         services.AddScoped<ICommandHandler<ChangeDestinationCommand, TransportOrderDto>>(sp => sp.GetRequiredService<TransportHandler>());
         services.AddScoped<ICommandHandler<DeliverTransportCommand, TransportOrderDto>>(sp => sp.GetRequiredService<TransportHandler>());
@@ -105,6 +110,8 @@ public sealed class BuyingModule : IErpModule
         services.AddScoped<IQueryHandler<TenderCriteriaFromTemplatesQuery, IReadOnlyList<TenderCriterionDto>>>(sp => sp.GetRequiredService<SpecificationTemplateHandler>());
         services.AddScoped<TenderHandler>();
         services.AddScoped<ICommandHandler<CreateTenderCommand, TenderDto>>(sp => sp.GetRequiredService<TenderHandler>());
+        services.AddScoped<ICommandHandler<UpdateTenderCommand, TenderDto>>(sp => sp.GetRequiredService<TenderHandler>());
+        services.AddScoped<ICommandHandler<DeleteTenderCommand, TenderDto>>(sp => sp.GetRequiredService<TenderHandler>());
         services.AddScoped<IQueryHandler<ListTendersQuery, IReadOnlyList<TenderDto>>>(sp => sp.GetRequiredService<TenderHandler>());
         services.AddScoped<IQueryHandler<GetTenderQuery, TenderDto>>(sp => sp.GetRequiredService<TenderHandler>());
         services.AddScoped<ICommandHandler<TenderActionCommand, TenderDto>>(sp => sp.GetRequiredService<TenderHandler>());
@@ -116,6 +123,8 @@ public sealed class BuyingModule : IErpModule
         services.AddScoped<BlanketAgreementHandler>();
         services.AddScoped<ICommandHandler<CreateBlanketAgreementCommand, BlanketAgreementDto>>(sp => sp.GetRequiredService<BlanketAgreementHandler>());
         services.AddScoped<ICommandHandler<BlanketAgreementActionCommand, BlanketAgreementDto>>(sp => sp.GetRequiredService<BlanketAgreementHandler>());
+        services.AddScoped<ICommandHandler<UpdateBlanketAgreementCommand, BlanketAgreementDto>>(sp => sp.GetRequiredService<BlanketAgreementHandler>());
+        services.AddScoped<ICommandHandler<DeleteBlanketAgreementCommand, BlanketAgreementDto>>(sp => sp.GetRequiredService<BlanketAgreementHandler>());
         services.AddScoped<IQueryHandler<GetBlanketAgreementQuery, BlanketAgreementDto>>(sp => sp.GetRequiredService<BlanketAgreementHandler>());
         services.AddScoped<IQueryHandler<ListBlanketAgreementsQuery, IReadOnlyList<BlanketAgreementDto>>>(sp => sp.GetRequiredService<BlanketAgreementHandler>());
     }

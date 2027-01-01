@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { stateSteps } from "../../lib/lifecycle";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -7,9 +8,10 @@ import { api, post, put } from "../../lib/api";
 import { MONTHS_AM, MONTHS_EN, formatDate, formatMoney } from "../../lib/ethiopian";
 import { useEmployees } from "../../lib/hooks";
 import { can, rightsOn, type EmployeeJobDto, type EmployeeTrainingDto, type TrainingCommitmentDto, type TrainingEventDto, type TrainingPlanDto } from "../../lib/types";
-import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectStatus, type Tone } from "../../ui/fiori";
+import { Dialog, FilterBar, FilterField, ListReport, MessageStrip, More, ObjectStatus, type Tone, PageLoading } from "../../ui/fiori";
 import { planningYear } from "./LeavePlans";
 import { DateField } from "../../app/DateField";
+import { AmendmentNotes, AmendmentTag, FormModeNote, LifecycleActions } from "../../app/Lifecycle";
 import { SearchSelect } from "../../ui/SearchSelect";
 
 const TONE: Record<string, Tone> = { Draft: "critical", Approved: "positive", Cancelled: "neutral", Scheduled: "information", Completed: "positive", Pending: "critical",
@@ -125,6 +127,9 @@ function TrainingsTab({ tabs }: { tabs: ReactNode }) {
   const queryClient = useQueryClient();
   const employees = useEmployees();
   const [creating, setCreating] = useState(false);
+  // Scheduling anew, changing a scheduled (draft) training, which keeps its number, or scheduling a cancelled one again under a new number.
+  const [basis, setBasis] = useState<{ mode: "edit" | "amend"; e: TrainingEventDto } | null>(null);
+  const was = basis?.e;
   const [openId, setOpenId] = useState<string | null>(null);
   const [state, setState] = useState("");
   const [recording, setRecording] = useState<string | null>(null);
@@ -137,7 +142,8 @@ function TrainingsTab({ tabs }: { tabs: ReactNode }) {
   const jobs = useQuery({ queryKey: ["current-jobs", company?.id], queryFn: () => api<EmployeeJobDto[]>(`/api/hr/jobs?companyId=${company!.id}`),
     enabled: !!company && creating && can(me, "hr.jobs.read") });
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["trainings"] });
-  const schedule = useMutation({ mutationFn: (body: object) => post<TrainingEventDto>("/api/hr/trainings", body), onSuccess: (e) => { setCreating(false); setOpenId(e.id); refresh(); } });
+  const schedule = useMutation({ mutationFn: (body: object) => (basis?.mode === "edit" ? put<TrainingEventDto>(`/api/hr/trainings/${basis.e.id}`, body)
+    : post<TrainingEventDto>("/api/hr/trainings", basis?.mode === "amend" ? { ...body, amendedFromId: basis.e.id } : body)), onSuccess: (e) => { setCreating(false); setOpenId(e.id); refresh(); } });
   const act = useMutation({ mutationFn: ({ path, body, method }: { path: string; body?: object; method?: string }) =>
     method === "PUT" ? put<TrainingEventDto>(`/api/hr/trainings/${openId}/${path}`, body ?? {}) : method === "DELETE" ? api<TrainingEventDto>(`/api/hr/trainings/${openId}/${path}`, { method: "DELETE" })
       : post<TrainingEventDto>(`/api/hr/trainings/${openId}/${path}`, body),
@@ -147,6 +153,7 @@ function TrainingsTab({ tabs }: { tabs: ReactNode }) {
   if (!company) return null;
   const date = (iso: string) => formatDate(iso, me.calendar, i18n.language === "am");
   const departments = [...new Set((jobs.data ?? []).map((j) => j.department).filter(Boolean))].sort();
+  const startForm = (from?: { mode: "edit" | "amend"; e: TrainingEventDto }) => { schedule.reset(); setBasis(from ?? null); setOpenId(null); setCreating(true); };
   const onSchedule = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -161,14 +168,14 @@ function TrainingsTab({ tabs }: { tabs: ReactNode }) {
         filters={<FilterBar><FilterField label={t("fields.status")}><select value={state} onChange={(e) => setState(e.target.value)}><option value="">{t("ui.all")}</option>
           {["Scheduled", "Completed", "Cancelled"].map((s) => <option key={s} value={s}>{t(`training.states.${s}`)}</option>)}</select></FilterField></FilterBar>}
         tableTitle={t("training.tabs.trainings")} count={rows.length}
-        toolbar={may.create && <button onClick={() => { schedule.reset(); setCreating(true); }}>{t("training.schedule")}</button>}>
+        toolbar={may.create && <button onClick={() => startForm()}>{t("training.schedule")}</button>}>
         {rows.length ? (
           <table className="table responsive">
             <thead><tr><th>{t("fields.number")}</th><th>{t("training.title")}</th><th>{t("training.dates")}</th><th className="num">{t("training.participants")}</th>
               <th className="num">{t("training.passed")}</th><th className="num">{t("training.cost")}</th><th className="num">{t("training.feedback")}</th><th className="num">{t("training.impact")}</th><th>{t("fields.status")}</th></tr></thead>
             <tbody>{rows.map((e) => (
               <tr key={e.id} className="navigable" tabIndex={0} onClick={() => setOpenId(e.id)} onKeyDown={(k) => { if (k.key === "Enter") setOpenId(e.id); }}>
-                <td data-label={t("fields.number")} className="mono">{e.number}</td>
+                <td data-label={t("fields.number")} className="mono">{e.number}<AmendmentTag doc={e} /></td>
                 <td data-label={t("training.title")}>{e.title}<div className="muted small">{t(`training.kinds.${e.kind}`)}{e.provider && ` · ${e.provider}`}</div></td>
                 <td data-label={t("training.dates")}>{date(e.startDate)} – {date(e.endDate)} <span className="muted small">· {t("training.daysCount", { count: e.days })}</span></td>
                 <td data-label={t("training.participants")} className="num">{e.participantCount}</td>
@@ -183,35 +190,39 @@ function TrainingsTab({ tabs }: { tabs: ReactNode }) {
         ) : <div className="empty">{list.isPending ? t("common.loading") : t("training.none")}</div>}
       </ListReport>
 
-      <Dialog open={creating} wide title={t("training.schedule")} onClose={() => setCreating(false)}
+      <Dialog open={creating} wide title={was && basis ? t(`lifecycle.${basis.mode}Title`, { number: was.number ?? "" }) : t("training.schedule")} onClose={() => setCreating(false)}
         footer={<><button type="submit" form="schedule-form" disabled={schedule.isPending}>{t("common.save")}</button><button className="secondary" onClick={() => setCreating(false)}>{t("common.cancel")}</button></>}>
-        <form id="schedule-form" className="dialog-form" onSubmit={onSchedule}>
+        <form id="schedule-form" className="dialog-form" onSubmit={onSchedule} key={was ? `${basis?.mode}-${was.id}` : "new"}>
+          {was && basis && <FormModeNote mode={basis.mode} number={was.number} />}
           <div className="form-columns">
-            <label>{t("training.title")}<span className="required" aria-hidden>*</span><input name="title" maxLength={200} required /></label>
-            <label>{t("training.planLine")}<select name="planId" defaultValue=""><option value="">{t("training.unplanned")}</option>
+            <label>{t("training.title")}<span className="required" aria-hidden>*</span><input name="title" maxLength={200} required defaultValue={was?.title ?? ""} /></label>
+            <label>{t("training.planLine")}<select name="planId" defaultValue={was?.planId ?? ""}><option value="">{t("training.unplanned")}</option>
               {plans.data?.filter((x) => x.status === "Approved").map((x) => <option key={x.id} value={x.id}>{x.subject}</option>)}</select></label>
-            <label>{t("training.kind")}<select name="kind">{["Internal", "External"].map((k) => <option key={k} value={k}>{t(`training.kinds.${k}`)}</option>)}</select></label>
-            <label>{t("training.provider")}<input name="provider" maxLength={200} /></label>
-            <label>{t("training.location")}<input name="location" maxLength={200} /></label>
-            <label>{t("training.cost")}<input type="number" name="cost" min={0} step="0.01" defaultValue={0} required /></label>
-            <label>{t("leave.from")}<span className="required" aria-hidden>*</span><DateField name="startDate" required /></label>
-            <label>{t("leave.to")}<span className="required" aria-hidden>*</span><DateField name="endDate" required /></label>
+            <label>{t("training.kind")}<select name="kind" defaultValue={was?.kind}>{["Internal", "External"].map((k) => <option key={k} value={k}>{t(`training.kinds.${k}`)}</option>)}</select></label>
+            <label>{t("training.provider")}<input name="provider" maxLength={200} defaultValue={was?.provider ?? ""} /></label>
+            <label>{t("training.location")}<input name="location" maxLength={200} defaultValue={was?.location ?? ""} /></label>
+            <label>{t("training.cost")}<input type="number" name="cost" min={0} step="0.01" defaultValue={was?.cost ?? 0} required /></label>
+            <label>{t("leave.from")}<span className="required" aria-hidden>*</span><DateField name="startDate" required defaultValue={was?.startDate} /></label>
+            <label>{t("leave.to")}<span className="required" aria-hidden>*</span><DateField name="endDate" required defaultValue={was?.endDate} /></label>
           </div>
           <label>{t("training.wholeDepartments")}<input name="departments" placeholder="Quality control, Stores" list="training-departments" />
             <datalist id="training-departments">{departments.map((d) => <option key={d} value={d} />)}</datalist></label>
-          <label>{t("training.andEmployees")}<SearchSelect name="employeeIds" multiple size={6}>
-            {employees.data?.filter((e) => e.status === "Active").map((e) => <option key={e.id} value={e.id}>{e.number} · {e.fullName}</option>)}</SearchSelect></label>
+          <label>{t("training.andEmployees")}<SearchSelect name="employeeIds" multiple size={6} defaultValue={was?.participants.map((x) => x.employeeId)}>
+            {employees.data?.filter((e) => e.status === "Active" || was?.participants.some((x) => x.employeeId === e.id)).map((e) => <option key={e.id} value={e.id}>{e.number} · {e.fullName}</option>)}</SearchSelect></label>
           {schedule.isError && <MessageStrip tone="negative">{schedule.error.message}</MessageStrip>}
         </form>
       </Dialog>
 
-      <Dialog open={!!ev} wide title={ev ? `${ev.number} · ${ev.title}` : ""} onClose={() => { setOpenId(null); act.reset(); }}
+      <Dialog steps={ev ? stateSteps(t, [t("status.Draft"), t("steps.scheduled"), t("steps.completed")], ev.status === "Draft" ? "Draft" : ev.state, { Draft: 0, Scheduled: 1, Completed: 2, Cancelled: 1 }, { Cancelled: "status.Cancelled" }) : undefined} open={!!ev} wide title={ev ? `${ev.number} · ${ev.title}` : ""} onClose={() => { setOpenId(null); act.reset(); }}
         footer={ev && <>
+          <LifecycleActions doc={ev} canWrite={may.create} open={(mode) => startForm({ mode, e: ev })} deletePath={`/api/hr/trainings/${ev.id}`}
+            onDeleted={() => { setOpenId(null); refresh(); }} />
           {may.edit && ev.state === "Scheduled" && <button onClick={() => act.mutate({ path: "complete" })}>{t("training.complete")}</button>}
-          <More>{may.cancel && ev.state === "Scheduled" && <button className="secondary" data-confirm={t("training.confirmCancel")} onClick={() => act.mutate({ path: "cancel" })}>{t("training.cancel")}</button>}</More>
+          <More>{may.cancel && ev.state === "Completed" && <button className="secondary" data-confirm={t("training.confirmCancel")} onClick={() => act.mutate({ path: "cancel" })}>{t("training.cancel")}</button>}</More>
           <button className="secondary" onClick={() => setOpenId(null)}>{t("common.close")}</button>
         </>}>
         {ev && <>
+          <AmendmentNotes doc={ev} link={(to, number) => <button type="button" className="link-button" onClick={() => setOpenId(to)}>{number}</button>} />
           <p className="small">{date(ev.startDate)} – {date(ev.endDate)} · {t("training.daysCount", { count: ev.days })}{ev.location && ` · ${ev.location}`}{ev.provider && ` · ${ev.provider}`} · {formatMoney(ev.cost)}</p>
           {may.edit && ev.state === "Scheduled" && (
             <div className="inline-fields">
@@ -362,7 +373,7 @@ function CommitmentsTab({ tabs }: { tabs: ReactNode }) {
             <label>{t("training.cost")}<span className="required" aria-hidden>*</span><input type="number" name="cost" min={1} step="0.01" required /></label>
             <label>{t("training.serviceMonths")}<span className="required" aria-hidden>*</span><input type="number" name="serviceMonths" min={1} max={120} required /></label>
           </div>
-          <h4>{t("print.guarantor")}</h4>
+          <h3>{t("print.guarantor")}</h3>
           <div className="form-columns">
             <label>{t("training.fullName")}<span className="required" aria-hidden>*</span><input name="gName" maxLength={140} required /></label>
             <label>{t("guarantees.phone")}<input name="gPhone" maxLength={30} /></label>
@@ -373,7 +384,7 @@ function CommitmentsTab({ tabs }: { tabs: ReactNode }) {
             <label>{t("guarantees.placeOfWork")}<input name="gWork" maxLength={200} /></label>
             <label>{t("guarantees.monthlyIncome")}<input type="number" name="gSalary" min={0} step="0.01" /></label>
           </div>
-          <h4>{t("training.witnesses")}</h4>
+          <h3>{t("training.witnesses")}</h3>
           <div className="form-columns">
             <label>{t("training.witness", { n: 1 })}<span className="required" aria-hidden>*</span><input name="w1" maxLength={140} required /></label>
             <label>{t("training.witness", { n: 2 })}<span className="required" aria-hidden>*</span><input name="w2" maxLength={140} required /></label>
@@ -408,7 +419,7 @@ export function EmployeeTraining({ employeeId, self = false }: { employeeId?: st
   const evaluate = useMutation({ mutationFn: ({ rating: r, note }: { rating: number; note: string | null }) => put(`/api/hr/me/training/${rating}/evaluation`, { rating: r, note }),
     onSuccess: () => { setRating(null); void queryClient.invalidateQueries({ queryKey: ["employee-training"] }); } });
   if (data.isError) return <MessageStrip tone="information">{data.error.message}</MessageStrip>;
-  if (!data.data) return <p className="muted">{t("common.loading")}</p>;
+  if (!data.data) return <PageLoading />;
   const date = (iso: string) => formatDate(iso, me.calendar, i18n.language === "am");
   const d = data.data;
   return (
@@ -430,7 +441,7 @@ export function EmployeeTraining({ employeeId, self = false }: { employeeId?: st
         </table>
       ) : <div className="empty">{t("training.noHistory")}</div>}
       {d.commitments.length > 0 && <>
-        <h4>{t("training.tabs.commitments")}</h4>
+        <h3>{t("training.tabs.commitments")}</h3>
         <table className="table responsive">
           <thead><tr><th>{t("training.program")}</th><th>{t("training.service")}</th><th className="num">{t("training.owedToday")}</th><th>{t("fields.status")}</th></tr></thead>
           <tbody>{d.commitments.map((c) => (

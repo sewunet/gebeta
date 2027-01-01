@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { api, download } from "../../lib/api";
 import { formatMoney } from "../../lib/ethiopian";
 import type { PayComparisonRow, PayrollComparisonDto, PayrollRunDto, PayTotals } from "../../lib/types";
-import { MessageStrip, ObjectStatus, type Tone } from "../../ui/fiori";
+import { MessageStrip, ObjectStatus, type Tone, PageLoading } from "../../ui/fiori";
 import { Paged } from "../../ui/Paged";
 
 const tone: Record<PayComparisonRow["status"], Tone> = { Changed: "critical", New: "information", Missing: "negative", Same: "neutral" };
@@ -17,7 +17,7 @@ export function RunComparison({ run }: { run: PayrollRunDto }) {
     queryKey: ["payroll-comparison", run.id, run.slipCount, run.status],
     queryFn: () => api<PayrollComparisonDto>(`/api/payroll/runs/${run.id}/comparison`),
   });
-  if (comparison.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (comparison.isPending) return <PageLoading />;
   if (comparison.isError) return <MessageStrip tone="negative">{comparison.error.message}</MessageStrip>;
   const c = comparison.data;
   const rows = all ? c.rows : c.rows.filter((r) => r.status !== "Same");

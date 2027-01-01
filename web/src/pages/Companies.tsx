@@ -6,7 +6,7 @@ import { useSession } from "../app/context";
 import { api, put } from "../lib/api";
 import { formData } from "../lib/hooks";
 import { can, type CompanyDto, TURNOVER_TAX_MODES } from "../lib/types";
-import { EditFooter, Fields, ListReport, MessageStrip, ObjectPage, ObjectStatus } from "../ui/fiori";
+import { EditFooter, Fields, ListReport, MessageStrip, ObjectPage, ObjectStatus, PageLoading } from "../ui/fiori";
 import { historySection } from "../app/history";
 import { attachmentsSection } from "../app/attachments";
 
@@ -59,7 +59,7 @@ export function CompanyDetail() {
       setNotice(t("ui.saved"));
     },
   });
-  if (query.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (query.isPending) return <PageLoading />;
   if (query.isError) return <MessageStrip tone="negative">{t("companies.notFound")}</MessageStrip>;
   const c = query.data;
   const current = c.id === company?.id;

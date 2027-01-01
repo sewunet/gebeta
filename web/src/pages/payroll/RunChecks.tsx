@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { api, download } from "../../lib/api";
 import type { PayrollChecksDto, PayrollRunDto } from "../../lib/types";
-import { MessageStrip, ObjectStatus } from "../../ui/fiori";
+import { MessageStrip, ObjectStatus, PageLoading } from "../../ui/fiori";
 import { Paged } from "../../ui/Paged";
 
 /** Checks as the server names them, to translation keys. */
@@ -31,7 +31,7 @@ export function useRunChecks(run: PayrollRunDto | null) {
 export function RunChecks({ run }: { run: PayrollRunDto }) {
   const { t } = useTranslation();
   const checks = useRunChecks(run);
-  if (checks.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (checks.isPending) return <PageLoading />;
   if (checks.isError) return <MessageStrip tone="negative">{checks.error.message}</MessageStrip>;
   const c = checks.data;
   const name = (check: string) => t(`checks.${CHECK_KEY[check] ?? "other"}`, { share: c.minimumNetSharePercent });

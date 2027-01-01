@@ -9,8 +9,14 @@ namespace Gebeta.Stock.Application;
 public sealed record SupplyPlanLineInput(Guid ItemId, decimal Qty, decimal EstimatedRate);
 
 /// <param name="InYear">Any date in the fiscal year the plan covers (the next year's plan is prepared before it starts).</param>
-public sealed record CreateSupplyPlanCommand(Guid CompanyId, DateOnly Date, DateOnly InYear, string Department, IReadOnlyList<SupplyPlanLineInput> Lines, string? Remark)
+public sealed record CreateSupplyPlanCommand(Guid CompanyId, DateOnly Date, DateOnly InYear, string Department, IReadOnlyList<SupplyPlanLineInput> Lines, string? Remark,
+    Guid? AmendedFromId = null)
     : ICommand<SupplyPlanDto>;
+
+/// <summary>A draft changed: the form again, checked as a new one; it keeps its number.</summary>
+public sealed record UpdateSupplyPlanCommand(Guid Id, CreateSupplyPlanCommand Body) : ICommand<SupplyPlanDto>;
+
+public sealed record DeleteSupplyPlanCommand(Guid Id) : ICommand<SupplyPlanDto>;
 
 public enum SupplyPlanAction
 {
@@ -36,6 +42,8 @@ public sealed class SupplyPlanHandler(
     IStockUnitOfWork unitOfWork,
     TimeProvider clock)
     : ICommandHandler<CreateSupplyPlanCommand, SupplyPlanDto>,
+      ICommandHandler<UpdateSupplyPlanCommand, SupplyPlanDto>,
+      ICommandHandler<DeleteSupplyPlanCommand, SupplyPlanDto>,
       ICommandHandler<SupplyPlanActionCommand, SupplyPlanDto>,
       IQueryHandler<GetSupplyPlanQuery, SupplyPlanDto>,
       IQueryHandler<ListSupplyPlansQuery, IReadOnlyList<SupplyPlanDto>>
@@ -45,6 +53,85 @@ public sealed class SupplyPlanHandler(
     public async Task<Result<SupplyPlanDto>> Handle(CreateSupplyPlanCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildAsync(command, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var plan = built.Value;
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, plan, command.AmendedFromId, AccessibleAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        if (await plans.LiveAsync(plan.CompanyId, plan.DepartmentKey, plan.YearStart, cancellationToken).ConfigureAwait(false) is { } live)
+        {
+            return Error.Validation($"{plan.Department} already has a plan for {plan.FiscalYear} ({live.Name}); cancel it and amend it to make a revised one.");
+        }
+
+        // Numbered in the year it covers, though prepared before it starts.
+        plan.AssignName(await numbers.NextAsync(command.CompanyId, plan.DocumentType, Pattern, plan.YearStart, cancellationToken).ConfigureAwait(false));
+        plan.CreatedAt = clock.GetUtcNow();
+        plan.CreatedBy = currentUser.Username;
+        plans.Add(plan);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await ToDtoAsync(plan, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<SupplyPlanDto>> Handle(UpdateSupplyPlanCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Supply plan", command.Id);
+        }
+
+        if (DocumentLifecycle.EditRefusal(draft, command.Body.CompanyId) is { } refused)
+        {
+            return refused;
+        }
+
+        var built = await BuildAsync(command.Body with { AmendedFromId = null }, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        // One live plan a department a year: the draft itself does not count.
+        var plan = built.Value;
+        if (await plans.LiveAsync(plan.CompanyId, plan.DepartmentKey, plan.YearStart, cancellationToken).ConfigureAwait(false) is { } live && live.Id != draft.Id)
+        {
+            return Error.Validation($"{plan.Department} already has a plan for {plan.FiscalYear} ({live.Name}); cancel it and amend it to make a revised one.");
+        }
+
+        if (await DocumentLifecycle.ReplaceAsync(unitOfWork, draft, built.Value, clock.GetUtcNow(), currentUser.Username, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        return await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<SupplyPlanDto>> Handle(DeleteSupplyPlanCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Supply plan", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
+    }
+
+    /// <summary>The plan the form describes, checked, not yet numbered or saved.</summary>
+    private async Task<Result<SupplyPlan>> BuildAsync(CreateSupplyPlanCommand command, CancellationToken cancellationToken)
+    {
         if (!await access.CanAccessAsync(command.CompanyId, cancellationToken).ConfigureAwait(false)
             || await companies.GetAsync(command.CompanyId, cancellationToken).ConfigureAwait(false) is not { } company)
         {
@@ -73,20 +160,7 @@ public sealed class SupplyPlanHandler(
             return Error.Validation(ex.Message);
         }
 
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        if (await plans.LiveAsync(plan.CompanyId, plan.DepartmentKey, plan.YearStart, cancellationToken).ConfigureAwait(false) is { } live)
-        {
-            return Error.Validation($"{plan.Department} already has a plan for {plan.FiscalYear} ({live.Name}); cancel it to make a revised one.");
-        }
-
-        // Numbered in the year it covers, though prepared before it starts.
-        plan.AssignName(await numbers.NextAsync(command.CompanyId, plan.DocumentType, Pattern, plan.YearStart, cancellationToken).ConfigureAwait(false));
-        plan.CreatedAt = clock.GetUtcNow();
-        plan.CreatedBy = currentUser.Username;
-        plans.Add(plan);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return await ToDtoAsync(plan, cancellationToken).ConfigureAwait(false);
+        return plan;
     }
 
     public async Task<Result<SupplyPlanDto>> Handle(SupplyPlanActionCommand command, CancellationToken cancellationToken)
@@ -142,7 +216,8 @@ public sealed class SupplyPlanHandler(
         }
 
         var approved = await ApprovedRequestsAsync(query.CompanyId, list.Min(p => p.YearStart), list.Max(p => p.YearEnd), cancellationToken).ConfigureAwait(false);
-        return Result.Success<IReadOnlyList<SupplyPlanDto>>(list.Select(p => ToDto(p, approved)).ToList());
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, list, cancellationToken).ConfigureAwait(false);
+        return Result.Success<IReadOnlyList<SupplyPlanDto>>(list.Select(p => ToDto(p, approved, links.GetValueOrDefault(p.Id))).ToList());
     }
 
     /// <summary>A fiscal year: Hamle 1 – Sene 30 (Ethiopian, named after the year it ends in) or January – December.</summary>
@@ -168,9 +243,10 @@ public sealed class SupplyPlanHandler(
         .Where(r => r.DocStatus == DocStatus.Submitted && r.Approval == ApprovalStatus.Approved).ToList();
 
     private async Task<SupplyPlanDto> ToDtoAsync(SupplyPlan plan, CancellationToken cancellationToken) =>
-        ToDto(plan, await ApprovedRequestsAsync(plan.CompanyId, plan.YearStart, plan.YearEnd, cancellationToken).ConfigureAwait(false));
+        ToDto(plan, await ApprovedRequestsAsync(plan.CompanyId, plan.YearStart, plan.YearEnd, cancellationToken).ConfigureAwait(false),
+            await DocumentLifecycle.LinksAsync(unitOfWork, plan, cancellationToken).ConfigureAwait(false));
 
-    private static SupplyPlanDto ToDto(SupplyPlan plan, IReadOnlyList<MaterialRequest> approved)
+    private static SupplyPlanDto ToDto(SupplyPlan plan, IReadOnlyList<MaterialRequest> approved, (DocumentLink? AmendedFrom, DocumentLink? AmendedBy) links = default)
     {
         var mine = approved.Where(r => plan.Covers(r.Department, r.PostingDate)).ToList();
         var requested = mine.SelectMany(r => r.Lines.Select(l => (Request: r.Name ?? string.Empty, Line: l))).GroupBy(x => x.Line.ItemId).ToDictionary(g => g.Key);
@@ -188,6 +264,7 @@ public sealed class SupplyPlanHandler(
                 kv.Value.Select(x => x.Request).Distinct().Order(StringComparer.Ordinal).ToList());
         }).OrderBy(u => u.ItemCode, StringComparer.OrdinalIgnoreCase).ToList();
         return new SupplyPlanDto(plan.Id, plan.Name, plan.CompanyId, plan.PostingDate, plan.Department, plan.FiscalYear, plan.YearStart, plan.YearEnd,
-            plan.DocStatus.ToString(), plan.Remark, lines, plan.EstimatedTotal, unplanned, plan.CreatedBy);
+            plan.DocStatus.ToString(), plan.Remark, lines, plan.EstimatedTotal, unplanned, plan.CreatedBy, plan.AmendedFromId, links.AmendedFrom?.Number, links.AmendedBy?.Id,
+            links.AmendedBy?.Number);
     }
 }

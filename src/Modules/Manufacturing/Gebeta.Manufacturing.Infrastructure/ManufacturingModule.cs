@@ -32,10 +32,9 @@ public sealed class ManufacturingModule : IErpModule
     {
         ArgumentNullException.ThrowIfNull(context);
         var services = context.Services;
-        var connectionString = context.Configuration.GetConnectionString("Main")
-            ?? throw new ModuleLoadException("Connection string 'Main' is missing.");
+        context.RequireInstitutions();
 
-        services.AddDbContext<ManufacturingDbContext>(options => ManufacturingDbContext.Configure(options, connectionString));
+        services.AddDbContext<ManufacturingDbContext>((sp, options) => ManufacturingDbContext.Configure(options, sp.GetRequiredService<ICurrentInstitution>().Required.MainConnection));
         services.AddScoped<IChangeHistory, Gebeta.Persistence.ModuleChangeHistory<ManufacturingDbContext>>(); // this module's records in /api/history
         services.AddScoped<IRecordPermissions, ManufacturingRecordPermissions>();
         services.AddScoped<IRelatedDocuments, ManufacturingRelatedDocuments>(); // its numbers in /api/documents/find // which permission guards a record, for its attachments
@@ -71,6 +70,7 @@ public sealed class ManufacturingModule : IErpModule
         services.AddScoped<WorkOrderHandler>();
         services.AddScoped<ICommandHandler<CreateWorkOrderCommand, WorkOrderDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());
         services.AddScoped<ICommandHandler<UpdateWorkOrderCommand, WorkOrderDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());
+        services.AddScoped<ICommandHandler<DeleteWorkOrderCommand, WorkOrderDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());
         services.AddScoped<ICommandHandler<WorkOrderActionCommand, WorkOrderDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());
         services.AddScoped<ICommandHandler<RecordProductionCommand, WorkOrderDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());
         services.AddScoped<ICommandHandler<RecordMaterialsUsedCommand, WorkOrderDto>>(sp => sp.GetRequiredService<WorkOrderHandler>());

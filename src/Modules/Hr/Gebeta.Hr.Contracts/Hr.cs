@@ -80,7 +80,7 @@ public static class HrPermissions
 }
 
 public sealed record LeaveApplicationDto(Guid Id, string? Number, Guid CompanyId, Guid EmployeeId, string EmployeeName, string Type,
-    DateOnly FromDate, DateOnly ToDate, decimal Days, bool IsPaid, string? Reason, string Status, string? ApprovedBy);
+    DateOnly FromDate, DateOnly ToDate, decimal Days, bool IsPaid, string? Reason, string Status, string? ApprovedBy, Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
 
 public sealed record LeaveBalanceDto(string Type, decimal Allocated, decimal Taken, decimal Balance);
 
@@ -121,14 +121,14 @@ public sealed record PerDiemClaimDto(Guid Id, string? Number, Guid CompanyId, st
     string Status, string State, string? ApprovedBy, DateTimeOffset? ApprovedAt, string? RejectReason, DateOnly? PaidOn, string? PaidFromAccountCode,
     string? PaymentReference, Guid? AdvanceId = null, string? AdvanceNumber = null, decimal FromAdvance = 0m, string Basis = "FixedRate", decimal? SalaryBase = null,
     decimal? SalaryPercent = null, TimeOnly? DepartureTime = null, TimeOnly? ReturnTime = null, IReadOnlyList<PerDiemLineDto>? Lines = null, Guid? CategoryId = null,
-    string? CategoryName = null, decimal? CategoryLimit = null, decimal? UsedInCategory = null, bool PaidWithSalary = false);
+    string? CategoryName = null, decimal? CategoryLimit = null, decimal? UsedInCategory = null, bool PaidWithSalary = false, Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
 
 public sealed record AdvanceSettlementDto(Guid Id, DateOnly Date, string Kind, decimal Amount, string? Reference, Guid? SourceId, string? AccountCode);
 
 /// <param name="State">Draft, Pending, Approved, Rejected, Outstanding, Settled or Cancelled.</param>
 public sealed record EmployeeAdvanceDto(Guid Id, string? Number, Guid CompanyId, Guid EmployeeId, string EmployeeName, DateOnly Date, string Purpose, decimal Amount,
     DateOnly SettleBy, string Status, string State, string? ApprovedBy, DateTimeOffset? ApprovedAt, string? RejectReason, DateOnly? PaidOn, string? PaidFromAccountCode,
-    string? PaymentReference, decimal Settled, decimal Outstanding, bool Overdue, IReadOnlyList<AdvanceSettlementDto> Settlements);
+    string? PaymentReference, decimal Settled, decimal Outstanding, bool Overdue, IReadOnlyList<AdvanceSettlementDto> Settlements, Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
 
 /// <summary>A paid claim to post in the general ledger (Accounting posts it when installed, once per source).</summary>
 public sealed record HrJournalRequested(Guid SourceId, string SourceNumber, Guid CompanyId, DateOnly PostingDate, string Remark, IReadOnlyList<HrJournalLine> Lines,
@@ -166,14 +166,14 @@ public sealed record SeparationDto(Guid Id, string? Number, Guid CompanyId, Guid
     string Reason, DateOnly LastWorkingDay, decimal MonthlyWage, decimal DailyWage, decimal ServiceYears, bool SeverancePayable, bool SeverancePayableByLaw,
     string? SeveranceOverride, decimal SeveranceDays, decimal AdditionalDays, decimal SeveranceAmount, decimal LeaveDays, decimal LeavePay,
     decimal AdvancesOutstanding, decimal NetSettlement, string Status, string State, IReadOnlyList<ClearanceItemDto> Clearance, string? Remark,
-    DateTimeOffset? CompletedAt, string? CompletedBy, bool PaidThroughPayroll = false, bool SeveranceTaxable = false);
+    DateTimeOffset? CompletedAt, string? CompletedBy, bool PaidThroughPayroll = false, bool SeveranceTaxable = false, Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
 
 public sealed record DisciplinaryActionTypeDto(Guid Id, Guid CompanyId, string Name, string Kind, int? ValidityMonths, bool IsActive);
 
 /// <param name="State">Draft, InForce, Expired or Cancelled.</param>
 public sealed record DisciplinaryActionDto(Guid Id, string? Number, Guid CompanyId, Guid EmployeeId, string EmployeeName, Guid TypeId, string TypeName, string Kind,
     DateOnly Date, DateOnly IncidentDate, DateOnly KnownOn, string Description, DateOnly? ExpiresOn, DateOnly? SuspensionFrom, DateOnly? SuspensionTo,
-    string Status, string State);
+    string Status, string State, Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
 
 public sealed record CollateralTypeDto(Guid Id, Guid CompanyId, string Name, bool IsActive);
 
@@ -187,7 +187,7 @@ public sealed record GuarantorDto(string FullName, DateOnly DateOfBirth, string?
 public sealed record EmployeeGuaranteeDto(Guid Id, string? Number, Guid CompanyId, string Kind, Guid EmployeeId, string EmployeeName, DateOnly Date,
     string? Beneficiary, string? BeneficiaryAddress, string? GuaranteedPerson, decimal? Amount, GuarantorDto? Guarantor, Guid? CollateralTypeId,
     string? CollateralTypeName, decimal? CollateralValue, string? CollateralDescription, IReadOnlyList<GuaranteeWitnessDto> Witnesses, string? Remark,
-    string Status, string State, DateOnly? ReleasedOn, string? ReleaseReason, string? ReleasedBy);
+    string Status, string State, DateOnly? ReleasedOn, string? ReleaseReason, string? ReleasedBy, Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
 
 /// <param name="Reason">Hire, Promotion, Transfer, Demotion or Correction.</param>
 /// <param name="Employees">Employees whose job in force today is at this branch.</param>
@@ -214,7 +214,7 @@ public sealed record VacancyApplicantDto(Guid EmployeeId, string EmployeeName, s
 /// <param name="State">Draft, Open, Closed, Awarded or Cancelled.</param>
 public sealed record VacancyDto(Guid Id, string? Number, Guid CompanyId, DateOnly Date, string Designation, string Department, string? Location, Guid? GradeId,
     string? GradeCode, int Positions, DateOnly ClosingDate, decimal PassMark, string? Requirements, string State, IReadOnlyList<VacancyCriterionDto> Criteria,
-    IReadOnlyList<VacancyApplicantDto> Applicants, int ApplicantCount, Guid? PromotionId, string? PromotionNumber);
+    IReadOnlyList<VacancyApplicantDto> Applicants, int ApplicantCount, Guid? PromotionId, string? PromotionNumber, string Status = "Draft", Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
 
 public sealed record AppraisalCriterionDto(string Name, decimal Weight);
 
@@ -228,7 +228,8 @@ public sealed record CriterionScoreDto(string Name, decimal Weight, decimal? Sel
 /// <param name="Rating">Excellent, VeryGood, Good, Satisfactory or Unsatisfactory, from the reviewer's total.</param>
 public sealed record AppraisalDto(Guid Id, string? Number, Guid CompanyId, Guid EmployeeId, string EmployeeName, string TemplateName, DateOnly PeriodFrom, DateOnly PeriodTo,
     string? Reviewer, IReadOnlyList<CriterionScoreDto> Scores, decimal? SelfTotal, decimal? Total, string? Rating, string? Reflection, DateTimeOffset? SelfAssessedAt,
-    IReadOnlyList<string> ImprovementAreas, string? ReviewerComment, string? ReviewedBy, DateTimeOffset? ReviewedAt, string Status, string State);
+    IReadOnlyList<string> ImprovementAreas, string? ReviewerComment, string? ReviewedBy, DateTimeOffset? ReviewedAt, string Status, string State,
+    Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
 
 public sealed record LeavePlanPartDto(DateOnly From, DateOnly To, decimal Days, Guid? ApplicationId);
 
@@ -275,7 +276,7 @@ public sealed record TrainingParticipantDto(Guid EmployeeId, string EmployeeName
 
 public sealed record TrainingEventDto(Guid Id, string? Number, Guid CompanyId, string Title, string Kind, Guid? PlanId, string? Provider, string? Location, DateOnly StartDate,
     DateOnly EndDate, int Days, decimal Cost, string State, IReadOnlyList<TrainingParticipantDto> Participants, int ParticipantCount, int Passed, decimal? AverageFeedback,
-    decimal? AverageImpact);
+    decimal? AverageImpact, string Status = "Draft", Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
 
 public sealed record CommitmentGuarantorDto(string FullName, string? Phone, string? SubCity, string? Woreda, string? Kebele, string? HouseNumber, string? Workplace, decimal? MonthlySalary);
 

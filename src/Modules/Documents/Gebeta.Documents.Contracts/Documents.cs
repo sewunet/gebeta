@@ -85,7 +85,9 @@ public sealed record LetterCheckDto(string Company, string Kind, string Number, 
     string? SignerTitle, DateTimeOffset? SignedAt, string? StampName, DateOnly? SentOn, string? Sha256);
 
 /// <summary>The address of this Gebeta for people outside, when the settings name one; otherwise the browser uses its own.</summary>
-public sealed record CheckAddressDto(string? Site);
+/// <param name="Site">Documents:PublicUrl, or empty: the address the browser has open.</param>
+/// <param name="InstitutionPart">Before the code: empty with one institution, <c>alpha/</c> with several (/v/alpha/{code}).</param>
+public sealed record CheckAddressDto(string? Site, string InstitutionPart = "");
 
 /// <summary>A letter found by the search. Kind: Incoming, Letter or Memo. Party: the sender, or who it goes to.</summary>
 public sealed record FoundLetterDto(Guid Id, string Kind, string? Number, DateOnly Date, string Party, string Subject, string Status, bool Confidential);

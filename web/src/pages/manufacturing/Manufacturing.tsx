@@ -7,7 +7,7 @@ import { api, post, put } from "../../lib/api";
 import { formatMoney } from "../../lib/ethiopian";
 import { useCostCenters, useItems } from "../../lib/queries";
 import { can, rightsOn, type AccountDto, type BomDto, type WorkstationDto } from "../../lib/types";
-import { Dialog, DynamicPage, Fields, ListReport, MessageStrip, ObjectPage, ObjectStatus } from "../../ui/fiori";
+import { Dialog, DynamicPage, Fields, ListReport, MessageStrip, ObjectPage, ObjectStatus, PageLoading } from "../../ui/fiori";
 import { historySection } from "../../app/history";
 import { SearchSelect } from "../../ui/SearchSelect";
 
@@ -92,7 +92,7 @@ export function Workstations() {
             <tbody>{rows.map((r, i) => (
               <tr key={i}>
                 <td><input value={r.name} onChange={(e) => setRow(i, { name: e.target.value })} aria-label={t("fields.name")} /></td>
-                <td><select value={r.kind} onChange={(e) => setRow(i, { kind: e.target.value })}>{KINDS.map((k) => <option key={k} value={k}>{t(`mfg.kind.${k}`)}</option>)}</select></td>
+                <td><select value={r.kind} onChange={(e) => setRow(i, { kind: e.target.value })} aria-label={t("fields.type")}>{KINDS.map((k) => <option key={k} value={k}>{t(`mfg.kind.${k}`)}</option>)}</select></td>
                 <td><input className="num" type="number" min={0} step="any" value={r.quantityPerHour} onChange={(e) => setRow(i, { quantityPerHour: e.target.value })} aria-label={t("mfg.perHour")} /></td>
                 <td><input value={r.unit} onChange={(e) => setRow(i, { unit: e.target.value })} aria-label={t("mfg.unit")} /></td>
                 <td><input className="num" type="number" min={0} step="any" value={r.rate} onChange={(e) => setRow(i, { rate: e.target.value })} aria-label={t("inv.rate")} /></td>
@@ -243,7 +243,7 @@ function BomEditor({ bom, onSaved, onCancel }: { bom?: BomDto; onSaved: (b: BomD
           <tbody>{outputs.map((o, i) => (
             <tr key={i}>
               <td>{itemSelect(o.itemId, (v) => set(setOutputs, i, { itemId: v }), t("nav.items"))}</td>
-              <td><select value={o.kind} onChange={(e) => set(setOutputs, i, { kind: e.target.value })}><option value="ByProduct">{t("mfg.byProduct")}</option><option value="Scrap">{t("mfg.scrap")}</option></select></td>
+              <td><select value={o.kind} onChange={(e) => set(setOutputs, i, { kind: e.target.value })} aria-label={t("fields.type")}><option value="ByProduct">{t("mfg.byProduct")}</option><option value="Scrap">{t("mfg.scrap")}</option></select></td>
               <td><input className="num" type="number" min={0} step="any" value={o.qty} onChange={(e) => set(setOutputs, i, { qty: e.target.value })} aria-label={t("stock.qty")} /></td>
               <td><input className="num" type="number" min={0} step="any" value={o.rate} onChange={(e) => set(setOutputs, i, { rate: e.target.value })} aria-label={t("inv.rate")} /></td>
               <td><button type="button" className="secondary" onClick={() => setOutputs((rs) => rs.filter((_, j) => j !== i))}>{t("ui.remove")}</button></td>
@@ -292,7 +292,7 @@ export function BomDetail() {
     mutationFn: () => api<BomDto>(`/api/manufacturing/boms/${id}`, { method: "DELETE" }),
     onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ["boms"] }); void navigate({ to: "/manufacturing/boms" }); },
   });
-  if (bom.isPending) return <p className="muted">{t("common.loading")}</p>;
+  if (bom.isPending) return <PageLoading />;
   if (bom.isError) return <MessageStrip tone="negative">{bom.error.message}</MessageStrip>;
   const b = bom.data;
   const may = rightsOn(me, "manufacturing.boms");

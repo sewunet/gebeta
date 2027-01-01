@@ -60,6 +60,13 @@ public sealed record ChangeRecord(Guid EntityId, string EntityType, Guid? Compan
 public interface IChangeHistory
 {
     Task<IReadOnlyList<ChangeRecord>> ForAsync(Guid entityId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// What a reader calls the records of this module among the ids: "S2 · Section 2", an employee's number and name, a
+    /// document's number. The history shows these in place of the ids a changed reference holds.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, string>> NamesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>());
 }
 
 

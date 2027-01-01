@@ -39,6 +39,27 @@ public sealed class ChartSetup(IAccountRepository accounts, TimeProvider clock)
 
         return true;
     }
+
+    /// <summary>Adds the accounts of this list the company does not have yet, under the parents named (which must exist), and returns their codes.</summary>
+    public async Task<IReadOnlyList<string>> AddAsync(Guid companyId, IReadOnlyList<(string Code, string Name, RootType RootType, string ParentCode)> templates,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(templates);
+        var existing = (await accounts.ListAsync(companyId, cancellationToken).ConfigureAwait(false)).ToDictionary(a => a.Code, a => a.Id, StringComparer.Ordinal);
+        var added = new List<string>();
+        foreach (var template in templates.Where(t => !existing.ContainsKey(t.Code)))
+        {
+            var account = Account.Create(companyId, template.Code, template.Name, template.RootType, false,
+                existing.TryGetValue(template.ParentCode, out var parent) ? parent : null).Value;
+            account.CreatedAt = clock.GetUtcNow();
+            account.CreatedBy = "system";
+            existing[template.Code] = account.Id;
+            accounts.Add(account);
+            added.Add(template.Code);
+        }
+
+        return added;
+    }
 }
 
 // ---------------------------------------------------------------- event consumers
@@ -289,6 +310,69 @@ public sealed class HrJournalCancelledConsumer(ModuleJournalPoster poster) : IIn
     }
 }
 
+/// <summary>A fuel fill or a vehicle service paid in cash, from Fleet.</summary>
+public sealed class FleetJournalRequestedConsumer(ModuleJournalPoster poster) : IIntegrationEventConsumer<Gebeta.Fleet.Contracts.FleetJournalRequested>
+{
+    public Task HandleAsync(Gebeta.Fleet.Contracts.FleetJournalRequested request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return poster.PostAsync(request.CompanyId, request.SourceId, request.SourceNumber, JournalSource.Fleet, request.PostingDate, request.Remark,
+            request.Lines.Select(l => new ModuleJournalPoster.Line(l.AccountCode, l.Debit, l.Credit, null)).ToList(), "fleet", cancellationToken);
+    }
+}
+
+/// <summary>An advance to an outgrower, a cane payment run or its payment from the bank, from Sugar.</summary>
+public sealed class SugarJournalRequestedConsumer(ModuleJournalPoster poster) : IIntegrationEventConsumer<Gebeta.Sugar.Contracts.SugarJournalRequested>
+{
+    public Task HandleAsync(Gebeta.Sugar.Contracts.SugarJournalRequested request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return poster.PostAsync(request.CompanyId, request.SourceId, request.SourceNumber, JournalSource.Sugar, request.PostingDate, request.Remark,
+            request.Lines.Select(l => new ModuleJournalPoster.Line(l.AccountCode, l.Debit, l.Credit, l.Description)).ToList(), "sugar", cancellationToken);
+    }
+}
+
+/// <summary>A cancelled advance, run or payment from Sugar reverses its journal.</summary>
+public sealed class SugarJournalCancelledConsumer(ModuleJournalPoster poster) : IIntegrationEventConsumer<Gebeta.Sugar.Contracts.SugarJournalCancelled>
+{
+    public Task HandleAsync(Gebeta.Sugar.Contracts.SugarJournalCancelled cancelled, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(cancelled);
+        return poster.ReverseAsync(cancelled.SourceId, cancellationToken);
+    }
+}
+
+/// <summary>A cancelled fuel fill or service reverses its journal.</summary>
+public sealed class FleetJournalCancelledConsumer(ModuleJournalPoster poster) : IIntegrationEventConsumer<Gebeta.Fleet.Contracts.FleetJournalCancelled>
+{
+    public Task HandleAsync(Gebeta.Fleet.Contracts.FleetJournalCancelled cancelled, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(cancelled);
+        return poster.ReverseAsync(cancelled.SourceId, cancellationToken);
+    }
+}
+
+/// <summary>A savings deposit or withdrawal, a loan paid out, repaid or written off, savings interest or the provision, from Savings and Loans: at the member's branch.</summary>
+public sealed class MicrofinanceJournalRequestedConsumer(ModuleJournalPoster poster) : IIntegrationEventConsumer<Gebeta.Microfinance.Contracts.MicrofinanceJournalRequested>
+{
+    public Task HandleAsync(Gebeta.Microfinance.Contracts.MicrofinanceJournalRequested request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return poster.PostAsync(request.CompanyId, request.SourceId, request.SourceNumber, JournalSource.Microfinance, request.PostingDate, request.Remark,
+            request.Lines.Select(l => new ModuleJournalPoster.Line(l.AccountCode, l.Debit, l.Credit, null, l.CostCenterId)).ToList(), "microfinance", cancellationToken);
+    }
+}
+
+/// <summary>A cancelled savings transaction, loan payout, repayment, interest run or provision reverses its journal.</summary>
+public sealed class MicrofinanceJournalCancelledConsumer(ModuleJournalPoster poster) : IIntegrationEventConsumer<Gebeta.Microfinance.Contracts.MicrofinanceJournalCancelled>
+{
+    public Task HandleAsync(Gebeta.Microfinance.Contracts.MicrofinanceJournalCancelled cancelled, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(cancelled);
+        return poster.ReverseAsync(cancelled.SourceId, cancellationToken);
+    }
+}
+
 /// <summary>A cancelled depreciation run reverses its journal.</summary>
 public sealed class AssetJournalCancelledConsumer(ModuleJournalPoster poster) : IIntegrationEventConsumer<Gebeta.Assets.Contracts.AssetJournalCancelled>
 {
@@ -320,7 +404,15 @@ public sealed record CreateAccountCommand(Guid CompanyId, string Code, string Na
 
 public sealed record JournalLineInput(string AccountCode, decimal Debit, decimal Credit, string? Description, Guid? CostCenterId = null);
 
-public sealed record CreateJournalCommand(Guid CompanyId, DateOnly PostingDate, string Remark, IReadOnlyList<JournalLineInput> Lines) : ICommand<JournalEntryDto>;
+/// <param name="AmendedFromId">A cancelled manual journal this one corrects: it gets the next number and shows what it replaces.</param>
+public sealed record CreateJournalCommand(Guid CompanyId, DateOnly PostingDate, string Remark, IReadOnlyList<JournalLineInput> Lines, Guid? AmendedFromId = null)
+    : ICommand<JournalEntryDto>;
+
+/// <summary>Edits a draft journal with the same fields as a new one; it keeps its number.</summary>
+public sealed record UpdateJournalCommand(Guid Id, CreateJournalCommand Body) : ICommand<JournalEntryDto>;
+
+/// <summary>Deletes a draft journal that was never posted.</summary>
+public sealed record DeleteJournalCommand(Guid Id) : ICommand<JournalEntryDto>;
 
 public sealed record SubmitJournalCommand(Guid JournalId) : ICommand<JournalEntryDto>;
 
@@ -347,6 +439,8 @@ public sealed class JournalHandler(
       ICommandHandler<SetUpChartCommand, IReadOnlyList<AccountDto>>,
       ICommandHandler<CreateAccountCommand, AccountDto>,
       ICommandHandler<CreateJournalCommand, JournalEntryDto>,
+      ICommandHandler<UpdateJournalCommand, JournalEntryDto>,
+      ICommandHandler<DeleteJournalCommand, JournalEntryDto>,
       ICommandHandler<SubmitJournalCommand, JournalEntryDto>,
       ICommandHandler<CancelJournalCommand, JournalEntryDto>,
       IQueryHandler<GetJournalQuery, JournalEntryDto>,
@@ -421,6 +515,114 @@ public sealed class JournalHandler(
     public async Task<Result<JournalEntryDto>> Handle(CreateJournalCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildAsync(command, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var journal = built.Value;
+        if (command.AmendedFromId is { } amends)
+        {
+            var cancelled = await AccessibleAsync(amends, cancellationToken).ConfigureAwait(false);
+            if (cancelled is null || cancelled.CompanyId != command.CompanyId)
+            {
+                return Error.NotFound("Journal entry", amends);
+            }
+
+            if (cancelled.Source != JournalSource.Manual)
+            {
+                return Error.Validation($"{cancelled.Name} was made by {cancelled.SourceNumber ?? cancelled.Source.ToString()}; correct that document instead.");
+            }
+
+            if (await unitOfWork.AmendmentOfAsync<JournalEntry>(amends, cancellationToken).ConfigureAwait(false) is { } already)
+            {
+                return Error.Validation($"{cancelled.Name} is already replaced by {already.Number}; amend that one instead.");
+            }
+
+            try
+            {
+                journal.MarkAsAmendmentOf(cancelled);
+            }
+            catch (DomainException ex)
+            {
+                return Error.Validation(ex.Message);
+            }
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        journal.AssignName(await numbers.NextAsync(command.CompanyId, journal.DocumentType, DefaultPattern, command.PostingDate, cancellationToken).ConfigureAwait(false));
+        journal.CreatedAt = clock.GetUtcNow();
+        journal.CreatedBy = currentUser.Username;
+        journals.Add(journal);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await ToDtoAsync(journal, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<JournalEntryDto>> Handle(UpdateJournalCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Journal entry", command.Id);
+        }
+
+        if (draft.DocStatus != DocStatus.Draft || draft.Source != JournalSource.Manual || draft.CompanyId != command.Body.CompanyId)
+        {
+            return Error.Validation(draft.DocStatus != DocStatus.Draft
+                ? $"{draft.Name} is {draft.DocStatus.ToString().ToLowerInvariant()}: only a draft is edited. Cancel it and amend it instead."
+                : "Only a manual journal of this company is edited here.");
+        }
+
+        var built = await BuildAsync(command.Body with { AmendedFromId = null }, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        try
+        {
+            unitOfWork.ReplaceDraft(draft, built.Value);
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        draft.ModifiedAt = clock.GetUtcNow();
+        draft.ModifiedBy = currentUser.Username;
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<JournalEntryDto>> Handle(DeleteJournalCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Journal entry", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            unitOfWork.DeleteDraft(draft);
+        }
+        catch (DomainException ex)
+        {
+            return Error.Validation(ex.Message);
+        }
+
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return shown;
+    }
+
+    /// <summary>A manual journal from the fields of the form, checked against the chart, not yet numbered or saved.</summary>
+    private async Task<Result<JournalEntry>> BuildAsync(CreateJournalCommand command, CancellationToken cancellationToken)
+    {
         if (!await access.CanAccessAsync(command.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return Error.NotFound("Company", command.CompanyId);
@@ -467,14 +669,7 @@ public sealed class JournalHandler(
             return Error.Validation(ex.Message);
         }
 
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        journal.AssignName(await numbers.NextAsync(command.CompanyId, journal.DocumentType, DefaultPattern, command.PostingDate, cancellationToken).ConfigureAwait(false));
-        journal.CreatedAt = clock.GetUtcNow();
-        journal.CreatedBy = currentUser.Username;
-        journals.Add(journal);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return await ToDtoAsync(journal, cancellationToken).ConfigureAwait(false);
+        return journal;
     }
 
     public async Task<Result<JournalEntryDto>> Handle(SubmitJournalCommand command, CancellationToken cancellationToken)
@@ -591,8 +786,14 @@ public sealed class JournalHandler(
         return journal is not null && await access.CanAccessAsync(journal.CompanyId, cancellationToken).ConfigureAwait(false) ? journal : null;
     }
 
-    private async Task<JournalEntryDto> ToDtoAsync(JournalEntry journal, CancellationToken cancellationToken) =>
-        ToDto(journal, (await accounts.ListAsync(journal.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(a => a.Id));
+    /// <summary>The journal with the cancelled one it replaces and the one that replaced it.</summary>
+    private async Task<JournalEntryDto> ToDtoAsync(JournalEntry journal, CancellationToken cancellationToken)
+    {
+        var from = journal.AmendedFromId is { } f ? await unitOfWork.DocumentAsync<JournalEntry>(f, cancellationToken).ConfigureAwait(false) : null;
+        var by = journal.DocStatus == DocStatus.Cancelled ? await unitOfWork.AmendmentOfAsync<JournalEntry>(journal.Id, cancellationToken).ConfigureAwait(false) : null;
+        return ToDto(journal, (await accounts.ListAsync(journal.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(a => a.Id))
+            with { AmendedFromId = from?.Id, AmendedFromNumber = from?.Number, AmendedById = by?.Id, AmendedByNumber = by?.Number };
+    }
 
     internal static JournalEntryDto ToDto(JournalEntry j, IReadOnlyDictionary<Guid, Account> accounts) => new(
         j.Id, j.Name, j.CompanyId, j.PostingDate, j.Remark, j.Source.ToString(), j.SourceNumber, j.DocStatus.ToString(),

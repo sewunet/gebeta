@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { answered, call, change, choose, GuestError, pays, type Answer, type Chosen, type GuestMenu, type Kind, type Sent } from "./guest";
+import type { PublicPage } from "../../lib/publicAddress";
 
 const birr = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const stored = (key: string): Sent[] => { try { return JSON.parse(localStorage.getItem(key) ?? "[]") as Sent[]; } catch { return []; } };
 
 /** What a guest sees who scans the code on the table: the menu, and buttons to order, call the waiter and ask for the bill. No account. */
-export function GuestPage({ code }: { code: string }) {
+export function GuestPage({ page }: { page: PublicPage }) {
+  const { code } = page;
   const { t, i18n } = useTranslation();
   const amharic = i18n.language === "am";
   const nameOf = (d: { name: string; amharicName?: string }) => (amharic && d.amharicName ? d.amharicName : d.name);
@@ -21,8 +23,8 @@ export function GuestPage({ code }: { code: string }) {
   const [unsure, setUnsure] = useState<{ body: { id: string; kind: Kind }; text: string }>(); // no answer came: the same request is sent again
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(() => call<GuestMenu>(code, "").then((m) => { setMenu(m); setGone(undefined); document.title = m.outlet; })
-    .catch((e: unknown) => setGone(e instanceof GuestError && e.status === 404 ? "gone" : "offline")), [code]);
+  const load = useCallback(() => call<GuestMenu>(page, "").then((m) => { setMenu(m); setGone(undefined); document.title = m.outlet; })
+    .catch((e: unknown) => setGone(e instanceof GuestError && e.status === 404 ? "gone" : "offline")), [page]);
   useEffect(() => { void load(); const timer = setInterval(() => void load(), 60_000); return () => clearInterval(timer); }, [load]);
   useEffect(() => { document.documentElement.lang = i18n.language; }, [i18n.language]);
   useEffect(() => localStorage.setItem(key, JSON.stringify(sent)), [key, sent]);
@@ -30,15 +32,15 @@ export function GuestPage({ code }: { code: string }) {
   const waiting = sent.filter((s) => s.status === "Waiting").map((s) => s.id).join(",");
   useEffect(() => {
     if (!waiting) return;
-    const look = () => call<Answer[]>(code, `/requests?${waiting.split(",").map((id) => `ids=${id}`).join("&")}`).then((a) => setSent((all) => answered(all, a, Date.now()))).catch(() => undefined);
+    const look = () => call<Answer[]>(page, `/requests?${waiting.split(",").map((id) => `ids=${id}`).join("&")}`).then((a) => setSent((all) => answered(all, a, Date.now()))).catch(() => undefined);
     const timer = setInterval(look, 6_000);
     return () => clearInterval(timer);
-  }, [code, waiting]);
+  }, [page, waiting]);
 
   const send = async (body: { id: string; kind: Kind }, text: string) => {
     setBusy(true); setProblem(undefined);
     try {
-      const a = await call<Answer>(code, "/requests", body);
+      const a = await call<Answer>(page, "/requests", body);
       setUnsure(undefined);
       if (a.status === "Closed" || a.status === "Changed" || a.status === "TooMany") {
         setProblem(t(`guest.${a.status}`));

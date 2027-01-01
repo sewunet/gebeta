@@ -5,10 +5,13 @@ import { api, post } from "../../lib/api";
 import type { OutletDto, TableCodeDto } from "../../lib/types";
 import { MessageStrip, confirmAction } from "../../ui/fiori";
 import { Qr } from "../../ui/Qr";
+import { useAuth } from "../../lib/auth";
+import { publicAddress } from "../../lib/publicAddress";
 
 /** Cards to print and put on the tables, in Amharic and English. */
 export function TableCards() {
   const { t, i18n } = useTranslation();
+  const { institution } = useAuth(); // with several institutions the card names its own, so it opens this institution's tables
   const { id } = useParams({ strict: false }) as { id: string };
   const queryClient = useQueryClient();
   const outlet = useQuery({ queryKey: ["outlet", id], queryFn: () => api<OutletDto>(`/api/restaurant/outlets/${id}`) });
@@ -27,7 +30,7 @@ export function TableCards() {
         {codes.data?.length === 0 && <p className="muted">{t("rest.noRooms")}</p>}
       </div>
       <div className="table-cards">{codes.data?.map((c) => (
-        <article key={c.tableId}><h3>{outlet.data?.name}</h3><Qr text={`${window.location.origin}/t/${c.code}`} /><p>{scan[0]}<br />{scan[1]}</p><strong>{table[0]} · {table[1]} {c.table}</strong>
+        <article key={c.tableId}><h3>{outlet.data?.name}</h3><Qr text={publicAddress(window.location.origin, "t", c.code, institution?.key)} /><p>{scan[0]}<br />{scan[1]}</p><strong>{table[0]} · {table[1]} {c.table}</strong>
           <button type="button" className="secondary no-print" disabled={renew.isPending} onClick={() => void confirmAction(t("rest.renewHint", { table: c.table }), t("rest.renewCode")).then((yes) => { if (yes) renew.mutate(c.tableId); })}>{t("rest.renewCode")}</button></article>))}</div>
     </div>
   );

@@ -26,6 +26,11 @@ public static class AuthorizationExtensions
         where TBuilder : IEndpointConventionBuilder =>
         builder.RequireAuthorization($"{PolicyPrefix}{permission}|{orPermission}");
 
+    /// <summary>Any one of the permissions is enough, for a list several screens choose from.</summary>
+    public static TBuilder RequirePermission<TBuilder>(this TBuilder builder, string permission, string orPermission, params string[] orMore)
+        where TBuilder : IEndpointConventionBuilder =>
+        builder.RequireAuthorization($"{PolicyPrefix}{string.Join('|', new[] { permission, orPermission }.Concat(orMore))}");
+
     /// <summary>
     /// For an address whose <c>{action}</c> part names the step: the steps listed need their own permission, any other step needs
     /// <paramref name="permission"/>. So cancelling can be given apart from the rest.
@@ -81,7 +86,11 @@ public static class AuthorizationExtensions
         }
     }
 
-    private sealed class PermissionHandler(IPermissionChecker checker) : AuthorizationHandler<PermissionRequirement>
+    /// <summary>
+    /// The checker is taken only for a signed-in user: every request makes the handlers, and the checker opens Core's database, which
+    /// a request without a token has none of when the installation serves several institutions (docs/institutions.md).
+    /// </summary>
+    private sealed class PermissionHandler(IServiceProvider services) : AuthorizationHandler<PermissionRequirement>
     {
         protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, PermissionRequirement requirement)
         {
@@ -89,6 +98,8 @@ public static class AuthorizationExtensions
             {
                 return;
             }
+
+            var checker = services.GetRequiredService<IPermissionChecker>();
 
             foreach (var permission in requirement.For(context.Resource))
             {

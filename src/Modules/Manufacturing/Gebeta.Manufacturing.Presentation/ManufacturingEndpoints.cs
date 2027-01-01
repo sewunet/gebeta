@@ -139,6 +139,9 @@ public static class ManufacturingEndpoints
         wo.MapPut("/{id:guid}", async (Guid id, WorkOrderBody body, ICommandHandler<UpdateWorkOrderCommand, WorkOrderDto> h, CancellationToken ct) =>
                 (await h.Handle(new UpdateWorkOrderCommand(id, body.Quantity, body.PlannedStart, body.Remark), ct).ConfigureAwait(false)).ToHttp())
             .WithName("UpdateWorkOrder").RequirePermission(ManufacturingPermissions.WorkOrdersEdit);
+        wo.MapDelete("/{id:guid}", async (Guid id, ICommandHandler<DeleteWorkOrderCommand, WorkOrderDto> h, CancellationToken ct) =>
+                (await h.Handle(new DeleteWorkOrderCommand(id), ct).ConfigureAwait(false)) is { IsFailure: true } failed ? failed.ToHttp() : Results.NoContent())
+            .WithName("DeleteWorkOrder").RequirePermission(ManufacturingPermissions.WorkOrdersCreate);
         foreach (var action in Enum.GetValues<WorkOrderAction>())
         {
             wo.MapPost($"/{{id:guid}}/{action.ToString().ToLowerInvariant()}", async (Guid id, ICommandHandler<WorkOrderActionCommand, WorkOrderDto> h, CancellationToken ct) =>

@@ -38,7 +38,12 @@ public sealed record ListEmployeeGradesQuery(Guid CompanyId) : IQuery<IReadOnlyL
 /// <param name="Date">The claim date (per diem) or the day the money was spent (expense); today when left out.</param>
 public sealed record CreateClaimCommand(Guid EmployeeId, ClaimKind Kind, DateOnly? Date, string Purpose, string? Destination, DateOnly? FromDate, DateOnly? ToDate,
     decimal HotelReceipts, decimal Amount, string? AccountCode, TimeOnly? DepartureTime = null, TimeOnly? ReturnTime = null,
-    IReadOnlyDictionary<string, int>? ProvidedFree = null, Guid? CategoryId = null) : ICommand<PerDiemClaimDto>;
+    IReadOnlyDictionary<string, int>? ProvidedFree = null, Guid? CategoryId = null, Guid? AmendedFromId = null) : ICommand<PerDiemClaimDto>;
+
+/// <summary>A draft changed: the form again, checked as a new one; it keeps its number.</summary>
+public sealed record UpdateClaimCommand(Guid Id, CreateClaimCommand Body) : ICommand<PerDiemClaimDto>;
+
+public sealed record DeleteClaimCommand(Guid Id) : ICommand<PerDiemClaimDto>;
 
 public sealed record GetClaimQuery(Guid Id) : IQuery<PerDiemClaimDto>;
 
@@ -54,7 +59,13 @@ public sealed record RejectClaimCommand(Guid Id, string Reason) : ICommand<PerDi
 public sealed record PayClaimCommand(Guid Id, DateOnly Date, string? FromAccountCode, string? Reference, Guid? AdvanceId = null, bool WithSalary = false)
     : ICommand<PerDiemClaimDto>;
 
-public sealed record RequestAdvanceCommand(Guid EmployeeId, DateOnly? Date, string Purpose, decimal Amount, DateOnly SettleBy) : ICommand<EmployeeAdvanceDto>;
+public sealed record RequestAdvanceCommand(Guid EmployeeId, DateOnly? Date, string Purpose, decimal Amount, DateOnly SettleBy, Guid? AmendedFromId = null)
+    : ICommand<EmployeeAdvanceDto>;
+
+/// <summary>A draft changed: the form again, checked as a new one; it keeps its number.</summary>
+public sealed record UpdateAdvanceCommand(Guid Id, RequestAdvanceCommand Body) : ICommand<EmployeeAdvanceDto>;
+
+public sealed record DeleteAdvanceCommand(Guid Id) : ICommand<EmployeeAdvanceDto>;
 
 public sealed record GetAdvanceQuery(Guid Id) : IQuery<EmployeeAdvanceDto>;
 
@@ -95,12 +106,16 @@ public sealed class PerDiemHandler(
       ICommandHandler<SetEmployeeGradeCommand, EmployeeGradeDto>,
       IQueryHandler<ListEmployeeGradesQuery, IReadOnlyList<EmployeeGradeDto>>,
       ICommandHandler<CreateClaimCommand, PerDiemClaimDto>,
+      ICommandHandler<UpdateClaimCommand, PerDiemClaimDto>,
+      ICommandHandler<DeleteClaimCommand, PerDiemClaimDto>,
       IQueryHandler<GetClaimQuery, PerDiemClaimDto>,
       IQueryHandler<ListClaimsQuery, IReadOnlyList<PerDiemClaimDto>>,
       ICommandHandler<ClaimActionCommand, PerDiemClaimDto>,
       ICommandHandler<RejectClaimCommand, PerDiemClaimDto>,
       ICommandHandler<PayClaimCommand, PerDiemClaimDto>,
       ICommandHandler<RequestAdvanceCommand, EmployeeAdvanceDto>,
+      ICommandHandler<UpdateAdvanceCommand, EmployeeAdvanceDto>,
+      ICommandHandler<DeleteAdvanceCommand, EmployeeAdvanceDto>,
       IQueryHandler<GetAdvanceQuery, EmployeeAdvanceDto>,
       IQueryHandler<ListAdvancesQuery, IReadOnlyList<EmployeeAdvanceDto>>,
       ICommandHandler<AdvanceActionCommand, EmployeeAdvanceDto>,
@@ -336,6 +351,77 @@ public sealed class PerDiemHandler(
     public async Task<Result<PerDiemClaimDto>> Handle(CreateClaimCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildAsync(command, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var claim = built.Value;
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, claim, command.AmendedFromId, AccessibleAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        claim.AssignName(await numbers.NextAsync(claim.CompanyId, claim.DocumentType, ClaimPattern, claim.PostingDate, cancellationToken).ConfigureAwait(false));
+        claim.CreatedAt = clock.GetUtcNow();
+        claim.CreatedBy = currentUser.Username;
+        perDiem.Add(claim);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await DtoAsync(claim, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<PerDiemClaimDto>> Handle(UpdateClaimCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Claim", command.Id);
+        }
+
+        if (DocumentLifecycle.EditRefusal(draft, draft.CompanyId) is { } refused)
+        {
+            return refused;
+        }
+
+        var built = await BuildAsync(command.Body with { AmendedFromId = null }, cancellationToken, draft.Id).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        if (built.Value.CompanyId != draft.CompanyId)
+        {
+            return Error.Validation($"A {draft.DocumentType} stays with its company.");
+        }
+
+        if (await DocumentLifecycle.ReplaceAsync(unitOfWork, draft, built.Value, clock.GetUtcNow(), currentUser.Username, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        return await DtoAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<PerDiemClaimDto>> Handle(DeleteClaimCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Claim", command.Id);
+        }
+
+        var shown = await DtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
+    }
+
+    /// <summary>The document the form describes, checked, not yet numbered or saved. <paramref name="replacing"/> is the draft being edited, which does not clash with itself.</summary>
+    private async Task<Result<PerDiemClaim>> BuildAsync(CreateClaimCommand command, CancellationToken cancellationToken, Guid? replacing = null)
+    {
         var employee = await employees.GetAsync(command.EmployeeId, cancellationToken).ConfigureAwait(false);
         if (employee is null || !await access.CanAccessAsync(employee.CompanyId, cancellationToken).ConfigureAwait(false))
         {
@@ -376,7 +462,7 @@ public sealed class PerDiemHandler(
                     command.ToDate ?? throw new DomainException("hr.claim_dates", "Give the trip's first and last day."), command.HotelReceipts, salary,
                     command.DepartureTime, command.ReturnTime, command.ProvidedFree)
                 : PerDiemClaim.ForExpense(employee.CompanyId, employee.Id, employee.FullName, grade, date, command.Purpose, command.Amount, command.AccountCode, category);
-            var (used, inCategory) = await UsedThisMonthAsync(claim, cancellationToken).ConfigureAwait(false);
+            var (used, inCategory) = await UsedThisMonthAsync(claim, cancellationToken, replacing).ConfigureAwait(false);
             claim.CheckMonthlyLimit(used, inCategory);
         }
         catch (DomainException ex)
@@ -384,14 +470,7 @@ public sealed class PerDiemHandler(
             return Error.Validation(ex.Message);
         }
 
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        claim.AssignName(await numbers.NextAsync(claim.CompanyId, claim.DocumentType, ClaimPattern, date, cancellationToken).ConfigureAwait(false));
-        claim.CreatedAt = clock.GetUtcNow();
-        claim.CreatedBy = currentUser.Username;
-        perDiem.Add(claim);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return await DtoAsync(claim, cancellationToken).ConfigureAwait(false);
+        return claim;
     }
 
     public async Task<Result<PerDiemClaimDto>> Handle(GetClaimQuery query, CancellationToken cancellationToken)
@@ -409,7 +488,9 @@ public sealed class PerDiemHandler(
             return Error.NotFound("Company", query.CompanyId);
         }
 
-        return (await perDiem.ListClaimsAsync(query.CompanyId, cancellationToken).ConfigureAwait(false)).Select(c => ToDto(c, null)).ToList();
+        var list = await perDiem.ListClaimsAsync(query.CompanyId, cancellationToken).ConfigureAwait(false);
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, list, cancellationToken).ConfigureAwait(false);
+        return list.Select(c => ToDto(c, null, links: links.GetValueOrDefault(c.Id))).ToList();
     }
 
     public async Task<Result<PerDiemClaimDto>> Handle(ClaimActionCommand command, CancellationToken cancellationToken)
@@ -558,6 +639,77 @@ public sealed class PerDiemHandler(
     public async Task<Result<EmployeeAdvanceDto>> Handle(RequestAdvanceCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        var built = await BuildAsync(command, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        var advance = built.Value;
+        if (await DocumentLifecycle.AmendAsync(unitOfWork, advance, command.AmendedFromId, AccessibleAdvanceAsync, cancellationToken).ConfigureAwait(false) is { } amendRefused)
+        {
+            return amendRefused;
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        advance.AssignName(await numbers.NextAsync(advance.CompanyId, advance.DocumentType, AdvancePattern, advance.PostingDate, cancellationToken).ConfigureAwait(false));
+        advance.CreatedAt = clock.GetUtcNow();
+        advance.CreatedBy = currentUser.Username;
+        advances.Add(advance);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await ToDtoAsync(advance, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<EmployeeAdvanceDto>> Handle(UpdateAdvanceCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAdvanceAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Advance", command.Id);
+        }
+
+        if (DocumentLifecycle.EditRefusal(draft, draft.CompanyId) is { } refused)
+        {
+            return refused;
+        }
+
+        var built = await BuildAsync(command.Body with { AmendedFromId = null }, cancellationToken).ConfigureAwait(false);
+        if (built.IsFailure)
+        {
+            return built.Error!;
+        }
+
+        if (built.Value.CompanyId != draft.CompanyId)
+        {
+            return Error.Validation($"A {draft.DocumentType} stays with its company.");
+        }
+
+        if (await DocumentLifecycle.ReplaceAsync(unitOfWork, draft, built.Value, clock.GetUtcNow(), currentUser.Username, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return failed;
+        }
+
+        return await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<EmployeeAdvanceDto>> Handle(DeleteAdvanceCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var draft = await AccessibleAdvanceAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (draft is null)
+        {
+            return Error.NotFound("Advance", command.Id);
+        }
+
+        var shown = await ToDtoAsync(draft, cancellationToken).ConfigureAwait(false);
+        return await DocumentLifecycle.DeleteAsync(unitOfWork, draft, cancellationToken).ConfigureAwait(false) is { } failed ? failed : shown;
+    }
+
+    /// <summary>The document the form describes, checked, not yet numbered or saved.</summary>
+    private async Task<Result<EmployeeAdvance>> BuildAsync(RequestAdvanceCommand command, CancellationToken cancellationToken)
+    {
         var employee = await employees.GetAsync(command.EmployeeId, cancellationToken).ConfigureAwait(false);
         if (employee is null || !await access.CanAccessAsync(employee.CompanyId, cancellationToken).ConfigureAwait(false))
         {
@@ -575,21 +727,14 @@ public sealed class PerDiemHandler(
             return Error.Validation(ex.Message);
         }
 
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        advance.AssignName(await numbers.NextAsync(advance.CompanyId, advance.DocumentType, AdvancePattern, date, cancellationToken).ConfigureAwait(false));
-        advance.CreatedAt = clock.GetUtcNow();
-        advance.CreatedBy = currentUser.Username;
-        advances.Add(advance);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(advance);
+        return advance;
     }
 
     public async Task<Result<EmployeeAdvanceDto>> Handle(GetAdvanceQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
         var advance = await AccessibleAdvanceAsync(query.Id, cancellationToken).ConfigureAwait(false);
-        return advance is null ? Error.NotFound("Advance", query.Id) : ToDto(advance);
+        return advance is null ? Error.NotFound("Advance", query.Id) : await ToDtoAsync(advance, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<IReadOnlyList<EmployeeAdvanceDto>>> Handle(ListAdvancesQuery query, CancellationToken cancellationToken)
@@ -600,7 +745,9 @@ public sealed class PerDiemHandler(
             return Error.NotFound("Company", query.CompanyId);
         }
 
-        return (await advances.ListAsync(query.CompanyId, cancellationToken).ConfigureAwait(false)).Select(ToDto).ToList();
+        var list = await advances.ListAsync(query.CompanyId, cancellationToken).ConfigureAwait(false);
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, list, cancellationToken).ConfigureAwait(false);
+        return list.Select(a => ToDto(a, links.GetValueOrDefault(a.Id))).ToList();
     }
 
     public async Task<Result<EmployeeAdvanceDto>> Handle(AdvanceActionCommand command, CancellationToken cancellationToken)
@@ -715,7 +862,12 @@ public sealed class PerDiemHandler(
         return advance is not null && await access.CanAccessAsync(advance.CompanyId, cancellationToken).ConfigureAwait(false) ? advance : null;
     }
 
-    private EmployeeAdvanceDto ToDto(EmployeeAdvance a) => new(a.Id, a.Name, a.CompanyId, a.EmployeeId, a.EmployeeName, a.PostingDate, a.Purpose, a.Amount, a.SettleBy,
+    private async Task<EmployeeAdvanceDto> ToDtoAsync(EmployeeAdvance advance, CancellationToken cancellationToken) =>
+        ToDto(advance, await DocumentLifecycle.LinksAsync(unitOfWork, advance, cancellationToken).ConfigureAwait(false));
+
+    private EmployeeAdvanceDto ToDto(EmployeeAdvance a) => ToDto(a, default);
+
+    private EmployeeAdvanceDto ToDto(EmployeeAdvance a, (DocumentLink? AmendedFrom, DocumentLink? AmendedBy) links) => new(a.Id, a.Name, a.CompanyId, a.EmployeeId, a.EmployeeName, a.PostingDate, a.Purpose, a.Amount, a.SettleBy,
         a.DocStatus.ToString(), a.DocStatus switch
         {
             DocStatus.Draft => "Draft",
@@ -724,13 +876,14 @@ public sealed class PerDiemHandler(
             _ when a.IsPaid => "Outstanding",
             _ => a.Approval.ToString(),
         }, a.ApprovedBy, a.ApprovedAt, a.RejectReason, a.PaidOn, a.PaidFromAccountCode, a.PaymentReference, a.Settled, a.Outstanding, a.IsOverdue(Today()),
-        a.Settlements.Select(s => new AdvanceSettlementDto(s.Id, s.Date, s.Kind.ToString(), s.Amount, s.Reference, s.SourceId, s.AccountCode)).ToList());
+        a.Settlements.Select(s => new AdvanceSettlementDto(s.Id, s.Date, s.Kind.ToString(), s.Amount, s.Reference, s.SourceId, s.AccountCode)).ToList(),
+        a.AmendedFromId, links.AmendedFrom?.Number, links.AmendedBy?.Id, links.AmendedBy?.Number);
 
     /// <summary>
     /// The employee's other expense claims in the same Ethiopian month that still count (not rejected or cancelled): all of them, and those of the claim's
     /// category.
     /// </summary>
-    private async Task<(decimal All, decimal InCategory)> UsedThisMonthAsync(PerDiemClaim claim, CancellationToken cancellationToken)
+    private async Task<(decimal All, decimal InCategory)> UsedThisMonthAsync(PerDiemClaim claim, CancellationToken cancellationToken, Guid? except = null)
     {
         if (claim.Kind != ClaimKind.Expense)
         {
@@ -739,7 +892,7 @@ public sealed class PerDiemHandler(
 
         var (start, end) = PerDiemClaim.EthiopianMonthRange(claim.PostingDate);
         var others = (await perDiem.ExpenseClaimsAsync(claim.EmployeeId, start, end, cancellationToken).ConfigureAwait(false))
-            .Where(c => c.Id != claim.Id && c.DocStatus != DocStatus.Cancelled && c.Approval != ClaimApproval.Rejected).ToList();
+            .Where(c => c.Id != claim.Id && c.Id != except && c.DocStatus != DocStatus.Cancelled && c.Approval != ClaimApproval.Rejected).ToList();
         return (others.Sum(c => c.Total), claim.CategoryId is { } category ? others.Where(c => c.CategoryId == category).Sum(c => c.Total) : 0m);
     }
 
@@ -754,13 +907,14 @@ public sealed class PerDiemHandler(
 
     private async Task<PerDiemClaimDto> DtoAsync(PerDiemClaim claim, CancellationToken cancellationToken)
     {
+        var links = await DocumentLifecycle.LinksAsync(unitOfWork, claim, cancellationToken).ConfigureAwait(false);
         if (claim.Kind != ClaimKind.Expense)
         {
-            return ToDto(claim, null);
+            return ToDto(claim, null, links: links);
         }
 
         var (used, inCategory) = await UsedThisMonthAsync(claim, cancellationToken).ConfigureAwait(false);
-        return ToDto(claim, used, claim.CategoryId is null ? null : inCategory);
+        return ToDto(claim, used, claim.CategoryId is null ? null : inCategory, links);
     }
 
     private static string StateOf(PerDiemClaim c) => c.DocStatus switch
@@ -777,13 +931,15 @@ public sealed class PerDiemHandler(
 
     private static ExpenseCategoryDto ToDto(ExpenseCategory c) => new(c.Id, c.CompanyId, c.Name, c.AccountCode, c.IsActive);
 
-    private static PerDiemClaimDto ToDto(PerDiemClaim c, decimal? usedThisMonth, decimal? usedInCategory = null) => new(c.Id, c.Name, c.CompanyId, c.Kind.ToString(), c.EmployeeId, c.EmployeeName,
+    private static PerDiemClaimDto ToDto(PerDiemClaim c, decimal? usedThisMonth, decimal? usedInCategory = null,
+        (DocumentLink? AmendedFrom, DocumentLink? AmendedBy) links = default) => new(c.Id, c.Name, c.CompanyId, c.Kind.ToString(), c.EmployeeId, c.EmployeeName,
         c.GradeCode, c.PostingDate, c.Purpose, c.Destination, c.FromDate, c.ToDate, c.Days, c.Nights, c.DailyRate, c.PerDiemAmount, c.HotelReceipts,
         c.BedLimitPerNight, c.HotelRefund, c.ExpenseAmount, c.MonthlyLimit, usedThisMonth, c.AccountCode, c.Total, c.DocStatus.ToString(), StateOf(c),
         c.ApprovedBy, c.ApprovedAt, c.RejectReason, c.PaidOn, c.PaidFromAccountCode, c.PaymentReference, c.AdvanceId, c.AdvanceNumber, c.FromAdvance,
         c.Basis.ToString(), c.SalaryBase, c.SalaryPercent, c.DepartureTime, c.ReturnTime,
         c.Lines.Select(l => new PerDiemLineDto(l.Name, l.SharePercent, l.Rate, l.Days, l.ProvidedFree, l.TripRuleOff, l.Amount)).ToList(),
-        c.CategoryId, c.CategoryName, c.CategoryLimit, usedInCategory, c.PaidWithSalary);
+        c.CategoryId, c.CategoryName, c.CategoryLimit, usedInCategory, c.PaidWithSalary, c.AmendedFromId, links.AmendedFrom?.Number, links.AmendedBy?.Id,
+        links.AmendedBy?.Number);
 }
 
 /// <summary>Records a supplier's invoice Accounting paid out of an advance.</summary>

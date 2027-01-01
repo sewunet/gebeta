@@ -82,5 +82,5 @@ export function Attachments({ id, readOnly }: { id: string; readOnly?: boolean }
 
 /** The Attachments section for an object page, when the user may see attachments; spread it before the History section. */
 export function attachmentsSection(t: TFunction, me: MeDto, id: string | undefined): Section[] {
-  return id && can(me, "core.attachments.read") ? [{ id: "attachments", title: t("attachments.title"), content: <Attachments id={id} /> }] : [];
+  return id && can(me, "core.attachments.read") ? [{ id: "attachments", title: t("attachments.title"), content: <Attachments id={id} />, recordId: id, aside: true }] : [];
 }

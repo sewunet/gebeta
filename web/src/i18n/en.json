@@ -553,7 +553,8 @@
     "totals": "Totals",
     "totalsNeed": "Choose the customer or supplier and enter a line to see VAT and withholding.",
     "turnoverTax": "Turnover tax",
-    "grandTotalTot": "Total with turnover tax"
+    "grandTotalTot": "Total with turnover tax",
+    "confirmCancelPayment": "Cancel payment {{number}}? Its amount is owed again on this invoice."
   },
   "periods": {
     "closed": "{{label}} is closed.",
@@ -7005,5 +7006,22 @@
       "remark": "Deliver in the morning; the store closes at noon on Saturday.",
       "accepted": "Accepted by the supplier"
     }
+  },
+  "erp": {
+    "connections": "Connections",
+    "no": "No.",
+    "selectAll": "Select all rows",
+    "selectRow": "Select row {{n}}",
+    "editRow": "Edit the row",
+    "editRowN": "Edit row {{n}}",
+    "noRows": "No rows",
+    "deleteRows": "Delete ({{count}})",
+    "addRow": "Add row",
+    "editingRow": "{{table}}: row {{n}}",
+    "done": "Done",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "deleteRow": "Delete row",
+    "details": "Details"
   }
 }

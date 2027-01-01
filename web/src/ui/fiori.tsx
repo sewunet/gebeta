@@ -153,9 +153,10 @@ export type Kpi = { label: string; value: ReactNode; tone?: Tone };
  * A full-screen page with a title area, actions at the top right, header content and the page body. The filters in its header are kept in the page address
  * (useListAddress); a list report adds its own parts with address.
  */
-export function DynamicPage({ title, tab, subtitle, breadcrumb, actions, actionsRef, header, footer, address, children }: {
+export function DynamicPage({ title, tab, subtitle, breadcrumb, actions, actionsRef, header, footer, bar, address, children }: {
   /** The element holding the actions. */ actionsRef?: RefObject<HTMLDivElement | null>;
   title: ReactNode; /** A shorter or more discreet name for the browser tab; the title unless given. */ tab?: string; subtitle?: ReactNode; breadcrumb?: ReactNode; actions?: ReactNode; header?: ReactNode; footer?: ReactNode; address?: ListExtras; children: ReactNode;
+  /** A form's buttons, in the bar under the title, for a form that is not the page body's own (the ERPNext form). */ bar?: ReactNode;
 }) {
   const scrolled = useScrolled();
   const page = useRef<HTMLDivElement>(null);
@@ -193,7 +194,7 @@ export function DynamicPage({ title, tab, subtitle, breadcrumb, actions, actions
           {(actions || actionsRef) && <div ref={actionsRef} className="page-actions">{actions}</div>}
         </div>
         {header && <div className="page-header-content">{header}</div>}
-        {footer && formPage && <div className="control-bar" role="toolbar">{footer}</div>}
+        {bar ? <div className="control-bar" role="toolbar">{bar}</div> : footer && formPage && <div className="control-bar" role="toolbar">{footer}</div>}
       </header>
       <div className="page-body">{children}</div>
       {bottom && <footer className="footer-bar">{footer}</footer>}
@@ -768,6 +769,8 @@ export function LifeSteps({ steps, label, statusbar }: { steps: LifeStep[]; labe
 /** A message for the next object page to show once: the result of a step form that saved and moved on (submitted, or kept as a draft). */
 let flashed: { tone: Tone; text: string } | null = null;
 export function flash(text: string, tone: Tone = "positive") { flashed = { tone, text }; }
+/** The message left by flash(), once: the page that shows it takes it. */
+export function takeFlash() { const f = flashed; flashed = null; return f; }
 
 /** Object page: header with the record's life as steps and its key figures, then its sections as tabs, one shown at a time. */
 export function ObjectPage({ title, tab, subtitle, breadcrumb, status, steps, kpis, filters, actions, messages, sections, footer, quickActions }: {
@@ -777,7 +780,7 @@ export function ObjectPage({ title, tab, subtitle, breadcrumb, status, steps, kp
   /** Extra actions, shown after the page's own in the action bar as plain buttons; those that only jump to a section are left out. */
   quickActions?: QuickAction[];
 }) {
-  const [notice, setNotice] = useState(() => { const f = flashed; flashed = null; return f; });
+  const [notice, setNotice] = useState(takeFlash);
   // Every record shows as an Odoo form: a sheet with its status bar, and notes, files and activity beside it.
   const all = sections.filter((s) => !s.hidden);
   const asides = all.filter((s) => s.aside);
@@ -870,8 +873,9 @@ export function Fields({ items }: { items: { label: string; value: ReactNode; hi
  * A modal dialog; <paramref name="wide"/> for tables (an evaluation, a list of costs) that need more than the form width. It always closes: the × in its
  * header, Escape, or a click outside it, which first asks before throwing away anything typed into it.
  */
-export function Dialog({ open, title, onClose, footer, children, wide, role, steps }: {
+export function Dialog({ open, title, onClose, footer, children, wide, role, steps, live }: {
   open: boolean; title: string; onClose: () => void; footer?: ReactNode; children: ReactNode; wide?: boolean; role?: "alertdialog";
+  /** What is typed in it is kept as it is typed (a row editor): closing it never asks to throw anything away. */ live?: boolean;
   /** The life of the record the dialog shows (LifeSteps), above its content. */ steps?: LifeStep[];
 }) {
   const { t } = useTranslation();
@@ -892,7 +896,7 @@ export function Dialog({ open, title, onClose, footer, children, wide, role, ste
     const box = e.currentTarget.getBoundingClientRect();
     const inside = e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
     if (inside) return;
-    if (!dirty.current) { onClose(); return; }
+    if (!dirty.current || live) { onClose(); return; }
     void confirmAction(t("ui.discardChanges"), t("ui.discard")).then((ok) => { if (ok) onClose(); });
   };
   return (

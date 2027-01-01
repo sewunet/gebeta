@@ -553,7 +553,8 @@
     "totals": "ድምር",
     "totalsNeed": "ተ.እ.ታ እና ተቀናሽ ግብር ለማየት ደንበኛውን ወይም አቅራቢውን ይምረጡና መስመር ያስገቡ።",
     "turnoverTax": "የተርን ኦቨር ታክስ",
-    "grandTotalTot": "ጠቅላላ ከተርን ኦቨር ታክስ ጋር"
+    "grandTotalTot": "ጠቅላላ ከተርን ኦቨር ታክስ ጋር",
+    "confirmCancelPayment": "ክፍያ {{number}} ይሰረዝ? መጠኑ በዚህ ደረሰኝ ላይ እንደገና ዕዳ ይሆናል።"
   },
   "periods": {
     "closed": "{{label}} ተዘግቷል።",
@@ -7005,5 +7006,22 @@
       "remark": "ጠዋት ያስረክቡ፤ ዕቃ ግምጃ ቤቱ ቅዳሜ እኩለ ቀን ይዘጋል።",
       "accepted": "አቅራቢው የተቀበለው"
     }
+  },
+  "erp": {
+    "connections": "ተያያዥ ሰነዶች",
+    "no": "ተ.ቁ.",
+    "selectAll": "ሁሉንም ረድፎች ምረጥ",
+    "selectRow": "ረድፍ {{n}} ምረጥ",
+    "editRow": "ረድፉን አስተካክል",
+    "editRowN": "ረድፍ {{n}} አስተካክል",
+    "noRows": "ምንም ረድፍ የለም",
+    "deleteRows": "ሰርዝ ({{count}})",
+    "addRow": "ረድፍ ጨምር",
+    "editingRow": "{{table}}፦ ረድፍ {{n}}",
+    "done": "ጨርስ",
+    "moveUp": "ወደ ላይ",
+    "moveDown": "ወደ ታች",
+    "deleteRow": "ረድፉን ሰርዝ",
+    "details": "ዝርዝር"
   }
 }

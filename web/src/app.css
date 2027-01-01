@@ -1452,7 +1452,8 @@ button.link-button { min-width: 24px; justify-content: center; }
 [data-theme="dark"] :is(.popover, .view-popover, .more-menu:not([hidden]), .combo-list, .date-popup, .palette, .fiori-dialog, .sidebar.drawer) { box-shadow: 0 12px 32px rgba(0, 0, 0, .55); border: 1px solid #2f3b50; }
 [data-theme="dark"] :is(.fiori-dialog::backdrop, .palette-backdrop, .nav-scrim) { background: rgba(0, 0, 0, .62); }
 [data-theme="dark"] :is(.object-section, .table-card, .waiting-card, .home-list.recent, .figure, .tile, .page-header.snapped, .footer-bar, .table-card, .object-section) { box-shadow: none; }
-[data-theme="dark"] .table.responsive :is(th, td):last-child:not([colspan]) { box-shadow: -8px 0 10px -8px rgba(0, 0, 0, .7); }
+/* Only while the list scrolls sideways, as in the light theme. */
+@media (min-width: 761px) { @container scroll-state(scrollable: right) { [data-theme="dark"] .table.responsive :is(th, td):last-child:not([colspan]) { box-shadow: -8px 0 10px -8px rgba(0, 0, 0, .7); } } }
 [data-theme="dark"] .message-toast { background: #e7ebf2; color: #0e141f; }
 [data-theme="dark"] .sidebar { border-right: 1px solid #1c2534; }
 [data-theme="dark"] .sidebar-nav { scrollbar-color: rgba(255, 255, 255, .18) transparent; }
@@ -1636,3 +1637,97 @@ button.link-button { min-width: 24px; justify-content: center; }
 /* A table wider than the sheet scrolls sideways inside it, never cut off. */
 .sheet .object-section.tab-panel, .sheet > .object-section { overflow-x: auto; }
 .sheet .table { overflow: visible; }
+
+/* ===== The ERPNext form body (ui/DocForm.tsx) =====
+   Under Gebeta's own header, action bar, status bar and side panel: tabs; in each tab, sections under headings with labels above their fields in
+   one to three columns; child tables as grids with row numbers and a row editor. Gebeta's colours. */
+.doc-form { max-width: 1560px; margin: 0 auto; }
+.doc-form > .sheet-layout:not(.with-aside) { max-width: 1320px; margin: 0 auto; }
+.doc-form > .sheet-layout.with-aside { max-width: none; }
+.doc-main { min-width: 0; }
+
+/* Gebeta's header inside the card: the record's name, subtitle and status, and its key figures as boxes; then the tabs and the messages. */
+.doc-sheet > .doc-top { padding: 24px 24px 4px; margin-bottom: 0; }
+.doc-sheet > .doc-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 16px; margin-top: 12px; border-bottom: 1px solid var(--line); }
+.doc-tabs [role=tab] { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 10px 14px; min-height: 44px; color: var(--muted); font-weight: 600; margin-bottom: -1px; }
+.doc-tabs [role=tab].on { color: var(--ink); border-bottom-color: var(--accent); }
+.doc-tabs [role=tab]:hover:not(.on) { color: var(--ink); }
+.doc-messages { display: flex; flex-direction: column; gap: 8px; padding: 16px 24px 0; }
+.doc-messages:empty { display: none; }
+.doc-sheet > .doc-tabs + .doc-panel > .doc-section:first-child, .doc-sheet > .doc-messages + .doc-panel > .doc-section:first-child { border-top: 0; }
+/* The form: one card; its sections one under the other, split by a line. */
+.doc-sheet { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.doc-section { padding: 18px 24px 20px; border-top: 1px solid var(--line); overflow-x: auto; }
+.doc-panel > .doc-section:first-child { border-top: 0; }
+.doc-section > h2 { margin: 0 0 14px; font-size: 15px; font-weight: 600; color: var(--ink); }
+.doc-section-toggle { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 0; min-height: 32px; font: inherit; color: inherit; }
+.doc-section-toggle .icon { width: 16px; height: 16px; color: var(--muted); }
+.doc-columns { display: grid; gap: 12px 32px; grid-template-columns: 1fr; }
+@media (min-width: 900px) { .doc-columns.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .doc-columns.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.doc-column { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+/* Labels above their fields; fields filled grey without a border, as ERPNext's controls. */
+.doc-field { display: flex; flex-direction: column; align-items: stretch; gap: 5px; min-width: 0; }
+.doc-label { font-size: 13px; font-weight: 500; color: var(--muted); }
+.doc-field > :not(.doc-label) { width: 100%; }
+.doc-value { font-size: 14px; color: var(--ink); overflow-wrap: anywhere; min-height: 20px; }
+.doc-value.total { font-weight: 700; }
+.doc-column > label.check { display: flex; align-items: center; gap: 8px; min-height: 38px; font-size: 14px; color: var(--ink); }
+.doc-sheet :is(.doc-column, .grid, .grid-editor) :is(input:not([type=checkbox], [type=radio], [type=file]), select, textarea) {
+  background: var(--surface-2); border: 1px solid var(--field-line); border-radius: 6px;
+}
+.doc-sheet :is(.doc-column, .grid, .grid-editor) :is(input:not([type=checkbox], [type=radio], [type=file]), select, textarea):focus {
+  outline: none; background: var(--surface); border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.doc-form .fields { grid-template-columns: 1fr; gap: 12px; }
+.doc-form .fields > div { display: flex; flex-direction: column; gap: 3px; }
+.doc-form .fields dt { font-size: 13px; font-weight: 500; color: var(--muted); }
+.doc-form .fields dd { margin: 0; font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
+.doc-form .fields dd.total { font-weight: 700; }
+
+/* Child tables: the grid, with a checkbox and the row number first and the row editor's button last. */
+.child-table .table-scroll { border: 1px solid var(--line); border-radius: 6px; }
+.child-table .grid { width: 100%; border: 0; border-collapse: separate; border-spacing: 0; }
+.child-table .grid th { background: var(--surface-2); color: var(--muted); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.child-table .grid :is(th, td) { border-bottom: 1px solid var(--line); vertical-align: middle; }
+.child-table .grid tbody tr:last-child td { border-bottom: 0; }
+.child-table .grid tfoot td { border-top: 1px solid var(--line); border-bottom: 0; font-weight: 600; background: var(--surface); }
+.child-table .grid :is(.grid-check, .grid-no, .grid-edit) { width: 1%; white-space: nowrap; text-align: center; }
+.child-table .grid .grid-no { color: var(--muted); font-variant-numeric: tabular-nums; }
+.child-table .grid tr.picked td { background: var(--accent-soft); }
+.child-table .grid-empty { text-align: center; color: var(--muted); padding: 16px; }
+.child-table .grid .grid-edit .icon-button { min-width: 32px; min-height: 32px; background: none; border: 0; color: var(--muted); }
+.child-table .grid .grid-edit .icon-button:hover { color: var(--accent); }
+.child-table .required { color: var(--danger); margin-left: 2px; }
+.grid-buttons { display: flex; gap: 8px; margin-top: 10px; }
+.grid-buttons button { min-height: 32px; padding: 4px 12px; font-size: 13.5px; }
+.grid-editor { display: grid; gap: 12px 24px; grid-template-columns: 1fr; }
+@media (min-width: 700px) { .grid-editor { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.grid-editor-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.grid-editor-label { font-size: 13px; font-weight: 500; color: var(--muted); }
+.grid-editor-value { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.grid-editor-value > :is(input:not([type=checkbox], [type=radio]), select, .combo) { flex: 1 1 160px; }
+.grid-editor-value > input[type=checkbox] { width: 20px; height: 20px; margin: 8px 0; }
+
+@media (max-width: 560px) {
+  .doc-section { padding: 14px 14px 16px; }
+  .doc-sheet :is(.doc-column, .grid, .grid-editor) :is(input:not([type=checkbox], [type=radio], [type=file]), select, textarea) { font-size: 16px; }
+}
+.doc-inline-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; } .doc-inline-form > .doc-field { flex: 1 1 200px; }
+/* Red text for deleting rows, never a red block (house rule). */
+.child-table button.danger { background: var(--surface); color: var(--danger); border: 1px solid var(--line); }
+.child-table button.danger:hover:not(:disabled) { background: var(--neg-bg); }
+[data-theme="dark"] .child-table button.danger { background: transparent; color: var(--danger); border-color: var(--line); }
+.child-table .grid input:not([type=checkbox], [type=radio]) { min-width: 80px; width: 100%; box-sizing: border-box; }
+.child-table .grid td.num input { text-align: right; }
+.child-table .grid .combo { width: 100%; min-width: 150px; }
+.child-table .grid td:has(> .combo) { min-width: 170px; }
+/* On a phone each row is a card: the tick, the row number and the row editor's button share its first line. */
+@media (max-width: 760px) {
+  .child-table .grid.responsive tr { position: relative; }
+  .child-table .grid.responsive td:is(.grid-check, .grid-no) { display: inline-block; width: auto; padding: 4px 8px 4px 16px; vertical-align: middle; }
+  .child-table .grid.responsive td.grid-no { padding-left: 0; font-weight: 600; color: var(--ink); }
+  .child-table .grid.responsive td.grid-no::before { content: none; }
+  .child-table .grid.responsive td.grid-edit { position: absolute; top: 4px; right: 4px; width: auto; padding: 0; }
+  .child-table .grid.responsive tfoot tr td:empty { display: none; }
+}

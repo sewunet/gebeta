@@ -10,17 +10,16 @@ import { formatDate, formatMoney, todayIso } from "../../../lib/ethiopian";
 import { can, type EmployeeAdvanceDto, type InvoiceDto, type InvoiceMatchDto, type PaymentDto } from "../../../lib/types";
 import { CreditWarning } from "../../../app/credit";
 import { RepeatDialog } from "../../../app/recurring";
-import { Dialog, Fields, MessageStrip, More, ObjectPage, ObjectStatus, PageLoading } from "../../../ui/fiori";
+import { Dialog, MessageStrip, More, ObjectStatus, PageLoading } from "../../../ui/fiori";
+import { ChildTable, connectionsTab, DocForm, Field } from "../../../ui/DocForm";
 import { documentSteps } from "../../../lib/lifecycle";
 import { AmendmentNotes, LifecycleActions } from "../../../app/Lifecycle";
 import { paymentState, useInvoiceRefresh } from "./shared";
 import { useBankAccounts } from "../../../lib/queries";
-import { historySection } from "../../../app/history";
 import { attachmentsSection } from "../../../app/attachments";
-import { relatedSection } from "../../../app/related";
 import { DateField } from "../../../app/DateField";
 
-/** Object page of one invoice: header with key figures and actions, then General, Lines, Taxes and Payments. */
+/** One invoice: Gebeta's header (actions, status bar, key figures) over the ERPNext form body: Details (party and dates, items, totals), Payments and Connections; notes, attachments and activity in the side panel. */
 export function InvoiceDetail() {
   const { t, i18n } = useTranslation();
   const { me } = useSession();
@@ -97,15 +96,16 @@ export function InvoiceDetail() {
     });
   };
 
+  const mono = (v?: string | null) => v ? <span className="mono">{v}</span> : undefined;
+
   return (
     <>
-      <ObjectPage
+      <DocForm
         breadcrumb={<Link to="/accounting/invoices" search={{ kind: inv.kind }}>{t("nav.invoices")}</Link>}
         title={inv.number ?? t("status.Draft")}
         subtitle={<>{kind} · {can(me, "core.parties.read")
           ? <Link to="/accounting/parties/$id" params={{ id: inv.partyId }}>{inv.partyName}</Link> : inv.partyName}</>}
         status={<ObjectStatus tone={state.tone}>{t(state.key)}</ObjectStatus>}
-        steps={documentSteps(t, inv.status, inv.isReturn || inv.isOpening ? {} : { end: { label: t("inv.paid"), reached: inv.status === "Submitted" && inv.outstanding === 0 } })}
         kpis={[
           { label: t("inv.grandTotal"), value: formatMoney(inv.grandTotal) },
           { label: t("inv.payable"), value: formatMoney(inv.payableAmount) },
@@ -145,13 +145,6 @@ export function InvoiceDetail() {
             </MessageStrip>
           )}
           {match.data?.acceptedBy && <MessageStrip tone="critical">{t("match.accepted", { user: match.data.acceptedBy, at: match.data.acceptedAt ? new Date(match.data.acceptedAt).toLocaleString(am ? "am-ET" : "en-GB") : "" })}</MessageStrip>}
-          {inv.status === "Draft" && !sales && !inv.isReturn && can(me, "accounting.invoices.edit") && (
-            <form className="inline-form" onSubmit={(e) => { e.preventDefault(); supplierNumber.mutate(String(new FormData(e.currentTarget).get("number") ?? "").trim()); }}>
-              <label>{t("inv.supplierInvoiceNumber")} <input name="number" defaultValue={inv.supplierInvoiceNumber ?? ""} key={inv.supplierInvoiceNumber ?? ""} maxLength={60} /></label>
-              <button type="submit" className="secondary" disabled={supplierNumber.isPending}>{t("common.save")}</button>
-              {supplierNumber.isError && <span className="error">{supplierNumber.error.message}</span>}
-            </form>
-          )}
           {inv.status === "Draft" && inv.needsPurchaseVoucher && (
             <MessageStrip tone={inv.sellerIdNumber || inv.sellerAddress ? "information" : "critical"}>
               {t("voucher.sellerHint")}{" "}
@@ -161,90 +154,99 @@ export function InvoiceDetail() {
           {inv.status === "Draft" && inv.kind === "Sales" && !inv.isReturn && !inv.isOpening &&
             <CreditWarning customerId={inv.partyId} amount={inv.payableAmount} againstOrder={inv.orderReference} />}
         </>}
-        sections={[
-          ...(match.data && match.data.lines.length > 0 ? [{ id: "match", title: t("match.title"), content: (
-            <table className="table responsive">
-              <thead><tr><th>{t("acc.code")}</th><th className="num">{t("match.ordered")}</th><th className="num">{t("match.received")}</th><th className="num">{t("match.billedBefore")}</th>
-                <th className="num">{t("match.thisInvoice")}</th><th className="num">{t("match.orderRate")}</th><th className="num">{t("inv.rate")}</th><th>{t("fields.status")}</th></tr></thead>
-              <tbody>{match.data.lines.map((l) => (
-                <tr key={l.itemId}>
-                  <td data-label={t("acc.code")} className="mono">{l.itemCode}</td>
-                  <td data-label={t("match.ordered")} className="num">{l.orderedQty}</td>
-                  <td data-label={t("match.received")} className="num">{l.againstReceipts ? l.receivedQty : "—"}</td>
-                  <td data-label={t("match.billedBefore")} className="num">{l.billedBefore}</td>
-                  <td data-label={t("match.thisInvoice")} className={`num ${l.issues.some((i) => i !== "RateAboveOrder") ? "neg" : ""}`}>{l.invoiceQty}</td>
-                  <td data-label={t("match.orderRate")} className="num">{formatMoney(l.orderRate)}</td>
-                  <td data-label={t("inv.rate")} className={`num ${l.issues.includes("RateAboveOrder") ? "neg" : ""}`}>{formatMoney(l.invoiceRate)}</td>
-                  <td data-label={t("fields.status")}>{l.issues.length
-                    ? <ObjectStatus tone="negative">{l.issues.map((i) => t(`match.issue.${i}`)).join(", ")}</ObjectStatus>
-                    : <ObjectStatus tone="positive">{t("match.ok")}</ObjectStatus>}</td>
-                </tr>
-              ))}</tbody>
-            </table>
-          ) }] : []),
-          { id: "general", title: t("ui.general"), content: (
-            <Fields items={[
-              { label: t(sales ? "inv.customer" : "inv.supplier"), value: inv.partyName },
-              { label: t("fields.tin"), value: inv.partyTin && <span className="mono">{inv.partyTin}</span> },
-              { label: t("attendance.date"), value: date(inv.postingDate) },
-              { label: t("inv.dueDate"), value: date(inv.dueDate) },
-              { label: t("inv.supplierInvoiceNumber"), value: inv.supplierInvoiceNumber, hidden: sales },
-              { label: t(sales ? "sell.order" : "buy.order"), value: inv.orderReference && <span className="mono">{inv.orderReference}</span>, hidden: !inv.orderReference },
-              { label: t("inv.returnOf"), value: inv.returnAgainstNumber, hidden: !inv.isReturn },
-              { label: t("inv.opening"), value: t("inv.openingHint"), hidden: !inv.isOpening },
-              { label: t("voucher.purchase"), value: inv.purchaseVoucherNumber && <span className="mono">{inv.purchaseVoucherNumber}</span>, hidden: !inv.purchaseVoucherNumber },
-              { label: t("voucher.seller"), value: inv.sellerName, hidden: !inv.needsPurchaseVoucher && !inv.purchaseVoucherNumber },
-              { label: t("voucher.idNumber"), value: inv.sellerIdNumber && <span className="mono">{inv.sellerIdNumber}</span>, hidden: !inv.sellerIdNumber },
-              { label: t("voucher.address"), value: inv.sellerAddress, hidden: !inv.sellerAddress },
-              { label: t("voucher.phone"), value: inv.sellerPhone, hidden: !inv.sellerPhone },
-              { label: t("receipt.short"), value: inv.withholdingReceiptNumber && <span className="mono">{inv.withholdingReceiptNumber}</span>, hidden: !inv.withholdingReceiptNumber },
+        recordId={id}
+        asides={attachmentsSection(t, me, id)}
+        steps={documentSteps(t, inv.status, inv.isReturn || inv.isOpening ? {} : { end: { label: t("inv.paid"), reached: inv.status === "Submitted" && inv.outstanding === 0 } })}
+        tabs={[
+          { id: "details", title: t("erp.details"), sections: [
+            { id: "main", columns: [
+              <>
+                <Field label={t(sales ? "inv.customer" : "inv.supplier")} value={inv.partyName} />
+                <Field label={t("fields.tin")} value={mono(inv.partyTin)} />
+                <Field label={t(sales ? "sell.order" : "buy.order")} value={mono(inv.orderReference)} hidden={!inv.orderReference} />
+                <Field label={t("inv.returnOf")} value={inv.returnAgainstNumber} hidden={!inv.isReturn} />
+                <Field label={t("inv.opening")} value={t("inv.openingHint")} hidden={!inv.isOpening} />
+              </>,
+              <>
+                <Field label={t("attendance.date")} value={date(inv.postingDate)} />
+                <Field label={t("inv.dueDate")} value={date(inv.dueDate)} />
+                {!sales && inv.status === "Draft" && !inv.isReturn && can(me, "accounting.invoices.edit") ? (
+                  <form className="doc-inline-form" onSubmit={(e) => { e.preventDefault(); supplierNumber.mutate(String(new FormData(e.currentTarget).get("number") ?? "").trim()); }}>
+                    <Field label={t("inv.supplierInvoiceNumber")}><input name="number" defaultValue={inv.supplierInvoiceNumber ?? ""} key={inv.supplierInvoiceNumber ?? ""} maxLength={60} /></Field>
+                    <button type="submit" className="secondary" disabled={supplierNumber.isPending}>{t("common.save")}</button>
+                    {supplierNumber.isError && <span className="error">{supplierNumber.error.message}</span>}
+                  </form>
+                ) : <Field label={t("inv.supplierInvoiceNumber")} value={inv.supplierInvoiceNumber} hidden={sales} />}
+                <Field label={t("receipt.short")} value={mono(inv.withholdingReceiptNumber)} hidden={!inv.withholdingReceiptNumber} />
+              </>,
+            ] },
+            { id: "seller", title: t("voucher.sellerSection"), hidden: !inv.needsPurchaseVoucher && !inv.purchaseVoucherNumber, columns: [
+              <>
+                <Field label={t("voucher.seller")} value={inv.sellerName} />
+                <Field label={t("voucher.idNumber")} value={mono(inv.sellerIdNumber)} />
+              </>,
+              <>
+                <Field label={t("voucher.address")} value={inv.sellerAddress} />
+                <Field label={t("voucher.phone")} value={inv.sellerPhone} />
+                <Field label={t("voucher.purchase")} value={mono(inv.purchaseVoucherNumber)} hidden={!inv.purchaseVoucherNumber} />
+              </>,
+            ] },
+            { id: "match", title: t("match.title"), hidden: !match.data?.lines.length, content: match.data && (
+              <ChildTable label={t("match.title")} readOnly rows={match.data.lines} rowKey={(l) => l.itemId} columns={[
+                { key: "code", label: t("acc.code"), cell: (l) => <span className="mono">{l.itemCode}</span> },
+                { key: "ordered", label: t("match.ordered"), num: true, cell: (l) => l.orderedQty },
+                { key: "received", label: t("match.received"), num: true, cell: (l) => l.againstReceipts ? l.receivedQty : "—" },
+                { key: "before", label: t("match.billedBefore"), num: true, cell: (l) => l.billedBefore },
+                { key: "this", label: t("match.thisInvoice"), num: true, cell: (l) => <span className={l.issues.some((i) => i !== "RateAboveOrder") ? "neg" : undefined}>{l.invoiceQty}</span> },
+                { key: "orderRate", label: t("match.orderRate"), num: true, cell: (l) => formatMoney(l.orderRate) },
+                { key: "rate", label: t("inv.rate"), num: true, cell: (l) => <span className={l.issues.includes("RateAboveOrder") ? "neg" : undefined}>{formatMoney(l.invoiceRate)}</span> },
+                { key: "status", label: t("fields.status"), cell: (l) => l.issues.length
+                  ? <ObjectStatus tone="negative">{l.issues.map((i) => t(`match.issue.${i}`)).join(", ")}</ObjectStatus>
+                  : <ObjectStatus tone="positive">{t("match.ok")}</ObjectStatus> },
+              ]} />
+            ) },
+            { id: "items", title: t("nav.items"), content: (
+              <ChildTable label={t("nav.items")} readOnly rows={inv.lines} columns={[
+                { key: "item", label: t("cash.description"), cell: (l) => <>{l.itemCode && <span className="mono muted">{l.itemCode} · </span>}{l.description}</> },
+                { key: "qty", label: t("inv.qty"), num: true, cell: (l) => <Qty line={{ ...l, qty: l.quantity }} /> },
+                { key: "rate", label: t("inv.rate"), num: true, cell: (l) => formatMoney(written({ ...l, qty: l.quantity }).rate ?? 0) },
+                { key: "account", label: t("acc.code"), cell: (l) => <span className="mono">{l.accountCode}</span> },
+                { key: "type", label: t("fields.type"), cell: (l) => <span className="muted small">{l.isService ? t("inv.service") : t("inv.goods")}{l.vatApplicable ? "" : ` · ${t("inv.exempt")}`}</span> },
+                { key: "amount", label: t("cash.amount"), num: true, cell: (l) => formatMoney(l.amount) },
+              ]} footer={{ type: t("inv.net"), amount: formatMoney(inv.netTotal) }} />
+            ) },
+            { id: "totals", title: t("inv.totals"), columns: [
+              <>
+                <Field label={t("inv.net")} value={formatMoney(inv.netTotal)} />
+                <Field label={t("inv.vat")} value={formatMoney(inv.vatAmount)} hidden={!inv.vatAmount && !!inv.totAmount} />
+                <Field label={t("tot.short")} value={formatMoney(inv.totAmount ?? 0)} hidden={!inv.totAmount} />
+                <Field label={t("inv.grandTotal")} value={formatMoney(inv.grandTotal)} />
+              </>,
+              <>
+                <Field label={t("inv.withholding")} value={formatMoney(inv.withholdingAmount)} />
+                <Field label={t("inv.payable")} value={formatMoney(inv.payableAmount)} strong />
+                <Field label={t(inv.isReturn ? "inv.givenBackAtTill" : "inv.paidAtTill")} value={formatMoney(inv.paidAtTill)} hidden={!inv.paidAtTill} />
+                <Field label={t("inv.outstanding")} value={<span className={state.tone === "negative" ? "neg" : undefined}>{formatMoney(inv.outstanding)}</span>} strong hidden={inv.isReturn} />
+              </>,
+            ] },
+          ] },
+          { id: "payments", title: t("ui.payments"), hidden: inv.isReturn, sections: [{ id: "payments", content: (
+            <ChildTable label={t("ui.payments")} readOnly rows={payments.data ?? []} rowKey={(p) => p.id} empty={t("inv.noPayments")} columns={[
+              { key: "number", label: t("fields.number"), cell: (p) => <span className={p.status === "Cancelled" ? "mono muted" : "mono"}>{p.number}</span> },
+              { key: "date", label: t("attendance.date"), cell: (p) => date(p.postingDate) },
+              { key: "reference", label: t("inv.reference"), cell: (p) => p.reference },
+              { key: "amount", label: t("cash.amount"), num: true, cell: (p) => <>{formatMoney(p.allocations?.find((a) => a.invoiceId === inv.id)?.amount ?? p.amount)}
+                {p.allocations && p.allocations.length > 1 && <div className="muted small">{t("inv.ofPayment")} {formatMoney(p.amount)}</div>}</> },
+              { key: "status", label: t("fields.status"), cell: (p) => <ObjectStatus tone={p.status === "Submitted" ? "positive" : "negative"}>{t(`status.${p.status}`)}</ObjectStatus> },
+              { key: "actions", label: t("rest.actions"), cell: (p) => <span className="actions">
+                <Link to="/accounting/payments/$id/voucher" params={{ id: p.id }} className="link-button">{t("voucher.print")}</Link>{" "}
+                {p.status === "Submitted" && can(me, "accounting.payments.cancel") &&
+                  <button className="link-button" data-confirm={t("inv.confirmCancelPayment", { number: p.number })} data-confirm-label={t("inv.cancelPayment")}
+                    onClick={() => cancelPayment.mutate(p.id)} disabled={cancelPayment.isPending}>{t("inv.cancelPayment")}</button>}</span> },
             ]} />
-          ) },
-          { id: "lines", title: t("ui.lines"), content: (
-            <table className="table">
-              <thead><tr><th>{t("cash.description")}</th><th className="num">{t("inv.qty")}</th><th className="num">{t("inv.rate")}</th><th>{t("acc.code")}</th><th /><th className="num">{t("cash.amount")}</th></tr></thead>
-              <tbody>{inv.lines.map((l, i) => (
-                <tr key={i}><td>{l.itemCode && <span className="mono muted">{l.itemCode} · </span>}{l.description}</td><td className="num"><Qty line={{ ...l, qty: l.quantity }} /></td><td className="num">{formatMoney(written({ ...l, qty: l.quantity }).rate ?? 0)}</td><td className="mono">{l.accountCode}</td>
-                  <td className="muted small">{l.isService ? t("inv.service") : t("inv.goods")}{l.vatApplicable ? "" : ` · ${t("inv.exempt")}`}</td>
-                  <td className="num">{formatMoney(l.amount)}</td></tr>
-              ))}</tbody>
-              <tfoot><tr><td colSpan={5}>{t("inv.net")}</td><td className="num">{formatMoney(inv.netTotal)}</td></tr></tfoot>
-            </table>
-          ) },
-          { id: "taxes", title: t("ui.taxes"), content: (
-            <Fields items={[
-              { label: t("inv.net"), value: formatMoney(inv.netTotal) },
-              { label: t("inv.vat"), value: formatMoney(inv.vatAmount), hidden: !inv.vatAmount && !!inv.totAmount },
-              { label: t("tot.short"), value: formatMoney(inv.totAmount ?? 0), hidden: !inv.totAmount },
-              { label: t("inv.grandTotal"), value: formatMoney(inv.grandTotal) },
-              { label: t("inv.withholding"), value: formatMoney(inv.withholdingAmount) },
-              { label: t("inv.payable"), value: <strong>{formatMoney(inv.payableAmount)}</strong> },
-              { label: t(inv.isReturn ? "inv.givenBackAtTill" : "inv.paidAtTill"), value: formatMoney(inv.paidAtTill), hidden: !inv.paidAtTill },
-            ]} />
-          ) },
-          { id: "payments", title: t("ui.payments"), hidden: inv.isReturn, content: payments.data?.length ? (
-            <table className="table">
-              <thead><tr><th>{t("fields.number")}</th><th>{t("attendance.date")}</th><th>{t("inv.reference")}</th><th className="num">{t("cash.amount")}</th><th>{t("fields.status")}</th><th /></tr></thead>
-              <tbody>{payments.data.map((p) => {
-                const share = p.allocations?.find((a) => a.invoiceId === inv.id)?.amount ?? p.amount;
-                return (
-                  <tr key={p.id} className={p.status === "Cancelled" ? "muted" : ""}>
-                    <td className="mono">{p.number}</td><td>{date(p.postingDate)}</td><td>{p.reference}</td>
-                    <td className="num">{formatMoney(share)}{p.allocations && p.allocations.length > 1 && <div className="muted small">{t("inv.ofPayment")} {formatMoney(p.amount)}</div>}</td>
-                    <td><ObjectStatus tone={p.status === "Submitted" ? "positive" : "negative"}>{t(`status.${p.status}`)}</ObjectStatus></td>
-                    <td className="actions">
-                      <Link to="/accounting/payments/$id/voucher" params={{ id: p.id }} className="link-button">{t("voucher.print")}</Link>{" "}
-                      {p.status === "Submitted" && can(me, "accounting.payments.cancel") &&
-                      <button className="link-button" onClick={() => cancelPayment.mutate(p.id)} disabled={cancelPayment.isPending}>{t("inv.cancelPayment")}</button>}</td>
-                  </tr>
-                );
-              })}</tbody>
-            </table>
-          ) : <div className="empty">{t("inv.noPayments")}</div> },
-        ...relatedSection(t, id, inv.number),
-        ...attachmentsSection(t, me, id),
-        ...historySection(t, me, id, "Invoice")
-      ]}
+          ) }] },
+          ...connectionsTab(t, id, inv.number),
+        ]}
       />
 
       <RepeatDialog open={dialog === "repeat"} onClose={() => setDialog(null)} kind={sales ? "SalesInvoice" : "PurchaseInvoice"} partyId={inv.partyId}

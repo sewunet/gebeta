@@ -10,7 +10,8 @@ import { formSource, keepsParticulars, submitOrKeepDraft } from "../../../lib/li
 import { FormModeNote } from "../../../app/Lifecycle";
 import { formatMoney, todayIso } from "../../../lib/ethiopian";
 import { can, withholdingApplies, type AccountDto, type InvoiceDto, type TransportOrderDto } from "../../../lib/types";
-import { DynamicPage, flash, FormStep, FormStepFooter, FormStepper, MessageStrip, useFormSteps } from "../../../ui/fiori";
+import { flash, FormStepFooter, MessageStrip, useFormSteps } from "../../../ui/fiori";
+import { ChildTable, DocForm, Field, type GridColumn } from "../../../ui/DocForm";
 import { useInvoiceRefresh, type Kind } from "./shared";
 import { useItems, useParties, usePurchaseOrder, useSalesOrder } from "../../../lib/queries";
 import { DateField } from "../../../app/DateField";
@@ -22,7 +23,7 @@ import { InvoiceTotals } from "./InvoiceTotals";
 type Line = { itemId: string; unit: string; description: string; quantity: string; rate: string; accountCode: string; isService: boolean; vatApplicable: boolean };
 const emptyLine = (kind: Kind): Line => ({ itemId: "", unit: "", description: "", quantity: "1", rate: "", accountCode: kind === "Sales" ? "4100" : "", isService: false, vatApplicable: true });
 
-/** A new invoice as a page in create mode, with Save and Cancel in the footer bar. */
+/** A new invoice, or a draft or cancelled one being changed: the original button bar under the title, over the ERPNext form body (party and dates, items, totals). */
 export function InvoiceCreate() {
   const { t } = useTranslation();
   const steps = useFormSteps(3);
@@ -148,101 +149,95 @@ export function InvoiceCreate() {
   };
   const blocked = create.isPending || (keeps && !source.data) || (mode === "edit" && source.data?.status !== "Draft");
 
+  const submits = can(me, "accounting.invoices.submit");
+  const lineColumns: GridColumn<Line>[] = [
+    { key: "item", label: t("nav.items"), cell: (l, i) => <SearchSelect aria-label={t("nav.items")} value={l.itemId} onChange={(e) => pickItem(i, e.target.value)}>
+      <option value="">—</option>{items.data?.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}
+    </SearchSelect> },
+    { key: "description", label: t("cash.description"), required: true, cell: (l, i) =>
+      <>
+        <input aria-label={t("cash.description")} required={!unused(l)} value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} />
+        {(l.isService || !l.vatApplicable) && <div className="muted small">{[l.isService && t("inv.service"), !l.vatApplicable && t("inv.exempt")].filter(Boolean).join(" · ")}</div>}
+      </> },
+    { key: "qty", label: t("inv.qty"), num: true, cell: (l, i) => <>
+      <input aria-label={t("inv.qty")} className="num" type="number" step="0.001" min="0" value={l.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} />
+      <UnitChoice item={itemOf(l)} value={l.unit} qty={l.quantity} onChange={(unit) => setLine(i, { unit, rate: rateFor(l.rate, sizeOf(itemOf(l), l.unit), sizeOf(itemOf(l), unit)) })} /></> },
+    { key: "rate", label: t("inv.rate"), num: true, cell: (l, i) =>
+      <input aria-label={t("inv.rate")} className="num" type="number" step="any" min="0" value={l.rate} onChange={(e) => setLine(i, { rate: e.target.value })} /> },
+    { key: "account", label: t("acc.code"), required: true, cell: (l, i) =>
+      <SearchSelect aria-label={t("acc.code")} required={!unused(l)} value={l.accountCode} onChange={(e) => setLine(i, { accountCode: e.target.value })}>
+        <option value="">—</option>
+        {postable.map((a) => <option key={a.id} value={a.code}>{a.code} · {a.name}</option>)}
+      </SearchSelect> },
+    { key: "service", label: t("inv.service"), editorOnly: true, cell: (l, i) => <input type="checkbox" aria-label={t("inv.service")} checked={l.isService} onChange={(e) => setLine(i, { isService: e.target.checked })} /> },
+    { key: "vat", label: t("inv.vat"), editorOnly: true, cell: (l, i) => <input type="checkbox" aria-label={t("inv.vat")} checked={l.vatApplicable} onChange={(e) => setLine(i, { vatApplicable: e.target.checked })} /> },
+    { key: "amount", label: t("cash.amount"), num: true, cell: (l) => formatMoney(Number(l.quantity || 0) * Number(l.rate || 0)) },
+  ];
+
   return (
-    <DynamicPage
+    <>
+    <DocForm
       title={mode === "edit" || mode === "amend" ? t(`lifecycle.${mode}Title`, { number: source.data?.number ?? "" }) : t(sales ? "inv.newSales" : "inv.newPurchase")}
       breadcrumb={<Link to="/accounting/invoices" search={{ kind }}>{t("nav.invoices")}</Link>}
-      footer={<FormStepFooter steps={steps} onCancel={back} error={create.isError ? create.error.message : undefined} finish={<>
-        <button type="button" className={can(me, "accounting.invoices.submit") ? "secondary" : undefined} disabled={blocked} onClick={() => steps.finish("draft")}>
+      bar={<FormStepFooter steps={steps} onCancel={back} error={create.isError ? create.error.message : undefined} finish={<>
+        <button type="button" className={submits ? "secondary" : undefined} disabled={blocked} onClick={() => steps.finish("draft")}>
           {t(mode === "edit" ? "lifecycle.saveChanges" : "inv.saveDraft")}</button>
-        {can(me, "accounting.invoices.submit") && <button type="button" disabled={blocked} onClick={() => steps.finish("submit")}>{t("ui.saveAndSubmit")}</button>}
+        {submits && <button type="button" disabled={blocked} onClick={() => steps.finish("submit")}>{t("ui.saveAndSubmit")}</button>}
       </>} />}
-    >
-      {order.data && <MessageStrip tone="information">{t("buy.billingAgainst", { number: order.data.number, supplier: order.data.supplierName })}</MessageStrip>}
-      {source.data && mode === "copy" && <MessageStrip tone="information">{t("copy.from", { number: source.data.number })}{!sales && <> {t("copy.supplierNumber")}</>}</MessageStrip>}
-      {source.data && <FormModeNote mode={mode} number={source.data.number} status={source.data.status} />}
-      {source.isError && <MessageStrip tone="negative">{source.error.message}</MessageStrip>}
-      {salesOrder.data && <MessageStrip tone="information">{t("sell.invoicingAgainst", { number: salesOrder.data.number, customer: salesOrder.data.customerName })}</MessageStrip>}
-      <FormStepper steps={steps} titles={[t("ui.general"), t("ui.lines"), t("ui.review")]} />
-      <form id="invoice-create" ref={steps.formRef} onSubmit={onSubmit}>
-        <FormStep steps={steps} index={0}>
-        <section className="object-section">
-          <h2>{t("ui.general")}</h2>
-          <div className="form-columns">
-            <label>{t(sales ? "inv.customer" : "inv.supplier")}<span className="required" aria-hidden>*</span>
+      messages={<>
+        {order.data && <MessageStrip tone="information">{t("buy.billingAgainst", { number: order.data.number, supplier: order.data.supplierName })}</MessageStrip>}
+        {source.data && mode === "copy" && <MessageStrip tone="information">{t("copy.from", { number: source.data.number })}{!sales && <> {t("copy.supplierNumber")}</>}</MessageStrip>}
+        {source.data && <FormModeNote mode={mode} number={source.data.number} status={source.data.status} />}
+        {source.isError && <MessageStrip tone="negative">{source.error.message}</MessageStrip>}
+        {salesOrder.data && <MessageStrip tone="information">{t("sell.invoicingAgainst", { number: salesOrder.data.number, customer: salesOrder.data.customerName })}</MessageStrip>}
+      </>}
+      form={{ id: "invoice-create", ref: steps.formRef, onSubmit }}
+      tabs={[{ id: "details", title: t("erp.details"), sections: [
+        { id: "main", columns: [
+          <>
+            <Field label={t(sales ? "inv.customer" : "inv.supplier")} required>
               <SearchSelect name="partyId" required value={partyId} onChange={(e) => setPartyId(e.target.value)}
                 create={can(me, "core.parties.create") ? { label: t(sales ? "pick.newCustomer" : "pick.newSupplier"), onCreate: setAdding } : undefined}>
                 <option value="" disabled>—</option>
                 {partyList.map((p) => <option data-search={p.tin ?? undefined} key={p.id} value={p.id}>{p.name}{p.tin ? ` · ${p.tin}` : ""}</option>)}
               </SearchSelect>
-            </label>
-            <label>{t("attendance.date")}<span className="required" aria-hidden>*</span><DateField key={`d${source.data?.id ?? ""}`} name="postingDate" defaultValue={keeps && source.data ? source.data.postingDate : todayIso()} required onChange={(e) => setTypedDate(e.target.value)} /></label>
-            <label>{t("inv.dueDate")}<DateField key={`due${source.data?.id ?? ""}`} name="dueDate" defaultValue={keeps && source.data ? source.data.dueDate : undefined} /></label>
+            </Field>
             {sales && noWithholding ? null : sales
               ? <label className="check"><input type="checkbox" checked={withholds} onChange={(e) => setWithholds(e.target.checked)} /> {t("inv.customerWithholds")}</label>
-              : <label>{t("inv.supplierInvoiceNumber")}<input name="supplierInvoiceNumber" maxLength={60} value={supplierNumber} onChange={(e) => setSupplierNumber(e.target.value)} /></label>}
-          </div>
-        </section>
-        {needsVoucher && (
-          <section className="object-section">
-            <h2>{t("voucher.sellerSection")}</h2>
-            <MessageStrip tone="information">{t("voucher.sellerHint")}</MessageStrip>
-            <div className="form-columns">
-              <label>{t("voucher.sellerName")}<input name="sellerName" maxLength={140} placeholder={party?.name} defaultValue={keeps ? source.data?.sellerName : undefined} /></label>
-              <label>{t("voucher.idNumber")}<input name="sellerIdNumber" maxLength={60} defaultValue={keeps ? source.data?.sellerIdNumber : undefined} /></label>
-              <label>{t("voucher.address")}<input name="sellerAddress" maxLength={200} defaultValue={keeps ? source.data?.sellerAddress : undefined} /></label>
-              <label>{t("voucher.phone")}<input name="sellerPhone" type="tel" maxLength={40} defaultValue={keeps ? source.data?.sellerPhone : undefined} /></label>
-            </div>
-          </section>
-        )}
-        </FormStep>
-        <FormStep steps={steps} index={1}>
-        <FormRule ok={net > 0} message={t("formCheck.lines")} />
-        <section className="object-section">
-          <h2>{t("ui.lines")}</h2>
-          <table className="table edit-table">
-            <thead><tr><th>{t("nav.items")}</th><th>{t("cash.description")}</th><th className="num">{t("inv.qty")}</th><th className="num">{t("inv.rate")}</th><th>{t("acc.code")}</th>
-              <th>{t("inv.service")}</th><th>{t("inv.vat")}</th><th className="num">{t("cash.amount")}</th><th /></tr></thead>
-            <tbody>
-              {lines.map((l, i) => (
-                <tr key={i}>
-                  <td><SearchSelect aria-label={t("nav.items")} value={l.itemId} onChange={(e) => pickItem(i, e.target.value)}>
-                    <option value="">—</option>{items.data?.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}
-                  </SearchSelect></td>
-                  <td><input aria-label={t("cash.description")} required={!unused(l)} value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} /></td>
-                  <td><input aria-label={t("inv.qty")} className="num" type="number" step="0.001" min="0" value={l.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} />
-                    <UnitChoice item={itemOf(l)} value={l.unit} qty={l.quantity} onChange={(unit) => setLine(i, { unit, rate: rateFor(l.rate, sizeOf(itemOf(l), l.unit), sizeOf(itemOf(l), unit)) })} /></td>
-                  <td><input aria-label={t("inv.rate")} className="num" type="number" step="any" min="0" value={l.rate} onChange={(e) => setLine(i, { rate: e.target.value })} /></td>
-                  <td>
-                    <SearchSelect aria-label={t("acc.code")} required={!unused(l)} value={l.accountCode} onChange={(e) => setLine(i, { accountCode: e.target.value })}>
-                      <option value="">—</option>
-                      {postable.map((a) => <option key={a.id} value={a.code}>{a.code} · {a.name}</option>)}
-                    </SearchSelect>
-                  </td>
-                  <td><input type="checkbox" aria-label={t("inv.service")} checked={l.isService} onChange={(e) => setLine(i, { isService: e.target.checked })} /></td>
-                  <td><input type="checkbox" aria-label={t("inv.vat")} checked={l.vatApplicable} onChange={(e) => setLine(i, { vatApplicable: e.target.checked })} /></td>
-                  <td className="num">{formatMoney(Number(l.quantity || 0) * Number(l.rate || 0))}</td>
-                  <td>{lines.length > 1 && <button type="button" className="link-button" aria-label={t("ui.remove")} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>×</button>}</td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot><tr><td colSpan={7}><button type="button" className="secondary" onClick={() => setLines((ls) => [...ls, emptyLine(kind)])}>{t("acc.addLine")}</button></td>
-              <td className="num">{formatMoney(net)}</td><td /></tr></tfoot>
-          </table>
+              : <Field label={t("inv.supplierInvoiceNumber")}><input name="supplierInvoiceNumber" maxLength={60} value={supplierNumber} onChange={(e) => setSupplierNumber(e.target.value)} /></Field>}
+          </>,
+          <>
+            <Field label={t("attendance.date")} required><DateField key={`d${source.data?.id ?? ""}`} name="postingDate" defaultValue={keeps && source.data ? source.data.postingDate : todayIso()} required onChange={(e) => setTypedDate(e.target.value)} /></Field>
+            <Field label={t("inv.dueDate")}><DateField key={`due${source.data?.id ?? ""}`} name="dueDate" defaultValue={keeps && source.data ? source.data.dueDate : undefined} /></Field>
+          </>,
+        ] },
+        { id: "seller", title: t("voucher.sellerSection"), hidden: !needsVoucher, content: <MessageStrip tone="information">{t("voucher.sellerHint")}</MessageStrip>, columns: [
+          <>
+            <Field label={t("voucher.sellerName")}><input name="sellerName" maxLength={140} placeholder={party?.name} defaultValue={keeps ? source.data?.sellerName : undefined} /></Field>
+            <Field label={t("voucher.idNumber")}><input name="sellerIdNumber" maxLength={60} defaultValue={keeps ? source.data?.sellerIdNumber : undefined} /></Field>
+          </>,
+          <>
+            <Field label={t("voucher.address")}><input name="sellerAddress" maxLength={200} defaultValue={keeps ? source.data?.sellerAddress : undefined} /></Field>
+            <Field label={t("voucher.phone")}><input name="sellerPhone" type="tel" maxLength={40} defaultValue={keeps ? source.data?.sellerPhone : undefined} /></Field>
+          </>,
+        ] },
+        { id: "items", title: t("nav.items"), content: <>
+          <FormRule ok={net > 0} message={t("formCheck.lines")} />
+          <ChildTable label={t("nav.items")} rows={lines} columns={lineColumns} footer={{ amount: formatMoney(net) }}
+            onAdd={() => setLines((ls) => [...ls, emptyLine(kind)])}
+            onRemove={(gone) => setLines((ls) => { const kept = ls.filter((_, j) => !gone.includes(j)); return kept.length ? kept : [emptyLine(kind)]; })}
+            onMove={(from, to) => setLines((ls) => { const next = [...ls]; const [moved] = next.splice(from, 1); next.splice(to, 0, moved!); return next; })} />
           {!sales && party && !party.tin && !noWithholding && <MessageStrip tone="critical">{t("party.noTinRate", { name: party.name })}</MessageStrip>}
           {noWithholding && <MessageStrip tone="information">{t("party.noWithholding", { name: party.name, type: party.transactionType })}</MessageStrip>}
           {!sales && <MessageStrip tone="information">{t("inv.stockItemHint")}</MessageStrip>}
-        </section>
-        </FormStep>
-        <FormStep steps={steps} index={2}>
-        <section className="object-section sheet-totals">
-          <h2>{t("inv.totals")}</h2>
-          <InvoiceTotals kind={kind} partyId={partyId} postingDate={typedDate || (keeps && source.data ? source.data.postingDate : todayIso())} customerWithholds={sales && !noWithholding && withholds} lines={lines} />
-          <p className="review-note">{t("inv.draftHint")}</p>
-        </section>
-        </FormStep>
-      </form>
-      <NewParty open={adding !== null} name={adding ?? ""} type={sales ? "Customer" : "Supplier"} onClose={() => setAdding(null)} onSaved={(p) => { setAdding(null); setPartyId(p.id); }} />
-    </DynamicPage>
+        </> },
+        { id: "totals", title: t("inv.totals"), columns: [
+          <p className="muted small">{t("inv.draftHint")}</p>,
+          <InvoiceTotals kind={kind} partyId={partyId} postingDate={typedDate || (keeps && source.data ? source.data.postingDate : todayIso())} customerWithholds={sales && !noWithholding && withholds} lines={lines} />,
+        ] },
+      ] }]}
+    />
+    <NewParty open={adding !== null} name={adding ?? ""} type={sales ? "Customer" : "Supplier"} onClose={() => setAdding(null)} onSaved={(p) => { setAdding(null); setPartyId(p.id); }} />
+    </>
   );
 }

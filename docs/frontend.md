@@ -324,6 +324,36 @@ everywhere. After a page change, focus moves to the page (`main`) unless the pag
 shows `<PageLoading />` (the shape of a page in grey), not a line of text. On a phone, step bars keep the name of the step you are
 on; the others stay readable to screen readers.
 
+## The ERPNext form body (pilot: Sales Invoice)
+
+Every module moves to ERPNext's form body (`docs/erpnext-parity.md`), built from `ui/DocForm.tsx`,
+under Gebeta's own header. The Sales Invoice (`pages/accounting/invoices/InvoiceDetail.tsx`,
+`InvoiceCreate.tsx`) is the pilot; the other record pages still use `ObjectPage` until the pilot is
+approved.
+
+- **Gebeta's own parts**, kept as they were by the user's decision:
+  - A record's `actions` go in the bar above the sheet: the next step filled, the rest secondary,
+    and seldom-used or irreversible ones under `More`. `steps` (`documentSteps`) draws the status
+    bar beside them.
+  - The sheet opens with the record's name, its `subtitle`, its `status` pill and its `kpis` as
+    boxes.
+  - A new or edited form's buttons go in `bar`, under the title (`FormStepFooter`: Save and submit,
+    Save draft, Cancel).
+  - `recordId` and `asides` (attachments) make the side panel, with notes, files and activity. It
+    sits beside the sheet from 1440 px and below it on narrower screens.
+- **The ERPNext body:**
+  - `tabs`: each `FormTab` holds `FormSection`s. A section has a heading (optional), then `columns`
+    (each entry is one column of `Field`s, stacked) or `content` across the width. Labels sit above
+    their fields. A section can fold (`collapsible`) only if nothing in it is required. Pass `form`
+    to make the tabs one HTML form; its buttons call `steps.finish(...)` from `useFormSteps`.
+  - `Field`: a label with a read-only `value`, or a label around an input (`children`); `required`
+    draws the red star.
+  - `ChildTable`: ERPNext's grid, with a tick box, the row number, the columns and a pencil that
+    opens the row editor (every column with its label, plus Move up, Move down and Delete row).
+    Below the grid are Add row and Delete for the ticked rows. Columns marked `editorOnly` show only
+    in the row editor. `footer` puts a total under its column. On a phone each row becomes a card.
+  - `connectionsTab(t, id, number)` adds the Connections tab.
+
 ## Buttons of a list and a document
 
 - A list's toolbar has one solid button, named after what it makes ("New sales invoice"). Mark the others `secondary`.

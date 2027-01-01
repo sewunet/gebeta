@@ -24,7 +24,9 @@ module to its own container is only a configuration change.
 - Multi-stage Dockerfiles: `mcr.microsoft.com/dotnet/sdk:10.0` to build,
   `mcr.microsoft.com/dotnet/aspnet:10.0` (chiseled, non-root) to run.
 - Tagged with the version and the git commit (`1.4.0`, `1.4.0-74e5c81`). Never deploy `latest`.
-- Health endpoints: `/health/live` and `/health/ready` (database, RabbitMQ, Redis checks).
+- Health endpoints: `/health/live` (the process answers) and `/health/ready`: Core's database and the files database of
+  every active institution (`core-database`, `files-database`) and the message broker (`rabbitmq`, or `kafka` when that is the
+  transport; healthy when messaging is switched off). Redis is not checked, since no code uses it yet.
 
 ## Containers
 
@@ -37,7 +39,7 @@ module to its own container is only a configuration change.
 | `postgres` | `postgres:18` | The main database, one schema per module, and the files database (attachments) |
 | `rabbitmq` | `rabbitmq:4-management` | Event bus, quorum queues (the default) |
 | `kafka` | `apache/kafka:4.1.0` | Event bus for large customers instead of RabbitMQ (profile `kafka`, one KRaft node) |
-| `redis` | `redis:7` | Cache and distributed locks |
+| `redis` | `redis:7` | Planned for cache and distributed locks; it runs, but no code uses it yet (locks are PostgreSQL row locks) |
 | `keycloak` | `quay.io/keycloak/keycloak:26.5` | Login (OIDC), with the Gebeta theme |
 | `seq` | `datalust/seq` | Logs (or Grafana Loki) |
 
@@ -62,13 +64,13 @@ environment:
 
 ```
 web ─► server [core, hr, payroll, cash, accounting]  ─┐
-       jobs   [same modules]                          ├─► postgres, rabbitmq, redis, keycloak
+       jobs   [same modules]                          ├─► postgres, rabbitmq, keycloak (redis when used)
 ```
 
 ### Set-up B: one module alone (e.g. a customer who buys only Payroll)
 
 ```
-web ─► server [core, payroll] ─► postgres, rabbitmq, redis, keycloak
+web ─► server [core, payroll] ─► postgres, rabbitmq, keycloak (redis when used)
 ```
 
 ### Set-up C: modules in separate containers

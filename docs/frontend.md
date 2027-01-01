@@ -131,36 +131,37 @@ React 19 + TypeScript (strict) + Vite, in `web/`.
 
 ```
 web/src/
-├─ app/                # router, providers, layout (sidebar, top bar)
-├─ api/                # generated OpenAPI client (do not edit)
-├─ components/         # shared UI: DataTable, DocumentForm, MoneyInput, LinkField, StatusBadge
-├─ modules/
-│  ├─ accounting/
-│  ├─ stock/
-│  ├─ hr/
-│  ├─ payroll/
-│  └─ cash-management/
-│     ├─ routes.tsx
-│     ├─ petty-cash-request/  (List.tsx, Form.tsx, schema.ts)
-│     └─ cashier/
-├─ lib/                # auth, permissions, formatting (money, dates, Ethiopian calendar)
-└─ i18n/               # en.json, am.json
+├─ app/                # router (lazy routes), providers, layout (sidebar, top bar), app registry (apps.ts), help,
+│                      # and shared pieces: FormCheck, DateField, Units, Lifecycle, chatter, history, attachments,
+│                      # print, Problem, UnsavedGuard, CommandPalette
+├─ ui/                 # building blocks: fiori.tsx (pages, lists, dialogs, status), SearchSelect, Paged, PdfPages, Qr
+├─ pages/              # one folder per area (accounting, selling, buying, stock, hr, payroll, cash, manufacturing, …);
+│                      # screens never import each other
+├─ lib/                # API call and hand-typed DTOs (api.ts, types.ts), auth, rights, queries (shared data hooks),
+│                      # Ethiopian calendar and formatting, life cycle steps, units, matching, sorting, theme
+├─ i18n/               # en.json, am.json (texts.test.ts keeps them the same)
+└─ app.css             # tokens and every style, in layers: Horizon, the frame, calm, dark, sheet
 ```
 
 ## Shared building blocks
 
-| Component | What it does |
-|---|---|
-| `DocumentForm` | Header with name, status badge and lifecycle buttons (Save, Submit, Cancel, Amend) driven by the user's permissions; sections and tabs; child tables |
-| `DataTable` | Server-side paging, filters, sort, saved views, column picker, export |
-| `LinkField` | Searchable select for linked records (employee, account, item), with server-side search and filters |
-| `ChildTable` | Editable rows with keyboard navigation |
-| `MoneyInput` / `QtyInput` | Exact decimal input; currency shown from the document |
-| `ApprovalBar` | Workflow actions for the current state |
-| `Timeline` | Comments, changes, attachments |
+| Piece | Where | What it does |
+|---|---|---|
+| `ListReport`, `FilterBar`, `FilterField` | `ui/fiori.tsx` | A list with filters in the header, search, paging and sorting; rows open the record |
+| `ObjectPage` | `ui/fiori.tsx` | A record as a sheet: action bar, life steps as a status bar, key figures, sections as tabs, side panel |
+| `DynamicPage` | `ui/fiori.tsx` | A page; when its body is a `<form>` it is drawn as one sheet with its buttons in the bar above |
+| `Dialog`, `confirmAction`, `More` | `ui/fiori.tsx` | Sheet-style dialogs, one confirmation question, the overflow menu of a bar |
+| `ObjectStatus`, `statusTone`, `MessageStrip`, `flash`, `PageLoading` | `ui/fiori.tsx` | Status pills, messages and the loading shape |
+| `LifeSteps`, `documentSteps`, `stateSteps` | `ui/fiori.tsx`, `lib/lifecycle.ts` | A document's life as steps |
+| `SearchSelect` | `ui/SearchSelect.tsx` | Searchable choice of a linked record (customer, item, account, employee) |
+| `Paged` | `ui/Paged.tsx` | A long table outside a list, 25 rows at a time with a search |
+| `FormCheck`, `FormRule` | `app/FormCheck.tsx` | Names every missing or wrong field on Save, from `required`, `min`, `max`, `pattern` and `FormRule` |
+| `DateField`, `formatDate`, `formatMoney` | `app/DateField.tsx`, `lib/ethiopian.ts` | Dates in the reader's calendar; amounts in birr |
+| `Qty` | `app/Units.tsx` | A quantity with its unit |
+| `historySection`, `attachmentsSection` | `app/history.tsx`, `app/attachments.tsx` | Changes and files, shown in the record's side panel with its notes (`app/chatter.tsx`) |
+| `UnsavedGuard` | `app/UnsavedGuard.tsx` | Asks before leaving a form with unsaved changes |
 
-Screens are written per document. There is no generic metadata-driven form, except for
-rendering **custom fields** inside a "More fields" section.
+Screens are written per document. There is no generic metadata-driven form.
 
 ## Apps by role
 
@@ -173,12 +174,13 @@ The UI is split into focused workspaces, not one giant menu:
 ## Rules
 
 - Server state only through TanStack Query; no copying server data into global stores.
-- Forms validated with Zod schemas that mirror the server validators; the server is still the
-  final check.
-- Permissions come from the API (`/api/me/permissions`) and only hide or disable UI; the server enforces them.
-- All text through i18next; no hard-coded strings.
-- Accessible by default: keyboard navigation, focus states, labels (Radix primitives help).
-- Theming with CSS variables fed from branding settings (colours, logos), as in `brand_theme` today.
+- Fields carry their own rules (`required`, `min`, `max`, `pattern`, and `FormRule` for rules across fields);
+  `FormCheck` reports them on Save. The server is still the final check, and its refusal is shown through `Problem`.
+- Permissions come from the API (`permissions` on `/api/me`, tested with `can()` in `lib/types.ts`) and only hide or
+  disable UI; the server enforces them.
+- All text through i18next, in English and Amharic; no hard-coded strings.
+- Accessible by default: keyboard navigation, visible focus, a label on every field (see "Look" for what is measured).
+- Colours only through the tokens in `app.css` (light and dark); never a raw hex in a screen's styles.
 
 ## Auth
 

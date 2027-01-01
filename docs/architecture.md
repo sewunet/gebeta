@@ -10,16 +10,19 @@ modules that talk to each other only through RabbitMQ events.
                     │  HTTPS, JSON (OpenAPI)
                     ▼
           ┌──────────────────────────┐
-          │       Gebeta.Api         │  auth, routing, OpenAPI, SignalR
+          │       Gebeta.Api         │  auth, routing, OpenAPI
           ├──────────────────────────┤
           │ Platform │ Accounting │ Stock │ Manufacturing │ Hr │ Payroll │ CashMgmt │
           ├──────────────────────────┤
           │ SharedKernel (Money, DocumentBase, events)                       │
           └──────────────────────────┘
                     │
-     PostgreSQL (one schema per module)   RabbitMQ (events)   Redis (cache, locks)   Hangfire (jobs)
+     PostgreSQL (one schema per module)   RabbitMQ or Kafka (events)
                          all running as Docker containers (docs/deployment.md)
 ```
+
+Planned, not built yet: Redis (cache, locks), Hangfire (background jobs) and SignalR (pushing to the browser); today
+background work runs in hosted services and locks are PostgreSQL row locks ([tech-stack.md](tech-stack.md)).
 
 **Every business module runs on its own and adds features when plugged in next to others.**
 The full design is in [plugin-architecture.md](plugin-architecture.md) ([ADR 0006](adr/0006-independent-pluggable-modules.md)).
@@ -128,18 +131,19 @@ HTTP endpoint
 ## 6. Reporting
 
 - Transactional reads go through EF Core.
-- Heavy reports (trial balance, stock balance, payroll register) use **Dapper over SQL views**
-  and, where needed, materialized views refreshed by jobs.
-- Exports: Excel (ClosedXML) and PDF (QuestPDF).
+- Heavy reports (trial balance, stock balance, payroll register) are EF Core queries today, with EF Core's raw SQL
+  where needed. Planned: **Dapper over SQL views** and, where needed, materialized views refreshed by jobs.
+- Exports: CSV today, and PDF letters with PDFsharp; other print formats print from the browser. Planned: Excel
+  (ClosedXML) and PDF (QuestPDF).
 
 ## 7. Cross-cutting
 
 | Concern | Approach |
 |---|---|
 | Auth | OIDC (Keycloak), JWT access tokens, refresh in the React app |
-| Realtime | SignalR hubs for notifications and job progress |
+| Realtime | Planned: SignalR hubs for notifications and job progress (not built; nothing pushes to the browser yet) |
 | Files | A second PostgreSQL database ([ADR 0010](adr/0010-files-database.md)) |
-| Logging | Serilog → Seq or Grafana Loki; OpenTelemetry traces |
+| Logging | Built-in `ILogger` to the console today. Planned: Serilog → Seq or Grafana Loki; OpenTelemetry traces |
 | Config | appsettings + environment variables; secrets never in git |
 | Localisation | English and Amharic UI strings; Ethiopian calendar display option |
 

@@ -20,6 +20,45 @@ public class VacancyTests(GebetaApiFactory factory)
     }
 
     [Fact]
+    public async Task Employees_applying_at_the_same_moment_all_keep_their_application()
+    {
+        using var admin = factory.ClientFor(GebetaApiFactory.AdminUser);
+        var company = await admin.NewCompanyAsync("Same Moment Vacancy PLC", Ct);
+        var id = company.Id;
+        var structure = await OkAsync<SalaryStructureDto>(await admin.PostAsJsonAsync(U("/api/payroll/structures"), new { companyId = id, name = "Staff" }, Ct));
+        async Task<SalaryGradeDto> Grade(string code, int rank) => await OkAsync<SalaryGradeDto>(await admin.PostAsJsonAsync(U("/api/payroll/salary-grades"),
+            new { companyId = id, grade = new { code, name = $"Grade {code}", rank, steps = new[] { 4_000m, 4_400m } } }, Ct));
+        var two = await Grade("II", 2);
+        var five = await Grade("V", 5);
+        var staff = new List<EmployeeDto>();
+        for (var n = 1; n <= 8; n++)
+        {
+            var e = await OkAsync<EmployeeDto>(await admin.PostAsJsonAsync(U("/api/core/employees"),
+                new { companyId = id, firstName = $"Clerk{n}", fatherName = "Alemu", gender = "Female", dateOfJoining = "2020-07-08" }, Ct));
+            await OkAsync<SalaryStructureAssignmentDto>(await admin.PostAsJsonAsync(U("/api/payroll/assignments"),
+                new { employeeId = e.Id, structureId = structure.Id, fromDate = "2020-07-08", gradeId = two.Id, step = 1 }, Ct));
+            staff.Add(e);
+        }
+
+        var draft = await OkAsync<VacancyDto>(await admin.PostAsJsonAsync(U("/api/hr/vacancies"), new
+        {
+            companyId = id, date = "2026-11-02", designation = "Store supervisor", department = "Stores", gradeId = five.Id, positions = 1,
+            closingDate = "2099-12-31", passMark = 60m, criteria = new[] { new { name = "Interview", weight = 100m } },
+        }, Ct));
+        var v = await OkAsync<VacancyDto>(await admin.PostAsync(U($"/api/hr/vacancies/{draft.Id}/open"), null, Ct));
+
+        // All eight at once: each waits for the one before, so none writes over another's application.
+        var results = await Task.WhenAll(staff.Select(e => admin.PostAsJsonAsync(U($"/api/hr/vacancies/{v.Id}/applicants"), new { employeeId = e.Id }, Ct)));
+        foreach (var result in results)
+        {
+            Assert.True(result.IsSuccessStatusCode, await result.Content.ReadAsStringAsync(Ct));
+        }
+
+        v = (await admin.GetFromJsonAsync<VacancyDto>(U($"/api/hr/vacancies/{v.Id}"), Ct))!;
+        Assert.Equal(staff.Select(e => e.Id).Order(), v.Applicants.Select(a => a.EmployeeId).Order());
+    }
+
+    [Fact]
     public async Task The_best_scored_applicant_wins_and_seniority_breaks_a_tie()
     {
         using var admin = factory.ClientFor(GebetaApiFactory.AdminUser);

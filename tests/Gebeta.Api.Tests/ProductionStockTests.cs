@@ -63,6 +63,50 @@ public class ProductionStockTests(GebetaApiFactory factory)
     }
 
     [Fact]
+    public async Task Two_receipts_of_the_whole_order_at_the_same_moment_make_it_once_and_stock_receives_it_once()
+    {
+        using var admin = factory.ClientFor(GebetaApiFactory.AdminUser);
+        var company = await admin.NewCompanyAsync("Same Moment Production PLC", Ct);
+        var id = company.Id;
+        await admin.PostAsync(U($"/api/accounting/companies/{id}/chart"), null, Ct);
+        async Task<ItemDto> Item(string code, string uom) => await OkAsync<ItemDto>(await admin.PostAsJsonAsync(U("/api/core/items"), new { companyId = id, code, name = code, uom, isStockItem = true }, Ct));
+        var cane = await Item("CANE", "t");
+        var sugar = await Item("SUGAR", "qt");
+        var yard = await OkAsync<WarehouseDto>(await admin.PostAsJsonAsync(U("/api/stock/warehouses"), new { companyId = id, code = "YARD", name = "Yard" }, Ct));
+        var store = await OkAsync<WarehouseDto>(await admin.PostAsJsonAsync(U("/api/stock/warehouses"), new { companyId = id, code = "FG", name = "Finished goods" }, Ct));
+        var receipt = await OkAsync<StockEntryDto>(await admin.PostAsJsonAsync(U("/api/stock/entries"), new
+        {
+            companyId = id, purpose = "Receipt", postingDate = "2026-11-02", lines = new object[] { new { itemId = cane.Id, qty = 100m, rate = 600m, targetWarehouseId = yard.Id } },
+        }, Ct));
+        await OkAsync<StockEntryDto>(await admin.PostAsync(U($"/api/stock/entries/{receipt.Id}/submit"), null, Ct));
+        var pan = await OkAsync<WorkstationDto>(await admin.PostAsJsonAsync(U("/api/manufacturing/workstations"), new
+        {
+            companyId = id, code = "PAN", name = "Pan", machines = 1, components = new object[] { new { name = "Operators", kind = "Labour", quantityPerHour = 1m, rate = 100m } },
+        }, Ct));
+        var bom = await OkAsync<BomDto>(await admin.PostAsJsonAsync(U("/api/manufacturing/boms"), new
+        {
+            companyId = id, itemId = sugar.Id, quantity = 10m, materials = new[] { new { itemId = cane.Id, qty = 12m } },
+            operations = new[] { new { sequence = 10, name = "Boiling", workstationId = pan.Id, minutes = 60m } },
+        }, Ct));
+        await OkAsync<BomDto>(await admin.PostAsync(U($"/api/manufacturing/boms/{bom.Id}/submit"), null, Ct));
+        var order = await OkAsync<WorkOrderDto>(await admin.PostAsJsonAsync(U("/api/manufacturing/work-orders"), new { companyId = id, bomId = bom.Id, quantity = 10m, plannedStart = "2026-11-10" }, Ct));
+        await OkAsync<WorkOrderDto>(await admin.PostAsync(U($"/api/manufacturing/work-orders/{order.Id}/submit"), null, Ct));
+        await OkAsync<WorkOrderDto>(await admin.PostAsJsonAsync(U($"/api/manufacturing/work-orders/{order.Id}/issue"),
+            new { date = "2026-11-10", lines = new[] { new { itemId = cane.Id, qty = 12m, warehouseId = yard.Id } } }, Ct));
+
+        // Two people receive all ten quintals at once: the second waits for the first, then finds nothing left to make.
+        Task<HttpResponseMessage> Receive() => admin.PostAsJsonAsync(U($"/api/manufacturing/work-orders/{order.Id}/receive"), new { date = "2026-11-11", qty = 10m, warehouseId = store.Id }, Ct);
+        var results = await Task.WhenAll(Receive(), Receive());
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.BadRequest], results.Select(r => r.StatusCode).Order());
+
+        order = (await admin.GetFromJsonAsync<WorkOrderDto>(U($"/api/manufacturing/work-orders/{order.Id}"), Ct))!;
+        Assert.Equal(("Completed", 10m), (order.State, order.ProducedQty));
+        Assert.Single(order.Movements!, m => m.Kind == "Receipt");
+        var balance = (await admin.GetFromJsonAsync<StockBalanceDto>(U($"/api/stock/reports/balance?companyId={id}&asOf=2026-11-30"), Ct))!.Rows;
+        Assert.Equal(10m, balance.Single(r => r.ItemId == sugar.Id).Qty);
+    }
+
+    [Fact]
     public async Task Sugar_is_received_at_materials_plus_operating_cost_less_molasses_and_work_in_progress_comes_back_to_zero()
     {
         using var admin = factory.ClientFor(GebetaApiFactory.AdminUser);

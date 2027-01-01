@@ -429,6 +429,13 @@ public sealed class JobCard : Entity, IAudited
 public interface IWorkOrderRepository
 {
     Task<WorkOrder?> GetAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The order, locked until the transaction ends (call inside one, before it is read any other way): two issues, receipts or time logs at the same
+    /// moment wait for each other, so none is lost and no more is made than ordered.
+    /// </summary>
+    Task<WorkOrder?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<WorkOrder>> ListAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
     Task<IReadOnlyList<JobCard>> JobCardsAsync(Guid workOrderId, CancellationToken cancellationToken);
     Task<JobCard?> GetJobCardAsync(Guid id, CancellationToken cancellationToken);

@@ -269,6 +269,13 @@ public sealed class InternalVacancy : DocumentBase
 public interface IVacancyRepository
 {
     Task<InternalVacancy?> GetAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The vacancy, locked until the transaction ends (call inside one, before it is read any other way): two employees applying at the same moment
+    /// wait for each other, and each application is kept.
+    /// </summary>
+    Task<InternalVacancy?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<InternalVacancy>> ListAsync(Guid companyId, CancellationToken cancellationToken);
     void Add(InternalVacancy vacancy);
 }

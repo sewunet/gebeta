@@ -117,6 +117,8 @@ internal sealed class WorkOrderConfiguration : IEntityTypeConfiguration<WorkOrde
         builder.Ignore(o => o.DocumentType);
         builder.Property(o => o.CreatedBy).HasMaxLength(140);
         builder.Property(o => o.ModifiedBy).HasMaxLength(140);
+        // Quantities made and values issued and received change with each movement: a write over a newer one is refused (409), not lost.
+        builder.Property<uint>("Version").IsRowVersion();
         builder.Ignore(o => o.DomainEvents);
     }
 }
@@ -144,6 +146,8 @@ internal sealed class JobCardConfiguration : IEntityTypeConfiguration<JobCard>
         builder.Ignore(c => c.CompletedQty);
         builder.Property(c => c.CreatedBy).HasMaxLength(140);
         builder.Property(c => c.ModifiedBy).HasMaxLength(140);
+        // Its time logs are a list: a log written over a newer card is refused (409), not lost.
+        builder.Property<uint>("Version").IsRowVersion();
         builder.Ignore(c => c.DomainEvents);
     }
 }
@@ -151,6 +155,10 @@ internal sealed class JobCardConfiguration : IEntityTypeConfiguration<JobCard>
 internal sealed class WorkOrderRepository(ManufacturingDbContext db) : IWorkOrderRepository
 {
     public Task<WorkOrder?> GetAsync(Guid id, CancellationToken cancellationToken) => db.WorkOrders.FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
+
+    // xmin (the row version) is a system column that "*" leaves out, so it is named.
+    public Task<WorkOrder?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken) =>
+        db.WorkOrders.FromSql($"SELECT *, xmin FROM manufacturing.work_order WHERE id = {id} FOR UPDATE").FirstOrDefaultAsync(cancellationToken);
 
     public async Task<IReadOnlyList<WorkOrder>> ListAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
         await db.WorkOrders.AsNoTracking().Where(o => o.CompanyId == companyId && o.PostingDate >= from && o.PostingDate <= to).ToListAsync(cancellationToken).ConfigureAwait(false);

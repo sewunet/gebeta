@@ -547,6 +547,8 @@ internal sealed class InternalVacancyConfiguration : IEntityTypeConfiguration<In
         builder.Ignore(v => v.DocumentType);
         builder.Property(v => v.CreatedBy).HasMaxLength(140);
         builder.Property(v => v.ModifiedBy).HasMaxLength(140);
+        // Applications are a list on the vacancy: a write over a newer one is refused (409), never an application lost.
+        builder.Property<uint>("Version").IsRowVersion();
         builder.Ignore(v => v.DomainEvents);
     }
 }
@@ -838,6 +840,10 @@ internal sealed class LeavePlanRepository(HrDbContext db) : ILeavePlanRepository
 internal sealed class VacancyRepository(HrDbContext db) : IVacancyRepository
 {
     public Task<InternalVacancy?> GetAsync(Guid id, CancellationToken cancellationToken) => db.Vacancies.FirstOrDefaultAsync(v => v.Id == id, cancellationToken);
+
+    // xmin (the row version) is a system column that "*" leaves out, so it is named.
+    public Task<InternalVacancy?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Vacancies.FromSql($"SELECT *, xmin FROM hr.internal_vacancy WHERE id = {id} FOR UPDATE").FirstOrDefaultAsync(cancellationToken);
 
     public async Task<IReadOnlyList<InternalVacancy>> ListAsync(Guid companyId, CancellationToken cancellationToken) =>
         await db.Vacancies.AsNoTracking().Where(v => v.CompanyId == companyId).OrderByDescending(v => v.PostingDate).ThenByDescending(v => v.CreatedAt)

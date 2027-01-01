@@ -177,7 +177,8 @@ public sealed class WorkOrderHandler(
     public async Task<Result<WorkOrderDto>> Handle(WorkOrderActionCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
-        var order = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var order = await LockedAsync(command.Id, cancellationToken).ConfigureAwait(false);
         if (order is null)
         {
             return Error.NotFound("Work order", command.Id);
@@ -189,7 +190,6 @@ public sealed class WorkOrderHandler(
             {
                 case WorkOrderAction.Submit:
                     order.Submit();
-                    await using (var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
                     {
                         // One job card per operation and machine; each card's time is the time per unit × its own quantity.
                         foreach (var group in order.PlanJobCards().GroupBy(p => p.Operation.Sequence))
@@ -237,7 +237,7 @@ public sealed class WorkOrderHandler(
             return Error.Validation(ex.Message);
         }
 
-        return await SaveAsync(order, cancellationToken).ConfigureAwait(false);
+        return await SaveAsync(order, transaction, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<WorkOrderDto>> Handle(RecordProductionCommand command, CancellationToken cancellationToken)
@@ -271,7 +271,9 @@ public sealed class WorkOrderHandler(
             return Error.Validation("Stock is not installed: record the materials used on the order.");
         }
 
-        var order = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        // Locked before Stock is asked, so a second issue or receipt at the same moment waits and is checked against what this one did.
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var order = await LockedAsync(command.Id, cancellationToken).ConfigureAwait(false);
         if (order is null)
         {
             return Error.NotFound("Work order", command.Id);
@@ -293,7 +295,7 @@ public sealed class WorkOrderHandler(
 
         order.RecordIssue(lines.GroupBy(l => l.ItemId).ToDictionary(g => g.Key, g => g.Sum(l => l.Qty)),
             new WorkOrderMovement("Issue", movement.Number, command.Date, movement.Value, movement.EntryId));
-        return await SaveAsync(order, cancellationToken).ConfigureAwait(false);
+        return await SaveAsync(order, transaction, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<WorkOrderDto>> Handle(ReceiveProductionCommand command, CancellationToken cancellationToken)
@@ -304,7 +306,9 @@ public sealed class WorkOrderHandler(
             return Error.Validation("Stock is not installed: record what was made on the order.");
         }
 
-        var order = await AccessibleAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        // Locked before Stock is asked, so a second issue or receipt at the same moment waits and is checked against what this one did.
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var order = await LockedAsync(command.Id, cancellationToken).ConfigureAwait(false);
         if (order is null)
         {
             return Error.NotFound("Work order", command.Id);
@@ -337,7 +341,7 @@ public sealed class WorkOrderHandler(
             await SettleAsync(order, command.Date, cancellationToken).ConfigureAwait(false); // the last of it: what rounding or repricing left goes to variance
         }
 
-        return await SaveAsync(order, cancellationToken).ConfigureAwait(false);
+        return await SaveAsync(order, transaction, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -462,7 +466,9 @@ public sealed class WorkOrderHandler(
             name = employee.FullName;
         }
 
-        var order = (await orders.GetAsync(card.WorkOrderId, cancellationToken).ConfigureAwait(false))!;
+        // The order locked: time logged on its cards at the same moment as a receipt or another log waits, and no log is lost.
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var order = (await orders.GetForUpdateAsync(card.WorkOrderId, cancellationToken).ConfigureAwait(false))!;
         try
         {
             order.MarkStarted(); // also refuses time on a stopped, closed or finished order
@@ -477,6 +483,7 @@ public sealed class WorkOrderHandler(
         card.ModifiedAt = clock.GetUtcNow();
         card.ModifiedBy = currentUser.Username;
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return ToCardDto(card);
     }
 
@@ -524,7 +531,8 @@ public sealed class WorkOrderHandler(
 
     private async Task<Result<WorkOrderDto>> ChangeAsync(Guid id, Action<WorkOrder> change, CancellationToken cancellationToken)
     {
-        var order = await AccessibleAsync(id, cancellationToken).ConfigureAwait(false);
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var order = await LockedAsync(id, cancellationToken).ConfigureAwait(false);
         if (order is null)
         {
             return Error.NotFound("Work order", id);
@@ -539,14 +547,22 @@ public sealed class WorkOrderHandler(
             return Error.Validation(ex.Message);
         }
 
-        return await SaveAsync(order, cancellationToken).ConfigureAwait(false);
+        return await SaveAsync(order, transaction, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<Result<WorkOrderDto>> SaveAsync(WorkOrder order, CancellationToken cancellationToken)
+    private async Task<Result<WorkOrderDto>> SaveAsync(WorkOrder order, ITransactionScope transaction, CancellationToken cancellationToken)
     {
         Touch(order);
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return await ToDtoAsync(order, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The order under a row lock until the transaction ends, if the user may work in its company.</summary>
+    private async Task<WorkOrder?> LockedAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var order = await orders.GetForUpdateAsync(id, cancellationToken).ConfigureAwait(false);
+        return order is not null && await access.CanAccessAsync(order.CompanyId, cancellationToken).ConfigureAwait(false) ? order : null;
     }
 
     private void Touch(WorkOrder order)

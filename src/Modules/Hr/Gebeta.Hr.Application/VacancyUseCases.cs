@@ -283,7 +283,9 @@ public sealed class VacancyHandler(
             return Error.Validation("Your user is not linked to an employee record; ask HR.");
         }
 
-        var vacancy = await vacancies.GetAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        // Locked, so employees applying at the same moment wait for each other and every application is kept.
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var vacancy = await vacancies.GetForUpdateAsync(command.Id, cancellationToken).ConfigureAwait(false);
         var employee = await employees.GetAsync(employeeId, cancellationToken).ConfigureAwait(false);
         if (vacancy is null || employee is null || vacancy.CompanyId != employee.CompanyId)
         {
@@ -302,6 +304,7 @@ public sealed class VacancyHandler(
         vacancy.ModifiedAt = clock.GetUtcNow();
         vacancy.ModifiedBy = currentUser.Username;
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return ToDto(vacancy, employeeId);
     }
 
@@ -322,10 +325,12 @@ public sealed class VacancyHandler(
         vacancy.Apply(employee.Id, employee.FullName, employee.DateOfJoining, job?.Designation, job?.Department, pay?.GradeCode, rank, today, self);
     }
 
+    /// <summary>Changes the vacancy under a row lock, so applications, scores and its opening or closing at the same moment never write over each other.</summary>
     private async Task<Result<VacancyDto>> ChangeAsync(Guid id, Func<InternalVacancy, Task> change, CancellationToken cancellationToken)
     {
-        var vacancy = await AccessibleAsync(id, cancellationToken).ConfigureAwait(false);
-        if (vacancy is null)
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var vacancy = await vacancies.GetForUpdateAsync(id, cancellationToken).ConfigureAwait(false);
+        if (vacancy is null || !await access.CanAccessAsync(vacancy.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return Error.NotFound("Vacancy", id);
         }
@@ -342,6 +347,7 @@ public sealed class VacancyHandler(
         vacancy.ModifiedAt = clock.GetUtcNow();
         vacancy.ModifiedBy = currentUser.Username;
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return ToDto(vacancy, null);
     }
 

@@ -370,6 +370,8 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Gebeta.Acc
         builder.Ignore(i => i.DocumentType);
         builder.Property(i => i.CreatedBy).HasMaxLength(140);
         builder.Property(i => i.ModifiedBy).HasMaxLength(140);
+        // The outstanding amount is changed by payments, notes, advances and tills: a write over a newer one is refused (409), not lost.
+        builder.Property<uint>("Version").IsRowVersion();
         builder.Ignore(i => i.DomainEvents);
     }
 }
@@ -400,6 +402,9 @@ internal sealed class CustomerAdvanceConfiguration : IEntityTypeConfiguration<Ge
         builder.Ignore(a => a.DocumentType);
         builder.Property(a => a.CreatedBy).HasMaxLength(140);
         builder.Property(a => a.ModifiedBy).HasMaxLength(140);
+        // Two invoices settled from one advance at the same moment: the second is refused (409) instead of applying the advance twice and losing
+        // the first application from the list.
+        builder.Property<uint>("Version").IsRowVersion();
         builder.Ignore(a => a.DomainEvents);
     }
 }
@@ -452,6 +457,8 @@ internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Gebeta.Acc
         builder.Ignore(p => p.DocumentType);
         builder.Property(p => p.CreatedBy).HasMaxLength(140);
         builder.Property(p => p.ModifiedBy).HasMaxLength(140);
+        // Two cancels of one payment at the same moment: the second is refused instead of putting the amount back twice.
+        builder.Property<uint>("Version").IsRowVersion();
         builder.Ignore(p => p.DomainEvents);
     }
 }
@@ -505,10 +512,11 @@ internal sealed class InvoiceRepository(AccountingDbContext db) : Gebeta.Account
 
     public async Task<IReadOnlyList<Gebeta.Accounting.Domain.Invoicing.Invoice>> LockAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
     {
-        // Rows are locked in id order, so two payments over overlapping invoices cannot deadlock.
+        // Rows are locked in id order, so two payments over overlapping invoices cannot deadlock. xmin (the row version) is a system column that
+        // "*" leaves out, so it is named.
         var array = ids.Distinct().ToArray();
         return await db.Set<Gebeta.Accounting.Domain.Invoicing.Invoice>()
-            .FromSqlInterpolated($"SELECT * FROM accounting.invoice WHERE id = ANY({array}) ORDER BY id FOR UPDATE")
+            .FromSqlInterpolated($"SELECT *, xmin FROM accounting.invoice WHERE id = ANY({array}) ORDER BY id FOR UPDATE")
             .ToListAsync(cancellationToken).ConfigureAwait(false);
     }
 

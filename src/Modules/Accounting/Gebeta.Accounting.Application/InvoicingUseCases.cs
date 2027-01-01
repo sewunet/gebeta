@@ -491,16 +491,18 @@ public sealed class InvoicingHandler(
 
         try
         {
+            await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             invoice.Submit();
             if (invoice.IsReturn)
             {
-                var original = await invoices.GetAsync(invoice.ReturnAgainstId!.Value, cancellationToken).ConfigureAwait(false)
+                // Locked and read in this transaction, so a payment or another note of the same invoice at the same moment waits, and this one
+                // sees what that left outstanding instead of writing over it.
+                var original = await LockedAsync(invoice.ReturnAgainstId!.Value, cancellationToken).ConfigureAwait(false)
                     ?? throw new DomainException("accounting.return_source", "The original invoice no longer exists.");
                 original.ApplyReturn(invoice);
                 original.ModifiedAt = clock.GetUtcNow();
             }
 
-            await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             if (invoice.NeedsPurchaseVoucher)
             {
                 invoice.AssignPurchaseVoucher(await numbers.NextAsync(invoice.CompanyId, PurchaseVoucherType, "PV-.FY.-.#####", invoice.PostingDate, cancellationToken)
@@ -565,8 +567,10 @@ public sealed class InvoicingHandler(
     public async Task<Result<InvoiceDto>> Handle(CancelInvoiceCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
-        var invoice = await AccessibleAsync(command.InvoiceId, cancellationToken).ConfigureAwait(false);
-        if (invoice is null)
+        // Locked before it is read, so a payment made at the same moment either comes first (and the cancel is refused) or waits for it.
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var invoice = await LockedAsync(command.InvoiceId, cancellationToken).ConfigureAwait(false);
+        if (invoice is null || !await access.CanAccessAsync(invoice.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return Error.NotFound("Invoice", command.InvoiceId);
         }
@@ -574,7 +578,7 @@ public sealed class InvoicingHandler(
         try
         {
             invoice.Cancel();
-            if (invoice.IsReturn && await invoices.GetAsync(invoice.ReturnAgainstId!.Value, cancellationToken).ConfigureAwait(false) is { } original)
+            if (invoice.IsReturn && await LockedAsync(invoice.ReturnAgainstId!.Value, cancellationToken).ConfigureAwait(false) is { } original)
             {
                 original.ReverseReturn(invoice);
                 original.ModifiedAt = clock.GetUtcNow();
@@ -592,8 +596,13 @@ public sealed class InvoicingHandler(
 
         invoice.ModifiedAt = clock.GetUtcNow();
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return ToDto(invoice);
     }
+
+    /// <summary>One invoice read under a row lock until the transaction ends (call inside one, before the invoice is read any other way).</summary>
+    private async Task<Invoice?> LockedAsync(Guid id, CancellationToken cancellationToken) =>
+        (await invoices.LockAsync([id], cancellationToken).ConfigureAwait(false)).SingleOrDefault();
 
     public async Task<Result<InvoiceDto>> Handle(GetInvoiceQuery query, CancellationToken cancellationToken)
     {
@@ -1052,6 +1061,7 @@ public sealed class InvoicingHandler(
     public async Task<Result<PaymentDto>> Handle(CancelPaymentCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var payment = await invoices.GetPaymentAsync(command.PaymentId, cancellationToken).ConfigureAwait(false);
         if (payment is null || !await access.CanAccessAsync(payment.CompanyId, cancellationToken).ConfigureAwait(false))
         {
@@ -1060,14 +1070,11 @@ public sealed class InvoicingHandler(
 
         try
         {
-            var settled = new List<Invoice>();
-            foreach (var allocation in payment.Allocations)
+            // The invoices it settled, locked: a payment or credit note of them at the same moment waits, and each sees what the other left.
+            var settled = (await invoices.LockAsync(payment.Allocations.Select(a => a.InvoiceId).ToList(), cancellationToken).ConfigureAwait(false)).ToList();
+            foreach (var settledInvoice in settled)
             {
-                if (await invoices.GetAsync(allocation.InvoiceId, cancellationToken).ConfigureAwait(false) is { } settledInvoice)
-                {
-                    settledInvoice.ModifiedAt = clock.GetUtcNow();
-                    settled.Add(settledInvoice);
-                }
+                settledInvoice.ModifiedAt = clock.GetUtcNow();
             }
 
             payment.CancelAgainst(settled);
@@ -1088,6 +1095,7 @@ public sealed class InvoicingHandler(
         payment.ModifiedAt = clock.GetUtcNow();
         payment.ModifiedBy = currentUser.Username;
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return ToDto(payment);
     }
 

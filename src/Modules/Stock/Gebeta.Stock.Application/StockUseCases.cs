@@ -23,8 +23,9 @@ public sealed record SetItemValuationCommand(Guid ItemId, ValuationMethod Method
 /// <param name="Unit">One of the item's other units when the quantity and rate are in it; null for the stock unit.</param>
 /// <param name="Batches">For an item kept in batches: on a receipt, the batches received (with their expiry); on an issue or transfer, the batches chosen (the rest
 /// is taken automatically, the one that expires first first). Quantities in the stock unit.</param>
+/// <param name="Serials">For an item kept by serial number: on a receipt, every unit's serial number; on a delivery or return, those that go; on a count, those found.</param>
 public sealed record StockEntryLineInput(Guid ItemId, decimal Qty, decimal? Rate, Guid? SourceWarehouseId, Guid? TargetWarehouseId, Guid? FinalWarehouseId = null, string? Unit = null,
-    IReadOnlyList<BatchQtyDto>? Batches = null);
+    IReadOnlyList<BatchQtyDto>? Batches = null, IReadOnlyList<string>? Serials = null);
 
 /// <param name="PartyId">Supplier (goods received) or customer (goods delivered); sets the counter account default to 2150 or 5000.</param>
 public sealed record CreateStockEntryCommand(Guid CompanyId, StockEntryPurpose Purpose, DateOnly PostingDate, IReadOnlyList<StockEntryLineInput> Lines,
@@ -281,7 +282,7 @@ public sealed class StockHandler(
             }
 
             lines.Add(new StockEntryLine(item.Id, item.Code, item.Name, item.Uom, written.Value.Qty, l.Rate is null ? null : written.Value.Rate, l.SourceWarehouseId, l.TargetWarehouseId,
-                0m, l.FinalWarehouseId, written.Value.Pack, Batches(l)));
+                0m, l.FinalWarehouseId, written.Value.Pack, Batches(l), l.Serials is { Count: > 0 } serials ? serials.Select(n => n.Trim()).Where(n => n.Length > 0).ToList() : null));
         }
 
         (Guid, string)? party = null;
@@ -432,10 +433,12 @@ public sealed class StockHandler(
             .ToDictionary(id => id, id => settings.GetValueOrDefault(id)?.Method ?? ValuationMethod.MovingAverage);
 
         BatchPostingResult? batched;
+        SerialPostingResult? serialised;
         StockPostingResult posted;
         try
         {
             batched = await BatchesAsync(entry, pairs, cancellationToken).ConfigureAwait(false);
+            serialised = await SerialsAsync(entry, pairs, cancellationToken).ConfigureAwait(false);
             posted = StockPosting.Post(entry, positions, methods, warehouses, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
             entry.Submit();
         }
@@ -459,6 +462,17 @@ public sealed class StockHandler(
 
             stock.Add(batched.NewBatches);
             stock.Add(batched.Movements);
+        }
+
+        if (serialised is not null)
+        {
+            foreach (var made in serialised.NewSerials.Cast<Entity>().Concat(serialised.Movements))
+            {
+                (made.CreatedAt, made.CreatedBy) = (clock.GetUtcNow(), currentUser.Username);
+            }
+
+            stock.Add(serialised.NewSerials);
+            stock.Add(serialised.Movements);
         }
 
         entry.ModifiedAt = clock.GetUtcNow();
@@ -556,6 +570,27 @@ public sealed class StockHandler(
         foreach (var move in batchMoves)
         {
             move.MarkCancelled();
+        }
+
+        // Serial numbers go back where they were, unless one has moved since (then that movement is cancelled first).
+        var serialMoves = await stock.SerialMovementsForVoucherAsync(entry.Id, cancellationToken).ConfigureAwait(false);
+        if (serialMoves.Count > 0)
+        {
+            var moved = (await stock.SerialsByIdAsync(serialMoves.Select(m => m.SerialId).Distinct().ToList(), cancellationToken).ConfigureAwait(false)).ToDictionary(x => x.Id);
+            foreach (var move in serialMoves.Where(m => !m.IsCancelled).Reverse())
+            {
+                if (!moved.TryGetValue(move.SerialId, out var serial) || !move.StillHolds(serial))
+                {
+                    return Error.Validation($"Serial number {serial?.Number} has moved since {entry.Name}; cancel that first.");
+                }
+
+                move.Undo(serial);
+                serial.ModifiedAt = clock.GetUtcNow();
+                if (move.IsNew)
+                {
+                    stock.Remove(serial);
+                }
+            }
         }
 
         if (entry.Purpose != StockEntryPurpose.Transfer)
@@ -704,6 +739,30 @@ public sealed class StockHandler(
         return BatchPosting.Post(entry, settings, positions, known.ToDictionary(b => (b.ItemId, b.Number)), entry.BatchFromReference);
     }
 
+    /// <summary>Decides the serial numbers of an entry being submitted, under the item and warehouse locks; null when no line is of an item kept by serial number.</summary>
+    private async Task<SerialPostingResult?> SerialsAsync(StockEntry entry, List<(Guid Item, Guid Warehouse)> pairs, CancellationToken cancellationToken)
+    {
+        var catalogue = (await items.ListAsync(entry.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(i => i.Id);
+        var tracked = entry.Lines.Select(l => l.ItemId).Distinct().Where(id => catalogue.TryGetValue(id, out var i) && i.TracksSerials).ToList();
+        if (tracked.Count == 0 && entry.Lines.All(l => l.Serials is not { Count: > 0 }))
+        {
+            return null;
+        }
+
+        var trackedPairs = pairs.Where(p => tracked.Contains(p.Item)).ToList();
+        var known = await stock.SerialsAsync(entry.CompanyId, tracked, entry.Lines.SelectMany(l => l.Serials ?? []).ToList(),
+            trackedPairs.Select(p => p.Warehouse).Distinct().ToList(), cancellationToken).ConfigureAwait(false);
+        var quantities = new Dictionary<(Guid, Guid), decimal>();
+        foreach (var pair in trackedPairs)
+        {
+            quantities[pair] = (await stock.LastAtOrBeforeAsync(pair.Item, pair.Warehouse, DateOnly.MaxValue, long.MaxValue, cancellationToken).ConfigureAwait(false))?.QtyAfter ?? 0m;
+        }
+
+        var settings = entry.Lines.Select(l => l.ItemId).Distinct().ToDictionary(id => id,
+            id => catalogue.TryGetValue(id, out var i) ? new SerialItem(i.TracksSerials, i.WarrantyDays) : new SerialItem(false, null));
+        return SerialPosting.Post(entry, settings, known, quantities);
+    }
+
     internal static List<(Guid Item, Guid Warehouse)> Pairs(StockEntry entry) =>
         entry.Lines.SelectMany(l => new[] { l.SourceWarehouseId, l.TargetWarehouseId }.Where(w => w is not null).Select(w => (l.ItemId, w!.Value))).Distinct().ToList();
 
@@ -741,7 +800,7 @@ public sealed class StockHandler(
             l.SourceWarehouseId is { } s ? warehouses.GetValueOrDefault(s)?.Code : null, l.TargetWarehouseId,
             l.TargetWarehouseId is { } t ? warehouses.GetValueOrDefault(t)?.Code : null, l.Value, l.FinalWarehouseId,
             l.FinalWarehouseId is { } f ? warehouses.GetValueOrDefault(f)?.Code : null,
-            l.Pack?.Uom, l.Pack?.Size, l.Pack?.Qty, l.Rate is null ? null : l.Pack?.Rate, l.Batches?.Select(b => new BatchQtyDto(b.Number, b.Qty, b.Expiry, b.MadeOn)).ToList())).ToList(),
+            l.Pack?.Uom, l.Pack?.Size, l.Pack?.Qty, l.Rate is null ? null : l.Pack?.Rate, l.Batches?.Select(b => new BatchQtyDto(b.Number, b.Qty, b.Expiry, b.MadeOn)).ToList(), l.Serials)).ToList(),
         e.TotalValue, e.PartyId, e.PartyName, e.Reference, e.MaterialRequestId, requestNumber, e.ViaTransit, e.TransferReceiptId, e.IsReturn, e.IsWriteOff,
         e.AmendedFromId, links.AmendedFrom?.Number, links.AmendedBy?.Id, links.AmendedBy?.Number);
 }

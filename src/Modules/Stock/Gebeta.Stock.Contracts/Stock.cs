@@ -29,7 +29,8 @@ public sealed record WarehouseDto(Guid Id, Guid CompanyId, string Code, string N
 /// <param name="Unit">The unit the line was written in when not the stock unit, with its size then, the quantity and the price of one.</param>
 public sealed record StockEntryLineDto(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal? Rate, Guid? SourceWarehouseId, string? SourceWarehouse,
     Guid? TargetWarehouseId, string? TargetWarehouse, decimal Value, Guid? FinalWarehouseId = null, string? FinalWarehouse = null,
-    string? Unit = null, decimal? UnitSize = null, decimal? UnitQty = null, decimal? UnitRate = null, IReadOnlyList<BatchQtyDto>? Batches = null);
+    string? Unit = null, decimal? UnitSize = null, decimal? UnitQty = null, decimal? UnitRate = null, IReadOnlyList<BatchQtyDto>? Batches = null,
+    IReadOnlyList<string>? Serials = null);
 
 /// <summary>So much of a line in one batch; the dates are those of the batch when the entry was submitted.</summary>
 public sealed record BatchQtyDto(string Number, decimal Qty, DateOnly? Expiry = null, DateOnly? MadeOn = null);
@@ -135,3 +136,13 @@ public sealed record LandedCostLineDto(int ReceiptLineIndex, Guid ItemId, string
 /// <summary>Extra costs added to the stock value of a received goods entry. <c>Basis</c> is Value, Quantity, Weight or Volume.</summary>
 public sealed record LandedCostDto(Guid Id, string? Number, Guid CompanyId, Guid ReceiptId, string ReceiptNumber, DateOnly PostingDate, string Status, string? Remark,
     IReadOnlyList<LandedChargeDto> Charges, IReadOnlyList<LandedCostLineDto> Lines, decimal TotalCharges, Guid? AmendedFromId = null, string? AmendedFromNumber = null, Guid? AmendedById = null, string? AmendedByNumber = null);
+
+/// <param name="State">InStock, Delivered, Consumed or Removed.</param>
+/// <param name="PartyName">The customer it was delivered to, or the supplier it came from.</param>
+public sealed record SerialDto(Guid Id, Guid ItemId, string ItemCode, string ItemName, string Number, string State, Guid? WarehouseId, string? Warehouse, string? PartyName,
+    DateOnly ReceivedOn, DateOnly? DeliveredOn, DateOnly? WarrantyUntil, bool UnderWarranty, string? Source);
+
+/// <summary>One movement of a serial number: the stock entry, where it went from and to, and what it was after.</summary>
+public sealed record SerialMoveDto(DateOnly Date, Guid VoucherId, string? Voucher, string? From, string? To, string State, bool Cancelled);
+
+public sealed record SerialDetailDto(SerialDto Serial, IReadOnlyList<SerialMoveDto> History);

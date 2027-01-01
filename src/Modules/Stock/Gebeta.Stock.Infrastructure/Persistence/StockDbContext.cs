@@ -25,6 +25,8 @@ public sealed class StockDbContext(DbContextOptions<StockDbContext> options, Tim
     public DbSet<ReorderLevel> ReorderLevels => Set<ReorderLevel>();
     public DbSet<Batch> Batches => Set<Batch>();
     public DbSet<BatchMovement> BatchMovements => Set<BatchMovement>();
+    public DbSet<SerialNo> Serials => Set<SerialNo>();
+    public DbSet<SerialMovement> SerialMovements => Set<SerialMovement>();
 
     // New ledger rows in the order the domain added them; numbered in that order on save (see AssignSequence).
     private readonly List<StockLedgerEntry> _newLedgerRows = [];
@@ -183,6 +185,44 @@ internal sealed class BatchConfiguration : IEntityTypeConfiguration<Batch>
     }
 }
 
+internal sealed class SerialNoConfiguration : IEntityTypeConfiguration<SerialNo>
+{
+    public void Configure(EntityTypeBuilder<SerialNo> builder)
+    {
+        builder.ToTable("serial_no");
+        builder.HasKey(s => s.Id);
+        builder.Property(s => s.Id).ValueGeneratedNever();
+        builder.Property(s => s.Number).HasMaxLength(60).IsRequired();
+        builder.HasIndex(s => new { s.CompanyId, s.ItemId, s.Number }).IsUnique();
+        builder.HasIndex(s => new { s.CompanyId, s.Number });
+        builder.HasIndex(s => new { s.CompanyId, s.ItemId, s.WarehouseId }).HasFilter("warehouse_id IS NOT NULL");
+        builder.Property(s => s.State).HasConversion<string>().HasMaxLength(20);
+        builder.Property(s => s.PartyName).HasMaxLength(140);
+        builder.Property(s => s.Source).HasMaxLength(60);
+        builder.Property(s => s.CreatedBy).HasMaxLength(140);
+        builder.Property(s => s.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(s => s.DomainEvents);
+    }
+}
+
+internal sealed class SerialMovementConfiguration : IEntityTypeConfiguration<SerialMovement>
+{
+    public void Configure(EntityTypeBuilder<SerialMovement> builder)
+    {
+        builder.ToTable("serial_movement");
+        builder.HasKey(m => m.Id);
+        builder.Property(m => m.Id).ValueGeneratedNever();
+        builder.HasIndex(m => m.SerialId);
+        builder.HasIndex(m => m.VoucherId);
+        builder.Property(m => m.StateBefore).HasConversion<string>().HasMaxLength(20);
+        builder.Property(m => m.StateAfter).HasConversion<string>().HasMaxLength(20);
+        builder.Property(m => m.PartyNameBefore).HasMaxLength(140);
+        builder.Property(m => m.CreatedBy).HasMaxLength(140);
+        builder.Property(m => m.ModifiedBy).HasMaxLength(140);
+        builder.Ignore(m => m.DomainEvents);
+    }
+}
+
 internal sealed class BatchMovementConfiguration : IEntityTypeConfiguration<BatchMovement>
 {
     public void Configure(EntityTypeBuilder<BatchMovement> builder)
@@ -311,6 +351,62 @@ internal sealed class StockRepository(StockDbContext db) : IStockRepository
     public async Task<IReadOnlyList<BatchMovement>> BatchMovementsForVoucherAsync(Guid voucherId, CancellationToken cancellationToken) =>
         await db.BatchMovements.Where(m => m.VoucherId == voucherId).ToListAsync(cancellationToken).ConfigureAwait(false);
 
+    public async Task<IReadOnlyList<SerialNo>> SerialsAsync(Guid companyId, IReadOnlyCollection<Guid> itemIds, IReadOnlyCollection<string> numbers,
+        IReadOnlyCollection<Guid> warehouseIds, CancellationToken cancellationToken)
+    {
+        var upper = numbers.Select(n => n.Trim().ToUpperInvariant()).Distinct().ToList();
+#pragma warning disable CA1304, CA1311 // translated to SQL upper(), which is what the numbers were brought to
+        return await db.Serials.Where(s => s.CompanyId == companyId && itemIds.Contains(s.ItemId)
+                && (upper.Contains(s.Number.ToUpper()) || (s.State == SerialState.InStock && s.WarehouseId != null && warehouseIds.Contains(s.WarehouseId.Value))))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+#pragma warning restore CA1304, CA1311
+    }
+
+    public async Task<IReadOnlyList<SerialNo>> SerialsByIdAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        await db.Serials.Where(s => ids.Contains(s.Id)).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<SerialMovement>> SerialMovementsForVoucherAsync(Guid voucherId, CancellationToken cancellationToken) =>
+        await db.SerialMovements.Where(m => m.VoucherId == voucherId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<SerialNo>> SearchSerialsAsync(Guid companyId, Guid? itemId, Guid? warehouseId, SerialState? state, string? search, int limit,
+        CancellationToken cancellationToken)
+    {
+        var query = db.Serials.AsNoTracking().Where(s => s.CompanyId == companyId);
+        if (itemId is { } item)
+        {
+            query = query.Where(s => s.ItemId == item);
+        }
+
+        if (warehouseId is { } warehouse)
+        {
+            query = query.Where(s => s.WarehouseId == warehouse);
+        }
+
+        if (state is { } st)
+        {
+            query = query.Where(s => s.State == st);
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var pattern = "%" + search.Trim().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
+            query = query.Where(s => EF.Functions.ILike(s.Number, pattern, "\\"));
+        }
+
+        return await query.OrderBy(s => s.Number).Take(limit).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task<SerialNo?> GetSerialAsync(Guid id, CancellationToken cancellationToken) => db.Serials.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<SerialMovement>> SerialHistoryAsync(Guid serialId, CancellationToken cancellationToken) =>
+        await db.SerialMovements.AsNoTracking().Where(m => m.SerialId == serialId).OrderBy(m => m.CreatedAt).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public void Add(IEnumerable<SerialNo> serials) => db.Serials.AddRange(serials);
+
+    public void Add(IEnumerable<SerialMovement> movements) => db.SerialMovements.AddRange(movements);
+
+    public void Remove(SerialNo serial) => db.Serials.Remove(serial);
+
     public void Add(IEnumerable<Batch> batches) => db.Batches.AddRange(batches);
 
     public void Add(IEnumerable<BatchMovement> movements) => db.BatchMovements.AddRange(movements);
@@ -373,23 +469,6 @@ internal sealed class StockRepository(StockDbContext db) : IStockRepository
         db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM stock.stock_entry WHERE id = {dispatchId} FOR UPDATE", cancellationToken);
 
     public void Add(TransferReceipt receipt) => db.Set<TransferReceipt>().Add(receipt);
-
-    public Task<LandedCost?> GetLandedCostAsync(Guid id, CancellationToken cancellationToken) => db.LandedCosts.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
-
-    public async Task<IReadOnlyList<LandedCost>> ListLandedCostsAsync(Guid receiptId, CancellationToken cancellationToken) =>
-        await db.LandedCosts.AsNoTracking().Where(c => c.ReceiptId == receiptId).OrderBy(c => c.PostingDate).ThenBy(c => c.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
-
-    public Task<bool> HasLiveLandedCostAsync(Guid receiptId, CancellationToken cancellationToken) =>
-        db.LandedCosts.AnyAsync(c => c.ReceiptId == receiptId && c.DocStatus == Gebeta.SharedKernel.DocStatus.Submitted, cancellationToken);
-
-    public void Add(LandedCost landedCost) => db.LandedCosts.Add(landedCost);
-
-    public async Task<IReadOnlyList<ReorderLevel>> ReorderLevelsAsync(Guid companyId, Guid? itemId, CancellationToken cancellationToken) =>
-        await db.ReorderLevels.Where(l => l.CompanyId == companyId && (itemId == null || l.ItemId == itemId)).ToListAsync(cancellationToken).ConfigureAwait(false);
-
-    public void Add(ReorderLevel level) => db.ReorderLevels.Add(level);
-
-    public void Remove(ReorderLevel level) => db.ReorderLevels.Remove(level);
 }
 
 /// <summary>Goods received against purchase orders: submitted stock receipts whose reference is the order number (for Buying).</summary>

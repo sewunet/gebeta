@@ -49,6 +49,17 @@ public static class StockEndpoints
                 (await h.Handle(new SetBatchDatesCommand(id, body.Expiry, body.MadeOn), ct).ConfigureAwait(false)).ToHttp())
             .WithName("SetBatchDates").RequirePermission(StockPermissions.EntriesSubmit);
 
+        // Serial numbers: found by number (part of it), item, warehouse and state; one with its movements.
+        st.MapGet("/serials", async (Guid companyId, Guid? itemId, Guid? warehouseId, string? state, string? search,
+                IQueryHandler<SearchSerialsQuery, IReadOnlyList<SerialDto>> h, CancellationToken ct) =>
+                Enum.TryParse<Gebeta.Stock.Domain.Ledger.SerialState>(state, true, out var s) || string.IsNullOrEmpty(state)
+                    ? (await h.Handle(new SearchSerialsQuery(companyId, itemId, warehouseId, string.IsNullOrEmpty(state) ? null : s, search), ct).ConfigureAwait(false)).ToHttp()
+                    : Results.Problem(statusCode: 400, title: "State is InStock, Delivered, Consumed or Removed."))
+            .WithName("SearchSerials").RequirePermission(StockPermissions.EntriesRead);
+        st.MapGet("/serials/{id:guid}", async (Guid id, IQueryHandler<GetSerialQuery, SerialDetailDto> h, CancellationToken ct) =>
+                (await h.Handle(new GetSerialQuery(id), ct).ConfigureAwait(false)).ToHttp())
+            .WithName("GetSerial").RequirePermission(StockPermissions.EntriesRead);
+
         // Transfers through transit: a dispatch puts goods in a transit warehouse; the receiving store's transfer receipt takes them in.
         st.MapGet("/in-transit", async (Guid companyId, IQueryHandler<InTransitQuery, IReadOnlyList<StockEntryDto>> h, CancellationToken ct) =>
                 (await h.Handle(new InTransitQuery(companyId), ct).ConfigureAwait(false)).ToHttp())

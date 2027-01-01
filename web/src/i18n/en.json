@@ -186,7 +186,8 @@
     "observations": "Field observations",
     "plantation": "Plantation card",
     "collections": "Collections follow-up",
-    "printDesigns": "Print designs"
+    "printDesigns": "Print designs",
+    "serials": "Serial numbers"
   },
   "common": {
     "company": "Company",
@@ -887,7 +888,8 @@
     "observations": "Yield samples, growth, weather, smut",
     "plantation": "Planned against done, by week and stage",
     "collections": "Late loans and promises to pay: whom to follow up today",
-    "printDesigns": "How documents look on paper"
+    "printDesigns": "How documents look on paper",
+    "serials": "Where each unit is, and its warranty"
   },
   "ui": {
     "call": "Call",
@@ -7023,5 +7025,50 @@
     "moveDown": "Move down",
     "deleteRow": "Delete row",
     "details": "Details"
+  },
+  "serial": {
+    "title": "Serial numbers",
+    "tracks": "Has serial numbers",
+    "number": "Serial number",
+    "numbers": "Serial numbers",
+    "tracksHint": "Each unit has its own serial number: every receipt names them, and a delivery to a customer names those it sends, which starts their warranty. An item is kept either in batches or by serial number. Stock there before has no serial number and still goes out first.",
+    "warrantyDays": "Warranty (days from delivery)",
+    "noWarranty": "No warranty",
+    "yesWarranty": "Yes, {{days}} days' warranty",
+    "counted": "{{count}} of {{qty}}",
+    "whole": "An item with serial numbers is counted in whole units.",
+    "receiptHint": "Give the serial number of each unit received: one per line, or a run such as AP-001..AP-050.",
+    "countHint": "List the serial numbers found in this warehouse; those not listed are marked as not found.",
+    "partyHint": "Name the serial numbers that go; pick them from what is in the warehouse.",
+    "ownHint": "Leave empty to take those received first, or name them.",
+    "returnHint": "The serial numbers the customer sends back, if known; the rest comes back without one.",
+    "cannotRead": "Could not read: {{what}}. A run goes up, from AP-001 to AP-050, at most 1,000 at a time.",
+    "inWarehouse": "In this warehouse",
+    "pick": "Pick from the warehouse",
+    "donePicking": "Done",
+    "noneHere": "No serial numbers are in stock here.",
+    "all": "Show all",
+    "fewer": "Show fewer",
+    "none": "No serial numbers.",
+    "first200": "The first 200 are shown; search by number to find the rest.",
+    "where": "Where",
+    "warranty": "Warranty",
+    "ended": "ended",
+    "searchHint": "AP-0012",
+    "receivedOn": "Received on",
+    "source": "Came in with",
+    "deliveredOn": "Delivered on",
+    "customer": "Customer",
+    "warrantyUntil": "Under warranty until {{date}}",
+    "warrantyEnded": "Warranty ended on {{date}}",
+    "history": "Movements",
+    "voucher": "Stock entry",
+    "noHistory": "No movements.",
+    "states": {
+      "InStock": "In stock",
+      "Delivered": "Delivered",
+      "Consumed": "Used by us",
+      "Removed": "Not in stock"
+    }
   }
 }

@@ -595,11 +595,19 @@ namespace Gebeta.Core.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("tracks_batches");
 
+                    b.Property<bool>("TracksSerials")
+                        .HasColumnType("boolean")
+                        .HasColumnName("tracks_serials");
+
                     b.Property<string>("Uom")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("uom");
+
+                    b.Property<int?>("WarrantyDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("warranty_days");
 
                     b.Property<string>("_units")
                         .IsRequired()

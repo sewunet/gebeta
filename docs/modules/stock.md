@@ -113,7 +113,21 @@
 > (moving average or FIFO). Batch movements are kept per stock entry (`stock.batch_movement`); a backdated issue may take a
 > batch received later, and a receipt out of transit takes the batches by expiry, not the ones the dispatch sent.
 >
-> Not yet: serial numbers; the expiry report and alert, tracing a batch from supplier to customers, and batches on delivery papers (step 137).
+> **Serial numbers**: an item may have a serial number on each unit (`tracksSerials`, and `warrantyDays` counted from the
+> delivery); it is kept either in batches or by serial number, not both. Quantities of such an item are whole units. A receipt
+> names every unit (`serials` on the line; the screen reads one per line or a run such as `AP-001..AP-050`), and a number already
+> in stock is refused. Production numbers what it makes after the work order (`WO-…-001` on). A delivery to a customer, and a
+> return to the supplier, name the serial numbers that go, past any stock from before serial numbers were turned on ("no
+> serial", which goes first); the delivery starts the warranty. Our own issues and transfers may leave them out: Gebeta takes
+> "no serial" stock first, then the serial numbers received first (transfer receipts out of transit too). A customer's return
+> names what it sends back, which must have been delivered to that customer; a count lists the serial numbers found, and those
+> not listed are marked as not in stock. Each movement is kept with the serial number as it was before
+> (`stock.serial_movement`), so cancelling an entry puts its serial numbers back, or removes those it made, and is refused once
+> one has moved since. `GET /api/stock/serials` finds them by number, item, warehouse and state (at most 200), and
+> `GET /api/stock/serials/{id}` shows one with its movements; the screens are Serial numbers under Inventory and the item's
+> Serial numbers tab.
+>
+> Not yet: the expiry report and alert, tracing a batch from supplier to customers, and batches on delivery papers (step 137).
 
 ## Scope
 

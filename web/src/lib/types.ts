@@ -453,7 +453,14 @@ export type ItemDto = { id: string; companyId: string; code: string; name: strin
   /** Units besides the stock unit `uom`, and how much of it each holds. */
   units?: { name: string; size: number }[]; buyingUnit?: string | null; sellingUnit?: string | null;
   /** Stock kept in batches with an expiry date; a batch keeps this many days when no expiry is given. */
-  tracksBatches?: boolean; shelfLifeDays?: number | null };
+  tracksBatches?: boolean; shelfLifeDays?: number | null;
+  /** Each unit has its own serial number; the warranty runs this many days from its delivery. */
+  tracksSerials?: boolean; warrantyDays?: number | null };
+export type SerialState = "InStock" | "Delivered" | "Consumed" | "Removed";
+export type SerialDto = { id: string; itemId: string; itemCode: string; itemName: string; number: string; state: SerialState; warehouseId?: string | null; warehouse?: string | null;
+  partyName?: string | null; receivedOn: string; deliveredOn?: string | null; warrantyUntil?: string | null; underWarranty: boolean; source?: string | null };
+export type SerialMoveDto = { date: string; voucherId: string; voucher?: string | null; from?: string | null; to?: string | null; state: SerialState; cancelled: boolean };
+export type SerialDetailDto = { serial: SerialDto; history: SerialMoveDto[] };
 export type BatchQtyDto = { number: string; qty: number; expiry?: string | null; madeOn?: string | null };
 export type BatchWarehouseDto = { warehouseId: string; warehouse: string; qty: number };
 export type BatchDto = { id: string; number: string; expiry?: string | null; madeOn?: string | null; receivedOn: string; partyName?: string | null; source?: string | null;
@@ -470,6 +477,7 @@ export type ReorderReportDto = { companyId: string; asOf: string; rows: ReorderR
 export type StockEntryLineDto = Written & {
   itemId: string; itemCode: string; itemName: string; uom: string; qty: number; rate?: number; sourceWarehouseId?: string; sourceWarehouse?: string;
   targetWarehouseId?: string; targetWarehouse?: string; value: number; finalWarehouseId?: string; finalWarehouse?: string; batches?: BatchQtyDto[] | null;
+  serials?: string[] | null;
 };
 export type StockEntryDto = AmendmentLinks & {
   id: string; number?: string; companyId: string; purpose: "Receipt" | "Issue" | "Transfer" | "Reconciliation"; postingDate: string; status: string; counterAccountCode: string;

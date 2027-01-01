@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { ItemBatches } from "../../app/Batches";
+import { ItemSerials } from "../../app/Serials";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -112,7 +113,8 @@ export function ItemDetail() {
   const save = useMutation({
     mutationFn: (b: Record<string, string>) => put<ItemDto>(`/api/core/items/${id}`, { name: b.name, uom: b.uom, group: b.group || null, isStockItem: b.isStockItem === "on", isActive: b.isActive === "on",
       units: units.map((u) => ({ name: u.name.trim(), size: Number(u.size) })), buyingUnit: b.buyingUnit || null, sellingUnit: b.sellingUnit || null,
-      tracksBatches: b.isStockItem === "on" && b.tracksBatches === "on", shelfLifeDays: b.shelfLifeDays ? Number(b.shelfLifeDays) : null }),
+      tracksBatches: b.isStockItem === "on" && b.tracksBatches === "on", shelfLifeDays: b.shelfLifeDays ? Number(b.shelfLifeDays) : null,
+      tracksSerials: b.isStockItem === "on" && b.tracksSerials === "on", warrantyDays: b.warrantyDays ? Number(b.warrantyDays) : null }),
     onSuccess: (i) => { queryClient.setQueryData(["item", id], i); void queryClient.invalidateQueries({ queryKey: ["items"] }); setEditing(false); setNotice(t("ui.saved")); },
   });
   const method = useMutation({
@@ -162,6 +164,9 @@ export function ItemDetail() {
               <label className="check"><input type="checkbox" name="tracksBatches" defaultChecked={i.tracksBatches} /> {t("batch.tracks")}</label>
               <label>{t("batch.shelfLife")}<input name="shelfLifeDays" type="number" min="1" max="36500" step="1" defaultValue={i.shelfLifeDays ?? ""} placeholder={t("batch.shelfLifeNone")} /></label>
               <p className="muted small item-units-hint">{t("batch.tracksHint")}</p>
+              <label className="check"><input type="checkbox" name="tracksSerials" defaultChecked={i.tracksSerials} /> {t("serial.tracks")}</label>
+              <label>{t("serial.warrantyDays")}<input name="warrantyDays" type="number" min="1" max="36500" step="1" defaultValue={i.warrantyDays ?? ""} placeholder={t("serial.noWarranty")} /></label>
+              <p className="muted small item-units-hint">{t("serial.tracksHint")}</p>
             </>}
             <UnitsEditor uom={i.uom} rows={units} onChange={setUnits} buying={i.buyingUnit} selling={i.sellingUnit} />
             <datalist id="uoms">{UOMS.map((u) => <option key={u} value={u} />)}</datalist>
@@ -178,6 +183,7 @@ export function ItemDetail() {
             { label: t("stock.group"), value: i.group },
             { label: t("fields.type"), value: i.isStockItem ? t("stock.stockItem") : t("stock.nonStock") },
             { label: t("batch.tracks"), value: i.tracksBatches ? (i.shelfLifeDays ? t("batch.yesShelfLife", { days: i.shelfLifeDays }) : t("ui.yes")) : t("ui.no"), hidden: !i.isStockItem || !hasStock },
+            { label: t("serial.tracks"), value: i.tracksSerials ? (i.warrantyDays ? t("serial.yesWarranty", { days: i.warrantyDays }) : t("ui.yes")) : t("ui.no"), hidden: !i.isStockItem || !hasStock },
           ]} />
         ) },
         { id: "stock", title: t("stock.stock"), hidden: !i.isStockItem || !hasStock, content: (
@@ -205,6 +211,7 @@ export function ItemDetail() {
             {can(me, "stock.warehouses.read") && <ReorderLevels itemId={id} uom={i.uom} />}
           </>
         ) },
+        { id: "serials", title: t("serial.title"), hidden: !hasStock || !i.isStockItem || !i.tracksSerials || !can(me, "stock.entries.read"), content: <ItemSerials item={i} /> },
         { id: "batches", title: t("batch.title"), hidden: !hasStock || !i.isStockItem || !i.tracksBatches || !can(me, "stock.entries.read"), content: <ItemBatches item={i} /> },
         ...attachmentsSection(t, me, id),
         ...historySection(t, me, id, "Item")

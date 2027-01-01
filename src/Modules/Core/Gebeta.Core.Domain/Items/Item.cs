@@ -59,7 +59,43 @@ public sealed class Item : Entity, IAudited
             return Result.Failure(Error.Validation("Only an item kept in stock is kept in batches."));
         }
 
+        if (tracks && TracksSerials)
+        {
+            return Result.Failure(Error.Validation("An item is kept either in batches or by serial number; turn serial numbers off first."));
+        }
+
         (TracksBatches, ShelfLifeDays) = (tracks, shelfLifeDays);
+        return Result.Success();
+    }
+
+    /// <summary>Each unit of the item has its own serial number, followed from receipt to the customer it was delivered to.</summary>
+    public bool TracksSerials { get; private set; }
+
+    /// <summary>How many days the warranty runs from the day a serial number is delivered to the customer; none when the item has no warranty.</summary>
+    public int? WarrantyDays { get; private set; }
+
+    /// <summary>
+    /// Turns serial numbers on or off. Stock there before is "no serial" until it goes out; turning off leaves the serial numbers as they were.
+    /// An item is kept either in batches or by serial number, not both.
+    /// </summary>
+    public Result SetSerials(bool tracks, int? warrantyDays)
+    {
+        if (warrantyDays is <= 0 or > 36_500)
+        {
+            return Result.Failure(Error.Validation("A warranty is a number of days, from 1 to 36,500."));
+        }
+
+        if (tracks && !IsStockItem)
+        {
+            return Result.Failure(Error.Validation("Only an item kept in stock has serial numbers."));
+        }
+
+        if (tracks && TracksBatches)
+        {
+            return Result.Failure(Error.Validation("An item is kept either in batches or by serial number; turn batches off first."));
+        }
+
+        (TracksSerials, WarrantyDays) = (tracks, warrantyDays);
         return Result.Success();
     }
 
@@ -130,6 +166,7 @@ public sealed class Item : Entity, IAudited
         }
 
         TracksBatches &= isStockItem;
+        TracksSerials &= isStockItem;
         (Code, Name, Uom, Group, IsStockItem, IsActive) = (code, name.Trim(), uom.Trim(), string.IsNullOrWhiteSpace(group) ? null : group.Trim(), isStockItem, isActive);
         return Result.Success();
     }

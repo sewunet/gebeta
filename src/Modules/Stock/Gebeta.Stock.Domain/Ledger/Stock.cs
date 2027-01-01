@@ -82,7 +82,7 @@ public enum StockEntryPurpose
 /// <summary>A line of a stock entry. <see cref="Rate"/> is given only for receipts; issues and transfers take it from the valuation engine.</summary>
 /// <param name="FinalWarehouseId">A dispatch into a transit warehouse: where the goods are going (the transfer receipt puts them there).</param>
 public sealed record StockEntryLine(Guid ItemId, string ItemCode, string ItemName, string Uom, decimal Qty, decimal? Rate, Guid? SourceWarehouseId, Guid? TargetWarehouseId,
-    decimal Value = 0m, Guid? FinalWarehouseId = null, PackedQty? Pack = null, IReadOnlyList<BatchQty>? Batches = null);
+    decimal Value = 0m, Guid? FinalWarehouseId = null, PackedQty? Pack = null, IReadOnlyList<BatchQty>? Batches = null, IReadOnlyList<string>? Serials = null);
 
 /// <summary>
 /// Moves stock in (receipt), out (issue) or between warehouses (transfer). Submitting writes the stock ledger and asks
@@ -170,6 +170,10 @@ public sealed class StockEntry : DocumentBase
     /// <summary>The batches each line went into or came from, decided at submission (see <see cref="BatchPosting"/>).</summary>
     internal void SetLineBatches(IReadOnlyList<IReadOnlyList<BatchQty>?> batches) =>
         _lines = _lines.Select((l, i) => l with { Batches = batches[i] is { Count: > 0 } b ? b : null }).ToList();
+
+    /// <summary>The serial numbers each line brought in or took out, decided at submission (see <see cref="SerialPosting"/>).</summary>
+    internal void SetLineSerials(IReadOnlyList<IReadOnlyList<string>?> serials) =>
+        _lines = _lines.Select((l, i) => l with { Serials = serials[i] is { Count: > 0 } n ? n : null }).ToList();
 
     public void MarkReturn()
     {
@@ -627,6 +631,28 @@ public interface IStockRepository
     /// <summary>The batch movements of a stock entry, tracked.</summary>
     Task<IReadOnlyList<BatchMovement>> BatchMovementsForVoucherAsync(Guid voucherId, CancellationToken cancellationToken);
 
+    /// <summary>The serial numbers of these items with these numbers, and those in stock in these warehouses, tracked.</summary>
+    Task<IReadOnlyList<SerialNo>> SerialsAsync(Guid companyId, IReadOnlyCollection<Guid> itemIds, IReadOnlyCollection<string> numbers,
+        IReadOnlyCollection<Guid> warehouseIds, CancellationToken cancellationToken);
+
+    /// <summary>Tracked serial numbers by id.</summary>
+    Task<IReadOnlyList<SerialNo>> SerialsByIdAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
+    /// <summary>The serial movements of a stock entry, tracked.</summary>
+    Task<IReadOnlyList<SerialMovement>> SerialMovementsForVoucherAsync(Guid voucherId, CancellationToken cancellationToken);
+
+    /// <summary>Serial numbers found by their number (part of it) and narrowed by item, warehouse and state; at most <paramref name="limit"/>, not tracked.</summary>
+    Task<IReadOnlyList<SerialNo>> SearchSerialsAsync(Guid companyId, Guid? itemId, Guid? warehouseId, SerialState? state, string? search, int limit, CancellationToken cancellationToken);
+
+    Task<SerialNo?> GetSerialAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Every movement of one serial number, oldest first.</summary>
+    Task<IReadOnlyList<SerialMovement>> SerialHistoryAsync(Guid serialId, CancellationToken cancellationToken);
+
+    void Add(IEnumerable<SerialNo> serials);
+    void Add(IEnumerable<SerialMovement> movements);
+    void Remove(SerialNo serial);
+
     void Add(IEnumerable<Batch> batches);
     void Add(IEnumerable<BatchMovement> movements);
 
@@ -657,18 +683,4 @@ public interface IStockRepository
     Task LockDispatchAsync(Guid dispatchId, CancellationToken cancellationToken);
 
     void Add(TransferReceipt receipt);
-
-    Task<LandedCost?> GetLandedCostAsync(Guid id, CancellationToken cancellationToken);
-    Task<IReadOnlyList<LandedCost>> ListLandedCostsAsync(Guid receiptId, CancellationToken cancellationToken);
-
-    /// <summary>Whether a submitted landed cost is still added to this receipt (it cannot be cancelled until that is cancelled).</summary>
-    Task<bool> HasLiveLandedCostAsync(Guid receiptId, CancellationToken cancellationToken);
-
-    void Add(LandedCost landedCost);
-
-    /// <summary>The company's reorder levels, tracked; of one item when <paramref name="itemId"/> is given.</summary>
-    Task<IReadOnlyList<ReorderLevel>> ReorderLevelsAsync(Guid companyId, Guid? itemId, CancellationToken cancellationToken);
-
-    void Add(ReorderLevel level);
-    void Remove(ReorderLevel level);
 }

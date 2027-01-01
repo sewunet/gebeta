@@ -101,6 +101,9 @@ public sealed class StockModule : IErpModule
         services.AddScoped<IQueryHandler<ItemBatchesQuery, ItemBatchesDto>>(sp => sp.GetRequiredService<BatchHandler>());
         services.AddScoped<ICommandHandler<AssignBatchCommand, ItemBatchesDto>>(sp => sp.GetRequiredService<BatchHandler>());
         services.AddScoped<ICommandHandler<SetBatchDatesCommand, ItemBatchesDto>>(sp => sp.GetRequiredService<BatchHandler>());
+        services.AddScoped<SerialHandler>();
+        services.AddScoped<IQueryHandler<SearchSerialsQuery, IReadOnlyList<SerialDto>>>(sp => sp.GetRequiredService<SerialHandler>());
+        services.AddScoped<IQueryHandler<GetSerialQuery, SerialDetailDto>>(sp => sp.GetRequiredService<SerialHandler>());
         services.AddScoped<StockHandler>();
         services.AddScoped<IQueryHandler<ListWarehousesQuery, IReadOnlyList<WarehouseDto>>>(sp => sp.GetRequiredService<StockHandler>());
         services.AddScoped<ICommandHandler<CreateWarehouseCommand, WarehouseDto>>(sp => sp.GetRequiredService<StockHandler>());

@@ -83,7 +83,7 @@ every module to it.
 | ERPNext | Mark |
 |---|---|
 | Stock Entry, Stock Reconciliation, Material Request, reorder levels, landed cost, batches | ☑ |
-| Serial numbers (serial and batch bundle) | ☐ |
+| Serial numbers (serial and batch bundle) | ☑ each unit named on receipts and deliveries, warranty from the delivery, history per serial number; an item is in batches or by serial number, not both |
 | Pick List | ☐ |
 | Packing Slip | ☐ |
 | Shipment and Delivery Trip | ◐ transport orders in Buying only |

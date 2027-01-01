@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next";
 import { Qty, UnitChoice } from "../../app/Units";
 import { BatchEntry, LineBatches } from "../../app/Batches";
+import { LineSerials, SerialEntry } from "../../app/Serials";
 import { toBatchInput, type BatchRow } from "../../lib/batches";
 import { rateFor, rest, sizeOf, written } from "../../lib/units";
 import { useSession } from "../../app/context";
@@ -91,7 +92,7 @@ export function StockEntries() {
   );
 }
 
-type Line = { itemId: string; unit: string; qty: string; rate: string; source: string; target: string; final?: string; batches?: BatchRow[] };
+type Line = { itemId: string; unit: string; qty: string; rate: string; source: string; target: string; final?: string; batches?: BatchRow[]; serials?: string[] };
 
 /** A new stock entry; Save posts it straight away (Save as draft keeps it for later). */
 export function StockEntryCreate() {
@@ -133,6 +134,7 @@ export function StockEntryCreate() {
     setLines(s.lines.map((l) => ({
       itemId: l.itemId, ...rest(l, l.qty, itemOf(l.itemId)), source: l.sourceWarehouseId ?? "", target: l.targetWarehouseId ?? "", final: l.finalWarehouseId ?? undefined,
       batches: l.batches?.map((b) => ({ number: b.number, qty: String(b.qty), expiry: b.expiry ?? "", madeOn: b.madeOn ?? "" })),
+      serials: l.serials ?? undefined,
     })));
   }, [s, items.data, items.isLoading]);
   useEffect(() => {
@@ -204,6 +206,7 @@ export function StockEntryCreate() {
           sourceWarehouseId: hasFrom ? l.source : null, targetWarehouseId: hasTo ? l.target : null,
           finalWarehouseId: purpose === "Transfer" && transit.has(l.target) ? l.final || null : null,
           batches: itemOf(l.itemId)?.tracksBatches ? toBatchInput(l.batches) : undefined,
+          serials: itemOf(l.itemId)?.tracksSerials && l.serials?.length ? l.serials : undefined,
         })),
       },
     });
@@ -274,6 +277,11 @@ export function StockEntryCreate() {
               it?.tracksBatches && <tr key={`${i}-b`} className="batch-line"><td colSpan={columns}>
                 <BatchEntry item={it} purpose={purpose} warehouseId={hasFrom ? l.source : l.target} stockQty={Math.round(Number(l.qty || 0) * sizeOf(it, l.unit) * 1000) / 1000}
                   rows={l.batches ?? (purpose === "Receipt" || counting ? [] : undefined)} onChange={(batches) => setLine(i, { batches })} />
+              </td></tr>,
+              it?.tracksSerials && <tr key={`${i}-s`} className="batch-line"><td colSpan={columns}>
+                <SerialEntry key={`${it.id}-${i}`} item={it} purpose={ret && purpose === "Receipt" ? "CustomerReturn" : purpose} warehouseId={hasFrom ? l.source : l.target}
+                  qty={Math.round(Number(l.qty || 0) * sizeOf(it, l.unit) * 1000) / 1000} value={l.serials ?? []} onChange={(serials) => setLine(i, { serials })}
+                  toParty={!!partyId} />
               </td></tr>,
             ]; })}</tbody>
             <tfoot><tr><td colSpan={(purpose === "Transfer" || counting ? 4 : 3) + (dispatching ? 1 : 0)}><button type="button" className="secondary" onClick={() => setLines([...shown, empty()])}>{t("acc.addLine")}</button></td>
@@ -350,7 +358,7 @@ export function StockEntryDetail() {
               {e.purpose !== "Issue" && <th>{t(e.purpose === "Reconciliation" ? "nav.warehouses" : "stock.to")}</th>}{e.viaTransit && <th>{t("transit.goingTo")}</th>}<th className="num">{t("inv.rate")}</th><th className="num">{t("stock.value")}</th></tr></thead>
             <tbody>{e.lines.map((l, i) => (
               <tr key={i}>
-                <td><span className="mono">{l.itemCode}</span> · {l.itemName}</td><td className="num"><Qty line={l} /><LineBatches batches={l.batches} uom={l.uom} /></td>
+                <td><span className="mono">{l.itemCode}</span> · {l.itemName}</td><td className="num"><Qty line={l} /><LineBatches batches={l.batches} uom={l.uom} /><LineSerials serials={l.serials} /></td>
                 {(e.purpose === "Issue" || e.purpose === "Transfer") && <td className="mono">{l.sourceWarehouse}</td>}{e.purpose !== "Issue" && <td className="mono">{l.targetWarehouse}</td>}
                 {e.viaTransit && <td className="mono">{l.finalWarehouse}</td>}
                 <td className="num">{l.rate != null ? formatMoney(written(l).rate ?? l.rate) : e.purpose !== "Reconciliation" && l.value ? formatMoney(l.value / (l.unitQty ?? l.qty)) : "—"}</td>

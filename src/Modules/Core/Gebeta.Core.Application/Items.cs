@@ -6,12 +6,15 @@ using Gebeta.SharedKernel;
 namespace Gebeta.Core.Application.Items;
 
 public sealed record CreateItemCommand(Guid CompanyId, string Code, string Name, string Uom, string? Group, bool IsStockItem,
-    IReadOnlyList<ItemUnitDto>? Units = null, string? BuyingUnit = null, string? SellingUnit = null, bool TracksBatches = false, int? ShelfLifeDays = null) : ICommand<ItemDto>;
+    IReadOnlyList<ItemUnitDto>? Units = null, string? BuyingUnit = null, string? SellingUnit = null, bool TracksBatches = false, int? ShelfLifeDays = null,
+    bool TracksSerials = false, int? WarrantyDays = null) : ICommand<ItemDto>;
 
 /// <param name="Units">All the other units, replacing those there; null leaves the units as they are.</param>
 /// <param name="TracksBatches">Null leaves batches and shelf life as they are.</param>
+/// <param name="TracksSerials">Null leaves serial numbers and the warranty as they are.</param>
 public sealed record UpdateItemCommand(Guid Id, string Name, string Uom, string? Group, bool IsStockItem, bool IsActive,
-    IReadOnlyList<ItemUnitDto>? Units = null, string? BuyingUnit = null, string? SellingUnit = null, bool? TracksBatches = null, int? ShelfLifeDays = null) : ICommand<ItemDto>;
+    IReadOnlyList<ItemUnitDto>? Units = null, string? BuyingUnit = null, string? SellingUnit = null, bool? TracksBatches = null, int? ShelfLifeDays = null,
+    bool? TracksSerials = null, int? WarrantyDays = null) : ICommand<ItemDto>;
 
 public sealed record ListItemsQuery(Guid CompanyId) : IQuery<IReadOnlyList<ItemDto>>;
 
@@ -43,6 +46,11 @@ public sealed class ItemHandler(IItemRepository items, ICompanyAccess access, Co
         if ((command.TracksBatches || command.ShelfLifeDays is not null) && created.Value.SetBatches(command.TracksBatches, command.ShelfLifeDays) is { IsFailure: true } noBatches)
         {
             return noBatches.Error!;
+        }
+
+        if ((command.TracksSerials || command.WarrantyDays is not null) && created.Value.SetSerials(command.TracksSerials, command.WarrantyDays) is { IsFailure: true } noSerials)
+        {
+            return noSerials.Error!;
         }
 
         if (await items.CodeExistsAsync(command.CompanyId, created.Value.Code, cancellationToken).ConfigureAwait(false))
@@ -82,9 +90,20 @@ public sealed class ItemHandler(IItemRepository items, ICompanyAccess access, Co
             return refused.Error!;
         }
 
+        // Whatever is being turned off goes first, so an item can move from batches to serial numbers (or back) in one save.
+        if (command.TracksSerials is false && item.SetSerials(false, command.WarrantyDays) is { IsFailure: true } serialsOff)
+        {
+            return serialsOff.Error!;
+        }
+
         if (command.TracksBatches is { } tracks && item.SetBatches(tracks, command.ShelfLifeDays) is { IsFailure: true } noBatches)
         {
             return noBatches.Error!;
+        }
+
+        if (command.TracksSerials is true && item.SetSerials(true, command.WarrantyDays) is { IsFailure: true } noSerials)
+        {
+            return noSerials.Error!;
         }
 
         item.ModifiedAt = clock.GetUtcNow();
@@ -122,10 +141,12 @@ public sealed class ItemHandler(IItemRepository items, ICompanyAccess access, Co
         return item is not null && await access.CanAccessAsync(item.CompanyId, cancellationToken).ConfigureAwait(false) ? item : null;
     }
 
-    private static ItemInfo ToInfo(Item i) => new(i.Id, i.CompanyId, i.Code, i.Name, i.Uom, i.IsStockItem, i.IsActive, i.Group, i.Units, i.TracksBatches, i.ShelfLifeDays);
+    private static ItemInfo ToInfo(Item i) => new(i.Id, i.CompanyId, i.Code, i.Name, i.Uom, i.IsStockItem, i.IsActive, i.Group, i.Units, i.TracksBatches, i.ShelfLifeDays,
+        i.TracksSerials, i.WarrantyDays);
 
     private static List<ItemUnit> ToUnits(IReadOnlyList<ItemUnitDto> units) => units.Select(u => new ItemUnit(u.Name, u.Size)).ToList();
 
     private static ItemDto ToDto(Item i) => new(i.Id, i.CompanyId, i.Code, i.Name, i.Uom, i.Group, i.IsStockItem, i.IsActive,
-        i.Units.Select(u => new ItemUnitDto(u.Name, u.Size)).ToList(), i.BuyingUnit, i.SellingUnit, i.TracksBatches, i.ShelfLifeDays);
+        i.Units.Select(u => new ItemUnitDto(u.Name, u.Size)).ToList(), i.BuyingUnit, i.SellingUnit, i.TracksBatches, i.ShelfLifeDays,
+        i.TracksSerials, i.WarrantyDays);
 }
